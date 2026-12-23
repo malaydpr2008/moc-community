@@ -15,6 +15,7 @@ import {
 import { dismissRejectedMutation, enqueueCategoryPodiumSave, runSyncNow } from "@/lib/offline/sync-client";
 import { cn } from "@/lib/utils";
 import { pick } from "@/lib/pick";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 export interface PodiumParticipantOption {
   id: string;
@@ -204,6 +205,7 @@ export function QuickPodiumPanel({
   initialEntries,
   initialBaseVersion,
   plain = false,
+  suggested,
 }: {
   categoryId: string;
   listName: string;
@@ -214,6 +216,8 @@ export function QuickPodiumPanel({
   initialBaseVersion?: number;
   /** On the page of the game, which has its own title. */
   plain?: boolean;
+  /** Places worked out from the marks: filled in once, when nobody has been chosen yet. */
+  suggested?: ReadonlyArray<{ rank: number; registration_id: string }>;
 }) {
   const t = useTranslations("quickPodium");
   const replyError = useReplyError();
@@ -404,6 +408,13 @@ export function QuickPodiumPanel({
     setLoading(true);
     void load();
   }, [load]);
+
+  const filledIn = useRef(false);
+  useEffect(() => {
+    if (loading || filledIn.current || !suggested?.length) return;
+    filledIn.current = true;
+    if (!published) setSlots((now) => (now.some((s) => s.registration_id) ? now : makeDefaultSlots(suggested)));
+  }, [loading, published, suggested]);
 
   const entryMap = useMemo(() => {
     const map = new Map<string, PodiumParticipantOption>();
@@ -616,7 +627,7 @@ export function QuickPodiumPanel({
   }, [entries, pickerSearch]);
 
   if (loading) {
-    return <div className="h-40 animate-pulse rounded-xl bg-muted" />;
+    return <LoadingBox className="h-40 rounded-xl bg-muted" />;
   }
 
   return (

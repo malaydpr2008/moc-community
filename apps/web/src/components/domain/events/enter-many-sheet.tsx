@@ -21,6 +21,7 @@ import {
   type EntryPerson,
 } from "@/lib/entries";
 import { enterManyPeople } from "@/lib/events/api";
+import { plainError } from "@/lib/connection";
 
 /** Spec 021: tick many people and enter them into one singles group. */
 export function EnterManySheet({
@@ -86,7 +87,7 @@ export function EnterManySheet({
     const res = await enterManyPeople(categoryId, [...ticked]);
     setBusy(false);
     if (!res.ok || !res.data) {
-      setError(res.status === 403 ? t("noRights") : (res.error ?? t("failed")));
+      setError(res.status === 403 ? t("noRights") : (plainError(res) ?? t("failed")));
       return;
     }
     const done = t("done", { added: res.data.added, already: res.data.already });
@@ -144,7 +145,7 @@ export function EnterManySheet({
             <button
               type="button"
               onClick={tickAllShown}
-              className="min-h-11 rounded-lg px-3 font-semibold text-primary hover:bg-secondary"
+              className="min-h-12 rounded-lg px-3 font-semibold text-primary hover:bg-secondary"
             >
               {allShownTicked ? t("untickAll") : t("tickAll")}
             </button>

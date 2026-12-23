@@ -13,6 +13,7 @@ from accounts.models import MemberProfile
 from accounts.tests.test_member_register import _person
 from core.models import HistoryEntry
 from events.models import (
+    ActivityModule,
     Draw,
     EventRegistration,
     Festival,
@@ -22,6 +23,7 @@ from events.models import (
     TeamMember,
 )
 from events.services import registration_excel as rx
+from events.services.category_modules import default_bracket_format
 from events.services.excel_io import export_registrations_xlsx
 from events.tests.test_people_and_limits import (  # noqa: F401
     HEAD,
@@ -226,3 +228,12 @@ def test_the_list_by_person_has_one_row_each_and_no_formulas(event: Festival, ad
     assert by_name["=Asha"][7] == 3
     assert not by_name["=Asha"][11]
     assert by_name["Bela Ben"][11]
+
+
+def test_a_new_list_of_a_fun_game_becomes_a_race(event: Festival, admin: Admin) -> None:  # noqa: F811
+    game = ActivityModule.objects.create(
+        festival=event, name="Run 7", kind="FUN", template_type="PARTICIPATION"
+    )
+    assert default_bracket_format(game) == "DIRECT_PODIUM"
+    game.kind = "CULTURAL"
+    assert default_bracket_format(game) == "MANUAL"

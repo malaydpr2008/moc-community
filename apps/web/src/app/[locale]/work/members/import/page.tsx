@@ -12,6 +12,7 @@ import { Link } from "@/i18n/routing";
 import { fetchFestivals } from "@/lib/events/api";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 type Row = MemberImportResult["rows"][number];
 type Problem = Row["problems"][number];
@@ -225,7 +226,7 @@ function ImportMembersContent() {
               <Tile label={t("countProblem")} value={counts.problem} tone="rose" />
             </div>
             {hasEntries && eventSlug && (
-              <p className="mt-3 rounded-lg bg-violet-50 px-3 py-2 text-base font-semibold text-violet-900 dark:bg-violet-950/40 dark:text-violet-200">
+              <p className="mt-3 rounded-lg bg-stone-50 px-3 py-2 text-base font-semibold text-stone-900 dark:bg-stone-950/40 dark:text-stone-200">
                 {t("entriesNew", { count: counts.entries_new })}
               </p>
             )}
@@ -472,7 +473,7 @@ function Tile({ label, value, tone }: { label: string; value: number; tone: keyo
 
 export default function ImportMembersPage() {
   return (
-    <React.Suspense fallback={<div className="h-56 animate-pulse rounded-xl bg-muted" />}>
+    <React.Suspense fallback={<LoadingBox className="h-56 rounded-xl bg-muted" />}>
       <ImportMembersContent />
     </React.Suspense>
   );

@@ -27,6 +27,7 @@ import {
 } from "@/lib/events/sheet-api";
 import { pick } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 export function TalentNominationForm({
   festivalSlug,
@@ -250,7 +251,7 @@ export function TalentNominationForm({
     return (
       <div className="mx-auto max-w-2xl space-y-4">
         <div className="h-12 animate-pulse rounded-xl bg-secondary/50" />
-        <div className="h-64 animate-pulse rounded-xl bg-secondary/40" />
+        <LoadingBox className="h-64 rounded-xl bg-secondary/40" />
       </div>
     );
   }

@@ -15,6 +15,8 @@ import * as React from "react";
 import { Link } from "@/i18n/routing";
 import { ceremonyPlace, sortForCeremony } from "@/lib/events/ceremony";
 import { pick } from "@/lib/pick";
+import { plainError } from "@/lib/connection";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 /**
  * Spec 028 (US4 / T026): Staff-only printable Ceremony Calling Sheet.
@@ -48,7 +50,7 @@ export default function PrintHonorsCallingSheetPage() {
         }
         if (!res.ok || !res.data) {
           setItems([]);
-          setError(res.error || t("loadError"));
+          setError(plainError(res) || t("loadError"));
           return;
         }
         setItems(
@@ -136,7 +138,7 @@ export default function PrintHonorsCallingSheetPage() {
       ) : null}
 
       {items === null ? (
-        <div className="h-48 animate-pulse rounded-2xl bg-muted" />
+        <LoadingBox className="h-48 rounded-2xl bg-muted" />
       ) : grouped.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-8 text-center text-base text-muted-foreground">
           {t("callingSheetEmpty")}

@@ -14,6 +14,7 @@ import { COMMUNITY_TIME_ZONE } from "@/lib/events/dates";
 import { fetchVolunteerRecord, VOLUNTEER_RECORD_SHEET } from "@/lib/events/volunteer-record-api";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 /** What each volunteer did (spec 055, story 4). Only site admins get it from the server. */
 export default function VolunteerRecordPage() {
@@ -40,7 +41,7 @@ export default function VolunteerRecordPage() {
     if (admin) void load();
   }, [admin, load]);
 
-  if (isLoading || !session.authenticated) return <div aria-busy="true" className="h-64 animate-pulse rounded-xl bg-secondary" />;
+  if (isLoading || !session.authenticated) return <LoadingBox className="h-64 rounded-xl bg-secondary" />;
 
   const when = new Intl.DateTimeFormat(locale === "hi" ? "hi-IN" : "en-IN", {
     day: "numeric",
@@ -76,7 +77,7 @@ export default function VolunteerRecordPage() {
           </button>
         </p>
       )}
-      {admin && !people && !problem && <div aria-busy="true" className="h-64 animate-pulse rounded-xl bg-secondary" />}
+      {admin && !people && !problem && <LoadingBox className="h-64 rounded-xl bg-secondary" />}
       {people?.length === 0 && <p className={NOTHING_BOX}>{t("empty")}</p>}
       {people && people.length > 0 && (
         <>

@@ -930,6 +930,29 @@ paths:
                 $ref: '#/components/schemas/EventRegistrationWithWarnings'
           description: ''
   /api/v1/categories/{category_id}/calling-queue/:
+    post:
+      operationId: bringEntriesToStage
+      description: 'Spec 030: Organizer/Admin setup, atomic reorder, and lock/unlock
+        of Stage Calling Queue.'
+      summary: Fit the stage list to the entries, for whoever keeps the order
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Cultural
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StageListFilled'
+          description: ''
     put:
       operationId: configureCategoryCallingQueue
       description: 'Spec 030: Organizer/Admin setup, atomic reorder, and lock/unlock
@@ -7839,6 +7862,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/SyncPullResponse'
           description: ''
+        '503':
+          description: Busy with other first downloads; ask again soon
   /api/v1/sync/push/:
     post:
       operationId: syncPushMutations
@@ -18889,6 +18914,8 @@ components:
           type: string
         entries:
           type: integer
+        team_players:
+          type: integer
         people:
           type: integer
         undone_at:
@@ -18902,6 +18929,7 @@ components:
       - made_at
       - made_by
       - people
+      - team_players
       - undone_at
     PatchedActivityModule:
       type: object
@@ -22920,6 +22948,22 @@ components:
       - value
       - value_label
       - value_label_hi
+    StageListFilled:
+      type: object
+      properties:
+        added:
+          type: integer
+        waiting:
+          type: integer
+          description: Entries that a locked order keeps out
+        performances:
+          type: array
+          items:
+            $ref: '#/components/schemas/PerformanceEntry'
+      required:
+      - added
+      - performances
+      - waiting
     StandingsRow:
       type: object
       properties:

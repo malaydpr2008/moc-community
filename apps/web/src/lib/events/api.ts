@@ -53,7 +53,7 @@ import {
   type PerformanceEntry,
   type PerformanceStageStatus,
   type PerformanceStageStatusResponse,
-  type PopulateLineupResponse,
+  type StageListFilled,
   type PushKey,
   type QuickPodiumPlaceInput,
   type QuickPodiumResponse,
@@ -616,49 +616,10 @@ export async function fetchCategoryPerformances(categoryId: string) {
   return apiFetch<PerformanceEntry[]>(`/api/v1/categories/${categoryId}/performances/`);
 }
 
-export async function createCategoryPerformance(
-  categoryId: string,
-  payload: {
-    id?: string;
-    registration_id: string;
-    title_or_topic?: string;
-    order_number?: number;
-    status?: string;
-    award_label?: string;
-    remarks?: string;
-  },
-) {
-  return apiFetch<PerformanceEntry>(`/api/v1/categories/${categoryId}/performances/`, {
+/** Puts everybody who is entered on the stage list, and returns the list. */
+export async function bringEntriesToStage(categoryId: string) {
+  return apiFetch<StageListFilled>(`/api/v1/categories/${categoryId}/calling-queue/`, {
     method: "POST",
-    body: JSON.stringify(payload),
-  });
-}
-
-export async function populateCategoryLineupApi(categoryId: string) {
-  return apiFetch<PopulateLineupResponse>(`/api/v1/categories/${categoryId}/populate-lineup/`, {
-    method: "POST",
-  });
-}
-
-export async function updatePerformanceEntryApi(
-  entryId: string,
-  payload: {
-    title_or_topic?: string;
-    order_number?: number;
-    status?: string;
-    award_label?: string;
-    remarks?: string;
-  },
-) {
-  return apiFetch<PerformanceEntry>(`/api/v1/performances/${entryId}/`, {
-    method: "PATCH",
-    body: JSON.stringify(payload),
-  });
-}
-
-export async function deletePerformanceEntryApi(entryId: string) {
-  return apiFetch<null>(`/api/v1/performances/${entryId}/`, {
-    method: "DELETE",
   });
 }
 

@@ -31,6 +31,7 @@ from events.permissions import can_manage_festival, can_score_module
 from events.serializers_intake import PublicCoordinatorOptionSerializer
 from events.serializers_news import NewsPostSerializer
 from events.services import eligibility, volunteers
+from events.services.loading import groups_with_numbers
 from events.services.templates import normalize_template_config
 
 ONE_OF_TWO_MESSAGE = "Fill at least one: English or Hindi."
@@ -184,6 +185,8 @@ class EventCategorySerializer(serializers.ModelSerializer):
         return obj.module.festival.start_date
 
     def get_registrations_count(self, obj: EventCategory) -> int:
+        if hasattr(obj, "n_entries"):  # Lists count them all at once (services/loading.py).
+            return obj.n_entries
         return obj.registrations.filter(
             status__in=[
                 EventRegistration.Status.REGISTERED,
@@ -192,10 +195,10 @@ class EventCategorySerializer(serializers.ModelSerializer):
         ).count()
 
     def get_matches_count(self, obj: EventCategory) -> int:
-        return obj.matches.count()
+        return obj.n_matches if hasattr(obj, "n_matches") else obj.matches.count()
 
     def get_performances_count(self, obj: EventCategory) -> int:
-        return obj.performances.count()
+        return obj.n_performances if hasattr(obj, "n_performances") else obj.performances.count()
 
 
 class OnlyCategorySerializer(serializers.Serializer):
@@ -299,9 +302,17 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
         return EventCategory.EntryType.SOLO
 
     def get_categories_count(self, obj: ActivityModule) -> int:
-        return obj.categories.count()
+        groups = groups_with_numbers(obj)
+        return obj.categories.count() if groups is None else len(groups)
 
     def _open_categories(self, obj: ActivityModule) -> list[dict[str, Any]]:
+        groups = groups_with_numbers(obj)
+        if groups is not None:
+            return [
+                {"name": g.name, "name_hi": g.name_hi, "entry_type": g.entry_type}
+                for g in groups
+                if g.registration_open or g.n_entries
+            ]
         if not hasattr(obj, "_open_categories"):
             entered = EventRegistration.objects.filter(
                 category=OuterRef("pk"), status__in=eligibility.ACTIVE
@@ -322,6 +333,9 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
         return found[0] if len(found) == 1 else None
 
     def get_registrations_count(self, obj: ActivityModule) -> int:
+        groups = groups_with_numbers(obj)
+        if groups is not None:
+            return sum(g.n_entries for g in groups)
         return EventRegistration.objects.filter(
             category__module=obj,
             status__in=[
@@ -333,6 +347,8 @@ class ActivityModuleSerializer(serializers.ModelSerializer):
     def get_has_existing_scores(self, obj: ActivityModule) -> bool:
         if obj.template_type != ActivityModule.TemplateType.JUDGE_RUBRIC:
             return False
+        if hasattr(obj, "has_scores"):
+            return obj.has_scores
         return JudgeScore.objects.filter(entry__category__module=obj).exists()
 
     @extend_schema_field(PublicCoordinatorOptionSerializer(many=True))
@@ -1188,6 +1204,12 @@ class PerformanceEntryWriteSerializer(serializers.Serializer):
 
 class PopulateLineupResponseSerializer(serializers.Serializer):
     created_count = serializers.IntegerField()
+    performances = PerformanceEntrySerializer(many=True)
+
+
+class StageListFilledSerializer(serializers.Serializer):
+    added = serializers.IntegerField()
+    waiting = serializers.IntegerField(help_text="Entries that a locked order keeps out")
     performances = PerformanceEntrySerializer(many=True)
 
 

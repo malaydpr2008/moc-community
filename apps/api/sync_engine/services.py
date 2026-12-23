@@ -490,6 +490,7 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
     )
     from events.services.casual import get_or_create_casual_festival
     from events.services.lineups import visible_lineups
+    from events.services.loading import with_groups, with_numbers
     from events.services.winners import _place
 
     # Ensure casual bucket & default casual categories exist proactively for offline devices
@@ -516,12 +517,8 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
 
     visible_fest_ids = list(fest_qs.values_list("id", flat=True))
 
-    mod_qs = ActivityModule.objects.filter(festival_id__in=visible_fest_ids).select_related(
-        "festival", "activity_type"
-    )
-    cat_qs = EventCategory.objects.filter(module__festival_id__in=visible_fest_ids).select_related(
-        "module__festival", "division"
-    )
+    mod_qs = ActivityModule.objects.filter(festival_id__in=visible_fest_ids)
+    cat_qs = EventCategory.objects.filter(module__festival_id__in=visible_fest_ids)
     reg_qs = (
         EventRegistration.objects.filter(category__module__festival_id__in=visible_fest_ids)
         .select_related("member", "team__lasting_team__game", "category__module")
@@ -735,14 +732,16 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
         "self_profile": self_profile,
         "directory_members": directory_records,
         "guests": guests_records,
-        "festivals": FestivalListSerializer(fest_qs, many=True).data,
+        "festivals": FestivalListSerializer(
+            fest_qs.select_related("event_type").prefetch_related("modules"), many=True
+        ).data,
         "modules": ActivityModuleSerializer(
-            mod_qs,
+            with_groups(mod_qs),
             many=True,
             context={"member": actor, "scorable_module_ids": scorable_mod_ids},
         ).data,
         "categories": EventCategorySerializer(
-            cat_qs,
+            with_numbers(cat_qs),
             many=True,
             context={"member": actor, "scorable_module_ids": scorable_mod_ids},
         ).data,

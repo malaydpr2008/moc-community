@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import threading
+
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -42,6 +44,12 @@ class SyncPushView(APIView):
         return Response({"results": results})
 
 
+# The first download of a phone is big. Each server process makes one at a time, so that many people
+# who open the site together cannot fill its memory or hold up scores and pages. The others are
+# asked to come back in a moment, which the phone does by itself.
+_one_first_download = threading.BoundedSemaphore(1)
+
+
 class SyncPullView(APIView):
     permission_classes = [IsAuthenticatedMember]
 
@@ -50,12 +58,25 @@ class SyncPullView(APIView):
         summary="Pull authorized server changes since cursor respecting field-level privacy",
         tags=["Sync"],
         parameters=[OpenApiParameter(name="since", type=str, required=False)],
-        responses={200: SyncPullResponseSerializer},
+        responses={
+            200: SyncPullResponseSerializer,
+            503: OpenApiResponse(description="Busy with other first downloads; ask again soon"),
+        },
     )
     def get(self, request: Request) -> Response:
         since = request.query_params.get("since")
-        payload = build_pull_delta(request.user.member_profile, since)
-        return Response(payload)
+        if since:
+            return Response(build_pull_delta(request.user.member_profile, since))
+        if not _one_first_download.acquire(blocking=False):
+            return Response(
+                {"code": "busy", "detail": "Many phones are loading now. Try again in a moment."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                headers={"Retry-After": "3"},
+            )
+        try:
+            return Response(build_pull_delta(request.user.member_profile, None))
+        finally:
+            _one_first_download.release()
 
 
 class ConflictListView(APIView):

@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { plainError } from "@/lib/connection";
 
 function formatVal(val: unknown): string {
   if (val === null || val === undefined || val === "") return "—";
@@ -87,7 +88,7 @@ export default function WorkConflictsPage() {
       body: JSON.stringify({ action, manual_overrides: overrides ?? null }),
     });
     if (!res.ok) {
-      setError(res.error);
+      setError(plainError(res));
       return;
     }
     setEditingId(null);

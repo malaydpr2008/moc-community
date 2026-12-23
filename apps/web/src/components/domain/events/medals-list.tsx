@@ -10,6 +10,7 @@ import { fetchMemberMedals } from "@/lib/events/api";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 import { medalCounts } from "@/lib/winners";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 const COLOUR = ["", "text-amber-500", "text-stone-400", "text-amber-800 dark:text-amber-700"];
 
@@ -40,7 +41,7 @@ export function MedalsList({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [memberId]);
 
-  if (data === undefined) return <div className="h-16 animate-pulse rounded-lg bg-muted" />;
+  if (data === undefined) return <LoadingBox className="h-16 rounded-lg bg-muted" />;
   if (data === null) return null;
   if (!data.medals.length) return <p className="text-base text-muted-foreground">{t("noMedals")}</p>;
 

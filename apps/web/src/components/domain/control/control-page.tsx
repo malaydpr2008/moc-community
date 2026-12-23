@@ -28,6 +28,7 @@ import { todayIso } from "@/lib/events/dates";
 import { bigDate } from "@/lib/events/event-home";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 /** These pages also show matches that are over, or not among the next ones of their place. */
 const ALL_MATCHES = ["matches", "match", "missing"];
@@ -55,7 +56,7 @@ export function ControlPage({ slug }: { slug: string }) {
       <div className="mx-auto max-w-3xl space-y-4 pb-10">
         <Head title={t("title")} />
         <ControlNotes control={control} />
-        {!control.problem && <div aria-busy="true" className="h-72 animate-pulse rounded-xl bg-secondary" />}
+        {!control.problem && <LoadingBox className="h-72 rounded-xl bg-secondary" />}
       </div>
     );
   }
@@ -350,7 +351,7 @@ export function ControlPage({ slug }: { slug: string }) {
       {shownTab === "places" ? (
         <ul className="grid gap-3 sm:grid-cols-2">
           {places.map((p) => (
-            <PlaceCard key={p.key} place={p} now={now} may={rights.start} orders={leads || has("STAGE")} posts={manyMatches} act={act} />
+            <PlaceCard key={p.key} slug={slug} place={p} now={now} may={rights.start} orders={leads || has("STAGE")} posts={manyMatches} act={act} />
           ))}
           {places.length === 0 && (leads ? <li className={SOFT}>{t("noPlaces")}</li> : <li className={cn(SOFT, "space-y-3 sm:col-span-2")}>
             <p className="font-heading text-xl font-bold">{t(has("STAGE") ? "noStage" : confirmed ? "scorer.done" : "scorer.noMatch")}</p>

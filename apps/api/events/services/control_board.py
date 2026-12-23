@@ -326,6 +326,8 @@ def _places(festival: Festival, now: datetime) -> tuple[list[dict[str, Any]], di
                 spot["category_id"] = str(category_id)
 
     for category in races:
+        if not entries[category.pk] and not category.manual_podium.all():
+            continue  # Nobody can win it: a person added on the day brings it back.
         if f"{category.module_id}:{category.pk}" in places[category.module_id]:
             continue
         spot = place(

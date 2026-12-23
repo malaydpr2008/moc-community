@@ -37,6 +37,8 @@ import {
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 import { mediaPath } from "@/lib/site/shared";
+import { plainError } from "@/lib/connection";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 type RegistrationWarning = { code: string; genders?: string[] };
 /** What else one person does at the event, for staff. */
@@ -286,7 +288,7 @@ export function CategoryListPanel({
     });
     setCombining(false);
     if (!res.ok) {
-      setError(res.error || t("combineFailed"));
+      setError(plainError(res) || t("combineFailed"));
       return;
     }
     setSelectedUnpaired([]);
@@ -413,7 +415,7 @@ export function CategoryListPanel({
     });
     setAddingGuest(false);
     if (!res.ok) {
-      setError(res.error || t("addError"));
+      setError(plainError(res) || t("addError"));
       return;
     }
     setSameGenderWarning(hasMixedDoublesSameGenderWarning(res.data));
@@ -506,7 +508,7 @@ export function CategoryListPanel({
       return;
     }
     if (!res.ok) {
-      setError(res.error || t("removeError"));
+      setError(plainError(res) || t("removeError"));
       return;
     }
     await localDb.registrations.delete(reg.id).catch(() => {});
@@ -521,7 +523,7 @@ export function CategoryListPanel({
     const res = await drawAction(category.id, "unlock");
     setBusy(false);
     if (!res.ok) {
-      setError(res.error || t("unlockFailed"));
+      setError(plainError(res) || t("unlockFailed"));
       return;
     }
     setLockedGuard(null);
@@ -723,7 +725,7 @@ export function CategoryListPanel({
       )}
 
       {loading ? (
-        <div className="h-24 animate-pulse rounded-xl bg-muted" />
+        <LoadingBox className="h-24 rounded-xl bg-muted" />
       ) : registrations.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border p-5 text-center text-base text-muted-foreground">
           {t("emptyList")}

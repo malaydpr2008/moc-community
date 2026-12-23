@@ -32,6 +32,8 @@
     { "game": "to11", "sets": [[11, 5], [11, 5]], "problem": "score_not_final" },
     { "game": "boards", "sets": [[27, 4], [25, 24]], "problem": "" },
     { "game": "boards", "sets": [[24, 4], [25, 24]], "problem": "score_not_final" },
+    { "game": "boards", "sets": [[27, 4], [10, 25], [16, 25]], "problem": "" },
+    { "game": "boards", "sets": [[27, 4], [10, 25], [16, 3]], "problem": "score_not_final" },
     { "game": "exact", "sets": [[15, 14]], "problem": "" },
     { "game": "exact", "sets": [[16, 14]], "problem": "score_not_final" },
     { "game": "two", "sets": [[21, 14], [14, 21]], "problem": "" },

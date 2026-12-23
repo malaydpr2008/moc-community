@@ -61,6 +61,7 @@ import {
 import { generateUuidV4 } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 type RequestType = "NEW" | "ADD_EVENTS" | "CORRECTION";
 type Step = Exclude<StepName, "done">;
@@ -605,7 +606,7 @@ export function SignupForm({ slug }: { slug: string }) {
     );
   }
   if (!options || !ready) {
-    return <div aria-busy="true" className="h-96 max-w-xl animate-pulse rounded-xl bg-secondary" />;
+    return <LoadingBox className="h-96 max-w-xl rounded-xl bg-secondary" />;
   }
 
   if (receipt) {
@@ -661,7 +662,9 @@ export function SignupForm({ slug }: { slug: string }) {
     </section>
   );
 
-  if (state === "CLOSED" || state === "NOT_YET") {
+  // Every game has begun: the form could only say so at the end of its second step.
+  const begun = state === "LATE" && !isCorrection && options.modules.every((m) => m.intake_state === "CLOSED");
+  if (state === "CLOSED" || state === "NOT_YET" || begun) {
     const opensAt = options.festival.entries_open_at;
     const closesAt = options.festival.entries_close_at;
     return (
@@ -669,7 +672,7 @@ export function SignupForm({ slug }: { slug: string }) {
         <h1 className={STEP_TITLE}>{t("startTitle")}</h1>
         <div className="space-y-1 rounded-xl bg-secondary p-5 text-[17px]">
           <p className="font-semibold">
-            {state === "NOT_YET" && opensAt ? t("notYet", { time: formatTime(opensAt) }) : ti("closedMessage")}
+            {begun ? t("allBegun") : state === "NOT_YET" && opensAt ? t("notYet", { time: formatTime(opensAt) }) : ti("closedMessage")}
           </p>
           {state === "CLOSED" && closesAt && hasPassed(closesAt) && (
             <p>{ti("closedOnLabel", { time: formatTime(closesAt) })}</p>

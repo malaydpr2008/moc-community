@@ -18,6 +18,7 @@ import { BODY_MAX, HEADING_MAX, headline } from "@/lib/events/news";
 import { changeNews, decideNews, fetchNewsDesk, newsPhotoPath } from "@/lib/events/news-api";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 /** Spec 013: news to look at, what is posted, and for a writer what became of their own news. */
 export function NewsDesk({ slug }: { slug: string }) {
@@ -236,7 +237,7 @@ export function NewsDesk({ slug }: { slug: string }) {
           {t(t.has(`refused.${problem}`) ? `refused.${problem}` : "refused.failed")}
         </p>
       )}
-      {!data && !trouble && <div aria-busy="true" className="h-64 animate-pulse rounded-xl bg-secondary" />}
+      {!data && !trouble && <LoadingBox className="h-64 rounded-xl bg-secondary" />}
 
       {onPhone > 0 && (
         <section className="space-y-3">

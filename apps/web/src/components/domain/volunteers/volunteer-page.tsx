@@ -18,6 +18,7 @@ import { fetchMyVolunteering, offerHelp } from "@/lib/events/volunteer-api";
 import { missingFields, signInHref, welcomePath } from "@/lib/join";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 type Problem = "offline" | "failed" | "task_closed" | "already_answered" | "tooMany";
 
@@ -161,7 +162,7 @@ export function VolunteerPage({ slug }: { slug: string }) {
       </header>
 
       {problemBox}
-      {!mine && !problem && <div aria-busy="true" className="h-96 animate-pulse rounded-xl bg-secondary" />}
+      {!mine && !problem && <LoadingBox className="h-96 rounded-xl bg-secondary" />}
 
       {mine && declined && <p className={NOTHING_BOX}>{t("declined")}</p>}
       {mine && !declined && shown.length === 0 && <p className={NOTHING_BOX}>{t("closed")}</p>}

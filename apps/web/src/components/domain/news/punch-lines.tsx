@@ -11,6 +11,7 @@ import { orOffline } from "@/lib/connection";
 import { KINDS, LINE_MAX, lineParts, lineProblem, PLACES, type Place } from "@/lib/events/news";
 import { addPunchLine, changePunchLine, fetchPunchLines } from "@/lib/events/news-api";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 interface Form {
   /** Empty for a new line. */
@@ -174,7 +175,7 @@ export function PunchLines() {
           {t(`trouble.${trouble}`)}
         </p>
       )}
-      {!lines && !trouble && <div aria-busy="true" className="h-64 animate-pulse rounded-xl bg-secondary" />}
+      {!lines && !trouble && <LoadingBox className="h-64 rounded-xl bg-secondary" />}
 
       {lines && (
         <>

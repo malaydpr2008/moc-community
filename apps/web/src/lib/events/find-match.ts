@@ -44,7 +44,7 @@ interface Named {
 }
 export interface RowSource {
   modules: readonly (Named & { slug?: string; live_status?: string | null })[];
-  categories: readonly (Named & { module_id: string; format?: string | null; winners_published?: boolean })[];
+  categories: readonly (Named & { module_id: string; format?: string | null; winners_published?: boolean; registrations_count?: number })[];
   matches: readonly {
     id: string;
     category_id: string;
@@ -103,14 +103,15 @@ const PERFORMANCE_STATE: Record<string, RowState> = {
 };
 
 const same = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
+/** A result entered before its planned time: the plan says nothing about when it was. */
+const begun = (plan: Text, ended: Text) => (plan && ended && plan > ended ? ended : (plan ?? ended));
 const known = (name: Text) => (name && name !== "TBD" ? name : "");
 
 function scoreOf(match: RowSource["matches"][number]): string {
-  const payload = (match.score_payload ?? {}) as { summary?: unknown; quick?: unknown };
+  const payload = (match.score_payload ?? {}) as { summary?: unknown };
   const text = String(payload.summary ?? "").trim();
   // "Asha won" beside the winner's name says nothing new.
-  const plain = [`${match.side_a_name} won`, `${match.side_b_name} won`, "Draw"];
-  return payload.quick && plain.includes(text) ? "" : text;
+  return [`${match.side_a_name} won`, `${match.side_b_name} won`].includes(text) ? "" : text;
 }
 
 export function matchRows(source: RowSource, tracks: readonly ProjectedScheduleTrack[], options: RowOptions): MatchRow[] {
@@ -138,7 +139,9 @@ export function matchRows(source: RowSource, tracks: readonly ProjectedScheduleT
   for (const track of tracks) {
     const place = pick(locale, track.title, track.title_hi);
     const placeWords = [track.title, track.title_hi];
-    for (const block of track.blocks) {
+    const order = [...track.blocks].sort((a, b) => a.order_index - b.order_index);
+    const reached = order.reduce((last, b, i) => (b.state === "IN_PROGRESS" || b.state === "COMPLETED" ? i : last), -1);
+    for (const [at, block] of order.entries()) {
       const time = block.projected_start_at;
       const spot = { time, day: time ? dayOf(time) : dateOfDay(track.day_number), place, placeWords };
       const own = block.match_id ?? block.performance_id;
@@ -151,7 +154,11 @@ export function matchRows(source: RowSource, tracks: readonly ProjectedScheduleT
         plan.set(block.category_id, spot);
         continue;
       }
-      const state = BLOCK_STATE[block.state];
+      // Nobody presses a button for lunch: it is behind us once something after it has begun.
+      if (!block.category_id && block.state === "QUEUED" && at < reached) continue;
+      const race = Boolean(block.category_id) && !hasRows.has(block.category_id ?? "");
+      // Its places are posted: it is over, also when nobody touched the plan.
+      const state = race && groups.get(block.category_id ?? "")?.winners_published ? "finished" : BLOCK_STATE[block.state];
       if (!state) continue;
       const { words, ...what } = about(block.category_id, track.activity_module_id);
       const title = pick(locale, block.title, block.title_hi);
@@ -159,7 +166,7 @@ export function matchRows(source: RowSource, tracks: readonly ProjectedScheduleT
       programs.push({
         ...what,
         id: block.id,
-        kind: block.category_id && !hasRows.has(block.category_id) ? "race" : "program",
+        kind: race ? "race" : "program",
         state,
         day: spot.day,
         time: state === "upcoming" ? time : (block.actual_started_at ?? time),
@@ -182,7 +189,7 @@ export function matchRows(source: RowSource, tracks: readonly ProjectedScheduleT
     const { words, ...what } = about(m.category_id);
     const spot = plan.get(m.id);
     const coming = m.soon_at ?? spot?.time ?? m.scheduled_at ?? null;
-    const time = state === "upcoming" ? coming : (m.started_at ?? spot?.time ?? m.scheduled_at ?? m.ended_at ?? null);
+    const time = state === "upcoming" ? coming : (m.started_at ?? begun(spot?.time ?? m.scheduled_at, m.ended_at) ?? null);
     const names = [m.side_a_name, m.side_b_name].map((n) => sideName(known(n), locale));
     const entryIds = [m.side_a_registration_id, m.side_b_registration_id].filter((x): x is string => Boolean(x));
     const place = spot?.place || (m.court_or_table ?? "");
@@ -245,6 +252,8 @@ export function matchRows(source: RowSource, tracks: readonly ProjectedScheduleT
   // Races that nobody has planned yet (FR-002).
   const races = source.categories
     .filter((c) => c.format === "DIRECT_PODIUM" && !planned.has(c.id) && !hasRows.has(c.id))
+    // A race without anybody is not on, whatever its game says.
+    .filter((c) => c.winners_published || c.registrations_count !== 0)
     .map((c): MatchRow => {
       const { words, ...what } = about(c.id);
       const live = games.get(c.module_id)?.live_status;

@@ -27,6 +27,7 @@ import {
 } from "@/lib/events/sheet-api";
 import { orOffline } from "@/lib/connection";
 import { pick } from "@/lib/pick";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 
 function formatDateTime(iso: string | null | undefined, locale: string): string {
@@ -262,7 +263,7 @@ export function IdentityClaimsPanel({
       {loading ? (
         <div className="space-y-3">
           <div className="h-44 animate-pulse rounded-2xl border border-border bg-secondary/50" />
-          <div className="h-44 animate-pulse rounded-2xl border border-border bg-secondary/50" />
+          <LoadingBox className="h-44 rounded-2xl border border-border bg-secondary/50" />
         </div>
       ) : items.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border bg-card p-8 text-center">
@@ -364,8 +365,8 @@ export function IdentityClaimsPanel({
                 </div>
 
                 {item.verification_note ? (
-                  <div className="space-y-1 rounded-xl border border-indigo-200 bg-indigo-50/70 p-3.5 dark:border-indigo-900 dark:bg-indigo-950/30">
-                    <p className="flex items-center gap-1.5 text-base font-semibold text-indigo-950 dark:text-indigo-200">
+                  <div className="space-y-1 rounded-xl border border-stone-200 bg-stone-50/70 p-3.5 dark:border-stone-900 dark:bg-stone-950/30">
+                    <p className="flex items-center gap-1.5 text-base font-semibold text-stone-950 dark:text-stone-200">
                       <Shield className="h-4 w-4 shrink-0" aria-hidden="true" />
                       <span>{t("verificationNoteLabel")}</span>
                     </p>

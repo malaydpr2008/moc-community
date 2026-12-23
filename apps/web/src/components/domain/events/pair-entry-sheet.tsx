@@ -14,6 +14,7 @@ import {
 import { createCategoryPair } from "@/lib/events/api";
 import type { EntryPerson } from "@/lib/entries";
 import { cn } from "@/lib/utils";
+import { plainError } from "@/lib/connection";
 
 type RegistrationWarning = { code: string; genders?: string[] };
 
@@ -164,7 +165,7 @@ export function PairEntrySheet({
     const res = await createCategoryPair(categoryId, payload);
     setBusy(false);
     if (!res.ok || !res.data) {
-      setError(res.status === 409 ? t("alreadyEntered") : res.error || t("saveError"));
+      setError(res.status === 409 ? t("alreadyEntered") : plainError(res) || t("saveError"));
       return;
     }
     if (res.data.misfits.length > 0) {

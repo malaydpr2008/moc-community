@@ -12,6 +12,7 @@ import { useRouter } from "@/i18n/routing";
 import { fetchFestivals } from "@/lib/events/api";
 import { deleteEvent, previewEventDelete } from "@/lib/events/clean-up-api";
 import { pickField } from "@/lib/pick";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 /** ADR 0011: an event with everything under it, such as a testing event; Admins only. */
 export default function DeleteEventPage() {
@@ -30,7 +31,9 @@ export default function DeleteEventPage() {
 
   React.useEffect(() => {
     if (!session.is_global_admin) return;
-    void fetchFestivals(true).then((res) => setEvent(res.data?.find((f) => f.slug === slug) ?? null));
+    void fetchFestivals(true).then((res) => {
+      if (res.ok && res.data) setEvent(res.data.find((f) => f.slug === slug) ?? null);
+    });
   }, [session.is_global_admin, slug]);
 
   const load = React.useCallback(() => previewEventDelete(slug), [slug]);
@@ -38,7 +41,7 @@ export default function DeleteEventPage() {
 
   if (isLoading || !session.authenticated) return null;
   if (!session.is_global_admin) return <p>{t("adminsOnly")}</p>;
-  if (event === undefined) return <div className="h-64 animate-pulse rounded-xl bg-secondary" />;
+  if (event === undefined) return <LoadingBox className="h-64 rounded-xl bg-secondary" />;
 
   return (
     <div className="max-w-2xl space-y-6 text-base">

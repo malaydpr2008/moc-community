@@ -14,6 +14,7 @@ import { askForMatch, fetchMyScoring, giveUpMatch } from "@/lib/events/control-a
 import { timeInWords } from "@/lib/events/event-home";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 const CARD = "space-y-3 rounded-xl border border-border bg-card p-3.5";
 const FEW = 5;
@@ -80,7 +81,7 @@ export function MyScoringBox({ slug }: { slug: string }) {
       {t(`problem.${problem}`)}
     </p>
   );
-  if (!data) return problemBox || <div aria-busy="true" className="h-24 animate-pulse rounded-xl bg-secondary" />;
+  if (!data) return problemBox || <LoadingBox className="h-24 rounded-xl bg-secondary" />;
   if (!data.approved && data.mine.length === 0) return null;
   const free = all ? data.free : data.free.slice(0, FEW);
 

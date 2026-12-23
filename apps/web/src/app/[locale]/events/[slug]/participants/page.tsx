@@ -5,6 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { ParticipantsPage } from "@/components/domain/event-site/participants-page";
 import { EventFeedbackSection } from "@/components/domain/events/event-feedback-section";
 import { buildFestivalMetadata } from "@/lib/seo/metadata";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 export async function generateMetadata({
   params,
@@ -20,7 +21,7 @@ export default async function EventParticipantsPage({ params }: { params: Promis
   const { slug } = await params;
   return (
     <div className="space-y-10">
-      <React.Suspense fallback={<div className="h-96 animate-pulse rounded-xl bg-secondary" />}>
+      <React.Suspense fallback={<LoadingBox className="h-96 rounded-xl bg-secondary" />}>
         <ParticipantsPage slug={slug} />
       </React.Suspense>
       <EventFeedbackSection festivalSlug={slug} />

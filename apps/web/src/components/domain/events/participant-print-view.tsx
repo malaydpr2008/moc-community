@@ -34,6 +34,8 @@ import {
 } from "@/lib/events/sheet-api";
 import { getMeta } from "@/lib/offline/sync-client";
 import { cn } from "@/lib/utils";
+import { plainError } from "@/lib/connection";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 function publicSheetCacheKey(festivalSlug: string): string {
   return `participant_sheet_public:${festivalSlug}:*:*`;
@@ -210,10 +212,10 @@ export function ParticipantPrintView({
           res.status === 0 ||
           res.status >= 500)
       ) {
-        await tryPublicOfflineFallback(res.error || t("loadError"));
+        await tryPublicOfflineFallback(plainError(res) || t("loadError"));
         return;
       }
-      setError(res.error || t("loadError"));
+      setError(plainError(res) || t("loadError"));
     } catch {
       await tryPublicOfflineFallback(t("loadError"));
     } finally {
@@ -285,7 +287,7 @@ export function ParticipantPrintView({
     return (
       <div className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
         <div className="h-12 animate-pulse rounded-xl bg-secondary/60" />
-        <div className="h-64 animate-pulse rounded-xl bg-secondary/40" />
+        <LoadingBox className="h-64 rounded-xl bg-secondary/40" />
         <p className="text-base text-muted-foreground">{t("loading")}</p>
       </div>
     );

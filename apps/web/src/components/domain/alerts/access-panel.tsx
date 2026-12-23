@@ -16,6 +16,7 @@ import { decideVolunteers, switchControls } from "@/lib/events/volunteer-api";
 import { controlsFor } from "@/lib/events/volunteers";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 const AREAS: EventAdminArea[] = ["PEOPLE", "GAMES", "STAGE"];
 const SMALL: readonly string[] = RIGHT_GROUPS[0].rights;
@@ -226,7 +227,7 @@ export function AccessPanel({ slug, onGo }: { slug: string; onGo: () => void }) 
       <SearchBox label={t("search")} value={text} onChange={setText} />
       {said && <Said text={said} />}
       {trouble}
-      {!data && !problem && <div aria-busy="true" className="h-40 animate-pulse rounded-xl bg-secondary" />}
+      {!data && !problem && <LoadingBox className="h-40 rounded-xl bg-secondary" />}
       {data && data.waiting.length > 0 && (
         <section className="space-y-2">
           <h3 className="text-[17px] font-bold">{t("waiting", { count: data.waiting.length })}</h3>

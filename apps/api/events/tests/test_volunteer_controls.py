@@ -254,3 +254,32 @@ def test_the_stage_list_shows_only_the_stage_and_takes_a_new_order(event, boss) 
     assert chief.get(listed).status_code == 200
     assert chief.put(queue, order, format="json").status_code == 200
     assert chief.put(queue, {"calling_queue_locked": True}, format="json").status_code == 403
+
+
+def test_the_stage_list_fills_itself_from_the_entries(event, boss) -> None:  # noqa: ANN001
+    game = make_game(event, "Songs", template_type="JUDGE_RUBRIC")
+    group = m.EventCategory.objects.create(module=game, name="Solo")
+    asha, bela, chand = make_entries(group, 3)
+    queue = f"/api/v1/categories/{group.pk}/calling-queue/"
+    phone, meera = volunteer(event, "Meera", ("STAGE",))
+    assert phone.post(queue).status_code == 403
+    switch(boss[0], meera, ["STAGE"])
+
+    def fill(client: Any) -> tuple[int, int, set[str]]:
+        body = client.post(queue).json()
+        return body["added"], body["waiting"], {p["registration_id"] for p in body["performances"]}
+
+    everybody = {str(r.pk) for r in (asha, bela, chand)}
+    assert fill(phone) == (3, 0, everybody)
+    assert fill(phone) == (0, 0, everybody)
+    filled = HistoryEntry.objects.filter(action="event.stage_list.filled")
+    assert [h.changes for h in filled] == [{"added": 3, "taken_off": 0}]
+    # Who took their name off leaves the list, but not once they were on stage.
+    m.EventRegistration.objects.filter(pk__in=[bela.pk, chand.pk]).update(status="WITHDRAWN")
+    m.PerformanceEntry.objects.filter(registration=chand).update(status="COMPLETED")
+    assert fill(phone) == (0, 0, {str(asha.pk), str(chand.pk)})
+    # A locked order stays as it is and says who is waiting.
+    m.EventCategory.objects.filter(pk=group.pk).update(calling_queue_locked=True)
+    make_entries(group, 1)
+    added, waiting, listed = fill(phone)
+    assert (added, waiting, len(listed)) == (0, 1, 2)

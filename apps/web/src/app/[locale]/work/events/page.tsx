@@ -10,6 +10,7 @@ import { Link } from "@/i18n/routing";
 import { fetchFestivals } from "@/lib/events/api";
 import { pickField } from "@/lib/pick";
 import { manageScope } from "@/lib/roles";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 /** Spec 011 Part D: the events I run; drafts open the helper at their step, others the dashboard. */
 export default function WorkEventsPage() {
@@ -23,7 +24,8 @@ export default function WorkEventsPage() {
   useEffect(() => {
     if (!session.authenticated) return;
     void fetchFestivals(true).then((res) => {
-      const all = res.ok && res.data ? res.data : [];
+      if (!res.ok || !res.data) return; // "No events" would be wrong; the grey box says it takes long.
+      const all = res.data;
       setEvents(
         all.filter((f) => !f.is_casual_bucket && !f.is_practice && (scope.all || scope.eventIds.includes(f.id))),
       );
@@ -57,7 +59,7 @@ export default function WorkEventsPage() {
       </div>
 
       {events === null ? (
-        <div className="h-24 animate-pulse rounded-xl bg-muted" />
+        <LoadingBox className="h-24 rounded-xl bg-muted" />
       ) : events.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
           {t("noEvents")}

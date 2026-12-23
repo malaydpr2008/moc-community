@@ -10,7 +10,7 @@ from typing import Any
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Prefetch, Q
+from django.db.models import Count, Prefetch, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -135,6 +135,7 @@ from events.serializers import (
     SetActivitiesSerializer,
     SetGroupsSerializer,
     SetupResultSerializer,
+    StageListFilledSerializer,
     StandingsRowSerializer,
     UnpublishWinnersResponseSerializer,
     WinnersPageSerializer,
@@ -179,6 +180,7 @@ from events.services.casual import create_casual_match, get_or_create_casual_fes
 from events.services.cultural import (
     WINNERS_PUBLISHED_LOCK_MESSAGE,
     CallingQueueError,
+    bring_entries_to_stage,
     build_cultural_results_summary,
     calling_queue_live_slots,
     configure_calling_queue,
@@ -209,6 +211,7 @@ from events.services.library import find_activity, module_values
 from events.services.live import _MATCH_RELATED, cached_feed, match_item, notice_item
 from events.services.live_guard import LiveGuardError, assert_activity_editable
 from events.services.live_score import live_summary
+from events.services.loading import with_groups, with_numbers
 from events.services.participant_sheet import has_active_registration_conflict
 from events.services.rally import may_go_live
 from events.services.schedule import mark_linked_blocks_completed
@@ -345,9 +348,7 @@ class FestivalDetailView(APIView):
             Festival.objects.prefetch_related(
                 Prefetch(
                     "modules",
-                    queryset=ActivityModule.objects.select_related(
-                        "activity_type"
-                    ).prefetch_related("categories"),
+                    queryset=with_groups(ActivityModule.objects.all()),
                 )
             ),
             slug=slug,
@@ -482,14 +483,12 @@ class FestivalOfflineBundleView(APIView):
         if not can_view_festival(_request_profile(request), festival):
             return Response({"detail": "Festival not found."}, status=status.HTTP_404_NOT_FOUND)
 
-        modules = list(
-            festival.modules.select_related("activity_type").prefetch_related("categories").all()
-        )
-        categories = list(EventCategory.objects.filter(module__festival=festival))
+        modules = list(with_groups(festival.modules.all()))
+        categories = list(with_numbers(EventCategory.objects.filter(module__festival=festival)))
         registrations = list(
             EventRegistration.objects.filter(category__module__festival=festival)
-            .select_related("member", "team")
-            .prefetch_related("team__members__member")
+            .select_related("member", "team__lasting_team__game", "category__module")
+            .prefetch_related("team__members__member", "performance_entries__category")
         )
         matches = list(
             Match.objects.filter(category__module__festival=festival)
@@ -2435,20 +2434,28 @@ class WorkAssignmentsView(APIView):
                 module__template_type=ActivityModule.TemplateType.JUDGE_RUBRIC,
             )
             .select_related("module__festival")
-            .order_by("-module__festival__start_date", "module__display_order", "name")
+            .annotate(
+                n_performances=Count("performances", distinct=True),
+                n_scored=Count(
+                    "performances__judge_scores",
+                    filter=Q(
+                        performances__judge_scores__judge_member=profile,
+                        performances__judge_scores__is_submitted=True,
+                    ),
+                    distinct=True,
+                ),
+            )
+            .order_by("-module__festival__start_date", "module__display_order", "name", "id")
         )
         if hide_practice:
             cultural_categories = cultural_categories.filter(module__festival__is_practice=False)
         assigned_cultural: list[dict] = []
+        may_judge: dict[Any, bool] = {}
         for cat in cultural_categories:
-            if not can_judge_module(profile, cat.module):
+            if cat.module_id not in may_judge:
+                may_judge[cat.module_id] = can_judge_module(profile, cat.module)
+            if not may_judge[cat.module_id]:
                 continue
-            total_perfs = cat.performances.count()
-            scored_count = JudgeScore.objects.filter(
-                entry__category=cat,
-                judge_member=profile,
-                is_submitted=True,
-            ).count()
             assigned_cultural.append(
                 {
                     "category_id": cat.id,
@@ -2463,14 +2470,16 @@ class WorkAssignmentsView(APIView):
                     "festival_title": cat.module.festival.title,
                     "festival_title_hi": cat.module.festival.title_hi,
                     "winners_published": cat.winners_published,
-                    "scored_count": scored_count,
-                    "total_performances_count": total_perfs,
+                    "scored_count": cat.n_scored,
+                    "total_performances_count": cat.n_performances,
                 }
             )
 
         return Response(
             {
-                "festivals": FestivalListSerializer(festivals, many=True).data,
+                "festivals": FestivalListSerializer(
+                    festivals.select_related("event_type").prefetch_related("modules"), many=True
+                ).data,
                 "matches": MatchPublicSerializer(
                     matches, many=True, context={"request": request}
                 ).data,
@@ -2734,6 +2743,42 @@ class CategoryCallingQueueView(APIView):
 
     permission_classes = [IsAuthenticatedMember]
 
+    @staticmethod
+    def _keeps_order(profile: MemberProfile | None, event_id: Any) -> bool:
+        """Spec 055: whoever keeps the stage list changes the order, and nothing else of it."""
+        return has_control(profile, RoleAssignment.Role.STAGE, event_id) or bool(
+            event_admin_phase(profile, event_id)
+        )
+
+    @extend_schema(
+        operation_id="bringEntriesToStage",
+        summary="Fit the stage list to the entries, for whoever keeps the order",
+        tags=["Cultural"],
+        request=None,
+        responses={200: StageListFilledSerializer},
+    )
+    def post(self, request: Request, category_id: str) -> Response:
+        category = get_object_or_404(
+            EventCategory.objects.select_related("module__festival"), pk=category_id
+        )
+        profile = _request_profile(request)
+        event_id = category.module.festival_id
+        if not (can_manage_festival(profile, event_id) or self._keeps_order(profile, event_id)):
+            return Response(
+                {"detail": "Only people who keep the stage list can fill it."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        added, waiting, entries = bring_entries_to_stage(category, actor=profile)
+        return Response(
+            {
+                "added": added,
+                "waiting": waiting,
+                "performances": PerformanceEntrySerializer(
+                    entries, many=True, context={"request": request}
+                ).data,
+            }
+        )
+
     @extend_schema(
         operation_id="configureCategoryCallingQueue",
         summary="Configure, reorder, and lock/unlock a category's Stage Calling Queue",
@@ -2748,13 +2793,8 @@ class CategoryCallingQueueView(APIView):
         )
         profile = _request_profile(request)
         manages = can_manage_festival(profile, category.module.festival_id)
-        # Spec 055: whoever keeps the stage list changes the order, and nothing else of the queue.
         only_order = isinstance(request.data, dict) and set(request.data) == {"ordered_entry_ids"}
-        event_id = category.module.festival_id
-        keeps = only_order and (
-            has_control(profile, RoleAssignment.Role.STAGE, event_id)
-            or bool(event_admin_phase(profile, event_id))
-        )
+        keeps = only_order and self._keeps_order(profile, category.module.festival_id)
         if not (manages or keeps):
             return Response(
                 {"detail": "Only Festival Organizers or Admins can configure the calling queue."},
@@ -3191,16 +3231,20 @@ class HomeView(APIView):
     )
     def get(self, request: Request) -> Response:
         on = today()
-        public = Festival.objects.filter(is_published=True, is_casual_bucket=False)
+        public = (
+            Festival.objects.filter(is_published=True, is_casual_bucket=False)
+            .select_related("event_type")
+            .prefetch_related("modules")
+        )
         live_now = (
             public.filter(start_date__lte=on)
             .filter(Q(end_date__gte=on) | Q(end_date__isnull=True, start_date=on))
-            .order_by("start_date")
+            .order_by("start_date", "slug")
         )
-        upcoming = public.filter(start_date__gt=on).order_by("start_date")[:3]
+        upcoming = public.filter(start_date__gt=on).order_by("start_date", "slug")[:3]
         finished = public.filter(
             Q(end_date__lt=on) | Q(end_date__isnull=True, start_date__lt=on)
-        ).order_by("-start_date")[:3]
+        ).order_by("-start_date", "slug")[:3]
         ctx = {"request": request}
         payload = {
             "current": _current_payload(request),

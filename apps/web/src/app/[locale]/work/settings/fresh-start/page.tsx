@@ -12,6 +12,7 @@ import { useRouter } from "@/i18n/routing";
 import { fetchFestivals } from "@/lib/events/api";
 import { type FreshStartChoice, freshStart, previewFreshStart } from "@/lib/events/clean-up-api";
 import { pickField } from "@/lib/pick";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 /** ADR 0011: everything goes except one event, its games, and everyone who signed up (ADR 0018); Admins only. */
 export default function FreshStartPage() {
@@ -29,7 +30,8 @@ export default function FreshStartPage() {
   React.useEffect(() => {
     if (!session.is_global_admin) return;
     void fetchFestivals(true).then((res) => {
-      const found = (res.ok && res.data ? res.data : []).filter((f) => !f.is_casual_bucket && !f.is_practice);
+      if (!res.ok || !res.data) return;
+      const found = res.data.filter((f) => !f.is_casual_bucket && !f.is_practice);
       setEvents(found);
       const main = found.find((f) => f.is_current) ?? found.find((f) => f.is_published) ?? found[0];
       if (main?.slug) setChoice((c) => ({ ...c, keep: main.slug ?? "" }));
@@ -44,7 +46,7 @@ export default function FreshStartPage() {
 
   if (isLoading || !session.authenticated) return null;
   if (!session.is_global_admin) return <p>{t("adminsOnly")}</p>;
-  if (!events) return <div className="h-64 animate-pulse rounded-xl bg-secondary" />;
+  if (!events) return <LoadingBox className="h-64 rounded-xl bg-secondary" />;
   const kept = events.find((f) => f.slug === choice.keep);
 
   const alsoGames = (

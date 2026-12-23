@@ -54,6 +54,9 @@ const ONLY_ONE_THING = [
   "TRUSTED_WRITER",
 ];
 
+/** Finished matches are corrected in the event; here only what still has to be played. */
+const waits = (m: LocalMatchRecord) => m.status === "SCHEDULED" || m.status === "IN_PROGRESS";
+
 /** Spec 022 US5 / FR-011: focused 3-area Workspace for a 1–2 person organizing team. */
 export default function WorkspacePage() {
   const t = useTranslations("work");
@@ -63,7 +66,7 @@ export default function WorkspacePage() {
   const tPractice = useTranslations("practice");
   const locale = useLocale();
   const tCultural = useTranslations("cultural");
-  const tDirectPodium = useTranslations("directPodium");
+  const tStatus = useTranslations("events.matchStatus");
   const tQueue = useTranslations("callingQueue");
   const tp = useTranslations("people");
   const router = useRouter();
@@ -72,9 +75,6 @@ export default function WorkspacePage() {
   const { openConflictsCount } = useSync();
   const [matches, setMatches] = React.useState<LocalMatchRecord[]>([]);
   const [culturalCats, setCulturalCats] = React.useState<AssignedCulturalCategory[]>([]);
-  const [directPodiumCats, setDirectPodiumCats] = React.useState<
-    Array<{ id: string; name: string; name_hi: string; module_id: string; module_name: string; module_name_hi: string }>
-  >([]);
   const [assignedFestivals, setAssignedFestivals] = React.useState<
     Array<{ slug: string; title: string; title_hi: string }>
   >([]);
@@ -97,35 +97,13 @@ export default function WorkspacePage() {
       .filter((m) => !m.is_casual && !m.score_payload?.bye && (!practice || m.festival_id !== practice.id))
       .toArray();
     if (cached.length > 0) {
-      setMatches(cached.slice(0, 20));
-    }
-    const cachedPodiumCats = await localDb.categories
-      .filter((c) => c.format === "DIRECT_PODIUM")
-      .toArray()
-      .catch(() => []);
-    if (cachedPodiumCats.length > 0) {
-      const modIds = Array.from(new Set(cachedPodiumCats.map((c) => c.module_id)));
-      const mods = await localDb.modules.where("id").anyOf(modIds).toArray().catch(() => []);
-      const modById = new Map(mods.map((m) => [m.id, m]));
-      setDirectPodiumCats(
-        cachedPodiumCats.filter((c) => !practice || modById.get(c.module_id)?.festival_id !== practice.id).map((c) => {
-          const mod = modById.get(c.module_id);
-          return {
-            id: c.id,
-            name: c.name ?? "",
-            name_hi: c.name_hi ?? "",
-            module_id: c.module_id,
-            module_name: mod?.name ?? "",
-            module_name_hi: mod?.name_hi ?? "",
-          };
-        }),
-      );
+      setMatches(cached.filter(waits).slice(0, 20));
     }
     const res = await fetchWorkAssignments();
     if (res.ok && res.data) {
       const list = (res.data.matches ?? []) as unknown as LocalMatchRecord[];
       const cats = res.data.assigned_cultural_categories ?? [];
-      setMatches(list);
+      setMatches(list.filter(waits));
       setCulturalCats(cats);
       const festMap = new Map<string, { slug: string; title: string; title_hi: string }>();
       setPracticeSlug(res.data.festivals?.find((f) => f.is_practice)?.slug ?? null);
@@ -179,9 +157,12 @@ export default function WorkspacePage() {
     return (
       <Card className="mx-auto max-w-lg text-center">
         <CardHeader className="items-center">
-          <ShieldAlert className="h-10 w-10 text-destructive" />
+          <ShieldAlert className="h-10 w-10 text-muted-foreground" aria-hidden="true" />
           <CardTitle className="pt-2">{t("accessDeniedTitle")}</CardTitle>
-          <CardDescription>{t("accessDeniedBody")}</CardDescription>
+          <CardDescription className="text-base">{t("accessDeniedBody")}</CardDescription>
+          <Link href="/" className="mt-2 inline-flex min-h-12 items-center rounded-[10px] bg-primary px-5 font-bold text-primary-foreground">
+            {t("toEvent")}
+          </Link>
         </CardHeader>
       </Card>
     );
@@ -315,6 +296,13 @@ export default function WorkspacePage() {
           {worksInControl(session.profile?.roles, false, null) && <ControlLinks slug={mainEvent.slug} large />}
           {runsEvent && <VolunteersLink slug={mainEvent.slug} />}
           <NewsLink slug={mainEvent.slug} />
+          {!onlyEditor && (
+            <WorkRow
+              href={`/work/events/${mainEvent.slug}/paperwork`}
+              icon={<Printer className="h-4 w-4" />}
+              label={tSimple("printPaperworkPack")}
+            />
+          )}
         </div>
       )}
 
@@ -323,71 +311,11 @@ export default function WorkspacePage() {
         <WorkRow href={`/work/events/${practiceSlug}/control`} icon={<SlidersHorizontal className="h-4 w-4" />} label={tPractice("title")} />
       )}
 
-      {/* Assigned Cultural Judging List */}
-      {directPodiumCats.length > 0 && (
+      {/* For judges and scorers. Whoever runs an event finds the same inside the event and in Control. */}
+      {!canManageEvents && culturalCats.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center gap-2">
-            <Trophy className="h-5 w-5 text-amber-600" aria-hidden="true" />
-            <h2 className="font-heading text-lg font-bold">{tDirectPodium("sectionTitle")}</h2>
-          </div>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {directPodiumCats.map((dp) => (
-              <div
-                key={dp.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-card p-4 shadow-xs dark:border-amber-900"
-              >
-                <div className="min-w-0">
-                  {dp.module_name && (
-                    <div className="truncate text-sm font-semibold text-amber-700 dark:text-amber-300">
-                      {pickField(locale, dp, "module_name")}
-                    </div>
-                  )}
-                  <div className="mt-0.5 truncate text-base font-bold text-foreground">
-                    {pickField(locale, dp, "name")}
-                  </div>
-                </div>
-                <Button asChild size="sm" className="min-h-12 text-base">
-                  <Link href={`/work/podium/${dp.id}`}>{tDirectPodium("openScorer")}</Link>
-                </Button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {paperworkFestivals.length > 0 && !onlyEditor && (!canManageEvents || paperworkFestivals.length > 1) && (
-        <section className="space-y-3 rounded-2xl border border-primary/30 bg-card p-4">
-          <div className="space-y-1">
-            <h2 className="flex items-center gap-2 font-heading text-lg font-bold text-foreground">
-              <Printer className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
-              <span>{tSimple("paperworkSectionTitle")}</span>
-            </h2>
-            <p className="text-base text-muted-foreground">{tSimple("paperworkSectionDesc")}</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {paperworkFestivals.map((f) => (
-              <Button
-                key={f.slug}
-                asChild
-                variant="outline"
-                className="min-h-12 max-w-full border-primary/50 text-base font-semibold text-primary hover:bg-primary/10"
-              >
-                <Link href={`/work/events/${f.slug}/paperwork`}>
-                  <Printer className="h-5 w-5 shrink-0" aria-hidden="true" />
-                  <span className="truncate">
-                    {tSimple("printPaperworkPack")} · {pickField(locale, f, "title")}
-                  </span>
-                </Link>
-              </Button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {culturalCats.length > 0 && (
-        <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <Mic2 className="h-5 w-5 text-indigo-600" />
+            <Mic2 className="h-5 w-5 text-muted-foreground" />
             <h2 className="font-heading text-lg font-bold">{tCultural("judgeWorkspaceTitle")}</h2>
           </div>
 
@@ -395,10 +323,10 @@ export default function WorkspacePage() {
             {culturalCats.map((cc) => (
               <div
                 key={cc.category_id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-200 bg-card p-4 shadow-xs dark:border-indigo-900"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 shadow-xs"
               >
                 <div className="min-w-0">
-                  <div className="truncate text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+                  <div className="truncate text-xs font-semibold text-foreground">
                     {pickField(locale, cc, "festival_title")} · {pickField(locale, cc, "module_name")}
                   </div>
                   <div className="mt-1 truncate text-base font-bold text-foreground">
@@ -422,7 +350,7 @@ export default function WorkspacePage() {
                   <Button asChild size="sm" variant="outline" className="min-h-12 text-base">
                     <Link href={`/work/stage/${cc.category_id}`}>{tQueue("openPanel")}</Link>
                   </Button>
-                  <Button asChild size="sm" className="min-h-12 bg-indigo-600 hover:bg-indigo-700">
+                  <Button asChild size="sm" className="min-h-12 bg-foreground text-background hover:opacity-90">
                     <Link href={`/work/judge/${cc.category_id}`}>{tCultural("openJudgeSheet")}</Link>
                   </Button>
                 </div>
@@ -433,7 +361,7 @@ export default function WorkspacePage() {
       )}
 
       {/* Assigned Matches Quick-Result / Scoreboard List */}
-      {matches.length > 0 && (
+      {!canManageEvents && matches.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <Trophy className="h-5 w-5 text-primary" />
@@ -455,7 +383,7 @@ export default function WorkspacePage() {
                     {sideName(m.side_a_name, locale)} vs {sideName(m.side_b_name, locale)}
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-                    {String(m.score_payload?.summary ?? m.status)}
+                    {m.score_payload?.summary ? String(m.score_payload.summary) : tStatus(m.status)}
                   </div>
                 </div>
                 {usesRally(m) ? (

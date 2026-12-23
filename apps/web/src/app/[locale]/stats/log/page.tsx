@@ -13,6 +13,7 @@ import { type ActivityType, casualGames, readCasualList, saveCasualList } from "
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 import { enqueueMatchMutation, generateUuidV4 } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
+import { plainError } from "@/lib/connection";
 
 export default function NewCasualMatchPage() {
   const t = useTranslations("casual");
@@ -114,7 +115,7 @@ export default function NewCasualMatchPage() {
           return;
         }
         if (res.status >= 400 && res.status < 500) {
-          setError(res.error || t("saveFailed"));
+          setError(plainError(res) || t("saveFailed"));
           return;
         }
       }

@@ -12,6 +12,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
 import { useSync } from "@/components/domain/sync-provider";
+import { eventState } from "@/lib/events/dates";
 import { fetchVerificationSummary } from "@/lib/events/intake-api";
 import { setFestivalRegistrationState } from "@/lib/events/ops-api";
 import { localDb } from "@/lib/offline/db";
@@ -40,6 +41,8 @@ export interface EventLifecycleBarProps {
     is_published?: boolean;
     public_intake_open?: boolean;
     version?: number;
+    start_date?: string | null;
+    end_date?: string | null;
     max_sports_per_person?: number | null;
     max_cultural_per_person?: number | null;
     max_total_per_person?: number | null;
@@ -52,6 +55,12 @@ export interface EventLifecycleBarProps {
 
 function resolveStageIndex(festival: EventLifecycleBarProps["festival"]): number {
   const status = (festival.status ?? "").toUpperCase();
+  // The days say when it is live and when it is over: nobody has to press anything for that.
+  if (status !== "DRAFT" && festival.is_published && festival.start_date) {
+    const state = eventState(festival.start_date, festival.end_date ?? festival.start_date);
+    if (state.kind === "live") return 3;
+    if (state.kind === "finished") return 4;
+  }
   const idx = STAGES.indexOf(status as StageKey);
   if (idx >= 0) return idx;
   if (festival.public_intake_open) return 1;

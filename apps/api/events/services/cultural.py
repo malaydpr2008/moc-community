@@ -25,6 +25,7 @@ from events.services.templates import compute_judge_total_score
 
 WINNERS_PUBLISHED_LOCK_MESSAGE = "Winners already published — ask Organizer to re-open judging."
 _UNSET: Any = object()
+ON_STAGE = (EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN)
 
 
 class CallingQueueError(Exception):
@@ -60,6 +61,53 @@ def calling_queue_live_slots(category: EventCategory) -> tuple[int | None, int |
 
 
 @transaction.atomic
+def bring_entries_to_stage(
+    category: EventCategory, *, actor: MemberProfile | None
+) -> tuple[int, int, list[PerformanceEntry]]:
+    """Fit the stage list to the entries: (added, still waiting, the list).
+
+    Runs when somebody who keeps the order opens the stage page, so nobody has to build the list
+    by hand. A locked order never changes: people entered later are only counted.
+    """
+    group = EventCategory.objects.select_for_update().get(pk=category.pk)
+    waiting = (
+        EventRegistration.objects.filter(category=group, status__in=ON_STAGE)
+        .exclude(performance_entries__category=group)
+        .count()
+    )
+    added = 0
+    if not group.calling_queue_locked:
+        gone, _ = (
+            PerformanceEntry.objects.filter(
+                category=group,
+                status=PerformanceEntry.Status.SCHEDULED,
+                judge_scores__isnull=True,
+            )
+            .exclude(registration__status__in=ON_STAGE)
+            .delete()
+        )
+        if waiting:
+            added, _ = populate_category_lineup(group)
+            waiting = 0
+        if added or gone:
+            record(
+                actor,
+                "event.stage_list.filled",
+                "category",
+                group.pk,
+                group.display_name,
+                {"added": added, "taken_off": gone},
+            )
+    entries = list(
+        PerformanceEntry.objects.filter(category=group)
+        .select_related("registration__member", "registration__team")
+        .prefetch_related("judge_scores")
+        .order_by("order_number", "created_at")
+    )
+    return added, waiting, entries
+
+
+@transaction.atomic
 def populate_category_lineup(category: EventCategory) -> tuple[int, list[PerformanceEntry]]:
     """Create PerformanceEntry rows for active registrations not yet in the lineup."""
     locked_cat = EventCategory.objects.select_for_update().get(pk=category.pk)
@@ -82,10 +130,7 @@ def populate_category_lineup(category: EventCategory) -> tuple[int, list[Perform
     active_regs = (
         EventRegistration.objects.filter(
             category=category,
-            status__in=[
-                EventRegistration.Status.REGISTERED,
-                EventRegistration.Status.CHECKED_IN,
-            ],
+            status__in=ON_STAGE,
         )
         .exclude(id__in=existing_reg_ids)
         .select_related("member", "team")

@@ -14,6 +14,7 @@ import { Link, useRouter } from "@/i18n/routing";
 import { useAuth } from "@/components/domain/auth-provider";
 import { useSync } from "@/components/domain/sync-provider";
 import { generateLocalClaimCode } from "@/lib/offline/claim-code";
+import { orOffline, plainError } from "@/lib/connection";
 import { fetchFestivals } from "@/lib/events/api";
 import { localDb } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
@@ -26,6 +27,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 
+/** A phone cannot draw thousands of cards at once. */
+const PAGE = 40;
+
 export default function WorkMembersPage() {
   const t = useTranslations("work");
   const tProfile = useTranslations("profile");
@@ -37,7 +41,16 @@ export default function WorkMembersPage() {
   const [guestsOnly, setGuestsOnly] = React.useState<ScorerGuest[]>([]);
   const [isAdminOrOrg, setIsAdminOrOrg] = React.useState(false);
 
+  const [typed, setTyped] = React.useState("");
   const [query, setQuery] = React.useState("");
+  const [shown, setShown] = React.useState(PAGE);
+  const [joining, setJoining] = React.useState<string | null>(null);
+  const asked = React.useRef(0);
+  React.useEffect(() => {
+    const timer = setTimeout(() => setQuery(typed), 300);
+    return () => clearTimeout(timer);
+  }, [typed]);
+  React.useEffect(() => setShown(PAGE), [query]);
   const [kind, setKind] = React.useState<"all" | "member" | "guest">("all");
 
   // Guest creation form
@@ -83,24 +96,30 @@ export default function WorkMembersPage() {
     const params = new URLSearchParams();
     if (query.trim()) params.set("q", query.trim());
     if (kind !== "all") params.set("kind", kind);
-    const adminRes = await apiFetch<AdminMemberProfile[]>(
+    const mine = ++asked.current;
+    const adminRes = await orOffline(apiFetch<AdminMemberProfile[]>(
       `/api/v1/admin/members/?${params.toString()}`,
-    );
+    ));
+    if (mine !== asked.current) return; // A newer search is on its way.
+    if (adminRes.status === 0 || adminRes.status >= 500) {
+      setError(tm("needsInternet"));
+      return;
+    }
     if (adminRes.ok && adminRes.data) {
       setIsAdminOrOrg(true);
       setMembers(adminRes.data);
       if (session.is_global_admin) {
-        const gone = await apiFetch<AdminMemberProfile[]>("/api/v1/admin/members/?deleted=1");
+        const gone = await orOffline(apiFetch<AdminMemberProfile[]>("/api/v1/admin/members/?deleted=1"));
         setDeletedCards(gone.ok && gone.data ? gone.data : []);
       }
       return;
     }
     setIsAdminOrOrg(false);
-    const guestRes = await apiFetch<ScorerGuest[]>("/api/v1/guests/");
+    const guestRes = await orOffline(apiFetch<ScorerGuest[]>("/api/v1/guests/"));
     if (guestRes.ok && guestRes.data) {
       setGuestsOnly(guestRes.data);
     }
-  }, [session.authenticated, session.has_workspace_access, session.is_global_admin, isOnline, query, kind]);
+  }, [session.authenticated, session.has_workspace_access, session.is_global_admin, isOnline, query, kind, tm]);
 
   React.useEffect(() => {
     void loadData();
@@ -108,7 +127,7 @@ export default function WorkMembersPage() {
 
   const sendDelete = React.useCallback(async (id: string) => {
     const res = await apiFetch(`/api/v1/admin/members/${id}/`, { method: "DELETE" });
-    if (!res.ok) setError(res.error);
+    if (!res.ok) setError(plainError(res));
     setPendingDelete((p) => (p?.id === id ? null : p));
     await loadData();
   }, [loadData]);
@@ -203,7 +222,7 @@ export default function WorkMembersPage() {
 
   const handleRestore = async (id: string) => {
     const res = await apiFetch(`/api/v1/admin/members/${id}/restore/`, { method: "POST" });
-    if (!res.ok) setError(res.error);
+    if (!res.ok) setError(plainError(res));
     await loadData();
   };
 
@@ -218,12 +237,13 @@ export default function WorkMembersPage() {
       body: JSON.stringify({ target_member_id: targetMemberId }),
     });
     if (!res.ok) {
-      setError(res.error);
+      setError(plainError(res));
       return;
     }
     await loadData();
   };
 
+  const listed = members.filter((m) => m.id !== pendingDelete?.id);
   const nonGuestMembers = members.filter((m) => !m.is_guest_profile);
 
   return (
@@ -363,13 +383,13 @@ export default function WorkMembersPage() {
             <div className="relative flex-1 min-w-60">
               <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-muted-foreground" />
               <Input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
                 placeholder={t("searchMembers")}
                 className="pl-9"
               />
             </div>
-            <div className="flex gap-1.5">
+            <div className="flex flex-wrap gap-1.5">
               {(["all", "member", "guest"] as const).map((k) => (
                 <Button
                   key={k}
@@ -389,7 +409,7 @@ export default function WorkMembersPage() {
           </div>
 
           <div className="space-y-3">
-            {members.filter((m) => m.id !== pendingDelete?.id).map((m) => (
+            {listed.slice(0, shown).map((m) => (
               <Card key={m.id}>
                 <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                   <div className="space-y-1">
@@ -433,7 +453,7 @@ export default function WorkMembersPage() {
                     <div className="flex flex-wrap items-center gap-2 sm:justify-end">
                       <Link
                         href={`/work/members/${m.id}`}
-                        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-semibold hover:border-primary"
+                        className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-semibold hover:border-primary"
                       >
                         <Pencil className="h-4 w-4" />
                         {tm("edit")}
@@ -459,7 +479,12 @@ export default function WorkMembersPage() {
 
                   {session.is_global_admin && (
                     <div className="flex flex-wrap items-center gap-2">
-                      {m.is_guest_profile ? (
+                      {m.is_guest_profile && joining !== m.id ? (
+                        <Button type="button" variant="outline" size="sm" onClick={() => setJoining(m.id)}>
+                          <GitMerge className="h-4 w-4" />
+                          {t("mergeIntoMember")}
+                        </Button>
+                      ) : m.is_guest_profile ? (
                         <>
                           <select
                             value={mergeTargets[m.id] || ""}
@@ -497,7 +522,7 @@ export default function WorkMembersPage() {
                       ) : (
                         <Link
                           href={`/work/people?member=${m.id}`}
-                          className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-sm font-semibold hover:border-primary"
+                          className="inline-flex min-h-12 items-center rounded-lg border border-border px-3 text-sm font-semibold hover:border-primary"
                         >
                           {tp("changeRoles")}
                         </Link>
@@ -507,6 +532,11 @@ export default function WorkMembersPage() {
                 </CardContent>
               </Card>
             ))}
+            {listed.length > shown && (
+              <Button type="button" variant="outline" className="min-h-12 w-full text-base" onClick={() => setShown((n) => n + PAGE)}>
+                {t("showMore", { count: Math.min(PAGE, listed.length - shown) })}
+              </Button>
+            )}
           </div>
 
           {session.is_global_admin && deletedCards.length > 0 && (

@@ -17,6 +17,7 @@ import { Do, Go, Nothing, PageHead, PART, Pick, SOFT, Tabs } from "@/components/
 import { DrawEditor } from "@/components/domain/event-desk/draw-editor";
 import { GameMatches } from "@/components/domain/event-desk/game-matches";
 import { GameQuestions } from "@/components/domain/event-desk/game-questions";
+import { JudgedWinners } from "@/components/domain/event-desk/judge-marks";
 import { isStageGame, useEventDesk } from "@/components/domain/event-desk/use-event-desk";
 import { CategoryCombiner } from "@/components/domain/events/category-combiner";
 import { CategoryListPanel, type AlsoPlays } from "@/components/domain/events/category-list-panel";
@@ -174,7 +175,7 @@ function GameSettings({ game, group }: { game: Game; group: EventCategory | unde
         fallbackEntryType={game.entry_kind || "SOLO"}
         onCreated={reload}
       />
-      {group && !isStageGame(game.template_type) && (
+      {group && !isStageGame(game) && (
         <section className="space-y-2">
           <h2 className={PART}>{t("format", { group: pickField(locale, group, "name") })}</h2>
           <fieldset disabled={busy} className="sm:max-w-md">
@@ -221,7 +222,7 @@ export function GamePage() {
   const search = useSearchParams();
   const { slug, festival, groups, may, reload } = useEventDesk();
   const view = readDesk(search);
-  const game = festival?.modules.find((m) => m.slug === view.game);
+  const game = festival?.modules.find((m) => m.slug === view.game || m.id === view.game);
   const group = game?.categories.find((c) => c.id === view.group) ?? game?.categories[0];
   const groupId = group?.id;
 
@@ -251,7 +252,7 @@ export function GamePage() {
     );
   }
 
-  const stage = isStageGame(game.template_type);
+  const stage = isStageGame(game);
   const podium = group?.format === "DIRECT_PODIUM";
   const name = pickField(locale, game, "name");
   const counted = (id: string) => groups.find((g) => g.id === id)?.entries ?? 0;
@@ -310,8 +311,12 @@ export function GamePage() {
           {on === "matches" && <GameMatches key={group.id} game={game} group={group} detail={detail} onChanged={refresh} />}
           {on === "winners" && (
             <div className="space-y-4">
-              <p className="text-muted-foreground">{t(stage || podium ? "winnersNote" : "winnersFromFinal")}</p>
-              <QuickPodiumPanel key={group.id} plain categoryId={group.id} listName={`${name}, ${pickField(locale, group, "name")}`} onChanged={reload} />
+              <p className="text-muted-foreground">{t(stage && game.template_type === "JUDGE_RUBRIC" ? "winnersFromMarks" : stage || podium ? "winnersNote" : "winnersFromFinal")}</p>
+              {stage && game.template_type === "JUDGE_RUBRIC" ? (
+                <JudgedWinners key={group.id} categoryId={group.id} listName={`${name}, ${pickField(locale, group, "name")}`} onChanged={reload} />
+              ) : (
+                <QuickPodiumPanel key={group.id} plain categoryId={group.id} listName={`${name}, ${pickField(locale, group, "name")}`} onChanged={reload} />
+              )}
               <div className="flex flex-wrap gap-2.5">
                 <Go href={`/work/events/${slug}/awards`} icon={Medal}>
                   {t("awards")}

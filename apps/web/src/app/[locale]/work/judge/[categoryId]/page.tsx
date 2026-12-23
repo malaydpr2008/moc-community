@@ -9,6 +9,7 @@ import { useAuth } from "@/components/domain/auth-provider";
 import { JudgeRubricSheet } from "@/components/domain/JudgeRubricSheet";
 import { useSync } from "@/components/domain/sync-provider";
 import { Link } from "@/i18n/routing";
+import { plainError } from "@/lib/connection";
 import { fetchCategoryJudgeSheet } from "@/lib/events/api";
 import { parseRubricConfig } from "@/lib/events/templates";
 import {
@@ -208,7 +209,7 @@ export default function JudgeCategoryPage({ params }: PageProps) {
           );
         } else if (!localCat) {
           setErrorCode("ERROR");
-          setErrorDetail(res.error);
+          setErrorDetail(plainError(res));
         }
       }
 
@@ -366,7 +367,7 @@ export default function JudgeCategoryPage({ params }: PageProps) {
           </p>
           <Link
             href="/work"
-            className="mt-4 inline-flex min-h-12 items-center rounded-lg bg-indigo-600 px-5 text-base font-bold text-white"
+            className="mt-4 inline-flex min-h-12 items-center rounded-lg bg-foreground px-5 text-base font-bold text-background"
           >
             {tWork("backToWork")}
           </Link>
@@ -378,13 +379,13 @@ export default function JudgeCategoryPage({ params }: PageProps) {
   if (errorCode === "NOT_RUBRIC") {
     return (
       <div className="mx-auto max-w-2xl px-4 py-10">
-        <div className="rounded-2xl border border-indigo-200 bg-indigo-50 p-6 text-center dark:border-indigo-900 dark:bg-indigo-950/40">
-          <p className="text-base font-semibold text-indigo-900 dark:text-indigo-200">
+        <div className="rounded-2xl border border-border bg-secondary p-6 text-center">
+          <p className="text-base font-semibold text-foreground">
             {t("notJudgeRubricNotice")}
           </p>
           <Link
             href="/work"
-            className="mt-4 inline-flex min-h-12 items-center rounded-lg bg-indigo-600 px-5 text-base font-bold text-white"
+            className="mt-4 inline-flex min-h-12 items-center rounded-lg bg-foreground px-5 text-base font-bold text-background"
           >
             {tWork("backToWork")}
           </Link>
@@ -410,7 +411,7 @@ export default function JudgeCategoryPage({ params }: PageProps) {
       <div>
         <Link
           href="/work"
-          className="inline-flex min-h-12 items-center text-base font-semibold text-indigo-700 hover:underline dark:text-indigo-300"
+          className="inline-flex min-h-12 items-center text-base font-semibold text-foreground hover:underline"
         >
           ← {tWork("backToWork")}
         </Link>
@@ -431,7 +432,7 @@ export default function JudgeCategoryPage({ params }: PageProps) {
           <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" />
           <div>
             <p className="font-bold">{tLive("overrideBadge")}</p>
-            <p className="text-sm">{nonLiveMessage}</p>
+            <p className="text-base">{nonLiveMessage}</p>
           </div>
         </div>
       )}

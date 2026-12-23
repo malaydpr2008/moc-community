@@ -1,6 +1,8 @@
 /** Client-side mirror of the result styles (scoring templates): validation & summaries.
  * The games themselves are library data (spec 011). */
 
+import { inningsAreOver } from "../final-score.ts";
+
 export type GameTemplateType =
   | "SETS_POINTS"
   | "WIN_DRAW_LOSS"
@@ -149,19 +151,21 @@ export function computeClientScoreSummary(
     let resultText = String(payload.result_text ?? "").trim();
     const maxWickets = Math.max(1, Number(templateConfig.players_per_team ?? 11) - 1);
 
+    // While they still play, the line shows the score and not who would win by it.
+    const over = Boolean(resultText) || inningsAreOver(innings, templateConfig);
     if (innA && innB) {
       if (innA.runs > innB.runs) {
         winnerSide = "A";
-        if (!resultText) resultText = `${sideAName} won by ${innA.runs - innB.runs} runs`;
+        if (!resultText && over) resultText = `${sideAName} won by ${innA.runs - innB.runs} runs`;
       } else if (innB.runs > innA.runs) {
         winnerSide = "B";
-        if (!resultText) {
+        if (!resultText && over) {
           const wktsLeft = Math.max(1, maxWickets - innB.wickets);
           resultText = `${sideBName} won by ${wktsLeft} wickets`;
         }
       } else {
         isDraw = true;
-        if (!resultText) resultText = "Match Tied";
+        if (!resultText && over) resultText = "Match Tied";
       }
     }
     const summary =

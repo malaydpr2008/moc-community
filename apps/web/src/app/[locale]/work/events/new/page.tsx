@@ -70,7 +70,7 @@ export default function NewEventPage() {
     <form onSubmit={(e) => void handleSubmit(e)} className="mx-auto max-w-2xl space-y-5 pb-8">
       <Link
         href="/work/events"
-        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
+        className="inline-flex min-h-12 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />
         {tHelper("backToEvents")}
@@ -102,7 +102,7 @@ export default function NewEventPage() {
                   aria-pressed={typeId === et.id}
                   onClick={() => setTypeId(typeId === et.id ? "" : et.id)}
                   className={cn(
-                    "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold",
+                    "inline-flex min-h-12 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold",
                     typeId === et.id
                       ? "border-primary bg-primary text-primary-foreground"
                       : "border-border bg-background hover:border-primary",

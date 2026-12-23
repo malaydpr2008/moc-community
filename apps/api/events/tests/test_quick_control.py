@@ -456,7 +456,9 @@ def test_only_the_organizer_moves_a_final(event, games, boss) -> None:  # noqa: 
     assert games["final"].scheduled_at in (planned, planned + timedelta(minutes=5))
 
 
-def test_starting_early_can_bring_the_rest_of_the_place_forward(games, boss) -> None:  # noqa: ANN001
+def test_starting_early_can_bring_the_rest_of_the_place_forward(games, boss, monkeypatch) -> None:  # noqa: ANN001
+    # Between 3 and 4 in the morning the next match would belong to the next day.
+    monkeypatch.setattr("events.services.control._night_after", lambda *_: None)
     later = m.Match.objects.create(
         category=games["one"].category,
         court_or_table="Court 1",

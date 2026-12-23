@@ -88,7 +88,7 @@ function AddGame({ onClose }: { onClose: () => void }) {
         </p>
       )}
       {library === null && !problem && <div aria-busy="true" className="h-12 animate-pulse rounded-lg bg-border" />}
-      {library !== null && free.length === 0 && <p>{t("allAdded")}</p>}
+      {library !== null && free.length === 0 && <p>{t(library.length === 0 ? "libraryEmpty" : "allAdded")}</p>}
       <div className="flex flex-wrap gap-2.5">
         {free.map((g) => (
           <Do key={g.id} disabled={busy} onClick={() => void add(g)}>
@@ -192,7 +192,7 @@ export function GamesPage() {
                     <span className="hidden text-right tabular-nums lg:block">{entries}</span>
                     <span className="hidden text-muted-foreground lg:block">{last}</span>
                     <span className="max-w-[45%] text-right lg:max-w-none lg:text-left">
-                      <GameTag state={state} missing={missing} stage={isStageGame(game.template_type)} groups={own.length} />
+                      <GameTag state={state} missing={missing} stage={isStageGame(game)} groups={own.length} />
                     </span>
                     <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
                   </Link>

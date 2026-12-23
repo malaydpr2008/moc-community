@@ -10,6 +10,7 @@ import { PlainList, PlainRow } from "@/components/domain/site/plain-list";
 import { Button } from "@/components/ui/button";
 import { sortPeople } from "@/lib/events/participant-people";
 import { pickField } from "@/lib/pick";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 /** Who takes part in one category (spec 038). Staff who may edit entries get the full list instead. */
 export function GamePeople({
@@ -59,7 +60,7 @@ export function GamePeople({
         </Button>
       </div>
     ) : (
-      <div aria-busy="true" className="h-40 animate-pulse rounded-xl bg-secondary" />
+      <LoadingBox className="h-40 rounded-xl bg-secondary" />
     );
   }
 

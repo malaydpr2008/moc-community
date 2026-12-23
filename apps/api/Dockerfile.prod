@@ -2,6 +2,7 @@ FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    MALLOC_ARENA_MAX=2 \
     DJANGO_SETTINGS_MODULE=config.settings.prod \
     PATH="/app/.venv/bin:$PATH"
 
@@ -30,4 +31,8 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/', timeout=3)"
 
-CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--timeout", "60", "--access-logfile", "-"]
+# Threads, so that a few slow phones cannot hold up everybody. Keep-alive must be longer than the
+# two minutes Caddy keeps a free connection, or a save could go into one that was just closed.
+# No --max-requests: the processes then start again at about the same time, and nobody answers for
+# up to half a minute. MALLOC_ARENA_MAX above keeps the memory of the threads flat instead.
+CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--threads", "4", "--keep-alive", "130", "--timeout", "60", "--access-logfile", "-"]

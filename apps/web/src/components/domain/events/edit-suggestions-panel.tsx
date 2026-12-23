@@ -27,6 +27,7 @@ import {
 import { orOffline } from "@/lib/connection";
 import { pick } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 const PRIVATE_FIELDS = new Set([
   "phone",
@@ -261,7 +262,7 @@ export function EditSuggestionsPanel({
       {loading ? (
         <div className="space-y-3">
           <div className="h-36 animate-pulse rounded-2xl border border-border bg-secondary/50" />
-          <div className="h-36 animate-pulse rounded-2xl border border-border bg-secondary/50" />
+          <LoadingBox className="h-36 rounded-2xl border border-border bg-secondary/50" />
         </div>
       ) : items.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border bg-card p-8 text-center">

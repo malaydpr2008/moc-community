@@ -100,7 +100,7 @@ export function PastImports({
 
       <ul className="space-y-3">
         {rows.map((row) => {
-          const left = row.entries + row.people > 0;
+          const left = row.entries + row.team_players + row.people > 0;
           const made = new Date(row.made_at);
           return (
             <li key={row.id} className="space-y-2 rounded-lg border border-border p-3 text-base">
@@ -117,9 +117,10 @@ export function PastImports({
               <p>
                 {row.undone_at
                   ? left
-                    ? t("undoneLeft", { entries: row.entries })
+                    ? t("undoneLeft", { entries: row.entries + row.team_players })
                     : t("undone")
                   : t("added", { entries: row.entries, people: row.people })}
+                {!row.undone_at && row.team_players > 0 && ` ${t("addedPlayers", { count: row.team_players })}`}
               </p>
               {left &&
                 (asking === row.id ? (

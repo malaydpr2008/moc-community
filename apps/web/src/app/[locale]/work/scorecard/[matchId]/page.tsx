@@ -11,6 +11,7 @@ import { useSync } from "@/components/domain/sync-provider";
 import { useBackOnline } from "@/hooks/use-back-online";
 import { btn, input, primary } from "@/components/domain/teams/team-bits";
 import { Link } from "@/i18n/routing";
+import { orOffline } from "@/lib/connection";
 import { sideName } from "@/lib/draw";
 import { fetchFestivalDetail, fetchMatchDetail, releaseMatchScoring, takeMatchScoring } from "@/lib/events/api";
 import {
@@ -50,10 +51,11 @@ import {
   dismissRejectedMutation,
   enqueueMatchMutation,
   localRegistration,
-  pullDeltaFromServer,
+  pullBriefly,
 } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 const other = (s: Side): Side => (s === "A" ? "B" : "A");
 type Hold = { state: "checking" | "mine" | "offline" } | { state: "other"; holder: string; since: string };
@@ -83,7 +85,7 @@ export default function ScorecardPage() {
   const params = useParams<{ matchId: string }>();
   const matchId = String(params?.matchId ?? "");
   const { session, isLoading } = useAuth();
-  const { isOnline, syncNow, refreshLocalState } = useSync();
+  const { isOnline, syncNow, refreshLocalState, lastSyncedAt } = useSync();
 
   const [match, setMatch] = useState<LocalMatchRecord | null>(null);
   const [regs, setRegs] = useState<Record<Side, LocalRegistrationRecord | undefined>>({ A: undefined, B: undefined });
@@ -116,14 +118,14 @@ export default function ScorecardPage() {
   const load = useCallback(async (mayReplace?: () => boolean) => {
     let m = await localDb.matches.get(matchId);
     if (navigator.onLine) {
-      if (!m) await pullDeltaFromServer().catch(() => null);
+      if (!m) await pullBriefly();
       const pending = await localDb.sync_outbox
         .where("entity_id")
         .equals(matchId)
         .filter((i) => i.status !== "REJECTED")
         .count();
       if (pending === 0) {
-        const res = await fetchMatchDetail(matchId);
+        const res = await orOffline(fetchMatchDetail(matchId));
         if (res.ok && res.data) m = res.data as unknown as LocalMatchRecord;
       }
       m = m ?? (await localDb.matches.get(matchId));
@@ -191,6 +193,12 @@ export default function ScorecardPage() {
     if (!isLoading && session.authenticated && matchId) void load();
   }, [isLoading, session.authenticated, matchId, load]);
 
+  // On a new phone the match can be here before its players. Fill them in once they arrive.
+  const noPlayers = match !== null && !regs.A && !regs.B;
+  useEffect(() => {
+    if (noPlayers && lastSyncedAt) void load(() => typedNow.current === filledWith.current);
+  }, [noPlayers, lastSyncedAt, load]);
+
   // FR-006: hold the scorecard while it is open; let it go on leaving.
   const take = useCallback(
     async (takeOver: boolean, overrideNotLive = false) => {
@@ -250,7 +258,8 @@ export default function ScorecardPage() {
   }, [regs]);
   const nameOf = (id: string) => names.get(id) ?? t("unknownPlayer");
 
-  if (isLoading || !session.authenticated || !loaded) return null;
+  if (isLoading || !session.authenticated) return null;
+  if (!loaded) return <LoadingBox className="mx-auto h-96 max-w-xl rounded-xl bg-secondary" />;
   if (!match || !cards) return <p className="rounded-xl border border-border bg-card p-5 text-base">{t("notFound")}</p>;
 
   const config = (match.module_template_config ?? {}) as Record<string, unknown>;

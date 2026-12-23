@@ -13,6 +13,7 @@ import { Link } from "@/i18n/routing";
 import { bigDate, timeInWords } from "@/lib/events/event-home";
 import { canWaitFor, dateOfDay, dayItems } from "@/lib/events/schedule-day";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 /** One card for each match of the schedule, to lie on the table of its court. The code gives no right by itself. */
 export function MatchCodesPrint({ slug }: { slug: string }) {
@@ -50,7 +51,7 @@ export function MatchCodesPrint({ slug }: { slug: string }) {
       </header>
       {items.length === 0 &&
         (loading || loadingMatches ? (
-          <div aria-busy="true" className="h-64 animate-pulse rounded-xl bg-secondary print:hidden" />
+          <LoadingBox className="h-64 rounded-xl bg-secondary print:hidden" />
         ) : (
           <p className={NOTHING_BOX}>{t("none")}</p>
         ))}

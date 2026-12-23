@@ -7,6 +7,7 @@ import * as React from "react";
 import { BUTTON, DARK, INPUT, LINE } from "@/components/domain/news/bits";
 import { Link } from "@/i18n/routing";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 /** The parts that all pages of one event in the workspace share (spec 039). Black is for staff. */
 
@@ -236,7 +237,7 @@ export function Waits({ what }: { what?: string }) {
     <div aria-busy="true" className="space-y-3">
       <span className="sr-only">{what ?? t("loading")}</span>
       <div className="h-10 w-1/2 animate-pulse rounded-xl bg-secondary" />
-      <div className="h-64 animate-pulse rounded-xl bg-secondary" />
+      <LoadingBox className="h-64 rounded-xl bg-secondary" />
     </div>
   );
 }

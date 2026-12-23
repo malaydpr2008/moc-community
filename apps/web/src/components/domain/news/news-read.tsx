@@ -14,6 +14,7 @@ import { dayAndTime } from "@/lib/events/event-home";
 import { headline } from "@/lib/events/news";
 import { fetchNewsPost } from "@/lib/events/news-api";
 import { pickField } from "@/lib/pick";
+import { LoadingBox } from "@/components/ui/loading-box";
 import { cn } from "@/lib/utils";
 
 /** One piece of news, as it opens from a WhatsApp message. */
@@ -46,7 +47,7 @@ export function NewsRead({ slug, id, first }: { slug: string; id: string; first:
   );
   const page = "mx-auto max-w-2xl space-y-5";
 
-  if (state === "loading") return <div aria-busy="true" className={cn(page, "h-96 animate-pulse rounded-xl bg-secondary")} />;
+  if (state === "loading") return <LoadingBox className={cn(page, "h-96 rounded-xl bg-secondary")} />;
   if (state !== "here" || !post) {
     return (
       <div className={page}>

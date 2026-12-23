@@ -20,7 +20,9 @@ export interface FinalRules extends RallyRules {
 type Dict = Record<string, unknown>;
 
 export function finalRules(config: Dict | null | undefined): FinalRules {
-  return { ...rulesFrom({ points_to_win: 21, ...(config ?? {}) }), open_end: Boolean(config?.track_queen) };
+  const rules = { ...rulesFrom({ points_to_win: 21, ...(config ?? {}) }), open_end: Boolean(config?.track_queen) };
+  // Boards are all alike: no shorter last one, and no lead of two.
+  return rules.open_end ? { ...rules, last_points: Number(config?.last_set_points) || rules.points, win_by_two: false } : rules;
 }
 
 /** One set as it stands at its last point: 21-15 and 24-22, but not 25-3 in a game to 21. */

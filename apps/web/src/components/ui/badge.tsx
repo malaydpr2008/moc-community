@@ -13,7 +13,7 @@ const badgeVariants = cva(
         sports:
           "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
         cultural:
-          "border-indigo-200 bg-indigo-50 text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300",
+          "border-stone-200 bg-stone-50 text-stone-800 dark:border-stone-800 dark:bg-stone-950/60 dark:text-stone-300",
         preview:
           "border-orange-200 bg-orange-50 text-orange-800 dark:border-orange-800 dark:bg-orange-950/60 dark:text-orange-300",
         outline: "border-border text-foreground",

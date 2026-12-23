@@ -56,6 +56,7 @@ import {
 import type { LocalMatchRecord } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 type Entry = DrawState["entries"][number];
 type Confirm = {
@@ -330,7 +331,7 @@ export function DrawEditor({
 
   // --- render ---
   if (forbidden) return <p className="rounded-xl bg-secondary p-5">{t("forbidden")}</p>;
-  if (!state && !templates) return <div aria-busy="true" className="h-64 animate-pulse rounded-xl bg-secondary" />;
+  if (!state && !templates) return <LoadingBox className="h-64 rounded-xl bg-secondary" />;
 
   const lockStops =
     busy || saving === "saving" || emptyStops > 0 || tooSmall.length > 0 || blockers.twoByes.length > 0;
@@ -609,7 +610,7 @@ export function DrawEditor({
                           key={index}
                           n={i + 1}
                           label={slotLabel(slots[index])}
-                          empty={t("tapToPlace")}
+                          empty={t(locked ? "emptyPlace" : "tapToPlace")}
                           drawing={hidden.has(index)}
                           selected={swapFrom === index}
                           bye={false}
@@ -635,7 +636,7 @@ export function DrawEditor({
                             key={index}
                             n={index + 1}
                             label={slotLabel(slots[index])}
-                            empty={t("tapToPlace")}
+                            empty={t(locked ? "emptyPlace" : "tapToPlace")}
                             drawing={hidden.has(index)}
                             selected={swapFrom === index}
                             bye={slots[index] === BYE}
@@ -651,7 +652,7 @@ export function DrawEditor({
                       key={index}
                       n={index + 1}
                       label={slotLabel(value)}
-                      empty={t("tapToPlace")}
+                      empty={t(locked ? "emptyPlace" : "tapToPlace")}
                       drawing={hidden.has(index)}
                       selected={swapFrom === index}
                       bye={false}

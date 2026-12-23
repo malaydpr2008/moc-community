@@ -191,7 +191,7 @@ export default function TeamPage() {
             {pickField(locale, team.game, "name")} · {t("players", { count: team.players.length })}
           </p>
           {team.active && (
-            <Link href={`/teams/${team.slug}`} className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">
+            <Link href={`/teams/${team.slug}`} className="inline-flex min-h-12 items-center text-sm font-semibold text-primary hover:underline">
               {tp("publicPage")}
             </Link>
           )}
@@ -216,7 +216,7 @@ export default function TeamPage() {
           {notice.undo && (
             <button
               type="button"
-              className="min-h-11 rounded-lg px-3 font-bold underline"
+              className="min-h-12 rounded-lg px-3 font-bold underline"
               disabled={busy}
               onClick={() => notice.undo && void undo(notice.undo)}
             >
@@ -269,7 +269,7 @@ export default function TeamPage() {
                         disabled={busy}
                         onClick={() => void run(() => setTeamPlayerRoles(team.id, p.id, toggleRole(p.roles, code)))}
                         className={cn(
-                          "min-h-11 rounded-full border px-3 text-sm font-semibold",
+                          "min-h-12 rounded-full border px-3 text-sm font-semibold",
                           on
                             ? "border-primary bg-primary text-primary-foreground"
                             : "border-border bg-background text-muted-foreground hover:border-primary",
@@ -511,7 +511,7 @@ function Shell({ back, children }: { back: string; children: React.ReactNode }) 
     <div className="mx-auto max-w-3xl space-y-4 pb-8">
       <Link
         href="/work/teams"
-        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
+        className="inline-flex min-h-12 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />
         {back}

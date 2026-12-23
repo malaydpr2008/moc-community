@@ -12,6 +12,7 @@ import { buildVerificationShareText } from "@/lib/events/intake";
 import { fetchVerificationSummary, type VerificationSummary } from "@/lib/events/intake-api";
 import { pickField } from "@/lib/pick";
 import { sitePlatformLine } from "@/lib/site/shared";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 export function VerificationSummaryPanel({
   slug,
@@ -68,7 +69,7 @@ export function VerificationSummaryPanel({
   }
 
   if (!data) {
-    return <div className="h-40 animate-pulse rounded-xl border border-border bg-card" />;
+    return <LoadingBox className="h-40 rounded-xl border border-border bg-card" />;
   }
 
   const origin = typeof window !== "undefined" ? window.location.origin : "";

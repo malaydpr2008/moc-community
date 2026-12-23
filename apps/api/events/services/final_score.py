@@ -48,7 +48,13 @@ def sets_problem(sets: list[dict[str, Any]], rules: dict[str, Any]) -> str:
 
 def rules_of(config: dict[str, Any] | None) -> dict[str, Any]:
     config = {"points_to_win": 21, **(config or {})}  # As in `normalize_template_config`.
-    return {**rules_from(config), "open_end": bool(config.get("track_queen"))}
+    rules = {**rules_from(config), "open_end": bool(config.get("track_queen"))}
+    if rules["open_end"]:  # Boards are all alike: no shorter last one, and no lead of two.
+        rules |= {
+            "last_points": int(config.get("last_set_points") or rules["points"]),
+            "win_by_two": False,
+        }
+    return rules
 
 
 def innings_problem(payload: dict[str, Any], config: dict[str, Any] | None, lineups: Any) -> str:

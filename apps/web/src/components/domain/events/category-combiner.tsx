@@ -10,6 +10,8 @@ import type { CategoryModuleItem } from "@/lib/library";
 import { localDb } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
+import { plainError } from "@/lib/connection";
+import { LoadingBox } from "@/components/ui/loading-box";
 
 const EMPTY_NAMES: ReadonlySet<string> = new Set();
 
@@ -292,7 +294,7 @@ export function CategoryCombiner({
       );
       if (!res.ok || !res.data) {
         createFailed = true;
-        setError(res.error || t("saveError"));
+        setError(plainError(res) || t("saveError"));
       } else {
         createdCount = res.data.created.length;
         skippedCount = res.data.skipped;
@@ -340,7 +342,7 @@ export function CategoryCombiner({
   };
 
   if (loading) {
-    return <div className="h-36 animate-pulse rounded-xl border border-border bg-card" />;
+    return <LoadingBox className="h-36 rounded-xl border border-border bg-card" />;
   }
 
   return (

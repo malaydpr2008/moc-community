@@ -19,7 +19,7 @@ from django.db.models import Max, QuerySet
 from django.utils import timezone
 from PIL import Image
 
-from accounts.models import MemberProfile
+from accounts.models import MemberProfile, RoleAssignment
 from core.history import diff, record
 from core.private_images import PrivateImageError, sanitize_private_image
 from events.models import (
@@ -427,7 +427,8 @@ def tell_waiting(festival: Festival) -> None:
                 "tag": f"news:{festival.pk}",
             }
 
-        push.deliver(push.staff_phones(festival, editors=True), f"news:{time.time_ns()}", build)
+        phones = push.first_phones(festival, RoleAssignment.Area.STAGE, editors=True)
+        push.deliver(phones, f"news:{time.time_ns()}", build)
 
     push._run_later(job)
 

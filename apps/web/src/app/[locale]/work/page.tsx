@@ -23,6 +23,7 @@ import { useLocale, useTranslations } from "next-intl";
 import type { AssignedCulturalCategory } from "@moc-community/api-client";
 
 import { useAuth } from "@/components/domain/auth-provider";
+import { ControlLinks } from "@/components/domain/control/control-links";
 import { QuickResultSheet } from "@/components/domain/events/quick-result-sheet";
 import { NewsLink } from "@/components/domain/news/news-link";
 import { useSite } from "@/components/domain/site-provider";
@@ -38,7 +39,7 @@ import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 import { putListedMatches } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 import { usesRally } from "@/lib/rally";
-import { isMemberStaff, manageScope } from "@/lib/roles";
+import { isMemberStaff, manageScope, worksInControl } from "@/lib/roles";
 
 /** Spec 022 US5 / FR-011: focused 3-area Workspace for a 1–2 person organizing team. */
 export default function WorkspacePage() {
@@ -168,7 +169,8 @@ export default function WorkspacePage() {
     session.is_global_admin || eventScope.all || eventScope.eventIds.length > 0;
   const canManagePeople = session.is_global_admin || isMemberStaff(session.profile?.roles);
   // An Editor of one event only sends news (spec 013): the papers are not for them.
-  const onlyEditor = (session.profile?.roles ?? []).every((r) => r.role === "EDITOR");
+  const runsEvent = (session.profile?.roles ?? []).some((r) => r.role === "EVENT_ADMIN");
+  const onlyEditor = (session.profile?.roles ?? []).every((r) => r.role === "EDITOR" || r.role === "EVENT_ADMIN" || r.role === "MATCH_STARTER");
   const showAreasGrid = canManageEvents || canManagePeople || session.is_global_admin;
 
   return (
@@ -224,6 +226,7 @@ export default function WorkspacePage() {
                 {tSimple("newEvent")}
               </Link>
             </Button>
+            {mainEvent && <ControlLinks slug={mainEvent.slug} />}
             {mainEvent && <VolunteersLink slug={mainEvent.slug} />}
             {mainEvent && <NewsLink slug={mainEvent.slug} />}
             {mainEvent && (
@@ -283,7 +286,13 @@ export default function WorkspacePage() {
       )}
 
       {/* Spec 013: scorers, judges and editors send news too. */}
-      {!canManageEvents && mainEvent && <NewsLink slug={mainEvent.slug} />}
+      {!canManageEvents && mainEvent && (
+        <div className="grid gap-2">
+          {worksInControl(session.profile?.roles, false, null) && <ControlLinks slug={mainEvent.slug} large />}
+          {runsEvent && <VolunteersLink slug={mainEvent.slug} />}
+          <NewsLink slug={mainEvent.slug} />
+        </div>
+      )}
 
       {/* Assigned Cultural Judging List */}
       {directPodiumCats.length > 0 && (

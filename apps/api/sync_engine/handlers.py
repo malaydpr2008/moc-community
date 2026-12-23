@@ -256,6 +256,7 @@ class MemberProfileSyncHandler:
 
 
 def _build_handlers() -> dict[str, Any]:
+    from events.services.control import ControlActionSyncHandler
     from events.services.lineups import MatchLineupSyncHandler
     from events.services.sync_handlers import (
         ActivityModuleSyncHandler,
@@ -289,6 +290,7 @@ def _build_handlers() -> dict[str, Any]:
         "ScheduleBreak": ScheduleBreakSyncHandler(),
         "DirectPodiumHeat": DirectPodiumHeatSyncHandler(),
         "CategoryPodium": CategoryPodiumSyncHandler(),
+        "ControlAction": ControlActionSyncHandler(),
     }
 
 

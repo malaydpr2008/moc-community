@@ -2618,6 +2618,177 @@ paths:
               schema:
                 $ref: '#/components/schemas/EventAward'
           description: ''
+  /api/v1/festivals/{slug}/control/:
+    get:
+      operationId: getControlBoard
+      summary: 'Quick control: every place, what needs somebody, and what was done
+        last'
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Control
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ControlBoard'
+          description: ''
+  /api/v1/festivals/{slug}/control/call/:
+    post:
+      operationId: callPlayer
+      description: Organizers always, event admins on the event days.
+      summary: The number of one missing player, for this call; every call is kept
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Control
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CallPlayer'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CallPlayer'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CallPlayer'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerPhone'
+          description: ''
+  /api/v1/festivals/{slug}/control/late/:
+    get:
+      operationId: listLateGroups
+      description: Organizers always, event admins on the event days.
+      summary: Groups for one person, and whether a place is free
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Control
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LateGroup'
+          description: ''
+    post:
+      operationId: addLatePlayer
+      description: Organizers always, event admins on the event days.
+      summary: Add a late player while a place is free
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Control
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LatePlayer'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LatePlayer'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LatePlayer'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LatePlayerResult'
+          description: ''
+  /api/v1/festivals/{slug}/control/matches/{match_id}/players/:
+    get:
+      operationId: listMatchPlayers
+      description: Organizers always, event admins on the event days.
+      summary: The players of a match, and whether they can be called; never a number
+      parameters:
+      - in: path
+        name: match_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Control
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MatchPlayer'
+          description: ''
+  /api/v1/festivals/{slug}/control/people/:
+    get:
+      operationId: findPerson
+      description: Organizers always, event admins on the event days.
+      summary: Find a person by name or village; only name and village come back
+      parameters:
+      - in: query
+        name: q
+        schema:
+          type: string
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Control
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FoundPerson'
+          description: ''
   /api/v1/festivals/{slug}/dashboard/:
     get:
       operationId: getEventDashboard
@@ -2756,6 +2927,145 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RegistrationEditSuggestionReceipt'
+          description: ''
+  /api/v1/festivals/{slug}/event-admins/:
+    get:
+      operationId: listEventAdmins
+      summary: The event admins of an event and what they did (site admin only)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Event admins
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventAdminTeam'
+          description: ''
+    post:
+      operationId: chooseEventAdmin
+      summary: Make a member event admin of this event, or change their area
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Event admins
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChooseEventAdmin'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ChooseEventAdmin'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ChooseEventAdmin'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventAdminTeam'
+          description: ''
+    put:
+      operationId: stopEventAdmins
+      summary: Stop all event admins of this event at once, or let them go on
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Event admins
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StopEventAdmins'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StopEventAdmins'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StopEventAdmins'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventAdminTeam'
+          description: ''
+  /api/v1/festivals/{slug}/event-admins/{role_id}/:
+    delete:
+      operationId: removeEventAdmin
+      summary: Take the role of an event admin away
+      parameters:
+      - in: path
+        name: role_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Event admins
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventAdminTeam'
+          description: ''
+  /api/v1/festivals/{slug}/event-admins/people/:
+    get:
+      operationId: findFutureEventAdmin
+      summary: Members who have signed in, by name or village
+      parameters:
+      - in: query
+        name: q
+        schema:
+          type: string
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Event admins
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FoundPerson'
           description: ''
   /api/v1/festivals/{slug}/exports/brackets.xlsx:
     get:
@@ -4556,7 +4866,8 @@ paths:
   /api/v1/festivals/{slug}/volunteers/:
     get:
       operationId: listVolunteers
-      summary: Who wants to help at an event (organizers only)
+      description: Also for event admins (ADR 0016).
+      summary: Who wants to help at an event (organizers and event admins)
       parameters:
       - in: path
         name: slug
@@ -4577,6 +4888,7 @@ paths:
   /api/v1/festivals/{slug}/volunteers/decide/:
     post:
       operationId: decideVolunteers
+      description: Also for event admins (ADR 0016).
       summary: Approve or decline requests to help, or undo it
       parameters:
       - in: path
@@ -4598,6 +4910,68 @@ paths:
             schema:
               $ref: '#/components/schemas/DecideVolunteers'
         required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VolunteerList'
+          description: ''
+  /api/v1/festivals/{slug}/volunteers/give-task/:
+    post:
+      operationId: giveVolunteerTask
+      description: Also for event admins (ADR 0016).
+      summary: Approve a volunteer and give them a task with an end, in one step
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Volunteers
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GiveTask'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/GiveTask'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GiveTask'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VolunteerList'
+          description: ''
+  /api/v1/festivals/{slug}/volunteers/given-tasks/{task_id}/:
+    delete:
+      operationId: takeVolunteerTask
+      description: Also for event admins (ADR 0016).
+      summary: Take a task back; the person stays in the team
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: task_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Volunteers
       security:
       - cookieAuth: []
       responses:
@@ -8375,6 +8749,18 @@ components:
       - already
       - misfits
       - skipped
+    CallPlayer:
+      type: object
+      properties:
+        match_id:
+          type: string
+          format: uuid
+        member_id:
+          type: string
+          format: uuid
+      required:
+      - match_id
+      - member_id
     CallingQueueConfig:
       type: object
       properties:
@@ -8912,6 +9298,17 @@ components:
       - module_slug
       - places
       - year
+    ChooseEventAdmin:
+      type: object
+      properties:
+        member_id:
+          type: string
+          format: uuid
+        area:
+          $ref: '#/components/schemas/EventAdminAreaEnum'
+      required:
+      - area
+      - member_id
     ClaimActivity:
       type: object
       properties:
@@ -9069,6 +9466,394 @@ components:
         * `ACCEPTED` - ACCEPTED
         * `REVERTED` - REVERTED
         * `MANUALLY_EDITED` - MANUALLY_EDITED
+    ControlBoard:
+      type: object
+      properties:
+        festival_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        title_hi:
+          type: string
+        start_date:
+          type: string
+          format: date
+          nullable: true
+        event_phase:
+          $ref: '#/components/schemas/EventPhaseEnum'
+        server_now:
+          type: string
+          format: date-time
+        rights:
+          $ref: '#/components/schemas/ControlRights'
+        places:
+          type: array
+          items:
+            $ref: '#/components/schemas/ControlPlace'
+        needs:
+          type: array
+          items:
+            $ref: '#/components/schemas/ControlNeed'
+        pause:
+          allOf:
+          - $ref: '#/components/schemas/ControlBreak'
+          nullable: true
+        live:
+          type: integer
+        done:
+          type: integer
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ControlDone'
+      required:
+      - actions
+      - done
+      - event_phase
+      - festival_id
+      - live
+      - needs
+      - pause
+      - places
+      - rights
+      - server_now
+      - start_date
+      - title
+      - title_hi
+    ControlBreak:
+      type: object
+      properties:
+        title:
+          type: string
+        title_hi:
+          type: string
+        since:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - since
+      - title
+      - title_hi
+    ControlDone:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: '#/components/schemas/ControlKindEnum'
+        label:
+          type: string
+        data:
+          type: object
+          additionalProperties: {}
+        who:
+          type: string
+        at:
+          type: string
+          format: date-time
+        undone:
+          type: boolean
+      required:
+      - at
+      - data
+      - id
+      - kind
+      - label
+      - undone
+      - who
+    ControlEntry:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+      required:
+      - id
+      - name
+    ControlItem:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/ControlItemKindEnum'
+        id:
+          type: string
+          format: uuid
+        category_id:
+          type: string
+          format: uuid
+          nullable: true
+        group_name:
+          type: string
+        group_name_hi:
+          type: string
+        round_label:
+          type: string
+        round_label_hi:
+          type: string
+        side_a:
+          type: string
+        side_b:
+          type: string
+        status:
+          $ref: '#/components/schemas/ControlItemStatusEnum'
+        version:
+          type: integer
+        planned_at:
+          type: string
+          format: date-time
+          nullable: true
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        usual_minutes:
+          type: integer
+        needs_winner:
+          type: boolean
+        sides_known:
+          type: boolean
+        is_final:
+          type: boolean
+        live_points:
+          type: boolean
+          description: Points or innings are being scored.
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/ControlEntry'
+          description: 'Only for a race: who takes part.'
+      required:
+      - category_id
+      - entries
+      - group_name
+      - group_name_hi
+      - id
+      - is_final
+      - kind
+      - live_points
+      - needs_winner
+      - planned_at
+      - round_label
+      - round_label_hi
+      - side_a
+      - side_b
+      - sides_known
+      - started_at
+      - status
+      - usual_minutes
+      - version
+    ControlItemKindEnum:
+      enum:
+      - MATCH
+      - PERFORMANCE
+      - RACE
+      - GAME
+      type: string
+      description: |-
+        * `MATCH` - Match
+        * `PERFORMANCE` - Performance
+        * `RACE` - Race or fun game
+        * `GAME` - The game as a whole
+    ControlItemStatusEnum:
+      enum:
+      - READY
+      - LIVE
+      - ASIDE
+      type: string
+      description: |-
+        * `READY` - Ready
+        * `LIVE` - Live
+        * `ASIDE` - Put aside
+    ControlKindEnum:
+      enum:
+      - START
+      - RESULT
+      - NOT_HERE
+      - BACK
+      - DONE
+      - PODIUM
+      - PUBLISH
+      - CALL_BOTH
+      - SHIFT
+      - BREAK
+      - GO_ON
+      type: string
+      description: |-
+        * `START` - Start
+        * `RESULT` - Result
+        * `NOT_HERE` - Not here
+        * `BACK` - Bring back
+        * `DONE` - Done
+        * `PODIUM` - First three
+        * `PUBLISH` - Post the winners
+        * `CALL_BOTH` - Alert both again
+        * `SHIFT` - Move times
+        * `BREAK` - Break
+        * `GO_ON` - Go on after a break
+    ControlNeed:
+      type: object
+      properties:
+        key:
+          type: string
+        kind:
+          $ref: '#/components/schemas/ControlNeedKindEnum'
+        area:
+          $ref: '#/components/schemas/EventAdminAreaEnum'
+        since:
+          type: string
+          format: date-time
+        place:
+          type: string
+        item_id:
+          type: string
+          nullable: true
+        module_id:
+          type: string
+          format: uuid
+          nullable: true
+        what:
+          type: string
+        what_hi:
+          type: string
+        count:
+          type: integer
+      required:
+      - area
+      - count
+      - item_id
+      - key
+      - kind
+      - module_id
+      - place
+      - since
+      - what
+      - what_hi
+    ControlNeedKindEnum:
+      enum:
+      - VOLUNTEERS
+      - LATE
+      - LONG
+      - GROUPS
+      - WINNERS
+      - NEWS
+      type: string
+      description: |-
+        * `VOLUNTEERS` - VOLUNTEERS
+        * `LATE` - LATE
+        * `LONG` - LONG
+        * `GROUPS` - GROUPS
+        * `WINNERS` - WINNERS
+        * `NEWS` - NEWS
+    ControlPlace:
+      type: object
+      properties:
+        key:
+          type: string
+        kind:
+          $ref: '#/components/schemas/ControlPlaceKindEnum'
+        module_id:
+          type: string
+          format: uuid
+        module_name:
+          type: string
+        module_name_hi:
+          type: string
+        module_slug:
+          type: string
+        module_live:
+          $ref: '#/components/schemas/ActivityLiveStatusEnum'
+        name:
+          type: string
+        name_hi:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ControlItem'
+        left:
+          type: integer
+        done:
+          type: integer
+        winners_ready:
+          type: boolean
+        category_id:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - category_id
+      - done
+      - items
+      - key
+      - kind
+      - left
+      - module_id
+      - module_live
+      - module_name
+      - module_name_hi
+      - module_slug
+      - name
+      - name_hi
+      - winners_ready
+    ControlPlaceKindEnum:
+      enum:
+      - MATCHES
+      - STAGE
+      - RACE
+      - GAME
+      type: string
+      description: |-
+        * `MATCHES` - Matches
+        * `STAGE` - Stage
+        * `RACE` - Race
+        * `GAME` - Game
+    ControlRights:
+      type: object
+      properties:
+        manages:
+          type: boolean
+          description: An Organizer or Admin of this event.
+        phase:
+          description: |-
+            Only for event admins.
+
+            * `PREPARE` - Prepare
+            * `LIVE` - Event days
+            * `CORRECT` - Correct
+          oneOf:
+          - $ref: '#/components/schemas/PhaseEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        area:
+          oneOf:
+          - $ref: '#/components/schemas/EventAdminAreaEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        start:
+          type: boolean
+          description: May start and finish now.
+        times:
+          type: boolean
+        people:
+          type: boolean
+          description: Volunteers and their tasks.
+        news:
+          type: boolean
+        call:
+          type: boolean
+          description: May call players and add late ones now.
+      required:
+      - area
+      - call
+      - manages
+      - news
+      - people
+      - phase
+      - start
+      - times
     CulturalResultEntry:
       type: object
       properties:
@@ -9217,6 +10002,44 @@ components:
       description: |-
         * `ok` - ok
         * `error` - error
+    Did:
+      type: object
+      description: 'One line of "what they did": who, when and what, as a code the
+        page puts into words.'
+      properties:
+        id:
+          type: integer
+        at:
+          type: string
+          format: date-time
+        who:
+          type: string
+        action:
+          type: string
+        about:
+          type: string
+        detail:
+          type: object
+          additionalProperties: {}
+        undo_control:
+          type: string
+          format: uuid
+          nullable: true
+          description: 'Quick control: undo this.'
+        undo_task:
+          type: string
+          format: uuid
+          nullable: true
+          description: A task that can be taken back.
+      required:
+      - about
+      - action
+      - at
+      - detail
+      - id
+      - undo_control
+      - undo_task
+      - who
     DimensionEnum:
       enum:
       - FORMAT
@@ -9975,6 +10798,81 @@ components:
         * `DOUBLES` - Doubles
         * `TEAM` - Team
         * `GROUP` - Group
+    EventAdmin:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        member_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+        area:
+          $ref: '#/components/schemas/EventAdminAreaEnum'
+      required:
+      - area
+      - id
+      - member_id
+      - name
+      - name_hi
+      - village_unit
+      - village_unit_hi
+    EventAdminAreaEnum:
+      enum:
+      - PEOPLE
+      - GAMES
+      - STAGE
+      type: string
+      description: |-
+        * `PEOPLE` - People and volunteers
+        * `GAMES` - Games and schedule
+        * `STAGE` - Stage and news
+    EventAdminTeam:
+      type: object
+      properties:
+        title:
+          type: string
+        title_hi:
+          type: string
+        stopped:
+          type: boolean
+        prepare_from:
+          type: string
+          format: date-time
+          nullable: true
+        live_from:
+          type: string
+          format: date-time
+          nullable: true
+        ends_at:
+          type: string
+          format: date-time
+          nullable: true
+        people:
+          type: array
+          items:
+            $ref: '#/components/schemas/EventAdmin'
+        did:
+          type: array
+          items:
+            $ref: '#/components/schemas/Did'
+      required:
+      - did
+      - ends_at
+      - live_from
+      - people
+      - prepare_from
+      - stopped
+      - title
+      - title_hi
     EventAward:
       type: object
       properties:
@@ -10581,6 +11479,18 @@ components:
       - phone
       - village_unit
       - village_unit_hi
+    EventPhaseEnum:
+      enum:
+      - before
+      - during
+      - after
+      - undated
+      type: string
+      description: |-
+        * `before` - before
+        * `during` - during
+        * `after` - after
+        * `undated` - undated
     EventRegistrationCreate:
       type: object
       properties:
@@ -11633,6 +12543,27 @@ components:
       - items
       - own
       - signed_in
+    FoundPerson:
+      type: object
+      description: No phone number, email, age or address.
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+      required:
+      - id
+      - name
+      - name_hi
+      - village_unit
+      - village_unit_hi
     FreshStart:
       type: object
       properties:
@@ -11656,6 +12587,20 @@ components:
       - confirm
       - keep
       - seen
+    GameChoice:
+      type: object
+      properties:
+        name:
+          type: string
+        name_hi:
+          type: string
+        id:
+          type: string
+          format: uuid
+      required:
+      - id
+      - name
+      - name_hi
     GameRanking:
       type: object
       properties:
@@ -11701,6 +12646,48 @@ components:
         * `FEMALE` - Female
         * `OTHER` - Other
         * `PREFER_NOT_TO_SAY` - Prefer not to say
+    GiveTask:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The person's request to help.
+        role:
+          $ref: '#/components/schemas/VolunteerRoleEnum'
+        module_id:
+          type: string
+          format: uuid
+          nullable: true
+        half_day:
+          type: string
+          pattern: ^(ALL|[1-9][MA])$
+      required:
+      - half_day
+      - id
+      - role
+    GivenTask:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        role:
+          $ref: '#/components/schemas/VolunteerRoleEnum'
+        place:
+          type: string
+          description: 'A game. Empty: the whole event.'
+        place_hi:
+          type: string
+        half_day:
+          type: string
+          description: '"ALL", "1M" or "2A".'
+      required:
+      - half_day
+      - id
+      - place
+      - place_hi
+      - role
     GroupStandings:
       type: object
       properties:
@@ -13314,6 +14301,70 @@ components:
       - players
       - short_name
       - slug
+    LateGroup:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        module_name:
+          type: string
+        module_name_hi:
+          type: string
+        name:
+          type: string
+        name_hi:
+          type: string
+        problem:
+          oneOf:
+          - $ref: '#/components/schemas/ProblemEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        free:
+          type: integer
+          nullable: true
+          description: 'Null: no limit.'
+      required:
+      - free
+      - id
+      - module_name
+      - module_name_hi
+      - name
+      - name_hi
+      - problem
+    LatePlayer:
+      type: object
+      properties:
+        category_id:
+          type: string
+          format: uuid
+        member_id:
+          type: string
+          format: uuid
+          nullable: true
+        name:
+          type: string
+          default: ''
+          maxLength: 150
+        village_unit:
+          type: string
+          default: ''
+          maxLength: 120
+        phone:
+          type: string
+          default: ''
+      required:
+      - category_id
+    LatePlayerResult:
+      type: object
+      properties:
+        registration_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+      required:
+      - name
+      - registration_id
     Leader:
       type: object
       properties:
@@ -13767,6 +14818,33 @@ components:
       required:
       - a
       - b
+    MatchPlayer:
+      type: object
+      description: No phone number, email, age or address.
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+        side:
+          $ref: '#/components/schemas/MatchSideEnum'
+        can_call:
+          type: boolean
+      required:
+      - can_call
+      - id
+      - name
+      - name_hi
+      - side
+      - village_unit
+      - village_unit_hi
     MatchPublic:
       type: object
       description: |-
@@ -17552,6 +18630,16 @@ components:
       - group_hi
       - name
       - name_hi
+    PhaseEnum:
+      enum:
+      - PREPARE
+      - LIVE
+      - CORRECT
+      type: string
+      description: |-
+        * `PREPARE` - Prepare
+        * `LIVE` - Event days
+        * `CORRECT` - Correct
     PhotoEnum:
       enum:
       - NONE
@@ -17580,6 +18668,13 @@ components:
         * `game` - game
         * `group` - group
         * `score` - score
+    PlayerPhone:
+      type: object
+      properties:
+        phone:
+          type: string
+      required:
+      - phone
     PodiumPlace:
       type: object
       properties:
@@ -17620,6 +18715,14 @@ components:
       description: |-
         * `en` - English
         * `hi` - Hindi
+    ProblemEnum:
+      enum:
+      - draw_made
+      - full
+      - over
+      type: string
+      description: "* `` - \n* `draw_made` - Draw made\n* `full` - Full\n* `over`\
+        \ - Over"
     PublicCoordinatorOption:
       type: object
       properties:
@@ -18876,14 +19979,31 @@ components:
           type: string
           format: uuid
           nullable: true
+        area:
+          allOf:
+          - $ref: '#/components/schemas/EventAdminAreaEnum'
+          readOnly: true
+        starts_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        ends_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
         created_at:
           type: string
           format: date-time
           readOnly: true
       required:
+      - area
       - created_at
+      - ends_at
       - id
       - role
+      - starts_at
     RoleEnum:
       enum:
       - ADMIN
@@ -18893,6 +20013,8 @@ components:
       - EDITOR
       - MEMBER_MANAGER
       - TEAM_MANAGER
+      - EVENT_ADMIN
+      - MATCH_STARTER
       - MEMBER
       type: string
       description: |-
@@ -18903,6 +20025,8 @@ components:
         * `EDITOR` - Editor
         * `MEMBER_MANAGER` - Member manager
         * `TEAM_MANAGER` - Team manager
+        * `EVENT_ADMIN` - Event admin
+        * `MATCH_STARTER` - Match starter
         * `MEMBER` - Member
     RoundName:
       type: object
@@ -19767,6 +20891,13 @@ components:
       - title
       - title_hi
       - year
+    StopEventAdmins:
+      type: object
+      properties:
+        stopped:
+          type: boolean
+      required:
+      - stopped
     SubjectTypeEnum:
       enum:
       - match
@@ -19901,6 +21032,7 @@ components:
       - MERGED_WITH_CONFLICT
       - REJECTED_FORBIDDEN
       - REJECTED_INVALID
+      - TRY_AGAIN
       type: string
       description: |-
         * `APPLIED` - APPLIED
@@ -19908,6 +21040,7 @@ components:
         * `MERGED_WITH_CONFLICT` - MERGED_WITH_CONFLICT
         * `REJECTED_FORBIDDEN` - REJECTED_FORBIDDEN
         * `REJECTED_INVALID` - REJECTED_INVALID
+        * `TRY_AGAIN` - TRY_AGAIN
     SyncPullResponse:
       type: object
       properties:
@@ -20836,9 +21969,19 @@ components:
             $ref: '#/components/schemas/VolunteerTaskEnum'
         group_link:
           type: string
+          description: Only for organizers.
+        manages:
+          type: boolean
+          description: May change the settings of this page.
+        games:
+          type: array
+          items:
+            $ref: '#/components/schemas/GameChoice'
       required:
       - days
+      - games
       - group_link
+      - manages
       - people
       - start_date
       - tasks_off
@@ -20886,11 +22029,20 @@ components:
           type: boolean
         age_known:
           type: boolean
+        is_me:
+          type: boolean
+        given:
+          type: array
+          items:
+            $ref: '#/components/schemas/GivenTask'
+          description: Roles with an end, given as a task.
       required:
       - age_known
       - approved_tasks
+      - given
       - half_days
       - id
+      - is_me
       - name
       - name_hi
       - plays
@@ -20899,6 +22051,18 @@ components:
       - under_18
       - village_unit
       - village_unit_hi
+    VolunteerRoleEnum:
+      enum:
+      - SCORER
+      - JUDGE
+      - EDITOR
+      - MATCH_STARTER
+      type: string
+      description: |-
+        * `SCORER` - Scorer
+        * `JUDGE` - Judge
+        * `EDITOR` - News writer
+        * `MATCH_STARTER` - Match starter
     VolunteerStatusEnum:
       enum:
       - WAITING

@@ -28,7 +28,7 @@ names, and districts MUST NEVER appear on public pages. `MemberProfile.directory
 the authenticated Community Directory, `address` and `date_of_birth` MUST remain visible solely
 to the member themselves and Admins/Organizers. Authorization MUST be driven exclusively by
 `RoleAssignment` (`ADMIN`, `ORGANIZER`, `SCORER`, `JUDGE`, `MEMBER`, `MEMBER_MANAGER`, `EDITOR`,
-`TEAM_MANAGER`) with optional festival, module or team scope; Django `is_staff` and `is_superuser` flags MUST NOT be set manually outside role
+`TEAM_MANAGER`, `EVENT_ADMIN`, `MATCH_STARTER`) with optional festival, module or team scope and an optional begin and end (`EVENT_ADMIN` and `MATCH_STARTER` MUST always have an end); Django `is_staff` and `is_superuser` flags MUST NOT be set manually outside role
 synchronization. Judges MUST only view and edit their own `JudgeScore` entries. Editors MUST NOT see private member
 details. Admin-defined member details MUST each carry a visibility (public, members, staff), and
 phone, email, address and date of birth MUST stay never public whatever the settings. Uploaded
@@ -167,4 +167,10 @@ feature plan.
   father's/husband's names, and districts MUST stay strictly non-public. Migration: `MemberProfile`
   adds optional `village_unit`, `father_or_spouse_name`, `district`, and `approx_age`.
 
-**Version**: 2.2.0 | **Ratified**: 2026-12-18 | **Last Amended**: 2026-12-20
+- **Amendments:** 2.3.0 (2026-12-23, spec 054, ADR 0016; owner's approval 2026-12-23): II adds the roles
+  `EVENT_ADMIN` (one event, preparation until the evening after it) and `MATCH_STARTER`, and lets a
+  role begin and end by time. Rationale: three trusted people run the event while the owner stays the
+  only site admin, and no right may outlive its work. Migration: accounts 0012 adds the times; roles
+  given before have no end and stay as they are.
+
+**Version**: 2.3.0 | **Ratified**: 2026-12-18 | **Last Amended**: 2026-12-23

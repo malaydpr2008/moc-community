@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, InterfaceError, OperationalError, transaction
 from django.utils import timezone
 
 from accounts.models import MemberProfile, RoleAssignment
+from accounts.role_time import acting_at
 from accounts.serializers import (
     AdminMemberProfileSerializer,
     DirectoryMemberSerializer,
@@ -25,6 +27,8 @@ from sync_engine.handlers import (
 )
 from sync_engine.models import SyncConflict, SyncMutationLog
 
+logger = logging.getLogger(__name__)
+
 _SYNC_ERROR_CODES = {
     "activity_not_live",
     "activity_not_live_confirm_override",
@@ -34,6 +38,21 @@ _SYNC_ERROR_CODES = {
     "casual_bucket_forbidden",
     "live_innings_only",
     "next_match_decided",
+    # Quick control (events/services/control.py, spec 046).
+    "already_done",
+    "bad_action",
+    "changed_since",
+    "event_over",
+    "forbidden",
+    "has_points",
+    "marks_equal",
+    "marks_missing",
+    "newer_result",
+    "next_match_started",
+    "not_found",
+    "not_yet",
+    "sides_unknown",
+    "who_goes_on",
 }
 
 
@@ -292,13 +311,31 @@ def _apply_single_mutation(actor: MemberProfile, mut: dict[str, Any]) -> dict[st
     }
 
 
+def _made_at(mut: dict[str, Any]) -> datetime | None:
+    """When the phone made this change; roles are judged by that time (accounts/role_time.py)."""
+    times = []
+    for raw in mut["field_timestamps"].values():
+        try:
+            at = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        times.append(at if at.tzinfo else at.replace(tzinfo=UTC))
+    return max(times, default=None)
+
+
 def process_push_batch(
     actor: MemberProfile, mutations: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     results = []
+    stuck: set[str] = set()
     for mut in mutations:
+        if str(mut["entity_id"]) in stuck:
+            # It builds on a change that has to be sent again, so it keeps its place behind it.
+            results.append(_try_again(mut))
+            continue
         try:
-            results.append(_apply_single_mutation(actor, mut))
+            with acting_at(_made_at(mut)):
+                results.append(_apply_single_mutation(actor, mut))
         except IntegrityError:
             # On a weak signal a phone sends again before the first try has finished. The first
             # one won and this one was rolled back, so it is simply already applied.
@@ -314,7 +351,25 @@ def process_push_batch(
                     "detail": "",
                 }
             )
+        except (OperationalError, InterfaceError):
+            raise  # The database is away: the phone sends everything again later.
+        except Exception:
+            # A fault of ours in one change must not hold up all that wait behind it.
+            logger.exception("sync push failed: %s %s", mut["entity_type"], mut["mutation_id"])
+            stuck.add(str(mut["entity_id"]))
+            results.append(_try_again(mut))
     return results
+
+
+def _try_again(mut: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "mutation_id": str(mut["mutation_id"]),
+        "status": "TRY_AGAIN",
+        "entity_id": str(mut["entity_id"]),
+        "server_version": None,
+        "conflict_id": None,
+        "detail": "server_error",
+    }
 
 
 def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, Any]:

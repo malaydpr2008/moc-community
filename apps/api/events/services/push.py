@@ -11,9 +11,11 @@ from __future__ import annotations
 import json
 import logging
 import threading
+import time
 from collections.abc import Callable, Iterable
 from datetime import timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.core.cache import cache
@@ -23,6 +25,7 @@ from django.utils import timezone
 
 from accounts.models import RoleAssignment
 from events.models import (
+    ControlAction,
     EventNotice,
     EventRegistration,
     Festival,
@@ -36,10 +39,13 @@ logger = logging.getLogger(__name__)
 
 ACTIVE = [EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN]
 SOON_MINUTES = 10
+DONE = (Match.Status.COMPLETED, Match.Status.WALKOVER)
 
 TEXTS: dict[str, dict[str, str]] = {
     "en": {
         "live": "Playing now: {a} vs {b}",
+        "come": "Please come: {a} vs {b}",
+        "moved": "New time {time}: {a} vs {b}",
         "soon": "In {minutes} minutes: {a} vs {b}",
         "result": "Result: {a} vs {b}",
         "won": "{winner} won",
@@ -48,6 +54,8 @@ TEXTS: dict[str, dict[str, str]] = {
     },
     "hi": {
         "live": "अभी खेल रहे हैं: {a} बनाम {b}",
+        "come": "कृपया आइए: {a} बनाम {b}",
+        "moved": "नया समय {time}: {a} बनाम {b}",
         "soon": "{minutes} मिनट में: {a} बनाम {b}",
         "result": "परिणाम: {a} बनाम {b}",
         "won": "{winner} जीते",
@@ -178,7 +186,17 @@ def _game(match: Match, language: str) -> str:
 
 def _match_payload(match: Match, kind: str, language: str) -> dict[str, Any]:
     text = TEXTS[language]
-    names = {"a": match.side_a_name, "b": match.side_b_name, "minutes": SOON_MINUTES}
+    at = (
+        timezone.localtime(match.scheduled_at, ZoneInfo(settings.COMMUNITY_TIME_ZONE))
+        if (match.scheduled_at)
+        else None
+    )
+    names = {
+        "a": match.side_a_name,
+        "b": match.side_b_name,
+        "minutes": SOON_MINUTES,
+        "time": f"{at.hour % 12 or 12}:{at.minute:02d}" if at else "",
+    }
     body = _game(match, language)
     if kind == "result":
         if match.is_draw:
@@ -204,22 +222,53 @@ def match_subscribers(match: Match) -> list[PushSubscription]:
     return [s for s in subs if followed_ids(s) & sides]
 
 
-def notify_match(match_id: Any, kind: str) -> None:
-    """Queue a "live", "result" or "soon" alert for the followers of a match's players."""
+STILL = {"live": [Match.Status.IN_PROGRESS], "result": list(DONE)}
+
+
+def notify_match(match_id: Any, kind: str, *, wait: int = 0, key: str = "") -> None:
+    """Queue a "live", "result" or "soon" alert for the followers of a match's players. With `wait`
+    seconds for Undo: it goes out only if it is still true then."""
     if not enabled():
         return
 
     def job() -> None:
+        if wait and not settings.WEBPUSH_INLINE:
+            time.sleep(wait)
         match = (
             Match.objects.select_related("category__module__festival").filter(id=match_id).first()
         )
         if match is None or match.category.module.festival.is_casual_bucket:
             return
+        if wait and match.status not in STILL.get(kind, [match.status]):
+            return
         deliver(
             match_subscribers(match),
-            f"{kind}:{match.id}",
+            key or f"{kind}:{match.id}",
             lambda language: _match_payload(match, kind, language),
         )
+
+    _run_later(job)
+
+
+def notify_moved(action_id: Any, match_ids: list[Any], *, wait: int = 0) -> None:
+    """Times were moved: one alert for each phone, about the first match it follows (spec 046)."""
+    if not enabled() or not match_ids:
+        return
+
+    def job() -> None:
+        if wait and not settings.WEBPUSH_INLINE:
+            time.sleep(wait)
+        if ControlAction.objects.filter(pk=action_id, undone_at__isnull=False).exists():
+            return
+        matches = Match.objects.filter(pk__in=match_ids).select_related(
+            "category__module__festival"
+        )
+        for match in matches.order_by("scheduled_at"):
+            deliver(
+                match_subscribers(match),
+                f"moved:{action_id}",
+                lambda language, m=match: _match_payload(m, "moved", language),
+            )
 
     _run_later(job)
 
@@ -283,6 +332,28 @@ def staff_phones(festival: Festival, *, editors: bool = False) -> list[PushSubsc
     )
 
 
+def event_admin_phones(festival: Festival, area: str = "") -> list[PushSubscription]:
+    """Phones of the event admins at work, or only of those whose area this is (ADR 0016)."""
+    roles = RoleAssignment.objects.filter(
+        role=RoleAssignment.Role.EVENT_ADMIN, scope_festival_id=festival.pk
+    )
+    if area:
+        roles = roles.filter(area=area)
+    return list(
+        PushSubscription.objects.filter(festival=festival, member_id__in=roles.values("member_id"))
+    )
+
+
+def first_phones(festival: Festival, area: str, *, editors: bool = False) -> list[PushSubscription]:
+    """Who hears of it first: the event admin of this area, else all of them, else the Organizers.
+    The others hear of it when nobody deals with it (services/needs.py)."""
+    return (
+        event_admin_phones(festival, area)
+        or event_admin_phones(festival)
+        or staff_phones(festival, editors=editors)
+    )
+
+
 def check_soon(festival: Festival) -> None:
     """At most once a minute per event, alert followers of matches starting within 10 minutes."""
     if not enabled() or not cache.add(f"moc_community:push-soon:{festival.id}", 1, 60):
@@ -316,6 +387,8 @@ def _match_saved(sender: type[Match], instance: Match, created: bool, **kwargs: 
     before = getattr(instance, "_push_status", None)
     now = instance.status
     instance._push_status = now  # type: ignore[attr-defined]
+    if getattr(instance, "_push_quiet", False):
+        return  # Quick control tells people itself, once the time for Undo has passed.
     if before == now and not created:
         return
     if now == Match.Status.IN_PROGRESS:

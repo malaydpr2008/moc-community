@@ -23,6 +23,7 @@ from core.models import HistoryEntry
 from events.models import (
     ActivityModule,
     CategoryPodium,
+    ControlAction,
     DirectPodiumHeat,
     Draw,
     EventAward,
@@ -59,6 +60,7 @@ FRESH_START = "site.fresh_start"
 # What people and helpers added to an event, and the way from each to its event. A fresh start
 # deletes these and keeps the event, its games, groups, rules and contacts.
 ADDED_TO_EVENT: tuple[tuple[type[Model], str], ...] = (
+    (ControlAction, "festival"),
     (ScheduleBlock, "track__festival"),
     (ScheduleTrack, "festival"),
     (ScheduleBreak, "festival"),
@@ -207,7 +209,7 @@ def _drop_loose_roles() -> None:
         ("scope_module_id", ActivityModule),
         ("scope_team_id", LastingTeam),
     ):
-        RoleAssignment.objects.filter(**{f"{field}__isnull": False}).exclude(
+        RoleAssignment.everything.filter(**{f"{field}__isnull": False}).exclude(
             **{f"{field}__in": model.objects.values("pk")}
         ).delete()
 
@@ -272,7 +274,7 @@ def _staff_ids(keep: Festival, with_games: bool) -> set[UUID]:
     """Everyone whose role still means something afterwards."""
     games = _ids(keep.modules.all()) if with_games else set()
     return _ids(
-        RoleAssignment.objects.exclude(
+        RoleAssignment.everything.exclude(
             role__in=[RoleAssignment.Role.MEMBER, RoleAssignment.Role.TEAM_MANAGER]
         )
         .filter(Q(scope_festival_id__isnull=True) | Q(scope_festival_id=keep.pk))

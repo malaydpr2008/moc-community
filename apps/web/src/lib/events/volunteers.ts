@@ -3,6 +3,13 @@
 export const TASKS = ["SCORER", "MEDIA", "PLACE", "STAGE", "HELP"] as const;
 export type Task = (typeof TASKS)[number];
 
+/** The role that fits best to what somebody offered; the organizer can choose another one. */
+export function roleFor(tasks: readonly string[]): "SCORER" | "MATCH_STARTER" | "EDITOR" {
+  if (tasks.includes("SCORER")) return "SCORER";
+  if (tasks.includes("PLACE") || tasks.includes("STAGE")) return "MATCH_STARTER";
+  return tasks.includes("MEDIA") ? "EDITOR" : "MATCH_STARTER";
+}
+
 export interface HalfDay {
   /** "1M" is the morning of day 1. */
   key: string;

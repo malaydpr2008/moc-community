@@ -1,5 +1,6 @@
 import {
   apiFetch,
+  type GiveTask,
   type MyVolunteering,
   type OfferHelp,
   type VolunteerDecision,
@@ -31,6 +32,19 @@ export function decideVolunteers(slug: string, ids: string[], decision: Voluntee
     method: "POST",
     body: JSON.stringify({ ids, decision }),
   });
+}
+
+/** Approve, if nobody did yet, and give a task with an end, in one step (ADR 0016). */
+export function giveVolunteerTask(slug: string, body: GiveTask) {
+  return apiFetch<VolunteerList>(`${event(slug)}/volunteers/give-task/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+/** The task ends now; the person stays in the team. */
+export function takeVolunteerTask(slug: string, taskId: string) {
+  return apiFetch<VolunteerList>(`${event(slug)}/volunteers/given-tasks/${taskId}/`, { method: "DELETE" });
 }
 
 export function setVolunteerTasksOff(slug: string, tasksOff: VolunteerTask[]) {

@@ -16,7 +16,12 @@ ELEVATED_WORKSPACE_ROLES = {
     RoleAssignment.Role.JUDGE,
     RoleAssignment.Role.EDITOR,
     RoleAssignment.Role.MEMBER_MANAGER,
+    RoleAssignment.Role.EVENT_ADMIN,
+    RoleAssignment.Role.MATCH_STARTER,
 }
+
+# Roles that always belong to one event and have an end; only the event's pages give them.
+TIMED_ROLES = {RoleAssignment.Role.EVENT_ADMIN, RoleAssignment.Role.MATCH_STARTER}
 
 # Spec 010: who may see private member details and add, edit, delete or import member cards.
 MEMBER_STAFF_ROLES = {
@@ -65,13 +70,17 @@ def assign_role(
     scope_festival_id: UUID | None = None,
     scope_module_id: UUID | None = None,
 ) -> RoleAssignment:
-    existing = RoleAssignment.objects.filter(
+    existing = RoleAssignment.everything.filter(
         member=member,
         role=role,
         scope_festival_id=scope_festival_id,
         scope_module_id=scope_module_id,
     ).first()
     if existing is not None:
+        # An Admin gives a role without an end, also when the person had it as a task.
+        existing.starts_at = existing.ends_at = existing.paused_at = None
+        existing.half_day = ""
+        existing.save(update_fields=["starts_at", "ends_at", "paused_at", "half_day"])
         sync_django_admin_flags(member.user)
         return existing
 

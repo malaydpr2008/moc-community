@@ -76,7 +76,8 @@ pnpm --filter web check:i18n
 
 - `just ci` ends with a `git diff` on `packages/api-client`, so it fails while regenerated client files are uncommitted.
 - API tests use in-memory SQLite; dev and production use PostgreSQL 17. Check PostgreSQL-specific behaviour in the dev
-  stack.
+  stack. SQLite ignores row locks: a `select_for_update()` together with `select_related()` over an empty link
+  fails only on PostgreSQL, so write `select_for_update(of=("self",))`.
 - `scripts/check-fixed-names.sh` searches tracked files only, so it misses new files until they are added to git.
 
 ## Rules that are easy to break
@@ -88,7 +89,8 @@ appear in public pages, public API responses, public printouts or public offline
   through a permission-checked view, and send `Cache-Control: private, no-store`.
 - Add new private field names to `PRIVATE_FIELDS` in `apps/api/core/history.py`, so history never stores their values.
 
-**Permissions.** They come only from `RoleAssignment`, with optional event, activity or team scope. Use the helpers in
+**Permissions.** They come only from `RoleAssignment`, with optional event, activity or team scope. Roles can begin and end by time
+(`docs/adr/0016`): `RoleAssignment.objects` gives only those that hold now, `.everything` all. Use the helpers in
 `accounts/permissions.py`, `accounts/services/roles.py` and `events/permissions.py`. Never set `is_staff` or
 `is_superuser` by hand. Hiding a button is not a permission check; the API must refuse too.
 

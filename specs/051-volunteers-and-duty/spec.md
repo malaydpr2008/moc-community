@@ -105,6 +105,8 @@ A member taps "Volunteer" on the event page. The tasks appear. A tap on a task s
 
 ### User Story 6 - Leaders and a deputy (Priority: P1)
 
+Replaced on 2026-12-23 by event admins ([spec 054](../054-event-admins/spec.md)).
+
 **Why this priority**: One person can keep contact with four people, but not with twenty.
 
 **Independent Test**: Run an area as leader, try something in another area, then switch the organizer to "away".

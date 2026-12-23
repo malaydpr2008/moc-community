@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { canBeLimitedToEvent, manageScope } from "./roles.ts";
+import { canBeLimitedToEvent, manageScope, worksInControl } from "./roles.ts";
 
 test("site-wide managers run every event", () => {
   assert.deepEqual(manageScope([{ role: "ORGANIZER" }]), { all: true, eventIds: [] });
@@ -30,4 +30,17 @@ test("only some roles can be limited to one event", () => {
   assert.equal(canBeLimitedToEvent("EDITOR"), true);
   assert.equal(canBeLimitedToEvent("MEMBER_MANAGER"), false);
   assert.equal(canBeLimitedToEvent("ADMIN"), false);
+});
+
+test("who gets the way to Control", () => {
+  const at = (role: string, event: string | null = null, game: string | null = null) =>
+    worksInControl([{ role, scope_festival_id: event, scope_module_id: game }], false, "e1");
+  assert.equal(worksInControl([], true, "e1"), true);
+  assert.equal(at("ORGANIZER"), true);
+  assert.equal(at("ORGANIZER", "e2"), false);
+  assert.equal(at("EVENT_ADMIN", "e1"), true);
+  assert.equal(at("EVENT_ADMIN", "e2"), false);
+  assert.equal(at("MATCH_STARTER", null, "g1"), true);
+  for (const role of ["EDITOR", "JUDGE", "MEMBER_MANAGER", "TEAM_MANAGER"]) assert.equal(at(role, "e1"), false);
+  assert.equal(worksInControl([{ role: "EVENT_ADMIN", scope_festival_id: "e2" }], false, null), true);
 });

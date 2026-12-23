@@ -1,6 +1,6 @@
 "use client";
 
-import type { VolunteerDecision, VolunteerList, VolunteerPerson } from "@moc-community/api-client";
+import type { GiveTask, VolunteerDecision, VolunteerList, VolunteerPerson } from "@moc-community/api-client";
 import { ArrowLeft, Check } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
@@ -8,11 +8,19 @@ import * as React from "react";
 import { AlertsCard } from "@/components/domain/live/my-event";
 import { ShareButton } from "@/components/domain/ShareButton";
 import { SECTION_TITLE } from "@/components/domain/site/plain-list";
+import { TaskForm, upperFirst } from "@/components/domain/volunteers/task-form";
 import { GroupLink } from "@/components/domain/volunteers/group-link";
 import { Switch } from "@/components/ui/switch";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
-import { decideVolunteers, fetchVolunteers, setVolunteerGroup, setVolunteerTasksOff } from "@/lib/events/volunteer-api";
+import {
+  decideVolunteers,
+  fetchVolunteers,
+  giveVolunteerTask,
+  setVolunteerGroup,
+  setVolunteerTasksOff,
+  takeVolunteerTask,
+} from "@/lib/events/volunteer-api";
 import { canSeeGroup, forApproveAll, halfDays, TASKS, toggled } from "@/lib/events/volunteers";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
@@ -28,9 +36,11 @@ export function VolunteerRequests({ slug }: { slug: string }) {
   const tTask = useTranslations("volunteer");
   const locale = useLocale();
   const [data, setData] = React.useState<VolunteerList | null>(null);
-  const [problem, setProblem] = React.useState<"offline" | "denied" | "failed" | null>(null);
+  const [problem, setProblem] = React.useState<"offline" | "denied" | "failed" | "not_yourself" | "event_needs_date" | "time_over" | null>(null);
   const [busy, setBusy] = React.useState(false);
-  const [done, setDone] = React.useState<{ text: string; ids: string[] } | null>(null);
+  // `task` with an id: Undo takes only that task back. Without ids there is nothing to undo.
+  const [done, setDone] = React.useState<{ text: string; ids: string[]; task?: string } | null>(null);
+  const [open, setOpen] = React.useState<string | null>(null);
 
   const take = React.useCallback((res: Awaited<ReturnType<typeof fetchVolunteers>> | { ok: false; status: number; data: null }) => {
     if (res.ok && res.data) {
@@ -38,7 +48,16 @@ export function VolunteerRequests({ slug }: { slug: string }) {
       setProblem(null);
       return true;
     }
-    setProblem(res.status === 0 ? "offline" : res.status === 403 || res.status === 401 ? "denied" : "failed");
+    const code = String(("errorBody" in res && res.errorBody?.code) || "");
+    setProblem(
+      res.status === 0
+        ? "offline"
+        : res.status === 403 || res.status === 401
+          ? "denied"
+          : code === "not_yourself" || code === "event_needs_date" || code === "time_over"
+            ? code
+            : "failed",
+    );
     return false;
   }, []);
 
@@ -81,9 +100,30 @@ export function VolunteerRequests({ slug }: { slug: string }) {
   const undo = async () => {
     if (!done) return;
     setBusy(true);
-    const ok = take(await orOffline(decideVolunteers(slug, done.ids, "UNDO")));
+    const ok = take(await orOffline(done.task ? takeVolunteerTask(slug, done.task) : decideVolunteers(slug, done.ids, "UNDO")));
     setBusy(false);
     if (ok) setDone(null);
+  };
+
+  const give = async (p: VolunteerPerson, task: Omit<GiveTask, "id">, text: string) => {
+    setBusy(true);
+    const before = new Set(p.given.map((g) => g.id));
+    const res = await orOffline(giveVolunteerTask(slug, { id: p.id, ...task }));
+    const ok = take(res);
+    setBusy(false);
+    if (!ok || !res.data) return;
+    const given = res.data.people.find((x) => x.id === p.id)?.given.find((g) => !before.has(g.id));
+    setOpen(null);
+    // Approved a moment ago: Undo takes back both. Already in the team: only the new task.
+    setDone({ text, ids: p.status === "WAITING" ? [p.id] : [], task: p.status === "WAITING" ? undefined : given?.id });
+    window.scrollTo({ top: 0 });
+  };
+
+  const takeBack = async (p: VolunteerPerson, taskId: string) => {
+    setBusy(true);
+    const ok = take(await orOffline(takeVolunteerTask(slug, taskId)));
+    setBusy(false);
+    if (ok) setDone({ text: t("taskTaken", { name: nameOf(p) }), ids: [] });
   };
 
   const people = data?.people ?? [];
@@ -93,6 +133,11 @@ export function VolunteerRequests({ slug }: { slug: string }) {
   const all = forApproveAll(people);
   const times = data ? halfDays(data.start_date, data.days, locale) : [];
   const title = data ? pickField(locale, data, "title") : "";
+
+  const whenOf = (halfDay: string) => {
+    const found = times.find((h) => h.key === halfDay);
+    return found ? tTask(found.part, { day: found.day }) : t("allDays");
+  };
 
   const free = (p: VolunteerPerson) => {
     const chosen = times.filter((h) => p.half_days.includes(h.key));
@@ -137,11 +182,11 @@ export function VolunteerRequests({ slug }: { slug: string }) {
   return (
     <div className="mx-auto max-w-3xl space-y-5 pb-10">
       <Link
-        href={`/work/events/${slug}`}
+        href={data?.manages ? `/work/events/${slug}` : `/work/events/${slug}/control`}
         className="inline-flex min-h-12 items-center gap-2 text-base font-semibold text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-        {t("back")}
+        {t(data?.manages ? "back" : "backControl")}
       </Link>
       <header>
         <h1 className="font-heading text-2xl font-bold">{t("title")}</h1>
@@ -178,9 +223,11 @@ export function VolunteerRequests({ slug }: { slug: string }) {
               >
                 <Check className="h-5 w-5 shrink-0" strokeWidth={3} aria-hidden="true" />
                 <span className="min-w-0 flex-1 break-words">{done.text}</span>
-                <button type="button" disabled={busy} onClick={() => void undo()} className={cn(BUTTON, LINE, "min-h-12 text-foreground")}>
-                  {t("undo")}
-                </button>
+                {(done.ids.length > 0 || done.task) && (
+                  <button type="button" disabled={busy} onClick={() => void undo()} className={cn(BUTTON, LINE, "min-h-12 text-foreground")}>
+                    {t("undo")}
+                  </button>
+                )}
               </div>
             )}
             {waiting.length === 0 ? (
@@ -195,16 +242,30 @@ export function VolunteerRequests({ slug }: { slug: string }) {
                         {t("alreadyIn", { tasks: p.approved_tasks.map((x) => tTask(`task.${x}`)).join(", ") })}
                       </p>
                     )}
-                    <div className="grid grid-cols-[2fr_1fr] gap-2">
+                    {!p.is_me &&
+                      (open === p.id ? (
+                        <TaskForm person={p} data={data} busy={busy} onGive={(task, text) => void give(p, task, text)} />
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          aria-label={`${t("approveTask")}: ${nameOf(p)}`}
+                          onClick={() => setOpen(p.id)}
+                          className={cn(BUTTON, "w-full bg-primary text-primary-foreground hover:bg-primary-strong")}
+                        >
+                          <Check className="h-5 w-5 shrink-0" strokeWidth={3} aria-hidden="true" />
+                          {t("approveTask")}
+                        </button>
+                      ))}
+                    <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         disabled={busy}
-                        aria-label={`${t("approve")}: ${nameOf(p)}`}
+                        aria-label={`${t("onlyApprove")}: ${nameOf(p)}`}
                         onClick={() => void decide([p], "APPROVE")}
-                        className={cn(BUTTON, "bg-primary text-primary-foreground hover:bg-primary-strong")}
+                        className={cn(BUTTON, LINE)}
                       >
-                        <Check className="h-5 w-5 shrink-0" strokeWidth={3} aria-hidden="true" />
-                        {t("approve")}
+                        {t("onlyApprove")}
                       </button>
                       <button
                         type="button"
@@ -225,7 +286,7 @@ export function VolunteerRequests({ slug }: { slug: string }) {
 
           <AlertsCard slug={slug} purpose={t("alerts")} />
 
-          <GroupLink
+          {data.manages && <GroupLink
             link={data.group_link}
             count={people.filter(canSeeGroup).length}
             busy={busy}
@@ -235,7 +296,7 @@ export function VolunteerRequests({ slug }: { slug: string }) {
               setBusy(false);
               return ok;
             }}
-          />
+          />}
 
           {team.length > 0 && (
             <section className="space-y-3">
@@ -245,6 +306,38 @@ export function VolunteerRequests({ slug }: { slug: string }) {
                 {team.map((p) => (
                   <li key={p.id} className={CARD}>
                     {about(p, p.approved_tasks)}
+                    {p.given.map((g) => (
+                      <div key={g.id} className="flex items-center gap-3 rounded-xl bg-secondary p-3">
+                        <span className="min-w-0 flex-1 break-words">
+                          <strong className="block">{upperFirst(t(`role.${g.role}`))}</strong>
+                          {[pickField(locale, g, "place") || t("wholeEvent"), whenOf(g.half_day)].join(", ")}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          aria-label={`${t("takeBack")}: ${nameOf(p)}, ${t(`role.${g.role}`)}`}
+                          onClick={() => void takeBack(p, g.id)}
+                          className={cn(BUTTON, LINE, "min-h-12 shrink-0 text-base")}
+                        >
+                          {t("takeBack")}
+                        </button>
+                      </div>
+                    ))}
+                    {!p.is_me && open === p.id && (
+                      <TaskForm person={p} data={data} busy={busy} onGive={(task, text) => void give(p, task, text)} />
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                    {!p.is_me && open !== p.id && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        aria-label={`${t("giveTask")}: ${nameOf(p)}`}
+                        onClick={() => setOpen(p.id)}
+                        className={cn(BUTTON, DARK, "min-h-12 text-base")}
+                      >
+                        {t("giveTask")}
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={busy}
@@ -256,6 +349,7 @@ export function VolunteerRequests({ slug }: { slug: string }) {
                     >
                       {t("remove")}
                     </button>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -292,7 +386,7 @@ export function VolunteerRequests({ slug }: { slug: string }) {
             <ShareButton title={title} text={tTask("shareText")} path={`/events/${slug}/volunteer`} />
           </section>
 
-          <details className="border-t border-border pt-2">
+          {data.manages && <details className="border-t border-border pt-2">
             <summary className="min-h-12 cursor-pointer py-3 text-[17px] font-bold">{t("tasksTitle")}</summary>
             <p className="text-muted-foreground">{t("tasksHint")}</p>
             <ul className="divide-y divide-border">
@@ -313,7 +407,7 @@ export function VolunteerRequests({ slug }: { slug: string }) {
                 </li>
               ))}
             </ul>
-          </details>
+          </details>}
         </>
       )}
     </div>

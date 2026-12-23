@@ -4,6 +4,7 @@ import * as React from "react";
 import { ChevronDown, Coffee, Search, WifiOff } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
+import { StaffBar } from "@/components/domain/control/staff-bar";
 import { OnNow } from "@/components/domain/event-site/now-card";
 import { useEventSchedule } from "@/components/domain/event-site/use-event-schedule";
 import { useFestivalBundle } from "@/components/domain/event-site/use-festival-bundle";
@@ -156,6 +157,7 @@ export function SchedulePage({ slug }: { slug: string }) {
   return (
     <div className="space-y-5">
       <h1 className={PAGE_TITLE}>{t("title")}</h1>
+      <StaffBar slug={slug} festivalId={bundle?.festival.id} />
 
       {data.offline && (
         <p role="status" className="flex items-start gap-3 rounded-xl bg-secondary px-4 py-3 font-medium">

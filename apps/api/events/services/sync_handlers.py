@@ -306,6 +306,8 @@ class MatchSyncHandler:
             new_status == Match.Status.IN_PROGRESS
             and instance.category.module.template_type
             != ActivityModule.TemplateType.CRICKET_INNINGS
+            # Spec 046: started in Control, a match is live without points.
+            and not (prev_status == Match.Status.IN_PROGRESS and instance.started_at)
             and not may_go_live(
                 raw_payload, instance.score_payload, instance.category.module.template_config
             )

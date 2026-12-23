@@ -13,6 +13,28 @@ export function manageScope(roles: readonly RoleLike[] | null | undefined): { al
   return { all: false, eventIds: Array.from(new Set(list.map((r) => r.scope_festival_id as string))) };
 }
 
+const RUNS_GAMES = new Set(["EVENT_ADMIN", "MATCH_STARTER", "SCORER"]);
+
+/**
+ * Whether this person has work in Control of this event (spec 046). Only for showing the way there:
+ * the server decides about every tap. Helpers of one game count for any event, because a role list
+ * names the game and not its event. Without `festivalId` any event counts.
+ */
+export function worksInControl(
+  roles: readonly RoleLike[] | null | undefined,
+  isAdmin: boolean,
+  festivalId: string | null | undefined,
+): boolean {
+  if (isAdmin) return true;
+  const manages = manageScope(roles);
+  if (manages.all || (festivalId ? manages.eventIds.includes(festivalId) : manages.eventIds.length)) return true;
+  return (roles ?? []).some(
+    (r) =>
+      RUNS_GAMES.has(r.role) &&
+      (!festivalId || r.scope_module_id || !r.scope_festival_id || r.scope_festival_id === festivalId),
+  );
+}
+
 export function canBeLimitedToEvent(role: string): boolean {
   return (EVENT_SCOPED_ROLES as readonly string[]).includes(role);
 }

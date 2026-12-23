@@ -150,6 +150,7 @@ async function rollbackRejectedEntity(
     // Preserve newer queued optimistic edits; unsyncedFields protects them during pull.
     return true;
   }
+  if (sent.entity_type === "ControlAction") return true; // Nothing was changed on the phone.
   if (sent.entity_type === ENTRY_PLAYER) {
     // Take back only this player: others added to the same squad meanwhile stay.
     const reg = await localDb.registrations.get(String(sent.payload.registration_id ?? ""));
@@ -583,6 +584,33 @@ export async function enqueueModuleLiveStatus(params: {
     },
   );
 
+  return item;
+}
+
+/**
+ * Spec 046: one tap in Control, or its Undo. Control shows what waits by itself (`withWaiting`), so
+ * no local table changes here; what the tap did comes back with the next pull.
+ */
+export async function enqueueControlAction(params: {
+  entityId: string;
+  payload: Record<string, unknown>;
+  summary: string;
+}): Promise<LocalOutboxItem> {
+  const nowIso = new Date().toISOString();
+  const item: LocalOutboxItem = {
+    mutation_id: generateUuidV4(),
+    entity_type: "ControlAction",
+    entity_id: params.entityId,
+    operation: "UPSERT",
+    base_version: 0,
+    payload: params.payload,
+    field_timestamps: Object.fromEntries(Object.keys(params.payload).map((k) => [k, nowIso])),
+    summary: params.summary,
+    created_at: nowIso,
+    retry_count: 0,
+    status: "QUEUED",
+  };
+  await localDb.sync_outbox.put(item);
   return item;
 }
 
@@ -1774,10 +1802,13 @@ async function _executeSyncNow(): Promise<SyncRunOutcome> {
   let needsFullPull = false;
   const rejected: SyncRejectedItem[] = [];
 
+  // Changes the server could not handle just now. They stay on the phone for the next sync.
+  const again = new Set<string>();
+
   while (true) {
     const pending = pushOrder(
       await localDb.sync_outbox.where("status").anyOf("QUEUED", "RETRYING").toArray(),
-    );
+    ).filter((item) => !again.has(item.mutation_id));
 
     if (pending.length === 0) break;
 
@@ -1856,6 +1887,13 @@ async function _executeSyncNow(): Promise<SyncRunOutcome> {
           }
         }
         pushed += 1;
+      } else if (r.status === "TRY_AGAIN") {
+        again.add(r.mutation_id);
+        await localDb.sync_outbox.update(r.mutation_id, {
+          status: "RETRYING",
+          retry_count: (sent?.retry_count ?? 0) + 1,
+          error_message: r.detail || "server_error",
+        });
       } else {
         const errorCode =
           typeof r.error_code === "string" && r.error_code.trim()
@@ -1918,6 +1956,18 @@ async function _executeSyncNow(): Promise<SyncRunOutcome> {
     if (batch.length < 50) break;
   }
 
+  if (again.size > 0) {
+    // As after a failed push: a pull now could put old values over what still waits here.
+    return {
+      authExpired: false,
+      pushed,
+      pulled: false,
+      openConflictsCount: await getMeta<number>("open_conflicts_count", 0),
+      lastSyncedAt: await getMeta<string | null>("last_synced_at", null),
+      rejected,
+    };
+  }
+
   const pull = await pullDeltaFromServer(needsFullPull ? { fullPull: true } : undefined);
   return {
     authExpired: pull.authExpired,
@@ -1929,9 +1979,19 @@ async function _executeSyncNow(): Promise<SyncRunOutcome> {
   };
 }
 
+/** Something saved while a sync was already past its sending part goes out right after it, and not
+ * only at the next round. What the server could not take (RETRYING) waits for that round. */
+async function _syncUntilSent(): Promise<SyncRunOutcome> {
+  const first = await _executeSyncNow();
+  const missed = await localDb.sync_outbox.where("status").equals("QUEUED").count();
+  if (missed === 0 || first.authExpired || !navigator.onLine) return first;
+  const second = await _executeSyncNow();
+  return { ...second, pushed: first.pushed + second.pushed, rejected: [...first.rejected, ...second.rejected] };
+}
+
 export function runSyncNow(): Promise<SyncRunOutcome> {
   if (!inFlightSync) {
-    inFlightSync = _executeSyncNow().finally(() => {
+    inFlightSync = _syncUntilSent().finally(() => {
       inFlightSync = null;
     });
   }
@@ -2070,6 +2130,8 @@ export async function clearOfflineCacheOnLogout(): Promise<void> {
     await localDb.sync_meta.delete(AUTH_ROLE_SIG_KEY);
     // What the news page keeps for writing without internet. News that waits to be sent stays.
     await localDb.sync_meta.where("key").startsWith("news_write:").delete();
+    // The last Control board (spec 046). Its taps that wait to be sent stay.
+    await localDb.sync_meta.where("key").startsWith("control:").delete();
   } catch {
     // Never block logout on IndexedDB errors in restricted contexts
   }

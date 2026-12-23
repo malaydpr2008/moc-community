@@ -4483,6 +4483,8 @@ export interface components {
          */
         ConflictResolveRequestActionEnum: "ACCEPTED" | "REVERTED" | "MANUALLY_EDITED";
         ControlBoard: {
+            /** Format: uuid */
+            festival_id: string;
             title: string;
             title_hi: string;
             /** Format: date */
@@ -9144,9 +9146,10 @@ export interface components {
          *     * `MERGED_WITH_CONFLICT` - MERGED_WITH_CONFLICT
          *     * `REJECTED_FORBIDDEN` - REJECTED_FORBIDDEN
          *     * `REJECTED_INVALID` - REJECTED_INVALID
+         *     * `TRY_AGAIN` - TRY_AGAIN
          * @enum {string}
          */
-        SyncMutationResultStatusEnum: "APPLIED" | "ALREADY_APPLIED" | "MERGED_WITH_CONFLICT" | "REJECTED_FORBIDDEN" | "REJECTED_INVALID";
+        SyncMutationResultStatusEnum: "APPLIED" | "ALREADY_APPLIED" | "MERGED_WITH_CONFLICT" | "REJECTED_FORBIDDEN" | "REJECTED_INVALID" | "TRY_AGAIN";
         SyncPullResponse: {
             next_cursor: string;
             /** @default false */

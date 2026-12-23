@@ -9469,6 +9469,9 @@ components:
     ControlBoard:
       type: object
       properties:
+        festival_id:
+          type: string
+          format: uuid
         title:
           type: string
         title_hi:
@@ -9508,6 +9511,7 @@ components:
       - actions
       - done
       - event_phase
+      - festival_id
       - live
       - needs
       - pause
@@ -21028,6 +21032,7 @@ components:
       - MERGED_WITH_CONFLICT
       - REJECTED_FORBIDDEN
       - REJECTED_INVALID
+      - TRY_AGAIN
       type: string
       description: |-
         * `APPLIED` - APPLIED
@@ -21035,6 +21040,7 @@ components:
         * `MERGED_WITH_CONFLICT` - MERGED_WITH_CONFLICT
         * `REJECTED_FORBIDDEN` - REJECTED_FORBIDDEN
         * `REJECTED_INVALID` - REJECTED_INVALID
+        * `TRY_AGAIN` - TRY_AGAIN
     SyncPullResponse:
       type: object
       properties:

@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, InterfaceError, OperationalError, transaction
 from django.utils import timezone
 
 from accounts.models import MemberProfile, RoleAssignment
@@ -25,6 +26,8 @@ from sync_engine.handlers import (
     get_sync_handler,
 )
 from sync_engine.models import SyncConflict, SyncMutationLog
+
+logger = logging.getLogger(__name__)
 
 _SYNC_ERROR_CODES = {
     "activity_not_live",
@@ -324,7 +327,12 @@ def process_push_batch(
     actor: MemberProfile, mutations: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     results = []
+    stuck: set[str] = set()
     for mut in mutations:
+        if str(mut["entity_id"]) in stuck:
+            # It builds on a change that has to be sent again, so it keeps its place behind it.
+            results.append(_try_again(mut))
+            continue
         try:
             with acting_at(_made_at(mut)):
                 results.append(_apply_single_mutation(actor, mut))
@@ -343,7 +351,25 @@ def process_push_batch(
                     "detail": "",
                 }
             )
+        except (OperationalError, InterfaceError):
+            raise  # The database is away: the phone sends everything again later.
+        except Exception:
+            # A fault of ours in one change must not hold up all that wait behind it.
+            logger.exception("sync push failed: %s %s", mut["entity_type"], mut["mutation_id"])
+            stuck.add(str(mut["entity_id"]))
+            results.append(_try_again(mut))
     return results
+
+
+def _try_again(mut: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "mutation_id": str(mut["mutation_id"]),
+        "status": "TRY_AGAIN",
+        "entity_id": str(mut["entity_id"]),
+        "server_version": None,
+        "conflict_id": None,
+        "detail": "server_error",
+    }
 
 
 def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, Any]:

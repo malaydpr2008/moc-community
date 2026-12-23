@@ -103,6 +103,7 @@ def board(festival: Festival, member: MemberProfile) -> dict[str, Any] | None:
         member=member, role=RoleAssignment.Role.EVENT_ADMIN, scope_festival_id=festival.pk
     ).first()
     return {
+        "festival_id": festival.pk,
         "title": festival.title,
         "title_hi": festival.title_hi,
         "start_date": festival.start_date,

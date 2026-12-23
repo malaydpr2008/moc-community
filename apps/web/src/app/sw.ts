@@ -3,10 +3,13 @@ import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
 import { ExpirationPlugin, NetworkFirst, Serwist } from "serwist";
 
 import {
+  CONTROL_PAGE_CACHE,
+  isControlPage,
   mayKeepAnswer,
   offlinePageRequest,
   PUBLIC_ANSWERS_CACHE,
   removeOldAnswers,
+  renewControlPages,
 } from "../lib/offline-copies";
 
 declare global {
@@ -39,6 +42,15 @@ const serwist = new Serwist({
         ],
       }),
     },
+    {
+      matcher: ({ sameOrigin, url, request }) =>
+        sameOrigin && request.mode === "navigate" && isControlPage(url.pathname),
+      handler: new NetworkFirst({
+        cacheName: CONTROL_PAGE_CACHE,
+        networkTimeoutSeconds: 6,
+        matchOptions: { ignoreVary: true, ignoreSearch: true },
+      }),
+    },
     ...defaultCache,
   ],
   fallbacks: {
@@ -64,7 +76,7 @@ const serwist = new Serwist({
 serwist.addEventListeners();
 
 self.addEventListener("activate", (event: ExtendableEvent) => {
-  event.waitUntil(removeOldAnswers(self.caches));
+  event.waitUntil(removeOldAnswers(self.caches).then(() => renewControlPages(self.caches)));
 });
 
 // Phone alerts (spec 019, Part C): show what the server sent and open the event when tapped.

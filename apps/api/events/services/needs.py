@@ -18,6 +18,7 @@ from events.models import (
     Festival,
     NewsPost,
     PushSubscription,
+    ScheduleBreak,
     VolunteerRequest,
 )
 from events.services import push
@@ -111,6 +112,10 @@ def needs_of(festival: Festival, now: datetime | None = None) -> list[dict[str, 
     if phase_of(festival) != "during":
         return out
 
+    # During a break nothing is late: everything waits on purpose.
+    waits = ScheduleBreak.objects.filter(
+        festival=festival, state=ScheduleBreak.State.ACTIVE
+    ).exists()
     places, _ = places_of(festival)
     for place in places:
         busy = any(i["status"] == "LIVE" for i in place["items"])
@@ -130,6 +135,7 @@ def needs_of(festival: Festival, now: datetime | None = None) -> list[dict[str, 
                 planned = item["planned_at"]
                 if (
                     not busy
+                    and not waits
                     and item["sides_known"]
                     and planned
                     and planned + LATE <= now < planned + timedelta(hours=12)

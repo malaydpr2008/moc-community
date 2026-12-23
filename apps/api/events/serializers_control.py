@@ -114,6 +114,7 @@ class ControlBreakSerializer(serializers.Serializer):
 
 
 class ControlBoardSerializer(serializers.Serializer):
+    festival_id = serializers.UUIDField()
     title = serializers.CharField(allow_blank=True)
     title_hi = serializers.CharField(allow_blank=True)
     start_date = serializers.DateField(allow_null=True)

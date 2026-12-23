@@ -265,7 +265,10 @@ class _Run:
                 raise ControlError("already_done")
             if not sides_known(match):
                 raise ControlError("sides_unknown")
-            early = self._minutes_early(match) if self.data.get("after") == "EARLIER" else 0
+            earlier = self.data.get("after") == "EARLIER" and can_move_times(
+                self.actor, self.festival.pk
+            )
+            early = self._minutes_early(match) if earlier else 0
             match.status, match.started_at = Match.Status.IN_PROGRESS, self.at
             match.ended_at = match.aside_at = None
             self.save_match(match)

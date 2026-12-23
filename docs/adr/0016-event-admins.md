@@ -1,6 +1,7 @@
 # 0016: Three event admins run the event, the owner keeps the site
 
-**Status**: Proposed 2026-12-23. The owner asked for an analysis before deciding. Nothing is built.
+**Status**: Accepted 2026-12-23, with the owner's yes to the pictures. Built in
+[spec 054](../../specs/054-event-admins/spec.md).
 
 ## Context
 
@@ -65,7 +66,15 @@ The nearest thing today is the role Organizer limited to one event. It does not 
 ## Answers of the owner
 
 On 23 December the owner took the suggestions for the pictures: prepare from 28 December, call players with a button, add a late
-player while a place is free. The record becomes "Accepted" with the yes to the pictures (top row of the
+player while a place is free. On the same day came the yes to the pictures (top row of the
 [canvas](https://claude.ai/artifact/LC1v82VPZ57kx16SEs98V8)).
 
 The site shows no phone number, but the phone of the caller does while calling. This cannot be avoided.
+
+## Settled while building
+
+- At most five event admins, so that a stand-in can be named before somebody is taken out.
+- A volunteer may also become a match starter: someone who only starts matches and enters who won.
+- A task is for one game or the whole event, and for a half day or all days. It is not tied to a court, as the picture showed.
+- "Mark an entry as not playing" was not built. "Not here" for a match, a performance or both sides covers the day.
+- Stopping all event admins also stops what their phones still have to send.

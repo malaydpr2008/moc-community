@@ -28,6 +28,7 @@ class SyncMutationResultSerializer(serializers.Serializer):
             "MERGED_WITH_CONFLICT",
             "REJECTED_FORBIDDEN",
             "REJECTED_INVALID",
+            "TRY_AGAIN",
         ]
     )
     entity_id = serializers.UUIDField()

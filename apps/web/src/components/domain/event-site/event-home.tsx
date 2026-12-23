@@ -10,6 +10,7 @@ import { HeroTools } from "@/components/domain/event-site/hero-tools";
 import { MemberCard } from "@/components/domain/event-site/member-card";
 import { NameSearch } from "@/components/domain/event-site/name-search";
 import { NowCard } from "@/components/domain/event-site/now-card";
+import { StaffBar, StaffMatchButton } from "@/components/domain/control/staff-bar";
 import { useLiveFeed } from "@/components/domain/live/use-live-feed";
 import { NoticeBand } from "@/components/domain/live/notices";
 import { HomeNews } from "@/components/domain/news/home-news";
@@ -399,6 +400,7 @@ export function EventHome({
   return (
     <div className="space-y-7 lg:space-y-10">
       <EventHero festival={festival} plan={plan} liveCount={live.length} shareText={shareText} />
+      <StaffBar slug={festival.slug} festivalId={festival.id} />
       {(feed?.notices?.length ?? 0) > 0 && <NoticeBand notices={feed?.notices ?? []} />}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-16">
         {/* On a phone the name search comes before the games; on a computer beside them. */}
@@ -407,7 +409,12 @@ export function EventHome({
           {live.length > 0 && (
             <section aria-label={t("onNow")} className="grid gap-3 sm:grid-cols-2">
               {live.map((item) => (
-                <NowCard key={`${item.kind}-${item.id}`} item={item} slug={festival.slug} />
+                <div key={`${item.kind}-${item.id}`} className="space-y-2">
+                  <NowCard item={item} slug={festival.slug} />
+                  {item.kind === "match" && (
+                    <StaffMatchButton slug={festival.slug} festivalId={festival.id} matchId={item.id} status={item.status ?? ""} />
+                  )}
+                </div>
               ))}
             </section>
           )}

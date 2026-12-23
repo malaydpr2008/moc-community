@@ -448,6 +448,7 @@ def test_the_owner_sees_what_they_did(owner) -> None:  # noqa: ANN001
     assert by_action["control.start"]["undo_control"] == done["entity_id"]
     assert by_action["task.give"]["undo_task"]
     assert {d["who"] for d in did} == {"Kavya"}
+    assert "module.live_status_changed" not in by_action  # The start already says it.
     assert act(boss, "RESULT", matches["one"], winner="A")["status"] == "APPLIED"
     assert "control.result" not in {
         d["action"] for d in boss.get("/api/v1/festivals/fair/event-admins/").json()["did"]

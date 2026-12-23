@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -182,6 +183,16 @@ def stop(festival: Festival, stopped: bool, actor: MemberProfile) -> None:
     )
 
 
+# What a tap in Control writes down besides itself, in the same moment and just before it.
+SIDE_NOTES = {
+    "module.live_status_changed",
+    "festival.auto_live",
+    "event.performance.stage_status",
+    "event.podium.save",
+}
+SAME_TAP = timedelta(seconds=1)
+
+
 def did(festival: Festival, limit: int = 40) -> list[HistoryEntry]:
     """What the event admins did, newest first."""
     ids = [r.member_id for r in team(festival)]
@@ -189,7 +200,20 @@ def did(festival: Festival, limit: int = 40) -> list[HistoryEntry]:
     rows = HistoryEntry.objects.filter(actor_id__in=ids)
     if since is not None:
         rows = rows.filter(created_at__gte=since.prepare_from)
-    return list(rows[:limit])
+    # One tap in Control also notes the game or performance it changed. The tap says it all.
+    out: list[HistoryEntry] = []
+    taps: dict[Any, datetime] = {}
+    for row in rows[: limit * 3]:
+        if row.action.startswith("control."):
+            taps[row.actor_id] = row.created_at
+        elif (
+            row.action in SIDE_NOTES
+            and row.actor_id in taps
+            and taps[row.actor_id] - row.created_at < SAME_TAP
+        ):
+            continue
+        out.append(row)
+    return out[:limit]
 
 
 # ---- Tasks for volunteers ------------------------------------------------------------------

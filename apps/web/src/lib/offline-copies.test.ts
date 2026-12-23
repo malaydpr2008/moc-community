@@ -2,11 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  CONTROL_PAGE_CACHE,
   forgetAnswers,
+  isControlPage,
+  keepControlPage,
   mayKeepAnswer,
   offlinePageRequest,
   PUBLIC_ANSWERS_CACHE,
   removeOldAnswers,
+  renewControlPages,
 } from "./offline-copies.ts";
 
 const answer = (rule: string | null, status = 200) =>
@@ -76,4 +80,33 @@ test("sign-out forgets every stored answer and never fails", async () => {
       throw new Error("blocked");
     },
   } as unknown as CacheStorage);
+});
+
+test("the page of Control is kept, and fetched again after an update", async () => {
+  assert.equal(isControlPage("/work/events/fair/control"), true);
+  assert.equal(isControlPage("/hi/work/events/fair/control"), true);
+  assert.equal(isControlPage("/work/events/fair/admins"), false);
+
+  const kept = new Map<string, string>();
+  const store = {
+    open: async (name: string) => {
+      assert.equal(name, CONTROL_PAGE_CACHE);
+      return {
+        keys: async () => [...kept.keys()].map((path) => ({ url: `https://example.test${path}` })),
+        delete: async (request: { url: string }) => kept.delete(new URL(request.url).pathname),
+        put: async (path: string, answer: Response) => void kept.set(path, await answer.text()),
+      };
+    },
+  } as unknown as CacheStorage;
+  const page = "/work/events/fair/control";
+  await keepControlPage("/work/people", store, async () => new Response("other"));
+  await keepControlPage(page, store, async () => new Response("no", { status: 500 }));
+  assert.equal(kept.size, 0);
+  await keepControlPage(page, store, async () => new Response("old"));
+  await keepControlPage(page, store, async () => {
+    throw new TypeError("no internet");
+  });
+  assert.equal(kept.get(page), "old");
+  await renewControlPages(store, async () => new Response("new"));
+  assert.equal(kept.get(page), "new");
 });

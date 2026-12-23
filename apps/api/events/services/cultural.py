@@ -466,7 +466,7 @@ def update_performance_stage_status(
         )
 
     locked = (
-        PerformanceEntry.objects.select_for_update()
+        PerformanceEntry.objects.select_for_update(of=("self",))
         .select_related("category__module__festival", "registration__member", "registration__team")
         .get(pk=entry.pk)
     )

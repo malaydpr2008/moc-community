@@ -332,7 +332,9 @@ def test_the_board_has_no_private_details(games, boss) -> None:  # noqa: ANN001
         email="secret@example.test", district="Private District", father_or_spouse_name="Father X"
     )
     act(boss, "START", games["one"])
-    text = json.dumps(_board(boss))
+    board = _board(boss)
+    assert board["festival_id"] == str(games["one"].category.module.festival_id)
+    text = json.dumps(board)
     for private in ("+9198765", "secret@", "Private District", "Father X"):
         assert private not in text
 
@@ -468,6 +470,21 @@ def test_starting_early_can_bring_the_rest_of_the_place_forward(games, boss) -> 
     assert later.scheduled_at > timezone.now() + timedelta(minutes=55)
 
 
+def test_a_match_starter_does_not_bring_other_matches_forward(event, games) -> None:  # noqa: ANN001
+    later = m.Match.objects.create(
+        category=games["one"].category,
+        court_or_table="Court 1",
+        next_match=games["final"],
+        scheduled_at=timezone.now() + timedelta(minutes=60),
+    )
+    planned = later.scheduled_at
+    client = _starter(event, games["one"].category.module)
+    assert act(client, "START", games["one"], after="EARLIER")["status"] == "APPLIED"
+    games["one"].refresh_from_db()
+    later.refresh_from_db()
+    assert games["one"].status == Status.IN_PROGRESS and later.scheduled_at == planned
+
+
 def test_a_break_and_going_on(event, games, boss) -> None:  # noqa: ANN001
     start = timezone.now() - timedelta(minutes=20)
     act(boss, "BREAK", at=start, minutes=30, title="Lunch", title_hi="भोजन")
@@ -496,6 +513,9 @@ def test_late_and_long_matches_are_needs(event, games, boss) -> None:  # noqa: A
     assert set(needs) == {"LATE", "LONG"}
     assert needs["LATE"]["item_id"] == str(games["one"].pk)
     assert "Net game, Court 1" in needs["LATE"]["what"]
+    rain = act(boss, "BREAK", minutes=30, title="Rain")
+    assert "LATE" not in {n["kind"] for n in needs_of(event)}  # Everything waits on purpose.
+    undo(boss, rain)
     act(boss, "START", games["one"])
     act(boss, "RESULT", games["two"], winner="A")
     cache.clear()
@@ -577,3 +597,45 @@ def test_the_board_does_not_ask_the_database_for_each_match(
     cache.clear()
     with django_assert_max_num_queries(45):
         assert boss.get("/api/v1/festivals/fair/control/").status_code == 200
+
+
+def test_one_faulty_change_does_not_hold_up_the_others(event, games, boss, monkeypatch) -> None:  # noqa: ANN001
+    """A fault of ours in one tap: it is tried again later, and what waits behind it goes on."""
+    from events.services import control
+
+    def broken(*args: Any, **more: Any) -> None:
+        raise RuntimeError("a fault in the code")
+
+    now = timezone.now().isoformat()
+
+    def tap(entity_id: uuid.UUID, payload: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "mutation_id": str(uuid.uuid4()),
+            "entity_type": "ControlAction",
+            "entity_id": str(entity_id),
+            "operation": "UPSERT",
+            "base_version": 0,
+            "payload": payload,
+            "field_timestamps": {"made_at": now},
+        }
+
+    def action(kind: str, match: m.Match, **data: Any) -> dict[str, Any]:
+        base = {"festival_id": str(event.pk), "match_id": str(match.pk), "made_at": now}
+        return {**base, "kind": kind, "data": data}
+
+    first = uuid.uuid4()
+    taps = [
+        tap(first, action("START", games["one"])),
+        tap(first, {"undone": True}),
+        tap(uuid.uuid4(), action("RESULT", games["two"], winner="A")),
+    ]
+    monkeypatch.setattr(control._Run, "start_blocks", broken)
+    res = boss.post("/api/v1/sync/push/", {"mutations": taps}, format="json")
+    assert res.status_code == 200
+    assert [r["status"] for r in res.json()["results"]] == ["TRY_AGAIN", "TRY_AGAIN", "APPLIED"]
+    games["one"].refresh_from_db()
+    assert games["one"].status == Status.SCHEDULED
+
+    monkeypatch.undo()
+    res = boss.post("/api/v1/sync/push/", {"mutations": taps}, format="json")
+    assert [r["status"] for r in res.json()["results"]] == ["APPLIED", "APPLIED", "ALREADY_APPLIED"]

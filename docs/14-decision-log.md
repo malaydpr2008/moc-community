@@ -65,12 +65,33 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 52 | The alert for waiting news and the news on the front page go live | The owner said yes after the checks | Decided | PR 72 |
 | 53 | Three trusted people take over most of the admin's work during the event: volunteers, their tasks, the schedule, starting early. The owner stays the only site admin. They cannot create events or drafts | The owner takes photos at the event | Decided; rights in row 54 | [0016](adr/0016-event-admins.md) |
 | 54 | Which rights the three get, from which day, whether they may call players and add late players | Analysis first, then the owner decides | Replaced by rows 55 to 57 | 0016 |
-| 55 | Event admins prepare from 28 December. Games and results open for them on the event days | Volunteers must be approved and placed before the event | Suggestion accepted for the pictures; final with the yes to the pictures | [0016](adr/0016-event-admins.md) |
-| 56 | Event admins may call a missing player with a button on match day. The site shows no number and no list, but the phone shows the number while calling. Each call is in the history | A phone cannot call without showing the number | As row 55 | 0016 |
-| 57 | Event admins may add a late player only while a place is free. A made draw is changed only by the owner | A new draw during play confuses everyone | As row 55 | 0016 |
+| 55 | Event admins prepare from 28 December. Games and results open for them on the event days | Volunteers must be approved and placed before the event | Decided | [0016](adr/0016-event-admins.md) |
+| 56 | Event admins may call a missing player with a button on match day. The site shows no number and no list, but the phone shows the number while calling. Each call is in the history | A phone cannot call without showing the number | Decided | 0016 |
+| 57 | Event admins may add a late player only while a place is free. A made draw is changed only by the owner | A new draw during play confuses everyone | Decided | 0016 |
 | 58 | An alert goes first to the event admin of that area, after 5 minutes to all three, after 10 to the owner | Two chances before the owner is disturbed | Our choice | 0016 |
 | 59 | Approving a volunteer and giving the task is one step. Start early asks whether the next ones keep their times or come earlier too. Finals keep their time | Fewer pages on the day | Our choice | 0016 |
 | 60 | Build the event admin role and quick control only after the owner's yes to the pictures | Pictures first, as always | Decided | [Canvas](https://claude.ai/artifact/LC1v82VPZ57kx16SEs98V8), top row |
+| 61 | The owner approves the pictures. Event admins and then quick control are built on the PC, not yet on the live site | The three need both before the event | Decided | [054](../specs/054-event-admins/spec.md), [046](../specs/046-quick-control/spec.md) |
+| 62 | A role can have a begin, an end and a stop. Every check sees only roles that hold now | Nobody has to remember to take rights away | Our choice | [054 plan](../specs/054-event-admins/plan.md) |
+| 63 | Event admins prepare from five days before the event, run it on its days until 4 at night, and correct until 8 in the evening after | Follows the date when the event moves | Our choice | 0016 |
+| 64 | At most five event admins | Room for a stand-in | Our choice | 0016 |
+| 65 | New task "match starter": starts matches and enters who won, nothing else | A small right for people we do not know well yet | Our choice | 0016 |
+| 66 | A task is for one game or the whole event, not for one court. Half days overlap by three hours | Courts change during the day, and nobody should be cut off in a match. Differs from the picture | Our choice | 0016 |
+| 67 | Stopping the event admins also stops what their phones still have to send | A stop must be a stop | Our choice | 054 plan |
+| 68 | "Mark an entry as not playing" is not built | "Not here" is enough on the day | Our choice | 0016 |
+| 69 | A late player can be added only to groups for one person | Pairs and teams need the organizer | Our choice | 0016 |
+| 70 | Each tap in Control is one command with the values before it. Undo puts back exactly these | A safe way back is the reason to dare to be fast | Our choice | [046 plan](../specs/046-quick-control/plan.md) |
+| 71 | Undo is refused when somebody changed the match since, when points were scored, or when the next match has begun | An old tap must not destroy newer work | Our choice | 046 plan |
+| 72 | Alerts about a start or a result wait 10 seconds | Undo can still stop them | Our choice | 046 plan |
+| 73 | "Late" is 5 minutes, "too long" is one third more than usual, both fixed for now | Enough for this event | Our choice; can change | 046 task T011 |
+| 74 | With a tie or missing marks Control does not offer winners. The score may be written in words with the winner | The site never invents an order | Our choice | 046 plan |
+| 75 | People with a task for one game cannot bring other matches forward. Only the organizer moves finals | Many people come for the finals | Our choice | 046 plan |
+| 76 | "Still going on" hides a card for 15 minutes on this phone only | Others may know more | Our choice | 046 plan |
+| 77 | The last state of Control and its page are kept on the phone, and the state is removed at sign-out | Control must open on a ground without internet | Our choice | 046 plan |
+| 78 | During a break nothing counts as late | No alerts about what everybody knows | Our choice | 054 plan |
+| 79 | The owner's page says "All fine" while the event admins still have time to answer, and says how many things they have | The owner should be disturbed last, but not be misled | Our choice | 054 |
+| 80 | One change that makes the server fail no longer holds up the others. It stays on the phone and is tried again | A single fault must not stop a phone on match day | Our choice | 046 plan |
+| 81 | When something locks rows in the database, it is also tried on PostgreSQL | Our tests use SQLite, which hid a fault in calling the next performer | Our choice | 046 plan |
 
 ## 2026-12-22, made while building volunteers
 

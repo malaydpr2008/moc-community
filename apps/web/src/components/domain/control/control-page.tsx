@@ -1,0 +1,303 @@
+"use client";
+
+import { CalendarDays, Check, ChevronDown, Clock, HandHeart, Newspaper, Play, UsersRound } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import * as React from "react";
+
+import { useAuth } from "@/components/domain/auth-provider";
+import { CARD, Choice, H2, Head, ItemActions, NeedCard, PlaceCard, Said, SOFT, Tag, useNames } from "@/components/domain/control/bits";
+import { LateView } from "@/components/domain/control/late-view";
+import { MissingView, PickMatch, PlacesView, ResultView } from "@/components/domain/control/match-views";
+import { ControlNotes, LastActions } from "@/components/domain/control/notes";
+import { DelayView, EarlyView } from "@/components/domain/control/time-views";
+import { useControl } from "@/components/domain/control/use-control";
+import { useItemDo } from "@/components/domain/control/use-item-do";
+import { useView } from "@/components/domain/control/use-view";
+import { AlertsCard } from "@/components/domain/live/my-event";
+import { BUTTON, DARK, LINE, useSignedIn } from "@/components/domain/news/bits";
+import { Link } from "@/i18n/routing";
+import { daysUntil, findItem, needsFor, type NeedTab } from "@/lib/control";
+import { todayIso } from "@/lib/events/dates";
+import { bigDate } from "@/lib/events/event-home";
+import { pickField } from "@/lib/pick";
+import { cn } from "@/lib/utils";
+
+const LATER_MS = 15 * 60_000;
+
+/** One page for everything that happens at the event (spec 046), for the owner, the event admins
+ * and helpers with a task. Each sees only what they may do. */
+export function ControlPage({ slug }: { slug: string }) {
+  const t = useTranslations("control");
+  const locale = useLocale();
+  const names = useNames();
+  const { session } = useAuth();
+  const ready = useSignedIn(`/work/events/${slug}/control`);
+  const control = useControl(slug, ready);
+  const view = useView();
+  const { act, start, result, tap, label, last, waits, setLast, undoLast, trouble } = useItemDo(control, view.open, view.close);
+  const [tab, setTab] = React.useState<NeedTab | "places" | null>(null);
+  const [later, setLater] = React.useState<Record<string, number>>({});
+  const { board, now } = control;
+
+  if (!board) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-4 pb-10">
+        <Head title={t("title")} />
+        <ControlNotes control={control} />
+        {!control.problem && <div aria-busy="true" className="h-72 animate-pulse rounded-xl bg-secondary" />}
+      </div>
+    );
+  }
+
+  const { rights, places } = board;
+  const leads = rights.manages || rights.phase !== "";
+  const before = board.event_phase === "before";
+  const found = view.id ? findItem(places, view.id) : null;
+
+  const page = (() => {
+    if (!view.name) return null;
+    if (view.name === "early") {
+      return <EarlyView board={board} now={now} onBack={view.close} onStart={start} />;
+    }
+    if (view.name === "delay" && rights.times) {
+      return (
+        <DelayView
+          board={board}
+          now={now}
+          onBack={view.close}
+          onShift={(s) =>
+            void tap(
+              "SHIFT",
+              {},
+              { minutes: s.minutes, place: s.place, finals: s.finals, tell: s.tell },
+              s.place ? names.place(places.find((p) => p.key === s.place) ?? places[0]) : t("allPlaces"),
+              t(s.minutes > 0 ? "said.SHIFT" : "said.SHIFT_EARLIER", { minutes: Math.abs(s.minutes) }),
+            )
+          }
+          onBreak={(minutes, rain) =>
+            void tap(
+              "BREAK",
+              {},
+              rain ? { minutes, title: "Rain", title_hi: "बारिश" } : { minutes, title: "Break", title_hi: "विराम" },
+              t(rain ? "rain" : "breakTitle"),
+              t("said.BREAK", { minutes }),
+            )
+          }
+          onGoOn={() => void tap("GO_ON", {}, {}, t("goOn"), t("said.GO_ON"))}
+        />
+      );
+    }
+    if (view.name === "late" && rights.call) return <LateView slug={slug} onBack={view.close} />;
+    if (view.name === "missing" && !view.id) {
+      return <PickMatch places={places} onBack={view.close} onPick={(id) => view.open(`missing/${id}`)} />;
+    }
+    if (!found || !rights.start) {
+      return (
+        <div className="space-y-4">
+          <Head title={t("title")} onBack={view.close} />
+          <p className={SOFT}>{t(rights.start ? "alreadyDone" : "notOpenYet")}</p>
+        </div>
+      );
+    }
+    const { item, place } = found;
+    if (view.name === "match") {
+      return (
+        <div className="space-y-4">
+          <Head title={names.place(place)} onBack={view.close} />
+          <div className={CARD}>
+            <p className="break-words font-heading text-2xl font-bold leading-8">{names.item(item, place)}</p>
+            <p className="text-muted-foreground">
+              {[names.group(item), item.planned_at ? names.time(item.planned_at) : ""].filter(Boolean).join(" · ")}
+            </p>
+            <ItemActions item={item} place={place} act={act} />
+          </div>
+        </div>
+      );
+    }
+    if (view.name === "places") {
+      return (
+        <PlacesView
+          key={item.id}
+          item={item}
+          place={place}
+          onBack={view.close}
+          onSave={(order) =>
+            void tap(
+              "PODIUM",
+              { category_id: item.id },
+              { places: order.map((id, i) => ({ rank: i + 1, registration_id: id })) },
+              names.place(place),
+              t("said.PODIUM", { what: names.place(place) }),
+            )
+          }
+        />
+      );
+    }
+    if (view.name === "missing") {
+      const gone = (side: "A" | "B" | "BOTH") =>
+        side === "BOTH"
+          ? t("said.ASIDE")
+          : t("said.NOT_HERE", { name: names.side(side === "A" ? item.side_b : item.side_a) });
+      return (
+        <MissingView
+          key={item.id}
+          item={item}
+          place={place}
+          now={now}
+          slug={slug}
+          mayCall={rights.call}
+          onBack={view.close}
+          onMissing={(side) => void tap("NOT_HERE", { match_id: item.id }, { side }, label(item, place), gone(side))}
+          onAlert={() => void control.act("CALL_BOTH", { match_id: item.id }, {}, label(item, place))}
+          onLate={() => view.open("late")}
+        />
+      );
+    }
+    return (
+      <ResultView
+        key={item.id}
+        item={item}
+        place={place}
+        onBack={view.close}
+        onResult={(winner, note) => result(item, place, winner, note)}
+        onMissing={() => view.open(`missing/${item.id}`)}
+      />
+    );
+  })();
+
+  if (page) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-4 pb-10">
+        {page}
+        <ControlNotes control={control} />
+      </div>
+    );
+  }
+
+  const me = session.profile ? pickField(locale, session.profile, "full_name") : "";
+  const role = rights.manages ? "" : rights.phase ? t("eventAdmin") : t("helper");
+  const waiting = needsFor(board, "all").filter((n) => (later[n.key] ?? 0) < now);
+  const mine = needsFor(board, "mine").filter((n) => (later[n.key] ?? 0) < now);
+  const shownTab = tab ?? (before ? "all" : !leads ? "places" : rights.area && mine.length ? "mine" : "all");
+  const needs = shownTab === "mine" ? mine : waiting;
+  const days = daysUntil(board.start_date, todayIso());
+  const opens = bigDate(locale, board.start_date, board.start_date);
+  const tabs = [
+    ...(rights.area ? [{ value: "mine" as const, text: t("tab.mine", { count: mine.length }) }] : []),
+    { value: "all" as const, text: t(rights.area ? "tab.all" : "tab.needs", { count: waiting.length }) },
+    ...(rights.start || !before ? [{ value: "places" as const, text: t("tab.places") }] : []),
+  ];
+  const link = (view_: string, text: string, icon: React.ReactNode, dark = false) => (
+    <button type="button" onClick={() => view.open(view_)} className={cn(BUTTON, dark ? DARK : LINE, "min-h-15 px-2 leading-5")}>
+      {icon}
+      {text}
+    </button>
+  );
+  const page_ = (href: string, text: string, icon: React.ReactNode) => (
+    <Link href={href} className={cn(BUTTON, LINE, "min-h-15 px-2 leading-5")}>
+      {icon}
+      {text}
+    </Link>
+  );
+  const icon = "h-5 w-5 shrink-0";
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-4 pb-10">
+      <Head
+        title={t(before ? "preparation" : board.event_phase === "during" ? "today" : "title")}
+        sub={[me, role].filter(Boolean).join(", ") || pickField(locale, board, "title")}
+      >
+        {board.pause && <Tag>{pickField(locale, board.pause, "title")}</Tag>}
+      </Head>
+      <ControlNotes control={control} trouble={trouble} />
+      {last && (
+        <Said text={last.text} onUndo={last.id ? () => void undoLast() : undefined}>
+          {waits && <p className="font-normal">{t("sentLater")}</p>}
+          {last.score && (
+            <Link href={`/work/score/${last.score}`} className={cn(BUTTON, LINE, "min-h-12 w-full text-foreground")}>
+              {t("addScore")}
+            </Link>
+          )}
+        </Said>
+      )}
+      {before && days !== null && days > 0 && (
+        <p className="font-heading text-[25px] font-bold leading-8">{t("daysLeft", { count: days })}</p>
+      )}
+
+      {leads && tabs.length > 1 && (
+        <Choice label={t("tab.label")} columns={tabs.length as 2 | 3} value={shownTab} onPick={setTab} options={tabs} />
+      )}
+
+      {shownTab === "places" ? (
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {places.map((p) => (
+            <PlaceCard key={p.key} place={p} now={now} may={rights.start} act={act} />
+          ))}
+          {places.length === 0 && <li className={SOFT}>{t("noPlaces")}</li>}
+        </ul>
+      ) : needs.length > 0 ? (
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {needs.map((n) => {
+            const at = n.item_id ? findItem(places, n.item_id) : null;
+            return (
+              <NeedCard
+                key={n.key}
+                need={n}
+                slug={slug}
+                place={at?.place ?? places.find((p) => p.key === n.place) ?? null}
+                item={at?.item ?? null}
+                now={now}
+                may={rights.start}
+                act={act}
+                onLater={() => setLater((old) => ({ ...old, [n.key]: now + LATER_MS }))}
+              />
+            );
+          })}
+        </ul>
+      ) : (
+        <div className="flex items-center gap-3 rounded-xl bg-emerald-50 p-4 text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-100">
+          <Check className="h-7 w-7 shrink-0" strokeWidth={3} aria-hidden="true" />
+          <p>
+            <strong className="block font-heading text-xl">{t("allFine")}</strong>
+            {t(shownTab === "mine" && waiting.length ? "mineFine" : "nothingNeeds")}
+          </p>
+        </div>
+      )}
+
+      <nav aria-label={t("more")} className="grid grid-cols-2 gap-2">
+        {rights.start && !before && link("early", t("startEarly"), <Play className={icon} aria-hidden="true" />, true)}
+        {rights.start && !before && link("missing", t("playerMissing"), <UsersRound className={icon} aria-hidden="true" />, true)}
+        {rights.times && link("delay", t("runningLate"), <Clock className={icon} aria-hidden="true" />)}
+        {rights.people && page_(`/work/events/${slug}/volunteers`, t("volunteers"), <HandHeart className={icon} aria-hidden="true" />)}
+        {rights.news && page_(`/work/events/${slug}/news`, t("news"), <Newspaper className={icon} aria-hidden="true" />)}
+        {page_(`/events/${slug}/schedule`, t("schedule"), <CalendarDays className={icon} aria-hidden="true" />)}
+      </nav>
+
+      {!rights.start && rights.phase === "PREPARE" && opens && (
+        <p className={cn(SOFT, "flex items-start gap-3")}>
+          <Clock className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          {t("opensOn", { day: `${opens.days} ${opens.month}` })}
+        </p>
+      )}
+      {rights.phase && <p className="text-muted-foreground">{t(before ? "askOrganizer" : "ladder")}</p>}
+
+      {leads && <AlertsCard slug={slug} purpose={t("alerts")} />}
+
+      {board.actions.length > 0 && (
+        <details className={cn(CARD, "group space-y-0")} open={!before && !leads}>
+          <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
+            <span className={cn(H2, "flex-1")}>{t("lastActions")}</span>
+            <ChevronDown className="h-5 w-5 transition-transform group-open:rotate-180" aria-hidden="true" />
+          </summary>
+          <LastActions
+            actions={board.actions.slice(0, 15)}
+            onUndo={(a) => {
+              if (last?.id === a.id) setLast(null);
+              void control.undo(a.id, a.label);
+            }}
+          />
+        </details>
+      )}
+    </div>
+  );
+}

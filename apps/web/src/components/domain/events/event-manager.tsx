@@ -59,6 +59,7 @@ import { RallySettings } from "@/components/domain/events/rally-settings";
 import { VerificationSummaryPanel } from "@/components/domain/events/verification-summary-panel";
 import { useSync } from "@/components/domain/sync-provider";
 import { NewsLink } from "@/components/domain/news/news-link";
+import { ControlLinks } from "@/components/domain/control/control-links";
 import { VolunteersLink } from "@/components/domain/volunteers/volunteers-link";
 import { fetchFestivalRequests, fetchVerificationSummary } from "@/lib/events/intake-api";
 import {
@@ -922,6 +923,7 @@ export function EventManager({ slug }: { slug: string }) {
               {t("peopleLink")}
             </Link>
           )}
+          <ControlLinks slug={slug} />
           {canOverrideCap && <VolunteersLink slug={slug} />}
           <NewsLink slug={slug} />
           <button

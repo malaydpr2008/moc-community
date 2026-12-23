@@ -8,7 +8,6 @@ import {
   ExternalLink,
   FileSpreadsheet,
   Info,
-  Loader2,
   ShieldCheck,
   Upload,
 } from "lucide-react";
@@ -16,6 +15,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { dateInWords } from "@/lib/birth-date";
+import { Do, PART } from "@/components/domain/event-desk/bits";
 import { PastImports } from "@/components/domain/events/past-imports";
 import { Link } from "@/i18n/routing";
 import {
@@ -59,6 +59,8 @@ export interface RegistrationExcelPanelProps {
   modules: ActivityModule[];
   onImported?: () => void | Promise<void>;
   onSelectCategory?: (categoryId: string, moduleId?: string) => void;
+  /** More lists to take out. */
+  more?: React.ReactNode;
 }
 
 function humanizeToken(raw: string): string {
@@ -89,7 +91,7 @@ function StepCard({
       )}
     >
       <div className="flex items-start gap-3">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-foreground text-base font-bold text-background">
           {step}
         </span>
         <div className="min-w-0 space-y-0.5">
@@ -150,8 +152,10 @@ export function RegistrationExcelPanel({
   modules,
   onImported,
   onSelectCategory,
+  more,
 }: RegistrationExcelPanelProps) {
   const t = useTranslations("registrationExcel");
+  const tLists = useTranslations("desk.lists");
   const locale = useLocale();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -723,108 +727,13 @@ export function RegistrationExcelPanel({
 
   return (
     <div className="space-y-4">
-      <div className="space-y-1">
-        <h2 className="flex items-center gap-2 font-heading text-lg font-bold sm:text-xl">
-          <FileSpreadsheet className="h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" />
-          {t("title")}
-        </h2>
-        <p className="text-base text-muted-foreground">{t("subtitle")}</p>
-      </div>
-
-      {/* Step 1 — Download Template or Export */}
-      <StepCard step={1} title={t("step1Title")} hint={t("step1Hint")}>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={downloadBusy !== null}
-            onClick={() => void handleDownload("template")}
-            className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-primary bg-primary/10 px-4 text-base font-bold text-primary hover:bg-primary/15 disabled:opacity-60"
-          >
-            {downloadBusy === "template" ? (
-              <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
-            ) : (
-              <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
-            )}
+      <h2 className={PART}>{tLists("in")}</h2>
+      <StepCard step={1} title={t("step1Title")} hint={tLists("emptyHint")}>
+        <div className="flex flex-wrap gap-2.5">
+          <Do icon={Download} disabled={downloadBusy !== null} onClick={() => void handleDownload("template")}>
             {downloadBusy === "template" ? t("downloading") : t("downloadTemplate")}
-          </button>
-          <button
-            type="button"
-            disabled={downloadBusy !== null}
-            onClick={() => void handleDownload("public")}
-            className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-border bg-card px-4 text-base font-semibold hover:border-primary disabled:opacity-60"
-          >
-            {downloadBusy === "public" ? (
-              <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
-            ) : (
-              <FileSpreadsheet className="h-4 w-4 shrink-0" aria-hidden="true" />
-            )}
-            {downloadBusy === "public" ? t("downloading") : t("exportPublic")}
-          </button>
-          <button
-            type="button"
-            disabled={downloadBusy !== null}
-            onClick={() => void handleDownload("staff")}
-            className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-border bg-card px-4 text-base font-semibold hover:border-primary disabled:opacity-60"
-          >
-            {downloadBusy === "staff" ? (
-              <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
-            ) : (
-              <FileSpreadsheet className="h-4 w-4 shrink-0" aria-hidden="true" />
-            )}
-            {downloadBusy === "staff" ? t("downloading") : t("exportStaff")}
-          </button>
-          <button
-            type="button"
-            disabled={downloadBusy !== null}
-            onClick={() => void handleDownload("translation")}
-            className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-sky-300 bg-sky-50 px-4 text-base font-semibold text-sky-950 hover:border-sky-500 disabled:opacity-60 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-100"
-          >
-            {downloadBusy === "translation" ? (
-              <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
-            ) : (
-              <FileSpreadsheet className="h-4 w-4 shrink-0" aria-hidden="true" />
-            )}
-            {downloadBusy === "translation" ? t("downloading") : t("exportTranslation")}
-          </button>
+          </Do>
         </div>
-        <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border border-border bg-card px-3.5 py-2.5">
-          <input
-            type="checkbox"
-            checked={includeBilingualExport}
-            onChange={(e) => setIncludeBilingualExport(e.target.checked)}
-            className="mt-1 h-5 w-5 shrink-0"
-          />
-          <span className="min-w-0">
-            <span className="block text-base font-semibold text-foreground">
-              {t("exportBilingualLabel")}
-            </span>
-            <span className="block text-base text-muted-foreground">
-              {t("exportBilingualHint")}
-            </span>
-            <span className="block text-base text-muted-foreground">
-              {t("exportPublic")} / {t("exportStaff")}
-            </span>
-          </span>
-        </label>
-        <p className="text-base text-muted-foreground">{t("exportTranslationHint")}</p>
-        {downloadError && (
-          <p
-            role="alert"
-            className="flex items-start gap-2 rounded-xl border border-rose-300 bg-rose-50 p-3 text-base font-medium text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-100"
-          >
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-            <span>{downloadError}</span>
-          </p>
-        )}
-        {downloadNotice && (
-          <p
-            role="status"
-            className="rounded-xl bg-emerald-100 px-3 py-2 text-base font-semibold text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200"
-          >
-            {downloadNotice}
-          </p>
-        )}
-        <p className="text-base text-muted-foreground">{t("exportPublicHint")}</p>
       </StepCard>
 
       {/* Step 2 — Upload Sheet */}
@@ -962,7 +871,7 @@ export function RegistrationExcelPanel({
             type="button"
             disabled={!file || previewing || committing}
             onClick={() => file && void runPreview(file, moduleId, onMatch)}
-            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-base font-bold text-primary-foreground disabled:opacity-50"
+            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-foreground px-5 text-base font-bold text-background disabled:opacity-50"
           >
             <FileSpreadsheet className="h-4 w-4 shrink-0" aria-hidden="true" />
             {previewing ? t("previewing") : t("previewButton")}
@@ -1543,7 +1452,7 @@ export function RegistrationExcelPanel({
                     ) : (
                       <Link
                         key={cat.id}
-                        href={`/work/events/${encodeURIComponent(festivalSlug)}?tab=lists#category-${cat.id}`}
+                        href={`/work/events/${encodeURIComponent(festivalSlug)}#category-${cat.id}`}
                         className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-emerald-300 bg-card px-4 text-base font-semibold text-foreground hover:border-primary"
                       >
                         <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -1580,6 +1489,56 @@ export function RegistrationExcelPanel({
       )}
 
       <PastImports slug={festivalSlug} refreshKey={savedResult} onUndone={onImported} />
+
+      <section className="space-y-3">
+        <h2 className={PART}>{tLists("out")}</h2>
+        <div className="flex flex-wrap gap-2.5">
+          <Do icon={Download} disabled={downloadBusy !== null} onClick={() => void handleDownload("public")}>
+            {downloadBusy === "public" ? t("downloading") : tLists("forAll")}
+          </Do>
+          <Do icon={Download} disabled={downloadBusy !== null} onClick={() => void handleDownload("staff")}>
+            {downloadBusy === "staff" ? t("downloading") : tLists("forStaff")}
+          </Do>
+          <Do icon={Download} disabled={downloadBusy !== null} onClick={() => void handleDownload("translation")}>
+            {downloadBusy === "translation" ? t("downloading") : t("exportTranslation")}
+          </Do>
+          {more}
+        </div>
+        <p className="text-base text-muted-foreground">{tLists("outHint")}</p>
+        <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl border border-border bg-card px-3.5 py-2.5">
+          <input
+            type="checkbox"
+            checked={includeBilingualExport}
+            onChange={(e) => setIncludeBilingualExport(e.target.checked)}
+            className="mt-1 h-5 w-5 shrink-0"
+          />
+          <span className="min-w-0">
+            <span className="block text-base font-semibold text-foreground">
+              {t("exportBilingualLabel")}
+            </span>
+            <span className="block text-base text-muted-foreground">
+              {t("exportBilingualHint")}
+            </span>
+          </span>
+        </label>
+        {downloadError && (
+          <p
+            role="alert"
+            className="flex items-start gap-2 rounded-xl border border-rose-300 bg-rose-50 p-3 text-base font-medium text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-100"
+          >
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            <span>{downloadError}</span>
+          </p>
+        )}
+        {downloadNotice && (
+          <p
+            role="status"
+            className="rounded-xl bg-emerald-100 px-3 py-2 text-base font-semibold text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200"
+          >
+            {downloadNotice}
+          </p>
+        )}
+      </section>
     </div>
   );
 }

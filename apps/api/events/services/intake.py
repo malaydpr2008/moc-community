@@ -536,6 +536,7 @@ def find_member_matches(
                 "village_unit_hi",
                 "district",
                 "phone",
+                "email",
                 "date_of_birth",
                 "approx_age",
                 "gender",

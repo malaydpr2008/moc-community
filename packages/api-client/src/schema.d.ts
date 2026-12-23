@@ -5729,6 +5729,15 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
+        /** @description Spec 039: one of the last changes, with who made it. Never the values. */
+        EventChange: {
+            id: number;
+            action: string;
+            label: string;
+            who: string;
+            /** Format: date-time */
+            at: string;
+        };
         /** @description Spec 011 Part D: the event's jobs in order. */
         EventDashboard: {
             slug: string;
@@ -5739,6 +5748,9 @@ export interface components {
             activities: number;
             jobs: components["schemas"]["DashboardJob"][];
             groups: components["schemas"]["DashboardGroup"][];
+            people: number;
+            no_time: number;
+            changes: components["schemas"]["EventChange"][];
         };
         EventFeedbackCounts: {
             total: number;

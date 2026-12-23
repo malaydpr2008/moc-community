@@ -443,7 +443,9 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
         g_qs = MemberProfile.objects.filter(is_guest_profile=True)
         if since_dt is not None:
             g_qs = g_qs.filter(updated_at__gte=since_dt)
-        guests_records = AdminMemberProfileSerializer(g_qs, many=True).data
+        guests_records = AdminMemberProfileSerializer(
+            g_qs.prefetch_related("role_assignments"), many=True
+        ).data
     elif is_scorer_or_above:
         g_qs = MemberProfile.objects.filter(
             is_guest_profile=True, user__isnull=True, deleted_at__isnull=True
@@ -514,11 +516,15 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
 
     visible_fest_ids = list(fest_qs.values_list("id", flat=True))
 
-    mod_qs = ActivityModule.objects.filter(festival_id__in=visible_fest_ids)
-    cat_qs = EventCategory.objects.filter(module__festival_id__in=visible_fest_ids)
+    mod_qs = ActivityModule.objects.filter(festival_id__in=visible_fest_ids).select_related(
+        "festival", "activity_type"
+    )
+    cat_qs = EventCategory.objects.filter(module__festival_id__in=visible_fest_ids).select_related(
+        "module__festival", "division"
+    )
     reg_qs = (
         EventRegistration.objects.filter(category__module__festival_id__in=visible_fest_ids)
-        .select_related("member", "team", "category__module")
+        .select_related("member", "team__lasting_team__game", "category__module")
         .prefetch_related("team__members__member", "performance_entries__category")
     )
     match_qs = Match.objects.filter(

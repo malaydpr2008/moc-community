@@ -8,7 +8,7 @@ from typing import Any
 from django.db import transaction
 from django.db.models import Count, Q
 
-from accounts.models import RoleAssignment
+from accounts.models import MemberProfile, RoleAssignment
 from events.models import (
     ActivityModule,
     ActivityType,
@@ -20,6 +20,7 @@ from events.models import (
     PerformanceEntry,
 )
 from events.services.caps import is_fun_module
+from events.services.event_history import last_changes
 from events.services.library import module_values
 from events.services.winners import category_podium
 
@@ -181,6 +182,9 @@ def dashboard(festival: Festival) -> dict[str, Any]:
                 "has_winners": bool(category_podium(c)),
             }
         )
+    entries = EventRegistration.objects.filter(
+        category__module__festival=festival, status__in=ACTIVE
+    )
     total = matches.count()
     needs_draw = [g for g in groups if g["needs_draw"]]
     jobs = [
@@ -216,4 +220,11 @@ def dashboard(festival: Festival) -> dict[str, Any]:
         "activities": festival.modules.count(),
         "jobs": jobs,
         "groups": groups,
+        "people": MemberProfile.objects.filter(
+            Q(pk__in=entries.values("member")) | Q(pk__in=entries.values("team__members__member"))
+        ).count(),
+        "no_time": matches.filter(
+            scheduled_at__isnull=True, schedule_blocks__isnull=True, status=Match.Status.SCHEDULED
+        ).count(),
+        "changes": last_changes(festival),
     }

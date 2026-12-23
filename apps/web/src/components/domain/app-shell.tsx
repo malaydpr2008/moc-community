@@ -50,6 +50,7 @@ import { LanguageToggle } from "@/components/domain/language-toggle";
 import { ThemeToggle } from "@/components/domain/theme-toggle";
 import { SiteFooter } from "@/components/domain/site-footer";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { deskSlug } from "@/lib/event-desk";
 import { pickField } from "@/lib/pick";
 
 const ICONS: Record<NavKey, LucideIcon> = {
@@ -238,11 +239,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     pendingCount,
   });
   const inWork = isActivePath(pathname, "/work");
+  // One event in the workspace has its own bar, menu and phone bar, from edge to edge (spec 039).
+  const desk = deskSlug(pathname) !== null;
   // The steps of the registration have their own buttons there.
   const registering = pathname.endsWith("/digitize");
   // The community's name comes first. Only an event that is not the current one is named under it.
   const otherEvent = !inWork && event && !event.isCurrent ? shown?.title : "";
-  const width = inWork || pathname.includes("/bracket/") ? "max-w-7xl" : "max-w-6xl";
+  const width = desk ? "max-w-none" : inWork || pathname.includes("/bracket/") ? "max-w-7xl" : "max-w-6xl";
   const label = (item: NavItem) =>
     item.key === "me" && !session.authenticated ? tNav("signIn") : tNav(item.key);
   const more = [
@@ -351,7 +354,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <main
         className={cn(
-          "mx-auto w-full flex-1 px-4 py-5 sm:px-6 lg:py-8 print:max-w-none print:px-0 print:py-0",
+          "mx-auto w-full flex-1 print:max-w-none print:px-0 print:py-0",
+          desk ? "flex flex-col" : "px-4 py-5 sm:px-6 lg:py-8",
           width,
         )}
       >
@@ -365,11 +369,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Space so the phone bottom bar never covers the footer */}
       {!registering && <div aria-hidden="true" className="h-20 bg-secondary lg:hidden print:hidden" />}
 
-      <ControlButton />
+      {!desk && <ControlButton />}
 
       <nav
         aria-label={tNav("phoneMenu")}
-        hidden={registering}
+        hidden={registering || desk}
         className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background lg:hidden print:hidden"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >

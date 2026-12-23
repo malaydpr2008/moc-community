@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { Suspense, useEffect } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
-import { EventManager } from "@/components/domain/events/event-manager";
+import { EventPage } from "@/components/domain/event-desk/event-page";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useRouter } from "@/i18n/routing";
 
@@ -40,10 +40,10 @@ function WorkEventManagerContent() {
     );
   }
 
-  return <EventManager slug={slug} />;
+  return <EventPage />;
 }
 
-/** Spec 022 US5 / FR-011: unified Event Manager (auth-gated for workspace staff). */
+/** One event in the workspace, for whoever has a task there (spec 039). */
 export default function WorkEventManagerPage() {
   return (
     <Suspense fallback={null}>

@@ -6,11 +6,13 @@ import type {
   EventCategory,
   EventRegistrationPublic,
 } from "@moc-community/api-client";
-import { FileSpreadsheet, GitBranch, Lock, Pencil, Plus, Trash2, Upload, UserPlus, Users } from "lucide-react";
+import { ChevronUp, Download, Lock, Pencil, Plus, Printer, Trash2, Upload, UserPlus, Users } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
+import { Do, Go, Mark, SMALL } from "@/components/domain/event-desk/bits";
+import { BUTTON, DARK, LINE } from "@/components/domain/news/bits";
 import { EnterManySheet } from "@/components/domain/events/enter-many-sheet";
 import { PairEntrySheet } from "@/components/domain/events/pair-entry-sheet";
 import { TeamBuilder } from "@/components/domain/events/team-builder";
@@ -33,9 +35,21 @@ import {
   generateUuidV4,
 } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
+import { cn } from "@/lib/utils";
 import { mediaPath } from "@/lib/site/shared";
 
 type RegistrationWarning = { code: string; genders?: string[] };
+/** What else one person does at the event, for staff. */
+export interface AlsoPlays {
+  also: string;
+  /** Maybe entered twice, or in too many games. */
+  check: "" | "same" | "limit";
+}
+const ROW =
+  "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1.1fr)_minmax(0,1.8fr)_minmax(0,1.2fr)_6.75rem]";
+/** So many rows at once; the rest opens with one tap. */
+const FIRST = 20;
+
 type StaffRegistrationRecord = LocalRegistrationRecord & { notes?: string };
 
 function canManageNotesForSession(
@@ -76,19 +90,18 @@ function hasMixedDoublesSameGenderWarning(data: unknown): boolean {
   );
 }
 
-/**
- * Spec 022 US2: unified participant list for one game list — the single source of truth for brackets.
- * Supports Singles (bulk tick, walk-in, Excel import link), Doubles (PairEntrySheet), Teams (team entry link),
- * locked-bracket deletion guard (Unlock draw or Mark walkover), and one-tap Build bracket from list.
- */
+/** Spec 022 US2: who is entered in one group, and every way to add, change or take out an entry. */
 export function CategoryListPanel({
   eventSlug,
   festivalId,
   category,
   people,
   eventStartDate,
-  isStageOnly = false,
-  frozen = false,
+  also,
+  importHref,
+  matchesHref,
+  peopleHref,
+  frozen: listsFrozen = false,
   showStaffNotes = true,
   onChanged,
 }: {
@@ -97,13 +110,21 @@ export function CategoryListPanel({
   category: EventCategory;
   people: EntryPerson[];
   eventStartDate: string | null;
-  isStageOnly?: boolean;
+  /** By the id of the member. */
+  also?: ReadonlyMap<string, AlsoPlays>;
+  /** Only for whoever may bring in lists. */
+  importHref?: string;
+  /** Where a match can be given to the other side. */
+  matchesHref: string;
+  /** Where people who may be the same person are compared. */
+  peopleHref: string;
   /** The final lists are locked for this person: they see the list and cannot change it. */
   frozen?: boolean;
   showStaffNotes?: boolean;
   onChanged?: () => void | Promise<void>;
 }) {
   const t = useTranslations("eventLists");
+  const tGame = useTranslations("desk.game");
   const tManager = useTranslations("eventManager");
   const tListBuilder = useTranslations("listBuilder");
   const tRegExcel = useTranslations("registrationExcel");
@@ -114,10 +135,14 @@ export function CategoryListPanel({
   const { isOnline, syncNow, refreshLocalState } = useSync();
   const canManageNotes =
     showStaffNotes && canManageNotesForSession(session, festivalId, category.module_id);
+  // The same people may enter others (can_enter_people in the API); the rest only read the list.
+  const frozen = listsFrozen || !canManageNotesForSession(session, festivalId, category.module_id);
 
   const [detail, setDetail] = useState<CategoryDetail | null>(null);
   const [localRegs, setLocalRegs] = useState<StaffRegistrationRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [adding, setAdding] = useState(false);
+  const [all, setAll] = useState(false);
   const [enterManyOpen, setEnterManyOpen] = useState(false);
   const [pairOpen, setPairOpen] = useState(false);
   const [selectedUnpaired, setSelectedUnpaired] = useState<string[]>([]);
@@ -525,57 +550,45 @@ export function CategoryListPanel({
   };
 
   return (
-    <div className="space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3 className="font-heading text-lg font-bold">{listName}</h3>
-          <p className="text-base text-muted-foreground">
-            {t("entryCount", { count: registrations.length })}
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={exporting}
-            onClick={() => void handleExportGroupExcel()}
-            className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border bg-background px-4 text-sm font-semibold hover:border-primary disabled:opacity-60"
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-2.5">
+        {!frozen && (
+          <Do
+            look="dark"
+            icon={adding ? ChevronUp : Plus}
+            aria-expanded={adding}
+            onClick={() => setAdding((v) => !v)}
+            className="max-sm:w-full"
           >
-            <FileSpreadsheet className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {exporting ? tManager("exportGroupExcelDownloading") : tManager("exportGroupExcel")}
-          </button>
-          {!isStageOnly && (
-            <Link
-              href={`/work/draw/${category.id}?event=${encodeURIComponent(eventSlug)}`}
-              className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground hover:opacity-95"
-            >
-              <GitBranch className="h-4 w-4" />
-              {registrations.length > 0 && (category.matches_count ?? 0) > 0
-                ? t("openBracket")
-                : t("buildBracket")}
-            </Link>
-          )}
-        </div>
+            {tGame(adding ? "addClose" : "add")}
+          </Do>
+        )}
+        {!frozen && importHref && (
+          <Go href={importHref} icon={Upload}>
+            {tGame("import")}
+          </Go>
+        )}
+        <Do icon={Download} disabled={exporting} onClick={() => void handleExportGroupExcel()}>
+          {exporting ? tManager("exportGroupExcelDownloading") : tGame("download")}
+        </Do>
+        <Go href={`/events/${eventSlug}/participants/print`} icon={Printer}>
+          {tGame("print")}
+        </Go>
       </div>
 
+      <div className={cn("space-y-3 rounded-xl border border-border p-3.5", (!adding || frozen) && "hidden")}>
       {/* Add controls tailored to Singles / Doubles / Teams */}
-      {!frozen && <div className="flex flex-wrap gap-2">
+      {!frozen && <div className="flex flex-wrap gap-2.5">
         {entryType === "SOLO" && (
           <>
             <button
               type="button"
               onClick={() => setEnterManyOpen(true)}
-              className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-primary bg-primary/10 px-4 text-sm font-bold text-primary"
+              className={cn(BUTTON, SMALL, LINE)}
             >
               <UserPlus className="h-4 w-4" />
               {t("pickPeople")}
             </button>
-            <Link
-              href={`/work/members/import?event=${encodeURIComponent(eventSlug)}`}
-              className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border bg-background px-4 text-sm font-semibold hover:border-primary"
-            >
-              <Upload className="h-4 w-4" />
-              {t("importExcel")}
-            </Link>
           </>
         )}
 
@@ -583,7 +596,7 @@ export function CategoryListPanel({
           <button
             type="button"
             onClick={() => setPairOpen(true)}
-            className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-primary bg-primary/10 px-4 text-sm font-bold text-primary"
+            className={cn(BUTTON, SMALL, LINE)}
           >
             <Users className="h-4 w-4" />
             {t("addPair")}
@@ -593,7 +606,7 @@ export function CategoryListPanel({
         {entryType === "TEAM" && (
           <Link
             href={`/work/teams/enter/${category.id}`}
-            className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-primary bg-primary/10 px-4 text-sm font-bold text-primary"
+            className={cn(BUTTON, SMALL, LINE)}
           >
             <Users className="h-4 w-4" />
             {t("enterTeam")}
@@ -613,7 +626,7 @@ export function CategoryListPanel({
             <button
               type="submit"
               disabled={addingGuest || !guestName.trim()}
-              className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground disabled:opacity-50"
+              className={cn(BUTTON, SMALL, DARK)}
             >
               <Plus className="h-4 w-4" />
               {entryType === "SOLO" ? t("addGuest") : t("add")}
@@ -636,6 +649,8 @@ export function CategoryListPanel({
           )}
         </form>
       )}
+
+      </div>
 
       {error && (
         <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-base font-semibold text-destructive">
@@ -678,7 +693,7 @@ export function CategoryListPanel({
               type="button"
               disabled={combining || selectedUnpaired.length !== 2}
               onClick={() => void handleCombinePair()}
-              className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-4 text-base font-bold text-primary-foreground disabled:opacity-50"
+              className={cn(BUTTON, SMALL, DARK)}
             >
               <Users className="h-4 w-4" />
               {t("pairTheseTwo")}
@@ -694,7 +709,7 @@ export function CategoryListPanel({
                   onClick={() => toggleUnpaired(u.id)}
                   className={`min-h-12 rounded-full border px-3 text-base font-medium ${
                     active
-                      ? "border-primary bg-primary text-primary-foreground"
+                      ? "border-foreground bg-foreground text-background"
                       : "border-border bg-card"
                   }`}
                 >
@@ -714,8 +729,18 @@ export function CategoryListPanel({
           {t("emptyList")}
         </p>
       ) : (
-        <ul className="divide-y divide-border rounded-xl border border-border bg-background">
-          {registrations.map((reg, index) => {
+        <>
+        {/* The names of the columns, on a computer. */}
+        <div aria-hidden="true" className={cn(ROW, "hidden border-b border-border pb-1 font-semibold text-muted-foreground lg:grid")}>
+          <span className="pl-9">{tGame("col.name")}</span>
+          <span>{tGame("col.village")}</span>
+          <span>{also ? tGame("col.also") : ""}</span>
+          <span>{tGame("col.check")}</span>
+          <span />
+        </div>
+        <ul className="!mt-0 divide-y divide-border border-b border-border">
+          {registrations.slice(0, all ? undefined : FIRST).map((reg, index) => {
+            const about = reg.member_id ? also?.get(reg.member_id) : undefined;
             const avatar = mediaPath(reg.avatar_url);
             const partnerAvatars = (reg.team_members ?? [])
               .map((tm) => ({ name: tm.display_name, url: mediaPath(tm.avatar_url) }))
@@ -723,10 +748,10 @@ export function CategoryListPanel({
             return (
               <li
                 key={reg.id}
-                className="flex min-h-14 items-center justify-between gap-3 px-3 py-2"
+                className={cn(ROW, "min-h-14 py-2")}
               >
                 <div className="flex min-w-0 items-center gap-3">
-                  <span className="w-6 shrink-0 text-right text-sm font-bold text-muted-foreground tabular-nums">
+                  <span className="w-6 shrink-0 text-right text-base font-bold text-muted-foreground tabular-nums">
                     {index + 1}.
                   </span>
                   {avatar ? (
@@ -750,17 +775,13 @@ export function CategoryListPanel({
                     </div>
                   ) : null}
                   <div className="min-w-0">
-                    <p className="truncate text-base font-semibold">{reg.display_name}</p>
+                    <p className="break-words text-base font-semibold">{reg.display_name}</p>
                     {reg.village_unit && (
-                      <p className="truncate text-sm text-muted-foreground">{reg.village_unit}</p>
+                      <p className="break-words text-muted-foreground lg:hidden">{reg.village_unit}</p>
                     )}
-                    {reg.needs_partner && (
-                      <span className="mt-0.5 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-sm font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
-                        {t(isTeamType(entryType) ? "lookingForTeam" : "lookingForPartner")}
-                      </span>
-                    )}
+                    {about?.also && <p className="break-words text-muted-foreground lg:hidden">{tGame("alsoPlays", { what: about.also })}</p>}
                     {reg.team_members && reg.team_members.length > 0 && (
-                      <p className="truncate text-sm text-muted-foreground">
+                      <p className="break-words text-muted-foreground">
                         {reg.team_members.map((tm) => tm.display_name).join(" · ")}
                       </p>
                     )}
@@ -772,7 +793,17 @@ export function CategoryListPanel({
                     )}
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-1.5">
+                <span className="hidden min-w-0 break-words text-muted-foreground lg:block">{reg.village_unit}</span>
+                <span className="hidden min-w-0 break-words text-muted-foreground lg:block">{about?.also}</span>
+                <div className="col-span-2 flex flex-wrap gap-1.5 pl-9 empty:hidden lg:col-span-1 lg:pl-0 lg:empty:block">
+                  {reg.needs_partner && <Mark mood="warn">{t(isTeamType(entryType) ? "lookingForTeam" : "lookingForPartner")}</Mark>}
+                  {about?.check && (
+                    <Link href={peopleHref} className="inline-flex min-h-12 items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                      <Mark mood="warn">{tGame(`check.${about.check}`)}</Mark>
+                    </Link>
+                  )}
+                </div>
+                <div className="col-start-2 row-start-1 flex shrink-0 items-center gap-1.5 lg:col-start-5">
                   {canManageNotes && (
                     <button
                       type="button"
@@ -801,6 +832,12 @@ export function CategoryListPanel({
             );
           })}
         </ul>
+        {!all && registrations.length > FIRST && (
+          <Do onClick={() => setAll(true)} className="w-full">
+            {tGame("showAll", { count: registrations.length })}
+          </Do>
+        )}
+        </>
       )}
 
       {/* Staff-only edit notes dialog */}
@@ -841,7 +878,7 @@ export function CategoryListPanel({
               <button
                 type="submit"
                 disabled={savingNotes}
-                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg bg-primary px-4 text-base font-bold text-primary-foreground disabled:opacity-50"
+                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-[10px] bg-foreground px-4 text-base font-bold text-background disabled:opacity-50"
               >
                 {tSchedule("save")}
               </button>
@@ -901,7 +938,7 @@ export function CategoryListPanel({
               <Lock className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
               <div className="space-y-1">
                 <h4 className="text-base font-bold">{t("lockedTitle")}</h4>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-base text-muted-foreground">
                   {t("lockedBody", { name: lockedGuard.reg.display_name })}
                 </p>
               </div>
@@ -911,12 +948,12 @@ export function CategoryListPanel({
                 type="button"
                 disabled={busy}
                 onClick={() => void handleUnlockDraw()}
-                className="inline-flex min-h-12 w-full items-center justify-center rounded-lg bg-primary px-4 font-bold text-primary-foreground"
+                className="inline-flex min-h-12 w-full items-center justify-center rounded-[10px] bg-foreground px-4 text-base font-bold text-background"
               >
                 {t("unlockDraw")}
               </button>
               <Link
-                href={`/work/events/${eventSlug}?tab=brackets`}
+                href={matchesHref}
                 onClick={() => setLockedGuard(null)}
                 className="inline-flex min-h-12 w-full items-center justify-center rounded-lg border border-border px-4 font-semibold"
               >
@@ -925,7 +962,7 @@ export function CategoryListPanel({
               <button
                 type="button"
                 onClick={() => setLockedGuard(null)}
-                className="inline-flex min-h-12 w-full items-center justify-center rounded-lg px-4 text-sm font-semibold text-muted-foreground"
+                className="inline-flex min-h-12 w-full items-center justify-center rounded-lg px-4 text-base font-semibold text-muted-foreground"
               >
                 {t("cancel")}
               </button>

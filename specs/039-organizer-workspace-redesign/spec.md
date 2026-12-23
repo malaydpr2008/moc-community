@@ -4,9 +4,12 @@
 
 **Created**: 2026-12-22
 
-**Status**: Ready for planning. The owner approves the look before it is built (FR-013)
+**Status**: Drawn, and approved by the owner on 2026-12-23. The event page is being built; progress in [tasks.md](tasks.md)
 
-**Input**: Owner request of 2026-12-22: "admin workspace for event is a total mess. redo full site ui ux and make it user friendly. you can rework everything to give our site a great asthetic as well as user friendly interface."
+**Input**: Owner request of 2026-12-22: "admin workspace for event is a total mess. redo full site ui ux and make it user friendly. you can rework everything to give our site a great asthetic as well as user friendly interface." Request of 2026-12-23: "redesign our workspace. draw pages and a good
+structure, pay attention specially to event management page [...] and also expose features properly if we forget to wire some of them."
+
+**Pictures**: [New workspace for organizers](https://claude.ai/artifact/UQJcgewyd6GEirTZ7L6MXb)
 
 **Related**: Public side in [spec 038](../038-public-site-redesign/spec.md). Live schedule and controllers in [spec 042](../042-live-schedule-and-controllers/spec.md).
 
@@ -17,6 +20,20 @@
 - The same papers open from three places. People and papers are separate pages without a way between them.
 - Settings used once, such as dates and fees, take the same space as work done every day.
 - Nothing says what has to be done next.
+
+Measured on 2026-12-23 on a 360 x 740 phone, with a made-up event of 92 matches:
+
+| Page | Phone screens | Buttons and fields |
+|---|---|---|
+| Workspace | 30 | 211 |
+| Event, Lists | 8 | 115 |
+| Event, Draws & Results | 9 | 67 |
+| Event, Schedule & Live | 16 | 232 |
+| Papers | 161 | 45 |
+
+Features without a proper way to them: the change history has no page at all. Notices and information for visitors are written
+only on the public page. Awards, the honours list, the big screen, codes for scorers and undoing an import are each
+hidden inside another page.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -40,7 +57,7 @@ The organizer opens the event and sees a short list of what to do, most urgent f
 
 **Why this priority**: Searching costs the most time today.
 
-**Independent Test**: Ask an organizer to print a cash sheet, approve a request, change a fee and enter a result.
+**Independent Test**: Ask an organizer to print a check-in sheet, approve a request, change a last date and enter a result.
 
 **Acceptance Scenarios**:
 
@@ -48,12 +65,14 @@ The organizer opens the event and sees a short list of what to do, most urgent f
 
 | Place | Holds |
 |---|---|
-| Today | Tasks, key numbers, notices |
-| Entries | Participants, requests, people and repeats, sheets in and out |
-| Draws and results | Games, categories, draws, results, winners |
-| Schedule | Plan, courts, breaks, live control |
-| Papers | Cash sheet, check-in, all printouts |
-| Settings | Dates, registration, fees, honors, helpers, info for visitors |
+| Today | Tasks, four quick actions, key numbers. On event days: Control, live matches |
+| Entries | Requests, People, Lists (import, undo, export, lock the final lists) |
+| Games | All games. **One page for each game**: Entries, Draw, Matches, Winners, and its settings |
+| Schedule | Plan, Matches, Control |
+| Papers | Every printout in one list. A paper opens only when it is chosen |
+| More | This event: settings, volunteers, event admins, news, notices and information for visitors, awards and honours, big screen. Website: members, teams, roles, change history, games and draw shapes, volunteer record, all events, site settings |
+
+   On a phone the bar at the bottom has Today, Entries, Games, Schedule and More; Papers is in More. On a computer all are at the side.
 
 2. **Given** any of these places, **When** it opens, **Then** there is at most one row of sections inside, never a second.
 3. **Given** a phone, **When** the menu is used, **Then** it is reached with the thumb. On a computer it stands at the side.
@@ -61,7 +80,7 @@ The organizer opens the event and sees a short list of what to do, most urgent f
 
 ---
 
-### User Story 3 - Helpers see only their work (Priority: P2)
+### User Story 3 - Volunteers see only their work (Priority: P2)
 
 **Why this priority**: A scorer should not have to look past settings on the event day.
 
@@ -92,17 +111,17 @@ The organizer opens the event and sees a short list of what to do, most urgent f
 - Unsaved changes: leaving the page asks first.
 - An organizer of one event sees only that event.
 - Old bookmarks and links in printed guides still lead to the right place.
-- Closing registration, publishing and deleting ask before they happen and say what they change.
+- Closing digitization, publishing and deleting ask before they happen and say what they change.
 
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
 
 - **FR-001**: Each event MUST open on "Today" with its tasks, ordered by urgency.
-- **FR-002**: Tasks MUST include waiting requests, possible repeats, people over the limit, players without a partner, games without a draw, missing schedule, and results not yet published.
+- **FR-002**: Tasks MUST include waiting requests, possible repeats, people over the limit, players without a partner, games without a draw, missing schedule, results not yet published, people who ask to volunteer, and news that waits. On event days: matches without a scorer, missing results and places that run late.
 - **FR-003**: The workspace MUST have the six places of story 2, each with its own address.
 - **FR-004**: There MUST be at most one row of sections inside a place.
-- **FR-005**: Every function of today MUST have exactly one home. A table of old place and new place MUST be part of the plan, and nothing may be lost.
+- **FR-005**: Every function of today MUST have exactly one home. The table "Old place and new place" below MUST be kept complete, and nothing may be lost.
 - **FR-006**: What each person sees MUST follow their role. The server MUST refuse as well.
 - **FR-007**: One search MUST find people by name in either language, mobile, village and number.
 - **FR-008**: A person's page for staff MUST have all entries, details and history, with the actions the role allows.
@@ -110,8 +129,49 @@ The organizer opens the event and sees a short list of what to do, most urgent f
 - **FR-010**: Old addresses MUST lead to the new places.
 - **FR-011**: Scoring, judging, lineups, walk-ins and schedule control MUST keep working without internet, and queued changes MUST NOT be lost by the change.
 - **FR-012**: The very large screens MUST be divided, so that opening one place loads only that place.
-- **FR-013**: The owner MUST see and approve pictures of Today, Entries, Draws and results, and a person's page before they are built.
+- **FR-013**: The owner MUST see and approve pictures of Today, Entries, Games, one game, and a person's page before they are built.
 - **FR-014**: The words of spec 038 MUST be used here too, in both languages.
+
+- **FR-015**: The change history MUST have a page for global admins, and private values MUST NOT appear in it.
+- **FR-016**: The settings, volunteers and rules of an event MUST NOT be repeated on its other pages. No button may float over the content.
+- **FR-017**: All kinds of requests (new entry, correction, "This is me", nomination) MUST be in one list with one choice of kind.
+
+### What is redesigned
+
+- **Drawn new**: the event page with Details, Lists, Requests, Draws & Results, Schedule & Live and Winners; Print papers; a
+  first page for the change history.
+- **Small repair**: Workspace home, Events, Games and dates, People and limits, People and roles; the floating button goes.
+- **Stays as it is**: Control and All matches, Plan the days, Event admins, Volunteers, News, Awards, Teams, Library, Draw shapes,
+  New event, Practice event, Start fresh, Site settings, Volunteer record.
+
+### Old place and new place
+
+| Old place | New place |
+|---|---|
+| Event page, buttons at the top | Today, More, and the page each belongs to |
+| Event page, Details | More, Event settings. For a game: Game settings |
+| Event page, Lists | One game, Entries |
+| Event page, Draws & Results | One game, Draw and Matches |
+| Event page, Winners | One game, Winners |
+| Event page, Requests, with its four inner sections | Entries, Requests |
+| Event page, Schedule & Live | Schedule: Plan, Matches, Control. "Mark Live" goes, because Control does it |
+| Import and export box, undo an import, final lists | Entries, Lists |
+| Participants and members (`/people`) | Entries, People, with a page for each person |
+| Games and dates (`/games`), hide empty groups | Games |
+| Paper pack and the separate print pages | Papers |
+| Control and its floating button | Schedule, Control; on event days also Today |
+| Volunteers, event admins, news | More, This event |
+| Notices and information for visitors | More, This event (was only on the public page) |
+| Awards, honours list | More, Awards and honours |
+| Big screen | Schedule and More |
+| Codes for scorers | Papers; on event days also Today |
+| Change history | More, What changed (had no page) |
+| Members, teams, roles | More, Website |
+| Library, draw shapes | More, Games and draw shapes |
+| Site settings, start fresh | More, Site settings |
+| Events list, new, delete, practice event | More, All events, and the name of the event at the top |
+| Volunteer record | More, Website (owner only) |
+| Offline conflicts | Today, when there are some |
 
 ### Key Entities
 

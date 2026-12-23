@@ -63,7 +63,7 @@ export default function NewEventPage() {
       setError(res.status === 403 ? tHelper("noRights") : tHelper("saveFailed"));
       return;
     }
-    router.replace(`/work/events/${res.data.slug}?tab=lists`);
+    router.replace(`/work/events/${res.data.slug}?tab=games&show=addGame`);
   };
 
   return (

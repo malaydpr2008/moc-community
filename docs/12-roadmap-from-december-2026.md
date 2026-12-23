@@ -17,10 +17,12 @@ The owner set the order, and changed it on 22 December: the site must first let 
 | 8. Cricket page | [050](../specs/050-cricket-pages/spec.md) | 28 to 29 December | Numbers equal a hand count |
 | 9. Monitor | [049](../specs/049-monitor/spec.md) | 29 December, if time is left | 8 places on one laptop screen |
 | 10. Freeze and rehearsal | none | 30 December to 3 January | One full practice day with volunteers, in the hidden practice event (spec 054 story 5). Only repairs go live |
-| 11. After the event | [039](../specs/039-organizer-workspace-redesign/spec.md), 040, 042 (TV), 043, [044](../specs/044-community-pages/spec.md) | From 4 January | |
+| 9b. New Workspace | [039](../specs/039-organizer-workspace-redesign/spec.md) | Drawn on 23 December. Proposed: menu, Today and the page of a game until 29 December, the rest from 4 January | The owner has approved the pictures; ten common jobs take at most two taps |
+| 11. After the event | 040, 042 (TV), 043, [044](../specs/044-community-pages/spec.md) | From 4 January | |
 
 **Changed by the owner on 23 December**: first quick control was to wait for the structure of the public site. On the same day the
-owner decided on three event admins, who need it most, and both were built together. The new layout of the Workspace still waits.
+owner decided on three event admins, who need it most, and both were built together. The new layout of the Workspace was to wait
+until after the event; late on 23 December the owner asked for it now (step 9b).
 
 ## Checkpoint: before the link is shared
 

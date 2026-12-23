@@ -7,5 +7,5 @@ export default async function EventSetupRedirect({
   params: Promise<{ locale: string; slug: string }>;
 }) {
   const { locale, slug } = await params;
-  redirect({ href: `/work/events/${slug}?tab=details`, locale });
+  redirect({ href: `/work/events/${slug}?tab=settings`, locale });
 }

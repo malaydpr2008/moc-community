@@ -931,6 +931,8 @@ export async function enqueueCategoryPodiumSave(params: {
   podiumPlaces: LocalCategoryPodiumPlaceRecord[];
   winnersPublished: boolean;
   summary: string;
+  /** An organizer was asked and saves although the game is not live. */
+  overrideNotLive?: boolean;
 }): Promise<LocalOutboxItem> {
   const nowIso = new Date().toISOString();
   const normalizedPayloadPlaces = params.podiumPlaces.map((p) => ({
@@ -941,6 +943,7 @@ export async function enqueueCategoryPodiumSave(params: {
   const payload: Record<string, unknown> = {
     podium_places: normalizedPayloadPlaces,
     winners_published: params.winnersPublished,
+    ...(params.overrideNotLive ? { override_not_live: true } : {}),
   };
   const fieldTimestamps: Record<string, string> = {
     podium_places: nowIso,

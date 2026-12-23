@@ -152,7 +152,7 @@ export function GamesSetup({ slug }: { slug: string }) {
   const back = (
     <Link
       href={`/work/events/${slug}`}
-      className="inline-flex min-h-12 items-center gap-2 text-base font-semibold text-muted-foreground hover:text-foreground"
+      className="desk-back inline-flex min-h-12 items-center gap-2 text-base font-semibold text-muted-foreground hover:text-foreground"
     >
       <ArrowLeft className="h-5 w-5" aria-hidden="true" />
       {t("back")}
@@ -270,7 +270,7 @@ export function GamesSetup({ slug }: { slug: string }) {
               <p className="text-base">
                 {t("noGroups")}{" "}
                 <Link
-                  href={`/work/events/${slug}?tab=lists`}
+                  href={`/work/events/${slug}?tab=games`}
                   className="font-semibold text-primary underline"
                 >
                   {t("addGroups")}

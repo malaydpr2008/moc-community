@@ -2,7 +2,6 @@
 
 import {
   Check,
-  RefreshCw,
   Shield,
   Trophy,
   UserCheck,
@@ -28,9 +27,7 @@ import {
 } from "@/lib/events/sheet-api";
 import { orOffline } from "@/lib/connection";
 import { pick } from "@/lib/pick";
-import { cn } from "@/lib/utils";
 
-type IdentityClaimFilterStatus = "PENDING" | "APPROVED" | "REJECTED";
 
 function formatDateTime(iso: string | null | undefined, locale: string): string {
   if (!iso) return "";
@@ -137,6 +134,9 @@ function ProfileComparisonCard({
 export function IdentityClaimsPanel({
   festivalSlug,
   onCountsChange,
+  status,
+  quiet = false,
+  onShown,
 }: {
   festivalSlug: string;
   onCountsChange?: (counts: {
@@ -144,6 +144,11 @@ export function IdentityClaimsPanel({
     approved: number;
     rejected: number;
   }) => void;
+  /** The list of all requests chooses the state (spec 039). */
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  /** Among other requests: without words about an empty list. */
+  quiet?: boolean;
+  onShown?: (count: number) => void;
 }) {
   const t = useTranslations("identityClaimsInbox");
   const replyError = useReplyError();
@@ -154,14 +159,8 @@ export function IdentityClaimsPanel({
     onCountsChangeRef.current = onCountsChange;
   }, [onCountsChange]);
 
-  const [statusFilter, setStatusFilter] =
-    React.useState<IdentityClaimFilterStatus>("PENDING");
+  const statusFilter = status;
   const [items, setItems] = React.useState<IdentityClaimStaff[]>([]);
-  const [counts, setCounts] = React.useState({
-    pending: 0,
-    approved: 0,
-    rejected: 0,
-  });
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -181,7 +180,6 @@ export function IdentityClaimsPanel({
         return;
       }
       setItems(res.data.results);
-      setCounts(res.data.counts);
       onCountsChangeRef.current?.(res.data.counts);
     } catch {
       setError(t("loadError"));
@@ -239,68 +237,19 @@ export function IdentityClaimsPanel({
     else setCardErrors((prev) => ({ ...prev, [item.id]: replyError(res, t("actionError")) }));
   };
 
-  const statusTabs: Array<{
-    key: IdentityClaimFilterStatus;
-    label: string;
-    count: number;
-  }> = [
-    { key: "PENDING", label: t("tabPending"), count: counts.pending },
-    { key: "APPROVED", label: t("tabApproved"), count: counts.approved },
-    { key: "REJECTED", label: t("tabRejected"), count: counts.rejected },
-  ];
+  const onShownRef = React.useRef(onShown);
+  React.useEffect(() => {
+    onShownRef.current = onShown;
+  }, [onShown]);
+  React.useEffect(() => {
+    if (!loading) onShownRef.current?.(items.length);
+  }, [loading, items.length]);
+
+
+  if (quiet && !error && items.length === 0) return null;
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div
-          role="tablist"
-          aria-label={t("statusTabsLabel")}
-          className="flex flex-wrap gap-2"
-        >
-          {statusTabs.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={statusFilter === tab.key}
-              onClick={() => setStatusFilter(tab.key)}
-              className={cn(
-                "inline-flex min-h-12 items-center gap-2 rounded-xl border px-4 text-base font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                statusFilter === tab.key
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-card text-foreground hover:bg-secondary",
-              )}
-            >
-              <span>{tab.label}</span>
-              <span
-                className={cn(
-                  "rounded-full px-2 py-0.5 text-base font-bold",
-                  statusFilter === tab.key
-                    ? "bg-primary-foreground/20 text-primary-foreground"
-                    : "bg-secondary text-secondary-foreground",
-                )}
-              >
-                {tab.count}
-              </span>
-            </button>
-          ))}
-        </div>
-
-        <Button
-          type="button"
-          variant="outline"
-          disabled={loading}
-          onClick={() => void loadClaims()}
-          className="min-h-12 text-base"
-        >
-          <RefreshCw
-            className={cn("h-5 w-5", loading && "animate-spin")}
-            aria-hidden="true"
-          />
-          {t("refresh")}
-        </Button>
-      </div>
-
       {error ? (
         <div
           role="alert"
@@ -463,7 +412,7 @@ export function IdentityClaimsPanel({
                         type="button"
                         disabled={isBusy}
                         onClick={() => void handleDecision(item, "approve")}
-                        className="min-h-12 flex-1 text-base"
+                        className="min-h-12 flex-1 bg-foreground text-base font-bold text-background hover:bg-foreground hover:opacity-90"
                       >
                         <Check className="h-5 w-5" aria-hidden="true" />
                         {isBusy ? t("approving") : t("approveButton")}

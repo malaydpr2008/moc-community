@@ -4,6 +4,7 @@ import * as React from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { localDb, type LocalOutboxItem } from "@/lib/offline/db";
+import { listWaitingNews, removeWaitingNews, sendNewsAgain, sendWaitingNews, type WaitingNews } from "@/lib/offline/news-outbox";
 import {
   clearOfflineCacheSafely,
   dismissRejectedMutation,
@@ -19,6 +20,8 @@ interface SyncContextValue {
   isSyncing: boolean;
   authExpired: boolean;
   outboxItems: LocalOutboxItem[];
+  /** News with photos that waits on this phone, of the person who is signed in (spec 013). */
+  newsItems: WaitingNews[];
   pendingCount: number;
   openConflictsCount: number;
   lastSyncedAt: string | null;
@@ -29,6 +32,10 @@ interface SyncContextValue {
   dismissRejected: (mutationId: string) => Promise<void>;
   retryRejected: (mutationId: string) => Promise<void>;
   refreshLocalState: () => Promise<void>;
+  /** Sends the waiting news now, without the rest of the sync. */
+  sendNewsNow: () => Promise<void>;
+  retryNews: (id: string) => Promise<void>;
+  removeNews: (id: string) => Promise<void>;
 }
 
 const SyncContext = React.createContext<SyncContextValue>({
@@ -37,6 +44,7 @@ const SyncContext = React.createContext<SyncContextValue>({
   isSyncing: false,
   authExpired: false,
   outboxItems: [],
+  newsItems: [],
   pendingCount: 0,
   openConflictsCount: 0,
   lastSyncedAt: null,
@@ -47,6 +55,9 @@ const SyncContext = React.createContext<SyncContextValue>({
   dismissRejected: async () => {},
   retryRejected: async () => {},
   refreshLocalState: async () => {},
+  sendNewsNow: async () => {},
+  retryNews: async () => {},
+  removeNews: async () => {},
 });
 
 export function SyncProvider({ children }: { children: React.ReactNode }) {
@@ -56,19 +67,22 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   const [isSyncing, setIsSyncing] = React.useState(false);
   const [authExpired, setAuthExpired] = React.useState(false);
   const [outboxItems, setOutboxItems] = React.useState<LocalOutboxItem[]>([]);
+  const [allNews, setAllNews] = React.useState<WaitingNews[]>([]);
   const [openConflictsCount, setOpenConflictsCount] = React.useState(0);
   const [lastSyncedAt, setLastSyncedAt] = React.useState<string | null>(null);
   const [cachedMemberCount, setCachedMemberCount] = React.useState(0);
 
   const refreshLocalState = React.useCallback(async () => {
     try {
-      const [items, conflicts, lastSynced, count] = await Promise.all([
+      const [items, news, conflicts, lastSynced, count] = await Promise.all([
         localDb.sync_outbox.orderBy("created_at").toArray(),
+        listWaitingNews(),
         getMeta<number>("open_conflicts_count", 0),
         getMeta<string | null>("last_synced_at", null),
         localDb.members.count(),
       ]);
       setOutboxItems(items);
+      setAllNews(news);
       setOpenConflictsCount(conflicts);
       setLastSyncedAt(lastSynced);
       setCachedMemberCount(count);
@@ -76,6 +90,13 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       // Ignore IndexedDB unavailability in SSR
     }
   }, []);
+
+  const profileId = session.authenticated ? (session.profile?.id ?? null) : null;
+
+  const sendNewsNow = React.useCallback(async () => {
+    if (profileId) await sendWaitingNews(profileId);
+    await refreshLocalState();
+  }, [profileId, refreshLocalState]);
 
   const syncNow = React.useCallback(async () => {
     if (!session.authenticated) return;
@@ -89,10 +110,11 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       if (outcome.pushed > 0) {
         await refreshSession();
       }
+      if (!outcome.authExpired) await sendNewsNow();
     } finally {
       setIsSyncing(false);
     }
-  }, [session.authenticated, refreshLocalState, refreshSession]);
+  }, [session.authenticated, refreshLocalState, refreshSession, sendNewsNow]);
 
   const refreshOfflineCache = React.useCallback(async () => {
     if (!session.authenticated) return;
@@ -129,6 +151,22 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       await syncNow();
     },
     [refreshLocalState, syncNow],
+  );
+
+  const retryNews = React.useCallback(
+    async (id: string) => {
+      await sendNewsAgain(id);
+      await sendNewsNow();
+    },
+    [sendNewsNow],
+  );
+
+  const removeNews = React.useCallback(
+    async (id: string) => {
+      await removeWaitingNews(id);
+      await refreshLocalState();
+    },
+    [refreshLocalState],
   );
 
   // Track online/offline & Service Worker controller
@@ -175,9 +213,14 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   }, [session.authenticated, isOnline, syncNow]);
 
   // 30-second periodic sync while online and outbox has pending items
-  const pendingCount = outboxItems.filter(
-    (i) => i.status === "QUEUED" || i.status === "RETRYING",
-  ).length;
+  // Signed out, all of it counts, so that nobody forgets it. Signed in, only what this person can send.
+  const newsItems = React.useMemo(
+    () => (profileId ? allNews.filter((n) => n.author_id === profileId) : allNews),
+    [allNews, profileId],
+  );
+  const pendingCount =
+    outboxItems.filter((i) => i.status === "QUEUED" || i.status === "RETRYING").length +
+    newsItems.filter((n) => n.status === "QUEUED").length;
 
   React.useEffect(() => {
     if (!session.authenticated || !isOnline || pendingCount === 0) return;
@@ -195,6 +238,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
         isSyncing,
         authExpired,
         outboxItems,
+        newsItems,
         pendingCount,
         openConflictsCount,
         lastSyncedAt,
@@ -205,6 +249,9 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
         dismissRejected,
         retryRejected,
         refreshLocalState,
+        sendNewsNow,
+        retryNews,
+        removeNews,
       }}
     >
       {children}

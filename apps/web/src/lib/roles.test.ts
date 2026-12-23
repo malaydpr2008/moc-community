@@ -27,6 +27,7 @@ test("event-only organizers run their events", () => {
 
 test("only some roles can be limited to one event", () => {
   assert.equal(canBeLimitedToEvent("ORGANIZER"), true);
-  assert.equal(canBeLimitedToEvent("EDITOR"), false);
+  assert.equal(canBeLimitedToEvent("EDITOR"), true);
+  assert.equal(canBeLimitedToEvent("MEMBER_MANAGER"), false);
   assert.equal(canBeLimitedToEvent("ADMIN"), false);
 });

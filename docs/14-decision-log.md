@@ -32,6 +32,31 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 19 | During the event the front page has one line about the channel instead of the large box | People look for their match then | Our choice | 053 FR-005 |
 | 20 | The phone notes only that a link was opened. We never say that somebody follows or joined | The site cannot know it | Our choice | 053 FR-006 |
 | 21 | Both links from WhatsApp | The owner creates the channel and the group | Open | 053 T009 |
+| 22 | Pictures of the rest of the public site are drawn before any page is built: Home, who we are, members, events, winners, photos, Me, writing news | The owner asked for pictures first | Decided | [Design canvas](https://claude.ai/artifact/LC1v82VPZ57kx16SEs98V8) |
+| 23 | The pictures are right. The page for writing news is built first, and does not go on the live site yet | The owner said yes on 2026-12-23 | Decided | 044 FR-007, 013 story 7 |
+| 24 | The first page and the bottom bar change by themselves with the date: before and during the event, for 30 days after it, and between two events. Addresses stay the same | Each time people look for something else | Our choice | [044](../specs/044-community-pages/spec.md) |
+| 25 | During the event the bottom bar is Event, Schedule, News, People, Me. Winners is reached from the event page, News and the menu, and loses its own place in the bar | At most five places fit, and news brings the winners to people | Our choice | 044 FR-002 |
+| 26 | Between events the bar is Home, Events, News, Members, Me | The same five places as in the plan | Our choice | 044 FR-002 |
+| 27 | Photo albums are drawn for members only. Everyone sees the cover photo the organizer chose | Children are in many photos | Our choice | 044 FR-006 |
+| 28 | May everyone see the one photo in a news post, also when a child is in it? | News is made for sharing, albums are not | Open | 013, 044 FR-006 |
+| 29 | A member is in the members' list only after switching it on under "Me". The list shows name, village and games | Nobody should be surprised to find themselves there | Our choice | 044 story 3 |
+| 30 | The page for new members says that others never see phone number, birth date or address, and that only the organizers do | "Nobody sees it" would not be true | Our choice | 044 story 3 |
+| 31 | "Me" begins with the person's next match, then entries, family and settings | It is the question people open the page with | Our choice | 044 |
+| 32 | News is written on one page: what happened, photo, punch line, own words, and below them the news as readers will see it. Send works once there is a photo | Four small steps without changing the page | Our choice | 013 story 7 |
+| 33 | Readers see an own heading large, with the punch line small above it. Without an own heading the punch line is the heading | A post looks complete in both cases | Our choice | 013 story 7 |
+| 34 | Punch lines are changed on their own staff page. A line can be used only when it is written in both languages | News is read in both languages | Our choice | 013 FR-013 |
+| 35 | A volunteer who may send news gets the role Editor for that event. It gives nothing else, and their news waits for an OK | Approval alone gives no rights (ADR 0014) | Our choice | [013 plan](../specs/013-news-feed-and-sharing/plan.md) |
+| 36 | Scorers and judges can send news too, and it waits as well | They are at the court when it happens | Our choice | 013 plan |
+| 37 | The five kinds of news are fixed. Only the punch lines are data | Each kind has its own rule for what it is about | Our choice | 013 plan |
+| 38 | "Champion" is offered only for the final | A win in an early round makes nobody a champion | Our choice | 013 plan |
+| 39 | A notice can go without a photo, but needs own words. All other news needs a photo | "The matches are late" has no picture | Our choice | 013 plan |
+| 40 | The photo is for members, and a person who decides can open it to everyone, one by one. This holds until question 28 is answered | The careful choice can be opened later; the other way round is too late | Our choice | 013 FR-009 |
+| 41 | News photos never lie in the public media folder and are never kept by the browser | A photo that is taken down must be gone | Our choice | 013 plan |
+| 42 | News with its photo has its own queue on the phone. Only its writer can send it, and signing out does not delete it | The ordinary queue cannot carry files | Our choice | 013 plan |
+| 43 | Words that wait follow a corrected result; posted words stay until a person changes them | Nobody should find that their news says something else | Our choice | 013 plan |
+| 44 | Readers do not see who wrote the news. The organizer does | Privacy, also for young volunteers | Our choice | 013 plan |
+| 45 | With news in the bar, Results moves to the ☰ menu. The place "Participants" keeps its name | At most five places fit; changes row 25 in one word | Our choice | 044 FR-002 |
+| 46 | Everyone can still reach a page of news that was taken down. It says so and offers more news | The link may be in many WhatsApp groups | Our choice | 013 plan |
 
 ## 2026-12-22, made while building volunteers
 

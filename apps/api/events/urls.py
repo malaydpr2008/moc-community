@@ -95,6 +95,16 @@ from events.views_intake import (
     RequestUndoView,
 )
 from events.views_library import LibraryDetailView, LibraryListView, LibraryStarterView
+from events.views_news import (
+    FestivalNewsView,
+    NewsDecideView,
+    NewsDeskView,
+    NewsPhotoView,
+    NewsPostView,
+    NewsWritingView,
+    PunchLinesView,
+    PunchLineView,
+)
 from events.views_ops import (
     CategoryDrawImportCommitView,
     CategoryDrawImportPreviewView,
@@ -815,4 +825,14 @@ urlpatterns = [
         VolunteerGroupView.as_view(),
         name="festival-volunteer-group",
     ),
+    path("festivals/<slug:slug>/news/", FestivalNewsView.as_view(), name="festival-news"),
+    path(
+        "festivals/<slug:slug>/news/write/", NewsWritingView.as_view(), name="festival-news-write"
+    ),
+    path("festivals/<slug:slug>/news/desk/", NewsDeskView.as_view(), name="festival-news-desk"),
+    path("news/<uuid:post_id>/", NewsPostView.as_view(), name="news-post"),
+    path("news/<uuid:post_id>/decide/", NewsDecideView.as_view(), name="news-decide"),
+    path("news/<uuid:post_id>/photo/", NewsPhotoView.as_view(), name="news-photo"),
+    path("news-lines/", PunchLinesView.as_view(), name="news-lines"),
+    path("news-lines/<uuid:line_id>/", PunchLineView.as_view(), name="news-line"),
 ]

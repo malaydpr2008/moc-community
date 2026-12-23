@@ -2068,6 +2068,8 @@ export async function clearOfflineCacheOnLogout(): Promise<void> {
       await resetCursorAndStripRegistrationNotes();
     }
     await localDb.sync_meta.delete(AUTH_ROLE_SIG_KEY);
+    // What the news page keeps for writing without internet. News that waits to be sent stays.
+    await localDb.sync_meta.where("key").startsWith("news_write:").delete();
   } catch {
     // Never block logout on IndexedDB errors in restricted contexts
   }

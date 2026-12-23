@@ -24,6 +24,7 @@ import type { AssignedCulturalCategory } from "@moc-community/api-client";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { QuickResultSheet } from "@/components/domain/events/quick-result-sheet";
+import { NewsLink } from "@/components/domain/news/news-link";
 import { useSite } from "@/components/domain/site-provider";
 import { useSync } from "@/components/domain/sync-provider";
 import { VolunteersLink } from "@/components/domain/volunteers/volunteers-link";
@@ -166,6 +167,8 @@ export default function WorkspacePage() {
   const canManageEvents =
     session.is_global_admin || eventScope.all || eventScope.eventIds.length > 0;
   const canManagePeople = session.is_global_admin || isMemberStaff(session.profile?.roles);
+  // An Editor of one event only sends news (spec 013): the papers are not for them.
+  const onlyEditor = (session.profile?.roles ?? []).every((r) => r.role === "EDITOR");
   const showAreasGrid = canManageEvents || canManagePeople || session.is_global_admin;
 
   return (
@@ -222,6 +225,7 @@ export default function WorkspacePage() {
               </Link>
             </Button>
             {mainEvent && <VolunteersLink slug={mainEvent.slug} />}
+            {mainEvent && <NewsLink slug={mainEvent.slug} />}
             {mainEvent && (
               <Button
                 asChild
@@ -278,6 +282,9 @@ export default function WorkspacePage() {
       </div>
       )}
 
+      {/* Spec 013: scorers, judges and editors send news too. */}
+      {!canManageEvents && mainEvent && <NewsLink slug={mainEvent.slug} />}
+
       {/* Assigned Cultural Judging List */}
       {directPodiumCats.length > 0 && (
         <div className="space-y-3">
@@ -310,7 +317,7 @@ export default function WorkspacePage() {
         </div>
       )}
 
-      {paperworkFestivals.length > 0 && (!canManageEvents || paperworkFestivals.length > 1) && (
+      {paperworkFestivals.length > 0 && !onlyEditor && (!canManageEvents || paperworkFestivals.length > 1) && (
         <section className="space-y-3 rounded-2xl border border-primary/30 bg-card p-4">
           <div className="space-y-1">
             <h2 className="flex items-center gap-2 font-heading text-lg font-bold text-foreground">

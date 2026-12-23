@@ -65,7 +65,7 @@ A compact status indicator in the top bar communicates sync state at all times:
 | Address | Who | What | Spec |
 |---|---|---|---|
 | `/` | Everyone | Home: Now / Next card, quick buttons, latest winners, news feed, photos, upcoming events | 015 |
-| `/news`, `/news/[slug]` | Everyone (members-only posts need sign-in) | News feed and a post, with Share | 013 |
+| `/events/[slug]/news`, `/events/[slug]/news/[id]` | Everyone (the photo is for members unless opened) | News of an event and one post, with Share | 013 |
 | `/events` | Everyone | Now / Upcoming / Past | 011 |
 | `/events/[slug]` | Everyone | Overview, Schedule, Draws and results, Winners, Photos, News (tabs shown only with content) | 011 |
 | `/events/[slug]/{schedule,draws,results,winners,photos,news,info}` | Everyone | The event mini-site's sub-pages (each hidden when empty); the Overview is the live hub during the event | 015, 019 |
@@ -84,7 +84,9 @@ A compact status indicator in the top bar communicates sync state at all times:
 | `/work/people` | Admins | People and roles | 010 |
 | `/work/events/new`, `/work/events/[slug]` | Organizers | New event helper, event dashboard (replaces `/work/festivals`) | 011 |
 | `/work/events/[slug]/draw/[group]` | Organizers | Make the draw (template, placing, lots, lock) | 012 |
-| `/work/news`, `/work/gallery` | Editors | Write news, manage albums | 013, 014 |
+| `/work/events/[slug]/news`, `/work/events/[slug]/news/new` | Organizers, Editors, Scorers, Judges | News to look at; write news | 013 |
+| `/work/news-lines` | Admins, site-wide Organizers and Editors | Ready lines for news | 013 |
+| `/work/gallery` | Editors | Manage albums | 014 |
 | `/work/settings/*` | Admins | Site, member details, activities, groups, event types, bracket templates | 010–012, 015 |
 
 **Menu (spec 015, clarified 2026-12-19)**: computer: Home · *current event* · Events · News · Gallery · About, with

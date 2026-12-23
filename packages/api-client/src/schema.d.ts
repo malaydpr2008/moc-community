@@ -1601,6 +1601,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/news/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The news of an event, newest first */
+        get: operations["listNews"];
+        put?: never;
+        /** Send news: a ready line, a photo, and own words if wanted */
+        post: operations["sendNews"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/news/desk/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Organizers: all news of the event. Others: the news they sent */
+        get: operations["getNewsDesk"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/news/write/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The ready lines, and what news can be about */
+        get: operations["getNewsWriting"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/notices/": {
         parameters: {
             query?: never;
@@ -2761,6 +2813,93 @@ export interface paths {
          * @description Toggle an activity module between UPCOMING, LIVE, and COMPLETED.
          */
         post: operations["setModuleLiveStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/news-lines/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All ready lines, also the hidden ones (admins and editors of the site) */
+        get: operations["listPunchLines"];
+        put?: never;
+        /** Add a ready line in both languages */
+        post: operations["addPunchLine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/news-lines/{line_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change, hide or show a ready line. News already sent stays as it is */
+        patch: operations["changePunchLine"];
+        trace?: never;
+    };
+    "/api/v1/news/{post_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One piece of posted news */
+        get: operations["getNewsPost"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Correct the own words, or choose who sees the photo (organizers) */
+        patch: operations["changeNews"];
+        trace?: never;
+    };
+    "/api/v1/news/{post_id}/decide/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post, refuse, take down or show again (organizers) */
+        post: operations["decideNews"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/news/{post_id}/photo/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The photo of a post, for those who may see it */
+        get: operations["getNewsPhoto"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6311,6 +6450,156 @@ export interface components {
             name: string;
             name_hi: string;
         };
+        NewsDecide: {
+            decision: components["schemas"]["NewsDecideDecisionEnum"];
+            version: number;
+        };
+        /**
+         * @description * `POST` - Post
+         *     * `REFUSE` - Refuse
+         *     * `HIDE` - Hide
+         *     * `SHOW` - Show
+         * @enum {string}
+         */
+        NewsDecideDecisionEnum: "POST" | "REFUSE" | "HIDE" | "SHOW";
+        NewsDesk: {
+            event_title: string;
+            event_title_hi: string;
+            can_post: boolean;
+            can_change_lines: boolean;
+            waiting: number;
+            posts: components["schemas"]["NewsDeskPost"][];
+        };
+        NewsDeskPost: {
+            /** Format: uuid */
+            id: string;
+            event_slug: string;
+            event_title: string;
+            event_title_hi: string;
+            kind: components["schemas"]["NewsKindEnum"];
+            game: string;
+            game_hi: string;
+            game_slug: string;
+            /** Format: uuid */
+            match_id: string | null;
+            line: string;
+            line_hi: string;
+            heading: string;
+            body: string;
+            /**
+             * @description Who may see the photo, if any.
+             *
+             *     * `NONE` - No photo
+             *     * `MEMBERS` - Members only
+             *     * `EVERYONE` - Everyone
+             */
+            photo: components["schemas"]["PhotoEnum"];
+            /** Format: date-time */
+            posted_at: string | null;
+            state: components["schemas"]["NewsStateEnum"];
+            version: number;
+            /** @description False: the result it speaks of is gone. */
+            ready: boolean;
+            author: string;
+            author_hi: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /**
+         * @description * `WINNER` - Winner
+         *     * `CLOSE` - Close match
+         *     * `STAGE` - On the stage
+         *     * `MOMENT` - A nice moment
+         *     * `NOTICE` - Notice
+         * @enum {string}
+         */
+        NewsKindEnum: "WINNER" | "CLOSE" | "STAGE" | "MOMENT" | "NOTICE";
+        NewsPage: {
+            posts: components["schemas"]["NewsPost"][];
+            more: boolean;
+        };
+        NewsPost: {
+            /** Format: uuid */
+            id: string;
+            event_slug: string;
+            event_title: string;
+            event_title_hi: string;
+            kind: components["schemas"]["NewsKindEnum"];
+            game: string;
+            game_hi: string;
+            game_slug: string;
+            /** Format: uuid */
+            match_id: string | null;
+            line: string;
+            line_hi: string;
+            heading: string;
+            body: string;
+            /**
+             * @description Who may see the photo, if any.
+             *
+             *     * `NONE` - No photo
+             *     * `MEMBERS` - Members only
+             *     * `EVERYONE` - Everyone
+             */
+            photo: components["schemas"]["PhotoEnum"];
+            /** Format: date-time */
+            posted_at: string | null;
+        };
+        NewsSend: {
+            /**
+             * Format: uuid
+             * @description Made by the phone; sending it again changes nothing.
+             */
+            id: string;
+            kind: components["schemas"]["NewsKindEnum"];
+            /** Format: uuid */
+            line: string;
+            /** @default  */
+            subject_type: components["schemas"]["SubjectTypeEnum"] | components["schemas"]["BlankEnum"];
+            /** Format: uuid */
+            subject_id?: string | null;
+            /** @default  */
+            heading: string;
+            /** @default  */
+            body: string;
+            /** @default false */
+            photo_public: boolean;
+            /** Format: uri */
+            photo?: string;
+        };
+        /**
+         * @description * `WAITING` - Waiting for the organizer
+         *     * `POSTED` - Posted
+         *     * `HIDDEN` - Taken down
+         *     * `REFUSED` - Not posted
+         * @enum {string}
+         */
+        NewsStateEnum: "WAITING" | "POSTED" | "HIDDEN" | "REFUSED";
+        NewsSubject: {
+            type: components["schemas"]["TypeEnum"];
+            /** Format: uuid */
+            id: string;
+            title: string;
+            title_hi: string;
+            round_label: string;
+            round_label_hi: string;
+            walkover: boolean;
+            /** @description What can be filled into a line. */
+            values: components["schemas"]["NewsValue"][];
+        };
+        NewsValue: {
+            place: components["schemas"]["PlaceEnum"];
+            text: string;
+            text_hi: string;
+        };
+        NewsWriting: {
+            event_title: string;
+            event_title_hi: string;
+            /** @description False: the news waits for an organizer. */
+            can_post: boolean;
+            lines: components["schemas"]["PunchLine"][];
+            subjects: components["schemas"]["NewsSubject"][];
+        };
         NominationCategoryOption: {
             slug: string;
             name: string;
@@ -7123,6 +7412,12 @@ export interface components {
             /** @default false */
             override_not_live: boolean;
         };
+        PatchedNewsChange: {
+            version?: number;
+            heading?: string;
+            body?: string;
+            photo_public?: boolean;
+        };
         PatchedPerformanceEntryWrite: {
             /** Format: uuid */
             id?: string;
@@ -7135,6 +7430,11 @@ export interface components {
             remarks?: string;
             /** @default false */
             override_not_live: boolean;
+        };
+        PatchedPunchLineChange: {
+            text?: string;
+            text_hi?: string;
+            in_use?: boolean;
         };
         PatchedScheduleBlockWrite: {
             /** Format: uuid */
@@ -7342,6 +7642,24 @@ export interface components {
             group: string;
             group_hi: string;
         };
+        /**
+         * @description * `NONE` - No photo
+         *     * `MEMBERS` - Members only
+         *     * `EVERYONE` - Everyone
+         * @enum {string}
+         */
+        PhotoEnum: "NONE" | "MEMBERS" | "EVERYONE";
+        /**
+         * @description * `winner` - winner
+         *     * `champion` - champion
+         *     * `name` - name
+         *     * `village` - village
+         *     * `game` - game
+         *     * `group` - group
+         *     * `score` - score
+         * @enum {string}
+         */
+        PlaceEnum: "winner" | "champion" | "name" | "village" | "game" | "group" | "score";
         PodiumPlace: {
             rank: number;
             registration_id: string;
@@ -7430,6 +7748,19 @@ export interface components {
         };
         PublishWinnersRequest: {
             rankings: components["schemas"]["PublishWinnerRankItem"][];
+        };
+        PunchLine: {
+            /** Format: uuid */
+            readonly id: string;
+            readonly kind: components["schemas"]["NewsKindEnum"];
+            readonly text: string;
+            readonly text_hi: string;
+            readonly in_use: boolean;
+        };
+        PunchLineNew: {
+            kind: components["schemas"]["NewsKindEnum"];
+            text: string;
+            text_hi: string;
         };
         PushKey: {
             enabled: boolean;
@@ -8209,6 +8540,13 @@ export interface components {
             title_hi: string;
             year: number | null;
         };
+        /**
+         * @description * `match` - A match
+         *     * `category` - A result
+         *     * `performance` - A performance
+         * @enum {string}
+         */
+        SubjectTypeEnum: "match" | "category" | "performance";
         SyncConflict: {
             /** Format: uuid */
             readonly id: string;
@@ -8577,6 +8915,13 @@ export interface components {
          * @enum {string}
          */
         TemplateTypeEnum: "SETS_POINTS" | "WIN_DRAW_LOSS" | "CRICKET_INNINGS" | "GENERIC_SCORE" | "JUDGE_RUBRIC" | "PARTICIPATION";
+        /**
+         * @description * `match` - A match
+         *     * `category` - A result
+         *     * `performance` - A performance
+         * @enum {string}
+         */
+        TypeEnum: "match" | "category" | "performance";
         TypedOnly: {
             name: string;
             team_name: string;
@@ -11660,6 +12005,107 @@ export interface operations {
             };
         };
     };
+    listNews: {
+        parameters: {
+            query?: {
+                /** @description Only this kind. */
+                kind?: "CLOSE" | "MOMENT" | "NOTICE" | "STAGE" | "WINNER";
+                /** @description From 1. */
+                page?: number;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsPage"];
+                };
+            };
+        };
+    };
+    sendNews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["NewsSend"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsPost"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsPost"];
+                };
+            };
+        };
+    };
+    getNewsDesk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsDesk"];
+                };
+            };
+        };
+    };
+    getNewsWriting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsWriting"];
+                };
+            };
+        };
+    };
     listFestivalNotices: {
         parameters: {
             query?: never;
@@ -13515,6 +13961,176 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModuleLiveStatusResponse"];
+                };
+            };
+        };
+    };
+    listPunchLines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PunchLine"][];
+                };
+            };
+        };
+    };
+    addPunchLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PunchLineNew"];
+                "application/x-www-form-urlencoded": components["schemas"]["PunchLineNew"];
+                "multipart/form-data": components["schemas"]["PunchLineNew"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PunchLine"];
+                };
+            };
+        };
+    };
+    changePunchLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                line_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedPunchLineChange"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedPunchLineChange"];
+                "multipart/form-data": components["schemas"]["PatchedPunchLineChange"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PunchLine"];
+                };
+            };
+        };
+    };
+    getNewsPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsPost"];
+                };
+            };
+        };
+    };
+    changeNews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedNewsChange"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedNewsChange"];
+                "multipart/form-data": components["schemas"]["PatchedNewsChange"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsDesk"];
+                };
+            };
+        };
+    };
+    decideNews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewsDecide"];
+                "application/x-www-form-urlencoded": components["schemas"]["NewsDecide"];
+                "multipart/form-data": components["schemas"]["NewsDecide"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsDesk"];
+                };
+            };
+        };
+    };
+    getNewsPhoto: {
+        parameters: {
+            query?: {
+                /** @description 640 px */
+                size?: "small";
+            };
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
                 };
             };
         };

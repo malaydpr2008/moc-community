@@ -103,9 +103,11 @@ def test_innings_sheets_carry_squads_and_overs_but_no_private_fields() -> None:
 
     leaked = _keys(data) & FORBIDDEN_PII_KEYS
     assert leaked == set(), leaked
-    # A random id may hold the digits of a secret.
+    # A random id, or the fraction of a second, may hold the digits of a secret.
     text = re.sub(
-        r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}", "", json.dumps(data, ensure_ascii=False)
+        r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|(?<=:\d\d)\.\d+",
+        "",
+        json.dumps(data, ensure_ascii=False),
     )
     for secret in ("+919800001100", "1990-01-01", "Private Parent", "private note", "500"):
         assert secret not in text

@@ -1,7 +1,7 @@
 /**
  * The site's menus in one place (spec 015, spec 022, and spec 038: the event decides the menu).
  * No imports, so plain Node can test it.
- * News and Gallery join the menus when specs 013 and 014 add them.
+ * Gallery joins the menus when spec 014 adds it.
  */
 
 export type NavKey =
@@ -9,6 +9,7 @@ export type NavKey =
   | "event"
   | "participants"
   | "schedule"
+  | "news"
   | "results"
   | "info"
   | "events"
@@ -30,7 +31,7 @@ export interface NavItem {
 export interface NavEvent {
   slug: string;
   isCurrent: boolean;
-  sections: { schedule?: boolean; winners?: boolean; info?: boolean } | null;
+  sections: { schedule?: boolean; news?: boolean; winners?: boolean; info?: boolean } | null;
 }
 
 export interface NavInput {
@@ -69,15 +70,20 @@ export function buildNavigation(input: NavInput): Navigation {
   let more: NavItem[];
   if (event) {
     const base = eventBase(event.slug);
-    // Schedule and Results appear by themselves once there is something in them (spec 038, FR-006).
+    // Schedule, News and Results appear by themselves once there is something in them (spec 038,
+    // FR-006). Five places fit on a phone: with news, Results moves to the ☰ menu (spec 044).
+    const results: NavItem[] = event.sections?.winners ? [{ key: "results", href: `${base}/winners` }] : [];
+    const hasNews = Boolean(event.sections?.news);
     main = [
       { key: "event", href: eventHomeHref(event) },
-      { key: "participants", href: `${base}/participants` },
       ...(event.sections?.schedule ? [{ key: "schedule" as const, href: `${base}/schedule` }] : []),
-      ...(event.sections?.winners ? [{ key: "results" as const, href: `${base}/winners` }] : []),
+      ...(hasNews ? [{ key: "news" as const, href: `${base}/news` }] : []),
+      { key: "participants", href: `${base}/participants` },
+      ...(hasNews ? [] : results),
     ];
     more = [
       ...(event.isCurrent ? [] : [{ key: "home" as const, href: "/" }]),
+      ...(hasNews ? results : []),
       ...(event.sections?.info ? [{ key: "info" as const, href: `${base}/info` }] : []),
       { key: "allEvents", href: "/events" },
       { key: "winners", href: "/winners" },
@@ -135,6 +141,7 @@ const EVENT_PLACE: Record<string, NavKey> = {
   participants: "participants",
   people: "participants",
   schedule: "schedule",
+  news: "news",
   winners: "results",
   results: "results",
 };
@@ -163,6 +170,7 @@ export function backHref(pathname: string, event: NavEvent | null): string | nul
     const [, , , place, sub] = pathname.split("/");
     if (!place) return event?.slug === slug && event.isCurrent ? "/" : "/events";
     if (place === "people" || (place === "participants" && sub)) return `${eventBase(slug)}/participants`;
+    if (place === "news" && sub) return `${eventBase(slug)}/news`;
     if (place === "digitize" && sub) return `${eventBase(slug)}/digitize`;
     return home;
   }

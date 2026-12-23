@@ -435,6 +435,29 @@ export interface LocalCategoryPodiumRecord {
   updated_at?: string;
 }
 
+/** Spec 013: news with its photo that waits to be sent (`offline/news-outbox.ts`). */
+export interface LocalNewsItem {
+  id: string;
+  festival_slug: string;
+  /** Only this person may send it. */
+  author_id: string;
+  kind: string;
+  line: string;
+  subject_type: string;
+  subject_id: string;
+  heading: string;
+  body: string;
+  photo_public: boolean;
+  /** Bytes and not a Blob: older iPhones lose stored Blobs. */
+  photo: ArrayBuffer | null;
+  photo_type: string;
+  /** For the list on the phone: the words as the writer saw them. */
+  title: string;
+  created_at: string;
+  status: "QUEUED" | "REFUSED";
+  error: string;
+}
+
 export class CommunityLocalDB extends Dexie {
   members!: Table<LocalMemberRecord, string>;
   festivals!: Table<LocalFestivalRecord, string>;
@@ -451,6 +474,7 @@ export class CommunityLocalDB extends Dexie {
   schedule_breaks!: Table<LocalScheduleBreakRecord, string>;
   podium_heats!: Table<LocalDirectPodiumHeatRecord, string>;
   category_podiums!: Table<LocalCategoryPodiumRecord, string>;
+  news_outbox!: Table<LocalNewsItem, string>;
   sync_outbox!: Table<LocalOutboxItem, string>;
   sync_meta!: Table<LocalSyncMeta, string>;
 
@@ -510,6 +534,10 @@ export class CommunityLocalDB extends Dexie {
     this.version(7).stores({
       podium_heats: "id, category_id, round_number, heat_number, status, updated_at",
       category_podiums: "category_id, winners_published, updated_at",
+    });
+    // Spec 013: news with its photo, waiting to be sent.
+    this.version(8).stores({
+      news_outbox: "id, created_at",
     });
   }
 }

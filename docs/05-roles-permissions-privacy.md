@@ -19,7 +19,7 @@ Roles are stored in `RoleAssignment` (never set Django `is_staff`/`is_superuser`
 | Role | Scope | Capabilities |
 |---|---|---|
 | **Member manager** | Global | Add, edit, import, delete (soft) and restore member cards and families; claim codes and account links; sees private member details. Cannot give roles or change site settings. |
-| **Editor** | Global | Write, publish, pin and delete news; make albums; upload and remove photos. Does not see private member details. |
+| **Editor** | Global or one event | Write, publish and take down news and notices; make albums (planned). For one event only: sends news that an organizer looks at first, and nothing else. Does not see private member details. |
 
 | **Team manager** (spec 017) | One team | Manage that team's squad, team roles (captain, vice-captain, wicket-keeper), event entries and playing lineups. Nothing else. |
 

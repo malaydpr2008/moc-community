@@ -2070,3 +2070,89 @@ class VolunteerRequest(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["festival", "member"], name="one_volunteer_per_event")
         ]
+
+
+class NewsKind(models.TextChoices):
+    WINNER = "WINNER", "Winner"
+    CLOSE = "CLOSE", "Close match"
+    STAGE = "STAGE", "On the stage"
+    MOMENT = "MOMENT", "A nice moment"
+    NOTICE = "NOTICE", "Notice"
+
+
+class PunchLine(models.Model):
+    """Spec 013 FR-013: a ready line for news, with places like {winner} for the names."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    kind = models.CharField(max_length=8, choices=NewsKind.choices)
+    text = models.CharField(max_length=160)
+    text_hi = models.CharField(max_length=160)
+    in_use = models.BooleanField(default=True)
+    display_order = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["kind", "display_order", "created_at"]
+
+    def __str__(self) -> str:
+        return self.text
+
+
+def news_photo_upload_to(instance: NewsPost, filename: str) -> str:
+    return f"private/news/{instance.festival_id}/{uuid.uuid4().hex}.jpg"
+
+
+class NewsPost(models.Model):
+    """Spec 013 story 7. The photo is private: only `NewsPhotoView` gives it out."""
+
+    class State(models.TextChoices):
+        WAITING = "WAITING", "Waiting for the organizer"
+        POSTED = "POSTED", "Posted"
+        HIDDEN = "HIDDEN", "Taken down"
+        REFUSED = "REFUSED", "Not posted"
+
+    # The phone makes the id, so that sending twice cannot make two posts.
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    festival = models.ForeignKey(Festival, on_delete=models.CASCADE, related_name="news")
+    kind = models.CharField(max_length=8, choices=NewsKind.choices)
+    match = models.ForeignKey(
+        Match, on_delete=models.SET_NULL, null=True, blank=True, related_name="news"
+    )
+    category = models.ForeignKey(
+        EventCategory, on_delete=models.SET_NULL, null=True, blank=True, related_name="news"
+    )
+    performance = models.ForeignKey(
+        PerformanceEntry, on_delete=models.SET_NULL, null=True, blank=True, related_name="news"
+    )
+    # The line as it was chosen, and with the names filled in. Later changes of the line in the
+    # list of lines do not reach this post.
+    line_raw = models.CharField(max_length=160)
+    line_raw_hi = models.CharField(max_length=160)
+    line = models.CharField(max_length=500)
+    line_hi = models.CharField(max_length=500)
+    heading = models.CharField(max_length=120, blank=True, default="")
+    body = models.TextField(max_length=1500, blank=True, default="")
+    photo = models.FileField(upload_to=news_photo_upload_to, blank=True, default="")
+    photo_small = models.FileField(upload_to=news_photo_upload_to, blank=True, default="")
+    # FR-009: members only, unless an organizer opens it.
+    photo_public = models.BooleanField(default=False)
+    state = models.CharField(max_length=8, choices=State.choices, default=State.WAITING)
+    author = models.ForeignKey(
+        "accounts.MemberProfile", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    decided_by = models.ForeignKey(
+        "accounts.MemberProfile", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    posted_at = models.DateTimeField(null=True, blank=True)
+    version = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-posted_at", "-created_at"]
+        indexes = [models.Index(fields=["festival", "state", "-posted_at"], name="news_by_state")]
+
+    def __str__(self) -> str:
+        return self.heading or self.line

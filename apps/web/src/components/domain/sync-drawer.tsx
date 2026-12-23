@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import type { HealthStatusResponse } from "@moc-community/api-client";
 
 import { Link } from "@/i18n/routing";
+import { WaitingNewsList } from "@/components/domain/news/waiting-news-list";
 import { useSync } from "@/components/domain/sync-provider";
 import {
   downloadFestivalOffline,
@@ -42,6 +43,7 @@ export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
     isSyncing,
     authExpired,
     outboxItems,
+    newsItems,
     pendingCount,
     lastSyncedAt,
     syncNow,
@@ -154,10 +156,11 @@ export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
               <span className="font-mono font-bold tabular-nums">{pendingCount}</span>
             </div>
 
-            {outboxItems.length === 0 ? (
+            {outboxItems.length + newsItems.length === 0 ? (
               <p className="text-base text-muted-foreground">{t("pendingEmpty")}</p>
             ) : (
               <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                <WaitingNewsList />
                 {outboxItems.map((item) => (
                   <div
                     key={item.mutation_id}

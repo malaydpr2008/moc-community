@@ -9,7 +9,7 @@ The owner set the order, and changed it on 22 December: the site must first let 
 | 2. No fees | [045](../specs/045-no-fees/spec.md) | 23 December | No word about money on the site |
 | 3. Volunteers can sign up | [051](../specs/051-volunteers-and-duty/spec.md), stories 1 and 2 | Done on 23 December | A member volunteers in 10 seconds, and is approved with one tap |
 | 4. Structure of the public site, news from templates, WhatsApp | rest of [038](../specs/038-public-site-redesign/spec.md), [044](../specs/044-community-pages/spec.md), [053](../specs/053-whatsapp/spec.md), small form of [013](../specs/013-news-feed-and-sharing/spec.md) | from 23 December, pictures first | The owner has approved the structure and the pictures |
-| 4b. Event admins and quick control | [054](../specs/054-event-admins/spec.md), [046](../specs/046-quick-control/spec.md) | Built on 23 December, waits for the owner's yes to go live | 20 results by one person, each under 5 seconds |
+| 4b. Event admins and quick control | [054](../specs/054-event-admins/spec.md), [046](../specs/046-quick-control/spec.md) | Live since 23 December | 20 results by one person, each under 5 seconds |
 | 5. Helpers, silent places | [047](../specs/047-helpers/spec.md), rest of 051 ("being played now"; story 6 is replaced by event admins) | 25 to 27 December | A silent match reaches somebody within 5 minutes |
 | 6. Plan, forecast, one line for each game | [052](../specs/052-one-line-for-each-game/spec.md) | 27 to 28 December | The plan of both days is made in 10 minutes |
 | 7. Alerts and "Start the event" | [048](../specs/048-alerts/spec.md) | 28 December | Three test phones get the alert within a minute |

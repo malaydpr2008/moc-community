@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: Approved by the owner on 2026-12-23 and built ([tasks](tasks.md)). Not on the live site yet. Pictures: top row of the
+**Status**: Approved by the owner on 2026-12-23 and live since that day ([tasks](tasks.md)). Pictures: top row of the
 [design canvas](https://claude.ai/artifact/LC1v82VPZ57kx16SEs98V8)
 
 **Input**: Owner, 2026-12-23: "I would like to provide full controls for events and assign 3 people to do most of admin's work

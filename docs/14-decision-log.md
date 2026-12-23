@@ -92,6 +92,7 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 79 | The owner's page says "All fine" while the event admins still have time to answer, and says how many things they have | The owner should be disturbed last, but not be misled | Our choice | 054 |
 | 80 | One change that makes the server fail no longer holds up the others. It stays on the phone and is tried again | A single fault must not stop a phone on match day | Our choice | 046 plan |
 | 81 | When something locks rows in the database, it is also tried on PostgreSQL | Our tests use SQLite, which hid a fault in calling the next performer | Our choice | 046 plan |
+| 82 | Event admins and quick control go live | The owner said yes after the checks | Decided | PR 73 |
 
 ## 2026-12-22, made while building volunteers
 

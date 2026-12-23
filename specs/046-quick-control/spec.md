@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Approved by the owner on 2026-12-23 and built, except the open [tasks](tasks.md). Not on the live site yet. Pictures: Control, Schedule, Score, Lemon Race and Running late on the
+**Status**: Approved by the owner on 2026-12-23 and live since that day, except the open [tasks](tasks.md). Pictures: Control, Schedule, Score, Lemon Race and Running late on the
 [design canvas](https://claude.ai/artifact/LC1v82VPZ57kx16SEs98V8)
 
 **Input**: Owner, 2026-12-22: "I need to make super quick decisions and cant afford to go to workspace and search for

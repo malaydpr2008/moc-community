@@ -50,7 +50,7 @@ The nearest thing today is the role Organizer limited to one event. It does not 
 6. They never see addresses, birth dates, emails or father's names. They can call a player of this event with a button on the day of
    the match, and each call is in the history.
 7. A task is given only to an approved volunteer. An event admin cannot give a task to themselves or make another event admin.
-8. The owner is alerted only if nobody reacts within ten minutes, and sees everything the three did in one list. One switch stops all
+8. An alert goes to the admin of the area, after five minutes to all three, and to the owner only after ten. The owner and sees everything the three did in one list. One switch stops all
    three at once.
 
 ## Consequences
@@ -62,8 +62,10 @@ The nearest thing today is the role Organizer limited to one event. It does not 
 - Roles need an end time, as 0014 planned already.
 - Tests must show that the role opens nothing outside its event, its time and the list above, also through the offline queue.
 
-## Open, for the owner
+## Answers of the owner
 
-1. May they prepare before the event, or have power on 2 and 3 January only? Proposal: prepare from 28 December.
-2. May they call players? Proposal: yes, with the button, without a list of numbers.
-3. May they add a late player? Proposal: yes.
+On 23 December the owner took the suggestions for the pictures: prepare from 28 December, call players with a button, add a late
+player while a place is free. The record becomes "Accepted" with the yes to the pictures (top row of the
+[canvas](https://claude.ai/artifact/LC1v82VPZ57kx16SEs98V8)).
+
+The site shows no phone number, but the phone of the caller does while calling. This cannot be avoided.

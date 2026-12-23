@@ -64,7 +64,13 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 51 | On the front page visitors see news with a members' photo as text only. Without news there is no block | Privacy, and no empty places | Our choice | 013 plan |
 | 52 | The alert for waiting news and the news on the front page go live | The owner said yes after the checks | Decided | PR 72 |
 | 53 | Three trusted people take over most of the admin's work during the event: volunteers, their tasks, the schedule, starting early. The owner stays the only site admin. They cannot create events or drafts | The owner takes photos at the event | Decided; rights in row 54 | [0016](adr/0016-event-admins.md) |
-| 54 | Which rights the three get, from which day, whether they may call players and add late players | Analysis first, then the owner decides | Open | 0016 |
+| 54 | Which rights the three get, from which day, whether they may call players and add late players | Analysis first, then the owner decides | Replaced by rows 55 to 57 | 0016 |
+| 55 | Event admins prepare from 28 December. Games and results open for them on the event days | Volunteers must be approved and placed before the event | Suggestion accepted for the pictures; final with the yes to the pictures | [0016](adr/0016-event-admins.md) |
+| 56 | Event admins may call a missing player with a button on match day. The site shows no number and no list, but the phone shows the number while calling. Each call is in the history | A phone cannot call without showing the number | As row 55 | 0016 |
+| 57 | Event admins may add a late player only while a place is free. A made draw is changed only by the owner | A new draw during play confuses everyone | As row 55 | 0016 |
+| 58 | An alert goes first to the event admin of that area, after 5 minutes to all three, after 10 to the owner | Two chances before the owner is disturbed | Our choice | 0016 |
+| 59 | Approving a volunteer and giving the task is one step. Start early asks whether the next ones keep their times or come earlier too. Finals keep their time | Fewer pages on the day | Our choice | 0016 |
+| 60 | Build the event admin role and quick control only after the owner's yes to the pictures | Pictures first, as always | Decided | [Canvas](https://claude.ai/artifact/LC1v82VPZ57kx16SEs98V8), top row |
 
 ## 2026-12-22, made while building volunteers
 

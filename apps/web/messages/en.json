@@ -4727,6 +4727,8 @@
       "free": "Matches that need a scorer",
       "freeHint": "Tap the matches you can score. An admin talks to you and gives you the match.",
       "noneFree": "No match needs a scorer right now.",
+      "find": "Find a match by name, game or place",
+      "notFound": "No free match fits. Somebody may score it already.",
       "iCan": "I can score this",
       "asked": "Asked. An admin decides.",
       "takeBack": "Take back",

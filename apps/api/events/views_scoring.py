@@ -129,7 +129,8 @@ class _VolunteerView(APIView):
     def found(self, request: Request, slug: str) -> tuple[Festival, MemberProfile] | None:
         festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
         profile = _request_profile(request)
-        if profile is None or not can_view_festival(profile, festival):
+        # As with the code of a match: volunteers try all of it in the hidden practice event.
+        if profile is None or not (festival.is_practice or can_view_festival(profile, festival)):
             return None
         return festival, profile
 

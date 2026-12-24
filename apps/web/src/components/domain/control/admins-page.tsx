@@ -5,7 +5,8 @@ import { Check, Clock, KeyRound, Pause, Phone, Play, UserPlus, X } from "lucide-
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
-import { CARD, Choice, H2, Head, MAIN, NeedCard, Said, SearchBox, SOFT, Tag, useNames } from "@/components/domain/control/bits";
+import { CARD, Choice, H2, Head, MAIN, NeedCard, Said, SOFT, Tag, useNames } from "@/components/domain/control/bits";
+import { SearchBox } from "@/components/domain/search-box";
 import { ControlNotes } from "@/components/domain/control/notes";
 import { useControl } from "@/components/domain/control/use-control";
 import { useItemDo } from "@/components/domain/control/use-item-do";

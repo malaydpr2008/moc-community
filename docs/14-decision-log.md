@@ -7,6 +7,21 @@ A decision that changes several features or is hard to undo also gets a [decisio
 States: **Decided** by the owner, **Our choice** (made while building, the owner can change it), **Open** (waits for the owner),
 **Replaced** (with a link to the newer one).
 
+## 2026-12-24
+
+| No. | Decision | Why | State | Where |
+|---|---|---|---|---|
+| 1 | Volunteers mostly come to scoring by the QR code of a match, or by finding a match and asking for it | Fastest at the court | Decided | [055](../specs/055-volunteer-jobs-and-record/spec.md) |
+| 2 | Control still sends a phone the next 12 matches of each place, and also every match that has a scorer or that somebody asked for | A request for a later match was seen by nobody | Our choice | This log |
+| 3 | A volunteer sees every match without a scorer and can search by name, game or place. The limit of three requests stays | Only 20 were shown, so a match could not be found | Our choice | This log |
+| 4 | "The next matches here too" leaves out matches the person plays in or cannot come to | Nobody was warned about them | Our choice | This log |
+| 5 | Undoing a result gives the match back to its scorer only if they still score in this event | Somebody who was told no got the right again | Our choice | This log |
+| 6 | A name that a person wrote is accepted, also if it equals their email address | The page asked for it again and again | Our choice | This log |
+| 7 | The scorer of one match does not see "Starts soon" | The server refuses it; admins announce matches | Our choice | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
+| 8 | Scoring is a right for one match only, and it ends when that match is finished. The wide role Scorer (a whole event or the whole site) goes away | Nobody may score at will without the approval of an event admin | Decided, not built yet | Changes [0014](adr/0014-helpers-are-roles-with-a-place-and-an-end.md) |
+| 9 | No page "Scorers". Everybody finds matches with the filters of the schedule page: volunteers ask there, and event admins answer there | One place to find a match | Decided, not built yet. Replaces 135, 156 and 157 of 23 December | [0019](adr/0019-volunteer-jobs-levels-and-record.md) |
+| 10 | The control "start matches" only starts matches. It no longer enters results | Otherwise its holders still score at will | Decided, not built yet | This log |
+
 ## 2026-12-23
 
 | No. | Decision | Why | State | Where |

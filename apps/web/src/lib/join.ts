@@ -4,6 +4,8 @@ export interface JoinProfile {
   full_name?: string | null;
   email?: string | null;
   phone?: string | null;
+  /** They wrote the name themselves, so it is right, whatever it looks like. */
+  name_given?: boolean;
 }
 
 export type JoinField = "name" | "phone";
@@ -27,6 +29,7 @@ export function welcomePath(next: string, locale: string): string {
 export function missingFields(profile: JoinProfile): JoinField[] {
   const name = (profile.full_name ?? "").trim();
   const mailbox = (profile.email ?? "").split("@")[0]?.toLowerCase() ?? "";
-  const noName = !name || /[@\d]/.test(name) || (mailbox !== "" && name.toLowerCase() === mailbox);
+  const madeUp = /[@\d]/.test(name) || (mailbox !== "" && name.toLowerCase() === mailbox);
+  const noName = !name || (madeUp && !profile.name_given);
   return [...(noName ? (["name"] as const) : []), ...((profile.phone ?? "").trim() ? [] : (["phone"] as const))];
 }

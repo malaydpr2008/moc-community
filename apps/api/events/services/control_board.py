@@ -15,6 +15,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.utils import timezone
 
+from accounts.models import RoleAssignment
 from events.models import (
     ActivityModule,
     EventCategory,
@@ -23,6 +24,7 @@ from events.models import (
     Match,
     PerformanceEntry,
     ScheduleBlock,
+    ScoringRequest,
     TeamMember,
 )
 from events.services.brackets import needs_winner
@@ -211,6 +213,7 @@ def _order(item: dict[str, Any], far: datetime) -> tuple[Any, ...]:
 
 
 def _places(festival: Festival, now: datetime) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Everything that is not over, however long the list of a place is."""
     modules = list(festival.modules.order_by("display_order", "name"))
     plans = planned_items(festival, now)
     matches = list(
@@ -385,8 +388,6 @@ def _places(festival: Festival, now: datetime) -> tuple[list[dict[str, Any]], di
         for spot in sorted(places[module.pk].values(), key=lambda s: (s["name"], s["key"])):
             spot["items"].sort(key=lambda i: _order(i, far))
             spot["left"] = len(spot["items"])
-            spot["more_today"] = _more_today(spot["items"][ITEMS:], now)
-            spot["items"] = spot["items"][:ITEMS]
             for item in spot["items"]:
                 item["late_after"] = festival.late_minutes
                 item["long_after"] = ceil(
@@ -471,13 +472,45 @@ def _spot_name(row: dict[str, Any], suffix: str) -> str:
     return " · ".join(p for p in (game, row[f"name{suffix}"] or row["name"]) if p)
 
 
-def places_of(festival: Festival) -> tuple[list[dict[str, Any]], dict[str, int]]:
+def all_places_of(festival: Festival) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """With every open match: to find one, ask for one or give one, wherever it stands."""
     key = f"moc_community:control:{festival.pk}"
     found = cache.get(key)
     if found is None:
         found = _places(festival, timezone.now())
         cache.set(key, found, CACHE_SECONDS)
     return found
+
+
+def places_of(festival: Festival) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """What a phone gets: the next few of each place, and every match that has a scorer or that
+    somebody asked for. Otherwise that person would wait and no admin would know."""
+    rows, numbers = all_places_of(festival)
+    if all(len(row["items"]) <= ITEMS for row in rows):
+        return rows, numbers
+    people = {
+        str(pk)
+        for pk in (
+            *ScoringRequest.objects.filter(festival=festival).values_list("item_id", flat=True),
+            *RoleAssignment.objects.filter(
+                role=RoleAssignment.Role.MATCH_SCORER, scope_festival_id=festival.pk
+            ).values_list("scope_item_id", flat=True),
+        )
+    }
+    now = timezone.now()
+    out = []
+    for row in rows:
+        later = row["items"][ITEMS:]
+        kept = [i for i in later if i["id"] in people]
+        rest = [i for i in later if i["id"] not in people]
+        out.append(
+            {
+                **row,
+                "items": row["items"][:ITEMS] + kept,
+                "more_today": _more_today(rest, now),
+            }
+        )
+    return out, numbers
 
 
 def forget(festival_id: UUID) -> None:

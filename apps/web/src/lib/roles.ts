@@ -41,6 +41,14 @@ export function onlyScoresMatches(roles: readonly RoleLike[] | null | undefined)
   return work.length > 0 && work.every((r) => r.role === "MATCH_SCORER");
 }
 
+/**
+ * Whether this person may say "Starts soon". The scorer of one match starts, scores and finishes it,
+ * and the server refuses more. `leads`: an organizer or event admin of this event.
+ */
+export function mayAnnounce(roles: readonly RoleLike[] | null | undefined, leads: boolean): boolean {
+  return leads || (roles ?? []).some((r) => r.role === "SCORER" || r.role === "MATCH_STARTER");
+}
+
 export function canBeLimitedToEvent(role: string): boolean {
   return (EVENT_SCOPED_ROLES as readonly string[]).includes(role);
 }

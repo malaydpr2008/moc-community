@@ -118,8 +118,9 @@ export function MatchCodePage({ itemId }: { itemId: string }) {
   const takeBack = async () => {
     if (!data) return;
     setBusy(true);
-    await orOffline(askForMatch(data.event, itemId, false));
-    await load();
+    const res = await orOffline(askForMatch(data.event, itemId, false));
+    if (res.ok) await load();
+    else setProblem(res.status === 0 ? "offline" : "failed");
     setBusy(false);
   };
 

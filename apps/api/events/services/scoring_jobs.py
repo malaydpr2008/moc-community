@@ -35,9 +35,9 @@ from events.models import (
 )
 from events.services import match_steps, push, volunteer_work
 from events.services.control_board import (
+    all_places_of,
     court_of,
     forget,
-    places_of,
     planned_items,
     planned_start,
 )
@@ -281,7 +281,7 @@ def _taken(festival: Festival, holder: RoleAssignment, code: str = "already_give
 
 
 def _open_items(festival: Festival) -> list[tuple[dict[str, Any], dict[str, Any]]]:
-    places, _ = places_of(festival)
+    places, _ = all_places_of(festival)
     return [
         (place, item)
         for place in places
@@ -412,20 +412,25 @@ def _close(festival: Festival, item_id: str, member_id: UUID) -> RoleAssignment:
 def _also_next(
     festival: Festival, item_id: str, member: MemberProfile, actor: MemberProfile
 ) -> list[str]:
-    """The next matches at the same place too. Each is a job of its own."""
+    """The next matches at the same place too, but none this person plays in or cannot come to.
+    Each is a job of its own."""
     rows = _open_items(festival)
     here = next((p["key"] for p, i in rows if i["id"] == item_id), None)
     ids = [i["id"] for p, i in rows if p["key"] == here and i["kind"] == "MATCH"]
     later = ids[ids.index(item_id) + 1 :] if item_id in ids else []
+    times, jobs = _Times(festival), items_of(member, festival)
     out: list[str] = []
     for pk in later:
         if len(out) + 1 >= MOST_AT_ONCE:
             break
+        if not _is_free(times, jobs, member.pk, pk):
+            continue
         try:
             _create(festival, _target(festival, UUID(pk)), member, actor)
         except JobError:
             continue  # Somebody has this one already.
         out.append(pk)
+        jobs.add(pk)
     return out
 
 
@@ -688,7 +693,7 @@ def mine_and_free(festival: Festival, member: MemberProfile) -> dict[str, Any]:
     return {
         "approved": allowed,
         "mine": mine,
-        "free": free[:20],
+        "free": free,
         "somebody_else": gone.exists(),
     }
 
@@ -706,14 +711,27 @@ def _finished(item_id: UUID, *, done: bool) -> None:
     ).update(ends_at=timezone.now(), done=done)
 
 
+def _still_scores(row: RoleAssignment) -> bool:
+    """An admin who scored it themselves, or a volunteer who was not told no and did not leave."""
+    if row.given_by_id == row.member_id:
+        return True
+    request = VolunteerRequest.objects.filter(
+        festival_id=row.scope_festival_id,
+        member_id=row.member_id,
+        member__deleted_at__isnull=True,
+    ).first()
+    return request is not None and _may_score(request)
+
+
 def _reopen(item_id: UUID) -> None:
-    """The result was undone: the match goes back to the same person, if nobody has it now."""
+    """The result was undone: the match goes back to the same person, if nobody has it now and they
+    still score here."""
     row = (
         RoleAssignment.everything.filter(role=Role.MATCH_SCORER, scope_item_id=item_id, done=True)
         .order_by("-ends_at")
         .first()
     )
-    if row is None:
+    if row is None or not _still_scores(row):
         return
     try:
         with transaction.atomic():

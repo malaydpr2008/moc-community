@@ -1074,7 +1074,8 @@ class ControlActionSyncHandler:
         if not (phase or stage or can_start_module(actor, module)):
             item = action.match_id or action.category_id
             if action.kind not in OF_ONE_MATCH or not scores_item(actor, item):
-                had = scoring_jobs.had(actor, item)
+                # They may still have this match, and only not this right. Nobody else has it then.
+                had = not scores_item(actor, item) and scoring_jobs.had(actor, item)
                 if had:
                     other_results.keep_tap(action, actor)
                 raise ForbiddenSyncError("not_your_match" if had else "forbidden")

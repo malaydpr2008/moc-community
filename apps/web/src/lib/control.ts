@@ -1,6 +1,7 @@
 import type { ControlBoard, ControlDone, ControlItem, ControlKind, ControlNeed, ControlPlace } from "@moc-community/api-client";
 
 import { announcedFor } from "./control-matches.ts";
+import type { LocalOutboxItem } from "./offline/db.ts";
 
 /** Spec 046: what Control shows while taps still wait on this phone, and small rules of its pages. */
 
@@ -10,6 +11,16 @@ export interface WaitingTap {
   payload: Record<string, unknown>;
   summary: string;
   created_at: string;
+}
+
+/** This phone started the match without internet: the start goes out first, so points may follow it. */
+export function startWaits(
+  taps: readonly Pick<LocalOutboxItem, "entity_type" | "entity_id" | "status" | "payload">[],
+  matchId: string,
+): boolean {
+  const open = taps.filter((x) => x.entity_type === "ControlAction" && (x.status === "QUEUED" || x.status === "RETRYING"));
+  const undone = new Set(open.filter((x) => x.payload.undone === true).map((x) => x.entity_id));
+  return open.some((x) => x.payload.kind === "START" && x.payload.match_id === matchId && !undone.has(x.entity_id));
 }
 
 export type ShownAction = ControlDone & { waiting?: boolean };

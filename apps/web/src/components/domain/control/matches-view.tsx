@@ -3,7 +3,8 @@
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
-import { AlsoPlaying, CARD, Choice, Head, ReadyPart, SearchBox, SOFT, useNames, type ItemDo } from "@/components/domain/control/bits";
+import { AlsoPlaying, CARD, Choice, Head, ReadyPart, SOFT, useNames, type ItemDo } from "@/components/domain/control/bits";
+import { SearchBox } from "@/components/domain/search-box";
 import { MatchButtons } from "@/components/domain/control/match-buttons";
 import { MatchSteps } from "@/components/domain/control/match-steps";
 import type { Control } from "@/components/domain/control/use-control";

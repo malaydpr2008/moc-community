@@ -19964,6 +19964,11 @@ components:
         person_number:
           type: string
           readOnly: true
+        name_given:
+          type: boolean
+          readOnly: true
+          description: The person wrote the name; it is not only made from the email
+            address.
         date_of_birth:
           type: string
           format: date
@@ -22674,6 +22679,11 @@ components:
         person_number:
           type: string
           readOnly: true
+        name_given:
+          type: boolean
+          readOnly: true
+          description: The person wrote the name; it is not only made from the email
+            address.
         date_of_birth:
           type: string
           format: date
@@ -22741,6 +22751,7 @@ components:
       - full_name
       - id
       - is_guest_profile
+      - name_given
       - person_number
       - roles
       - updated_at

@@ -1,11 +1,11 @@
 "use client";
 
 import type { ControlGame, ControlItem, ControlNeed, ControlPlace, ControlResult } from "@moc-community/api-client";
-import { ArrowLeft, Check, Pencil, Play, Search } from "lucide-react";
+import { ArrowLeft, Check, Pencil, Play } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
-import { BUTTON, DARK, DONE, INPUT, LINE } from "@/components/domain/news/bits";
+import { BUTTON, DARK, DONE, LINE } from "@/components/domain/news/bits";
 import type { Finished } from "@/components/domain/control/finish-panel";
 import { MatchButtons } from "@/components/domain/control/match-buttons";
 import { LastStep } from "@/components/domain/control/match-steps";
@@ -118,22 +118,6 @@ export function Choice<T extends string | number>({
   );
 }
 
-export function SearchBox({ label, value, onChange }: { label: string; value: string; onChange: (text: string) => void }) {
-  return (
-    <label className="relative block">
-      <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-      <input
-        type="search"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        aria-label={label}
-        placeholder={label}
-        className={cn(INPUT, "min-h-13 pl-11")}
-      />
-    </label>
-  );
-}
-
 export function Said({ text, onUndo, children }: { text: string; onUndo?: () => void; children?: React.ReactNode }) {
   const t = useTranslations("control");
   return (
@@ -181,8 +165,8 @@ export interface ItemDo {
   leads: boolean;
   /** How the games are scored, to check a score before it is sent. */
   games: readonly ControlGame[];
-  /** "Starts soon": the members read it, and the phones it concerns ring. */
-  soon: (item: ControlItem, place: ControlPlace, minutes: 15 | 30) => void;
+  /** "Starts soon": the members read it, and the phones it concerns ring. Not for the scorer of one match. */
+  soon?: (item: ControlItem, place: ControlPlace, minutes: 15 | 30) => void;
   /** Without a result the counted points say who won. */
   finish: (item: ControlItem, place: ControlPlace, result: Finished | null) => void;
   /** Finished, and nobody knows the result yet. */

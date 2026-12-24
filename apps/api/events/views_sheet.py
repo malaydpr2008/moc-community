@@ -29,6 +29,7 @@ from events.serializers_sheet import (
     EditSuggestionApproveSerializer,
     EditSuggestionListResponseSerializer,
     EditSuggestionRejectSerializer,
+    EntryFormSerializer,
     EventFeedbackCreateSerializer,
     EventFeedbackListResponseSerializer,
     EventFeedbackModerateSerializer,
@@ -663,6 +664,24 @@ class AdminDirectEditParticipantRowView(APIView):
     """Spec 027 (Q3: A): strict global Site Admin instant edit endpoint."""
 
     permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="getEntryForm",
+        summary="The people of one entry with their details, to correct them (site admins)",
+        tags=["Participant Sheet"],
+        responses={200: EntryFormSerializer},
+    )
+    def get(self, request: Request, slug: str, registration_id: str) -> Response:
+        festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
+        if not is_global_admin(_request_profile(request)):
+            return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        try:
+            payload = sheet_svc.entry_form(festival, registration_id)
+        except sheet_svc.ParticipantSheetError as exc:
+            return _sheet_error_response(exc)
+        response = Response(EntryFormSerializer(payload).data)
+        response["Cache-Control"] = "private, no-store"
+        return response
 
     @extend_schema(
         operation_id="directEditParticipantSheetRow",

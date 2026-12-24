@@ -45,7 +45,7 @@ export function MorePage() {
   const { slug, may } = desk;
   const event: Line[] = [
     ...deskLinks(desk).filter((l) => l.part !== "main" || l.key === "paperwork"),
-    { key: "screen", href: `/events/${slug}/tv`, icon: Monitor },
+    { key: "screen", href: `/events/${slug}/monitor`, icon: Monitor },
   ];
   // The settings are asked for most often, so they stand on top here.
   event.sort((a, b) => Number(b.key === "settings") - Number(a.key === "settings"));

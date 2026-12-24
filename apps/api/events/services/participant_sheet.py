@@ -2088,6 +2088,58 @@ def has_active_registration_conflict(
     return False
 
 
+# What the form of one entry shows of a person (spec 070).
+ENTRY_FORM_FIELDS = (
+    "full_name",
+    "full_name_hi",
+    "village_unit",
+    "village_unit_hi",
+    "phone",
+    "approx_age",
+    "gender",
+)
+
+
+def entry_form(festival: Festival, registration_id: uuid.UUID | str) -> dict[str, Any]:
+    """The people of one entry as they are now, with private details: only for site admins."""
+    reg = (
+        EventRegistration.objects.select_related("member", "team", "category")
+        .filter(pk=registration_id, category__module__festival=festival)
+        .first()
+    )
+    if reg is None:
+        raise ParticipantSheetError("registration_not_found", http_status=404)
+
+    def person(member: MemberProfile | None, place: TeamMember | None) -> dict[str, Any]:
+        values = {k: getattr(member, k) if member else "" for k in ENTRY_FORM_FIELDS}
+        if member is None:
+            values |= {"full_name": place.guest_name if place else "", "approx_age": None}
+        return {
+            **values,
+            "member_id": member.pk if member else None,
+            "team_member_id": place.pk if place else None,
+            "is_guest": member is None or member.is_guest_profile,
+            "has_birth_date": bool(member and member.date_of_birth),
+        }
+
+    people = [person(reg.member, None)] if reg.member else []
+    if reg.team_id:
+        people = [person(p.member, p) for p in reg.team.members.select_related("member")]
+    return {
+        "registration_id": reg.pk,
+        "display_name": reg.display_name,
+        "notes": reg.notes or "",
+        "people": people,
+    }
+
+
+def _refuse_if_changed(shown: dict[str, Any], now: Any) -> None:
+    """Somebody else changed what this form was filled from: nothing may be replaced unseen."""
+    for key, value in shown.items():
+        if (getattr(now, key) or "") != (value or ""):
+            raise ParticipantSheetError("changed_meanwhile", http_status=409)
+
+
 @transaction.atomic
 def direct_edit_participant_sheet_row(
     festival: Festival,
@@ -2289,6 +2341,12 @@ def direct_edit_participant_sheet_row(
             raise ParticipantSheetError("member_not_editable", http_status=400)
         elif wants_member_update and len(linked_ids) > 1:
             raise ParticipantSheetError("target_member_required", http_status=400)
+
+    shown = dict(payload.get("shown") or {})
+    if "notes" in shown:
+        _refuse_if_changed({"notes": shown.pop("notes")}, reg)
+    if shown and member_to_update is not None:
+        _refuse_if_changed(shown, member_to_update)
 
     now_iso = _now_iso()
     audit_changes: dict[str, Any] = {"registration_id": str(reg.id)}

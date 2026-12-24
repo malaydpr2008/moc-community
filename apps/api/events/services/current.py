@@ -142,8 +142,9 @@ def sections_of(festival: Festival) -> dict[str, Any]:
         "games": True,
         "has_innings": has_innings,
         "activities": festival.modules.exists(),
-        # Spec 038 FR-006: only a schedule somebody has filled in is offered.
-        "schedule": ScheduleBlock.objects.filter(track__festival=festival).exists(),
+        # Spec 069 FR-001: a match without a place and time in the plan is on that page too.
+        "schedule": matches.exists()
+        or ScheduleBlock.objects.filter(track__festival=festival).exists(),
         "draws": categories.filter(
             format__in=[
                 EventCategory.Format.KNOCKOUT,

@@ -26,6 +26,16 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 13 | The history keeps the cleared score in words, not every ball | A wrong start is not played on | Our choice | [068](../specs/068-not-live-by-mistake/spec.md) |
 | 14 | The page "Team entries" offers no teams of another game of the event. Each game has its own teams, also when two have the same name | Owner saw the cricket teams while entering volleyball teams | Built 2026-12-25 | [065](../specs/065-teams-by-name/spec.md) |
 | 15 | The site does not remove commas from pasted team names. Each line is one team, and staff leave the commas out | Owner: every line is one team, so there is no problem | Decided 2026-12-25, nothing to build | [065](../specs/065-teams-by-name/spec.md) |
+| 16 | The schedule is the one page where people see matches, admins run them and volunteers offer to score | Owner: "our admins can assign controls from there, people can volunteer from there" | Built 2026-12-25 | [069](../specs/069-schedule-and-monitor/spec.md) |
+| 17 | The controls open over the page and the page stays behind them. Control stays as it is | An admin keeps the place in a long list | Our choice | [069](../specs/069-schedule-and-monitor/spec.md) |
+| 18 | The schedule shows with the first match, not only after "Plan the days" | Matches existed on the site and nobody found a way to them | Built 2026-12-25 | [069](../specs/069-schedule-and-monitor/spec.md) |
+| 19 | Everybody can offer to score from the schedule, also who is no volunteer yet. An admin approves | Nobody scores without the yes of an admin | Our choice | [069](../specs/069-schedule-and-monitor/spec.md) |
+| 20 | The monitor is public, made for phones first, and has games and programmes on one page | Owner: "most of people are watching on mobile" | Built 2026-12-25 | [069](../specs/069-schedule-and-monitor/spec.md) |
+| 21 | The monitor replaces the TV page and the plan of 049. The old address leads to it | Two pages for the same thing drift apart | Our choice | [069](../specs/069-schedule-and-monitor/spec.md) |
+| 22 | The monitor never says that something is late | Owner earlier: running late does not matter | Our choice | [069](../specs/069-schedule-and-monitor/spec.md) |
+| 23 | Entries are corrected where they stand: name, village, phone, age, gender | Owner: "i am not able to add details to guest entries right now" | Built 2026-12-25 | [070](../specs/070-entry-details-in-place/spec.md) |
+| 24 | A new guest is asked for the village, and it may stay empty | The village tells people with the same name apart | Built 2026-12-25 | [070](../specs/070-entry-details-in-place/spec.md) |
+| 25 | Only site admins correct entries, and a change by somebody else is not replaced | Entries belong to site admins already; these are private details | Our choice, told to the owner | [070](../specs/070-entry-details-in-place/spec.md) |
 
 ## 2026-12-24
 

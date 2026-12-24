@@ -10,6 +10,7 @@ import { HeroTools } from "@/components/domain/event-site/hero-tools";
 import { MemberCard } from "@/components/domain/event-site/member-card";
 import { NameSearch } from "@/components/domain/event-site/name-search";
 import { NowCard } from "@/components/domain/event-site/now-card";
+import { PageDesk } from "@/components/domain/control/page-desk";
 import { StaffBar, StaffMatchButton } from "@/components/domain/control/staff-bar";
 import { useLiveFeed } from "@/components/domain/live/use-live-feed";
 import { NoticeBand } from "@/components/domain/live/notices";
@@ -158,7 +159,7 @@ function EventHero({
 
   const button = {
     register: { href: `${base}/digitize`, text: t("register") },
-    now: { href: `${base}/schedule`, text: t("seeNow") },
+    now: { href: `${base}/monitor`, text: t("seeNow") },
     results: { href: `${base}/winners`, text: t("results") },
     participants: { href: `${base}/participants`, text: t("participants") },
   }[plan.action];
@@ -311,7 +312,7 @@ export function EventHome({
   const { site } = useSite();
   const { session } = useAuth();
   const { data, loading } = useEventData(slug, initial);
-  const { feed } = useLiveFeed(slug, 20_000);
+  const { feed, refresh } = useLiveFeed(slug, 20_000);
 
   if (!data) {
     return loading ? (
@@ -410,6 +411,7 @@ export function EventHome({
     <div className="space-y-7 lg:space-y-10">
       <EventHero festival={festival} plan={plan} liveCount={live.length} canAsk={modules.some((m) => (m.live_status ?? "UPCOMING") === "UPCOMING")} shareText={shareText} />
       <StaffBar slug={festival.slug} festivalId={festival.id} />
+      <PageDesk slug={festival.slug} festivalId={festival.id} onChanged={() => void refresh()} />
       {(feed?.notices?.length ?? 0) > 0 && <NoticeBand notices={feed?.notices ?? []} />}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-16">
         {/* On a phone the name search comes before the games; on a computer beside them. */}

@@ -1,5 +1,6 @@
 import {
   apiFetch,
+  type EntryForm,
   type AdminDirectEditResponse,
   type ClaimActivity,
   type ClaimRelationEnum,
@@ -300,6 +301,13 @@ export function rejectIdentityClaim(
       method: "POST",
       body: JSON.stringify(body),
     },
+  );
+}
+
+/** The people of one entry with their details, as they are now. Only for site admins; never kept on the phone. */
+export function fetchEntryForm(slug: string, registrationId: string) {
+  return apiFetch<EntryForm>(
+    `/api/v1/festivals/${encodeURIComponent(slug)}/participant-sheet/${encodeURIComponent(registrationId)}/direct-edit/`,
   );
 }
 

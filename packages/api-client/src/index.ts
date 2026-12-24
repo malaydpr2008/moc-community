@@ -214,6 +214,8 @@ export type IdentityClaimCounts = components["schemas"]["IdentityClaimCounts"];
 export type IdentityClaimListResponse = components["schemas"]["IdentityClaimListResponse"];
 export type IdentityClaimDecision = components["schemas"]["IdentityClaimDecision"];
 export type PatchedAdminDirectEdit = components["schemas"]["PatchedAdminDirectEdit"];
+export type EntryForm = components["schemas"]["EntryForm"];
+export type EntryPersonForm = components["schemas"]["EntryPersonForm"];
 export type AdminDirectEditResponse = components["schemas"]["AdminDirectEditResponse"];
 // Spec 028 (US3): staggered deadlines, cap exemption, custom intake prompts & coordinators
 export type IntakeFestivalOption = components["schemas"]["IntakeFestivalOption"];

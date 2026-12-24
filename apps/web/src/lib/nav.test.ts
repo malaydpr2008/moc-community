@@ -91,6 +91,7 @@ test("the place in the menu follows the address", () => {
   assert.equal(activeNavKey("/events/annual-meet/activities/x", event), "event");
   assert.equal(activeNavKey("/events/annual-meet/people/P-0007", event), "participants");
   assert.equal(activeNavKey("/events/annual-meet/participants", event), "participants");
+  assert.equal(activeNavKey("/events/annual-meet/monitor", event), "schedule");
   assert.equal(activeNavKey("/events/annual-meet/winners", event), "results");
   assert.equal(activeNavKey("/me", event), "me");
   assert.equal(activeNavKey("/events", event), null);

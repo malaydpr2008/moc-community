@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Draft, waits for the owner's yes. Picture: Monitor on the
+**Status**: Replaced by [069](../069-schedule-and-monitor/spec.md) on 2026-12-25, not built in this form. Picture: Monitor on the
 [design canvas](https://claude.ai/artifact/LC1v82VPZ57kx16SEs98V8)
 
 **Input**: Owner, 2026-12-22: "we need a dedicated monitor page to monitor events professionally … vollyball can come under normal

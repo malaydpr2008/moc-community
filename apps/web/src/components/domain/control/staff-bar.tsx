@@ -6,6 +6,7 @@ import * as React from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { Link } from "@/i18n/routing";
+import { askHref, manageHref, scorerHref } from "@/lib/events/desk-links";
 import { leadsEvent } from "@/lib/leads";
 import { matchButton, scoresThis, worksInControl } from "@/lib/roles";
 import { cn } from "@/lib/utils";
@@ -55,23 +56,29 @@ export function StaffMatchButton({
   const works = useWorksHere(festivalId);
   const words = matchButton(session.profile?.roles, leadsEvent(session, festivalId), matchId, status);
   if (!works || !words) return null;
-  return (
-    <Link href={`/work/events/${slug}/control#match/${matchId}`} className={cn(SHAPE, "justify-center", className)}>
+  const look = cn(SHAPE, "justify-center", className);
+  // An admin stays on this page; the scorer of the match has it on their own.
+  return leadsEvent(session, festivalId) ? (
+    <a href={manageHref(matchId)} className={look}>
+      {t(words)}
+    </a>
+  ) : (
+    <Link href={`/work/events/${slug}/control#match/${matchId}`} className={look}>
       {t(words)}
     </Link>
   );
 }
 
 /** On the page of a match: an admin chooses who scores it, everybody else can offer to (spec 058). */
-export function MatchScorerButton({ slug, matchId, status, festivalId }: { slug: string; matchId: string; status: string; festivalId?: string | null }) {
+export function MatchScorerButton({ matchId, status, festivalId }: { matchId: string; status: string; festivalId?: string | null }) {
   const t = useTranslations("findMatch");
   const { session, isLoading } = useAuth();
   if (isLoading || (status !== "SCHEDULED" && status !== "IN_PROGRESS")) return null;
   if (session.authenticated && scoresThis(session.profile?.roles, matchId)) return null;
   const admin = session.authenticated && leadsEvent(session, festivalId);
   return (
-    <Link
-      href={admin ? `/work/events/${slug}/control#scorer/${matchId}` : `/score/${matchId}`}
+    <a
+      href={admin ? scorerHref(matchId) : askHref(matchId)}
       className={
         admin
           ? cn(SHAPE, "justify-center")
@@ -80,6 +87,6 @@ export function MatchScorerButton({ slug, matchId, status, festivalId }: { slug:
     >
       <Pencil className="h-5 w-5 shrink-0" aria-hidden="true" />
       {t(admin ? "whoScores" : "iCan")}
-    </Link>
+    </a>
   );
 }

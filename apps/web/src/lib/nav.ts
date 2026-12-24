@@ -140,6 +140,8 @@ const EVENT_PLACE: Record<string, NavKey> = {
   participants: "participants",
   people: "participants",
   schedule: "schedule",
+  monitor: "schedule",
+  matches: "schedule",
   news: "news",
   winners: "results",
   results: "results",

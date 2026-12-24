@@ -2056,7 +2056,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * The people of one entry with their details, to correct them (site admins)
+         * @description Spec 027 (Q3: A): strict global Site Admin instant edit endpoint.
+         */
+        get: operations["getEntryForm"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5465,6 +5469,14 @@ export interface components {
          * @enum {string}
          */
         EditSuggestionStatusEnum: "PENDING" | "APPROVED" | "REJECTED";
+        /** @description Private details of the people of one entry, only for site admins. */
+        EntryForm: {
+            /** Format: uuid */
+            registration_id: string;
+            display_name: string;
+            notes: string;
+            people: components["schemas"]["EntryPersonForm"][];
+        };
         /**
          * @description * `SOLO` - One person
          *     * `DOUBLES` - Pair
@@ -5486,6 +5498,21 @@ export interface components {
             status: string;
             /** Format: date-time */
             scheduled_at: string | null;
+        };
+        EntryPersonForm: {
+            /** Format: uuid */
+            member_id: string | null;
+            /** Format: uuid */
+            team_member_id: string | null;
+            is_guest: boolean;
+            has_birth_date: boolean;
+            full_name: string;
+            full_name_hi: string;
+            village_unit: string;
+            village_unit_hi: string;
+            phone: string;
+            approx_age: number | null;
+            gender: string;
         };
         EntryPhoto: {
             /** Format: uuid */
@@ -5532,6 +5559,16 @@ export interface components {
             names?: string[];
             /** @default false */
             override_cap: boolean;
+        };
+        EntryShown: {
+            full_name?: string;
+            full_name_hi?: string;
+            village_unit?: string;
+            village_unit_hi?: string;
+            phone?: string;
+            approx_age?: number | null;
+            gender?: string;
+            notes?: string;
         };
         EntrySquadInput: {
             players: components["schemas"]["EntrySquadRow"][];
@@ -8403,6 +8440,8 @@ export interface components {
             confirm_locked_structural: boolean;
             /** @default true */
             override_cap: boolean;
+            /** @description The changed fields as the form showed them before (spec 070). */
+            shown?: components["schemas"]["EntryShown"];
         };
         PatchedBracketTemplateUpdate: {
             name?: string;
@@ -14353,6 +14392,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ParticipantSheetResponse"];
+                };
+            };
+        };
+    };
+    getEntryForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                registration_id: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryForm"];
                 };
             };
         };

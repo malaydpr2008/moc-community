@@ -753,7 +753,7 @@ export function ScheduleLiveTab({
               {t("openPublic")}
             </Link>
             <Link
-              href={`/events/${slug}/tv`}
+              href={`/events/${slug}/monitor`}
               className="inline-flex min-h-12 items-center gap-1.5 rounded-lg border border-border bg-background px-4 text-base font-semibold hover:border-primary"
             >
               <Monitor className="h-4 w-4" aria-hidden="true" />

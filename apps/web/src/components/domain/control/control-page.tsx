@@ -6,35 +6,19 @@ import * as React from "react";
 
 import { AccessPanel } from "@/components/domain/alerts/access-panel";
 import { useAuth } from "@/components/domain/auth-provider";
-import { CARD, Choice, H2, Head, ItemActions, NeedCard, PlaceCard, ReadyPart, Said, SOFT, Tag, useNames } from "@/components/domain/control/bits";
-import { ChangeView } from "@/components/domain/control/change-view";
-import { EarlyView } from "@/components/domain/control/early-view";
-import { LateView } from "@/components/domain/control/late-view";
-import { MissingView, PickMatch, PlacesView } from "@/components/domain/control/match-views";
-import { MatchCard, MatchesView } from "@/components/domain/control/matches-view";
-import { MessageView } from "@/components/domain/control/message-view";
+import { CARD, Choice, H2, Head, ItemActions, NeedCard, PlaceCard, ReadyPart, SOFT, Tag, useNames } from "@/components/domain/control/bits";
+import { DeskSaid, DeskView, useDesk } from "@/components/domain/control/desk-view";
 import { ControlNotes, LastActions } from "@/components/domain/control/notes";
-import { ScorerView } from "@/components/domain/control/scorer-views";
-import { useControl } from "@/components/domain/control/use-control";
-import type { ItemDo } from "@/components/domain/control/bits";
-import { useItemDo } from "@/components/domain/control/use-item-do";
 import { useView } from "@/components/domain/control/use-view";
 import { AlertsCard } from "@/components/domain/live/my-event";
 import { BUTTON, DARK, LINE, useSignedIn } from "@/components/domain/news/bits";
 import { Link } from "@/i18n/routing";
-import { orOffline } from "@/lib/connection";
-import { giveMatch } from "@/lib/events/control-api";
-import { placeOf } from "@/lib/control-matches";
-import { daysUntil, findItem, mayFinish, needsFor, startsSoon, type NeedTab } from "@/lib/control";
+import { daysUntil, findItem, needsFor, startsSoon, type NeedTab } from "@/lib/control";
 import { todayIso } from "@/lib/events/dates";
 import { bigDate } from "@/lib/events/event-home";
-import { stageHref } from "@/lib/events/stage";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
-
-/** These pages also show matches that are over, or not among the next ones of their place. */
-const ALL_MATCHES = ["matches", "match", "missing", "scorer", "code", "change"];
 
 /** One page for everything that happens at the event (spec 046), for the owner, the event admins
  * and helpers with a task. Each sees only what they may do. */
@@ -45,12 +29,11 @@ export function ControlPage({ slug }: { slug: string }) {
   const { session } = useAuth();
   const ready = useSignedIn(`/work/events/${slug}/control`);
   const view = useView();
-  const control = useControl(slug, ready, ALL_MATCHES.includes(view.name));
-  const [gave, setGave] = React.useState({ id: "", text: "" });
-  const { act: taps, start, tap, label, last, waits, setLast, undoLast, trouble } = useItemDo(control, view.open, () => {
+  const desk = useDesk(slug, ready, view, () => {
     // Whoever works through the list of matches stays in it.
     if (view.name !== "matches") view.close();
   });
+  const { control, act, last, setLast, trouble, leads } = desk;
   const [tab, setTab] = React.useState<NeedTab | "places" | null>(null);
   const { board, now } = control;
 
@@ -65,213 +48,32 @@ export function ControlPage({ slug }: { slug: string }) {
   }
 
   const { rights, places } = board;
-  // Whoever scores holds the match. If anything speaks against it, the page of the match says so.
-  const myself: ItemDo["myself"] = (item, place) =>
-    void orOffline(giveMatch(slug, item.id, { member_id: null, instead_of: null, sure: false, asked_for: false })).then((res) => {
-      if (!res.ok) return view.open(`scorer/${item.id}`);
-      setLast({ id: null, text: t("said.MYSELF", { what: names.item(item, place) }), what: "" });
-      void control.reload();
-    });
-  const leads = rights.manages || rights.phase !== "";
-  // A scorer has the buttons of the one match on its card and needs no others.
-  const act: ItemDo = {
-    ...taps,
-    soon: leads ? taps.soon : undefined,
-    myself: rights.people ? myself : undefined,
-    change: rights.manages ? (item) => view.open(`change/${item.id}`) : undefined,
-    stage: (item) => stageHref(slug, item.id),
-  };
   const before = board.event_phase === "before";
-  const listed = control.matches?.matches.find((m) => m.id === view.id);
-  const found = !view.id
-    ? null
-    : (findItem(places, view.id) ??
-      (listed && control.matches ? { item: listed, place: placeOf(listed, control.matches) } : null));
   const me = session.profile ? pickField(locale, session.profile, "full_name") : "";
   const role = rights.manages ? "" : rights.phase ? t("eventAdmin") : t("helper");
-  const said = last && (
-    <Said text={last.text} onUndo={last.id ? () => void undoLast() : undefined}>
-      {waits && <p className="font-normal">{t("sentLater")}</p>}
-    </Said>
-  );
-
-  const page = (() => {
-    if (!view.name) return null;
-    if (view.name === "matches" && leads) {
-      return (
-        <MatchesView
-          key={view.id}
+  if (view.name) {
+    const nextLook = cn(BUTTON, LINE, "w-full");
+    return (
+      <div className="mx-auto max-w-3xl space-y-4 pb-10">
+        <DeskView
           slug={slug}
-          control={control}
-          act={act}
-          first={view.id === "missing" || view.id === "asked" ? view.id : "all"}
+          desk={desk}
+          view={view}
           sub={[me, role].filter(Boolean).join(", ")}
-          onBack={view.close}
-        >
-          {said}
-        </MatchesView>
-      );
-    }
-    if (view.name === "change" && rights.manages) {
-      if (!control.matches && !control.problem) {
-        return (
-          <div className="space-y-4">
-            <Head title={t("changeResult.title")} onBack={view.close} />
-            <LoadingBox className="h-72 rounded-xl bg-secondary" />
-          </div>
-        );
-      }
-      if (listed?.status === "DONE" && control.matches) {
-        return (
-          <ChangeView
-            key={listed.id}
-            slug={slug}
-            match={listed}
-            games={control.matches.games}
-            onBack={() => view.swap("matches")}
-            onSaved={(text) => {
-              setLast({ id: null, text, what: "" });
-              void control.reload();
-              view.swap("matches");
-            }}
-          />
-        );
-      }
-    }
-    if (view.name === "early") {
-      return <EarlyView board={board} now={now} onBack={view.close} onStart={start} />;
-    }
-    if (view.name === "message" && rights.news) return <MessageView slug={slug} onBack={view.close} />;
-    if (view.name === "late" && rights.call) return <LateView slug={slug} onBack={view.close} />;
-    if (view.name === "missing" && !view.id) {
-      return <PickMatch places={places} onBack={view.close} onPick={(id) => view.open(`missing/${id}`)} />;
-    }
-    if ((view.name === "scorer" || view.name === "code") && rights.people && found) {
-      return (
-        <ScorerView
-          key={found.item.id}
-          slug={slug}
-          item={found.item}
-          place={found.place}
-          me={String(session.profile?.id ?? "")}
-          code={view.name === "code"}
-          onCode={() => view.open(`code/${found.item.id}`)}
-          onBack={() => window.history.back()}
-          onOther={(id) => view.open(`scorer/${id}`)}
-          onSaid={(text) => {
-            setGave({ id: found.item.id, text });
-            void control.reload();
-            if (view.name === "code") view.swap(`scorer/${found.item.id}`);
-          }}
-        >
-          {gave.id === found.item.id && (
-            <div className="space-y-2">
-              <Said text={gave.text} />
-              {/* The next match is one tap away. */}
-              {board.practice ? (
-                <button type="button" onClick={() => view.swap("matches")} className={cn(BUTTON, LINE, "w-full")}>
-                  {t("scorer.nextMatches")}
-                </button>
-              ) : (
-                <Link href={`/events/${slug}/schedule?scorer=${board.scoring.waiting ? "asked" : "free"}`} className={cn(BUTTON, LINE, "w-full")}>
-                  {t("scorer.nextMatches")}
-                </Link>
-              )}
-            </div>
-          )}
-        </ScorerView>
-      );
-    }
-    // A match that is not among the next ones of its place comes with the whole list.
-    if ((view.name === "scorer" || view.name === "code") && rights.people && !control.matches && !control.problem) {
-      return (
-        <div className="space-y-4">
-          <Head title={t("scorer.who")} onBack={view.close} />
-          <LoadingBox className="h-72 rounded-xl bg-secondary" />
-        </div>
-      );
-    }
-    const alreadyDone = (
-      <div className="space-y-4">
-        <Head title={t("title")} onBack={view.close} />
-        <p className={SOFT}>{t(rights.start ? "alreadyDone" : "notOpenYet")}</p>
-      </div>
-    );
-    if (!found || !rights.start) return alreadyDone;
-    const { item, place } = found;
-    if (view.name === "match") {
-      if (listed && control.matches) {
-        return (
-          <div className="space-y-4">
-            <Head title={names.place(place)} onBack={view.close} />
-            <ul>
-              <MatchCard match={listed} games={control.matches.games} slug={slug} act={act} />
-            </ul>
-          </div>
-        );
-      }
-      return (
-        <div className="space-y-4">
-          <Head title={names.place(place)} onBack={view.close} />
-          <div className={CARD}>
-            <p className="break-words font-heading text-2xl font-bold leading-8">{names.item(item, place)}</p>
-            <p className="text-muted-foreground">
-              {[names.group(item), item.planned_at ? names.time(item.planned_at) : ""].filter(Boolean).join(" · ")}
-            </p>
-            <ReadyPart item={item} place={place} act={act} />
-            <ItemActions item={item} place={place} act={act} />
-          </div>
-        </div>
-      );
-    }
-    if (item.status === "DONE") return alreadyDone;
-    if (view.name === "places") {
-      return (
-        <PlacesView
-          key={item.id}
-          item={item}
-          place={place}
-          onBack={view.close}
-          onSave={(order) =>
-            void tap(
-              "PODIUM",
-              { category_id: item.id },
-              { places: order.map((id, i) => ({ rank: i + 1, registration_id: id })) },
-              names.place(place),
-              t("said.PODIUM", { what: names.place(place) }),
+          back={view.name === "change" ? () => view.swap("matches") : view.close}
+          backFromScorer={() => window.history.back()}
+          nextMatches={
+            board.practice ? (
+              <button type="button" onClick={() => view.swap("matches")} className={nextLook}>
+                {t("scorer.nextMatches")}
+              </button>
+            ) : (
+              <Link href={`/events/${slug}/schedule?scorer=${board.scoring.waiting ? "asked" : "free"}`} className={nextLook}>
+                {t("scorer.nextMatches")}
+              </Link>
             )
           }
         />
-      );
-    }
-    if (view.name === "missing") {
-      const gone = (side: "A" | "B" | "BOTH") =>
-        side === "BOTH"
-          ? t("said.ASIDE")
-          : t("said.NOT_HERE", { name: names.side(side === "A" ? item.side_b : item.side_a) });
-      return (
-        <MissingView
-          key={item.id}
-          item={item}
-          place={place}
-          now={now}
-          slug={slug}
-          mayCall={rights.call}
-          mayFinish={mayFinish(item)}
-          onBack={view.close}
-          onMissing={(side) => void tap("NOT_HERE", { match_id: item.id }, { side, open: true }, label(item, place), gone(side))}
-          onAlert={() => void control.act("CALL_BOTH", { match_id: item.id }, {}, label(item, place))}
-          onLate={() => view.open("late")}
-        />
-      );
-    }
-    return alreadyDone;
-  })();
-
-  if (page) {
-    return (
-      <div className="mx-auto max-w-3xl space-y-4 pb-10">
-        {page}
         <ControlNotes control={control} />
       </div>
     );
@@ -318,7 +120,7 @@ export function ControlPage({ slug }: { slug: string }) {
         {board.practice && <Tag>{t("practice")}</Tag>}
       </Head>
       <ControlNotes control={control} trouble={trouble} />
-      {said}
+      <DeskSaid desk={desk} />
       {before && days !== null && days > 0 && (
         <p className="font-heading text-[25px] font-bold leading-8">{t("daysLeft", { count: days })}</p>
       )}

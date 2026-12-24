@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/components/domain/auth-provider";
 import { Do, Go, Mark, SMALL } from "@/components/domain/event-desk/bits";
 import { BUTTON, DARK, LINE } from "@/components/domain/news/bits";
+import { EntryDetailsSheet } from "@/components/domain/events/entry-details-sheet";
 import { EnterManySheet } from "@/components/domain/events/enter-many-sheet";
 import { PairEntrySheet } from "@/components/domain/events/pair-entry-sheet";
 import { TeamBuilder } from "@/components/domain/events/team-builder";
@@ -35,7 +36,6 @@ import {
   generateUuidV4,
   saveAnswer,
 } from "@/lib/offline/sync-client";
-import { CHANGED_MEANWHILE } from "@/lib/seen";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 import { mediaPath } from "@/lib/site/shared";
@@ -104,7 +104,6 @@ export function CategoryListPanel({
   const tManager = useTranslations("eventManager");
   const tListBuilder = useTranslations("listBuilder");
   const tRegExcel = useTranslations("registrationExcel");
-  const tSchedule = useTranslations("schedule");
   const locale = useLocale();
   const { session, isLoading: authLoading } = useAuth();
   const { syncNow, refreshLocalState } = useSync();
@@ -125,11 +124,11 @@ export function CategoryListPanel({
   const [selectedUnpaired, setSelectedUnpaired] = useState<string[]>([]);
   const [combining, setCombining] = useState(false);
   const [guestName, setGuestName] = useState("");
+  const [guestVillage, setGuestVillage] = useState("");
   const [guestNotes, setGuestNotes] = useState("");
   const [addingGuest, setAddingGuest] = useState(false);
-  const [editingNotesReg, setEditingNotesReg] = useState<StaffRegistrationRecord | null>(null);
-  const [editingNotesValue, setEditingNotesValue] = useState("");
-  const [savingNotes, setSavingNotes] = useState(false);
+  /** The entry whose details are open. */
+  const [editing, setEditing] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<StaffRegistrationRecord | null>(null);
   const [lockedGuard, setLockedGuard] = useState<{
     reg: EventRegistrationPublic;
@@ -283,6 +282,11 @@ export function CategoryListPanel({
     return ids;
   }, [registrations]);
 
+  const villages = useMemo(
+    () => [...new Set([...people.map((p) => p.village_unit), ...registrations.map((r) => r.village_unit)].map((v) => (v ?? "").trim()).filter(Boolean))].sort(),
+    [people, registrations],
+  );
+
   const entryGroup: EntryGroup = useMemo(
     () => ({
       age_min: category.age_min ?? category.division?.age_min ?? null,
@@ -307,6 +311,7 @@ export function CategoryListPanel({
     e.preventDefault();
     const clean = guestName.trim();
     if (!clean) return;
+    const village = guestVillage.trim().replace(/\s+/g, " ");
     const cleanNotes = canManageNotes ? guestNotes.trim().slice(0, 500) : "";
     setAddingGuest(true);
     setError(null);
@@ -316,19 +321,20 @@ export function CategoryListPanel({
     if (entryType === "SOLO") {
       try {
         // The same ids when a save is tried again, so that a lost answer never makes two.
-        if (newGuest.current?.name !== clean) {
-          newGuest.current = { name: clean, member: generateUuidV4(), entry: generateUuidV4() };
+        if (newGuest.current?.name !== `${clean}|${village}`) {
+          newGuest.current = { name: `${clean}|${village}`, member: generateUuidV4(), entry: generateUuidV4() };
         }
         const { member: guestMemberId, entry: regId } = newGuest.current;
         const memberQueued = await enqueueMemberMutation({
           entityId: guestMemberId,
           shown: null,
           baseVersion: 0,
-          payload: { full_name: clean, is_guest_profile: true },
+          payload: { full_name: clean, is_guest_profile: true, ...(village ? { village_unit: village } : {}) },
           localRecord: {
             id: guestMemberId,
             full_name: clean,
             is_guest_profile: true,
+            ...(village ? { village_unit: village } : {}),
             scope: "guest",
             version: 0,
           },
@@ -350,6 +356,7 @@ export function CategoryListPanel({
             member_id: guestMemberId,
             display_name: clean,
             is_guest: true,
+            village_unit: village,
             status: "CHECKED_IN",
             version: 0,
             ...(cleanNotes ? { notes: cleanNotes } : {}),
@@ -364,6 +371,7 @@ export function CategoryListPanel({
         } else {
           newGuest.current = null;
           setGuestName("");
+          setGuestVillage("");
           setGuestNotes("");
           setNotice(t("guestAddedSynced", { name: clean }));
         }
@@ -392,63 +400,6 @@ export function CategoryListPanel({
     setGuestNotes("");
     await refreshAll();
   };
-
-  const handleSaveNotes = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingNotesReg || !canManageNotes) return;
-    setSavingNotes(true);
-    setError(null);
-    setNotice(null);
-    const nextNotes = editingNotesValue.trim().slice(0, 500);
-    const nowIso = new Date().toISOString();
-    const nextLocal: StaffRegistrationRecord = {
-      ...editingNotesReg,
-      notes: nextNotes,
-      updated_at: nowIso,
-    };
-    try {
-      const queued = await enqueueRegistrationMutation({
-        entityId: editingNotesReg.id,
-        shown: editingNotesReg,
-        baseVersion: editingNotesReg.version ?? 0,
-        payload: {
-          category_id: category.id,
-          notes: nextNotes,
-        },
-        localRecord: nextLocal,
-        summary: `${editingNotesReg.display_name} (${listName})`,
-      });
-      await syncNow().catch(() => null);
-      const refused = await saveAnswer(queued.mutation_id);
-      await refreshLocalState();
-      if (refused) {
-        const now = refused === CHANGED_MEANWHILE ? await localDb.registrations.get(editingNotesReg.id) : undefined;
-        if (now) {
-          setEditingNotesReg({ ...editingNotesReg, notes: now.notes, version: now.version });
-          setEditingNotesValue(now.notes ?? "");
-        }
-        setError(refused === "generic" ? tManager("saveError") : saveProblem(refused));
-        return;
-      }
-      setEditingNotesReg(null);
-      setEditingNotesValue("");
-      setNotice(tManager("saved"));
-      await refreshAll();
-    } catch {
-      setError(tManager("saveError"));
-    } finally {
-      setSavingNotes(false);
-    }
-  };
-
-  useEffect(() => {
-    if (!editingNotesReg) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !savingNotes) setEditingNotesReg(null);
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [editingNotesReg, savingNotes]);
 
   const handleRemove = async (reg: LocalRegistrationRecord) => {
     setConfirmRemove(null);
@@ -591,6 +542,24 @@ export function CategoryListPanel({
               {entryType === "SOLO" ? t("addGuest") : t("add")}
             </button>
           </div>
+          {entryType === "SOLO" && (
+            <label className="block space-y-1">
+              <span className="text-base font-semibold text-muted-foreground">{t("guestVillage")}</span>
+              <input
+                value={guestVillage}
+                onChange={(e) => setGuestVillage(e.target.value)}
+                maxLength={120}
+                list="entry-villages"
+                autoComplete="off"
+                className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base"
+              />
+              <datalist id="entry-villages">
+                {villages.map((v) => (
+                  <option key={v} value={v} />
+                ))}
+              </datalist>
+            </label>
+          )}
           {canManageNotes && (
             <label className="block space-y-1">
               <span className="text-base font-semibold text-muted-foreground">
@@ -700,6 +669,9 @@ export function CategoryListPanel({
         <ul className="!mt-0 divide-y divide-border border-b border-border">
           {registrations.slice(0, all ? undefined : FIRST).map((reg, index) => {
             const about = reg.member_id ? also?.get(reg.member_id) : undefined;
+            const village =
+              reg.village_unit ||
+              [...new Set((reg.team_members ?? []).map((tm) => String((tm as { village_unit?: string }).village_unit ?? "")).filter(Boolean))].join(", ");
             const avatar = mediaPath(reg.avatar_url);
             const partnerAvatars = (reg.team_members ?? [])
               .map((tm) => ({ name: tm.display_name, url: mediaPath(tm.avatar_url) }))
@@ -735,8 +707,8 @@ export function CategoryListPanel({
                   ) : null}
                   <div className="min-w-0">
                     <p className="break-words text-base font-semibold">{reg.display_name}</p>
-                    {reg.village_unit && (
-                      <p className="break-words text-muted-foreground lg:hidden">{reg.village_unit}</p>
+                    {village && (
+                      <p className="break-words text-muted-foreground lg:hidden">{village}</p>
                     )}
                     {about?.also && <p className="break-words text-muted-foreground lg:hidden">{tGame("alsoPlays", { what: about.also })}</p>}
                     {reg.team_members && reg.team_members.length > 0 && (
@@ -752,7 +724,7 @@ export function CategoryListPanel({
                     )}
                   </div>
                 </div>
-                <span className="hidden min-w-0 break-words text-muted-foreground lg:block">{reg.village_unit}</span>
+                <span className="hidden min-w-0 break-words text-muted-foreground lg:block">{village}</span>
                 <span className="hidden min-w-0 break-words text-muted-foreground lg:block">{about?.also}</span>
                 <div className="col-span-2 flex flex-wrap gap-1.5 pl-9 empty:hidden lg:col-span-1 lg:pl-0 lg:empty:block">
                   {reg.needs_partner && <Mark mood="warn">{t(isTeamType(entryType) ? "lookingForTeam" : "lookingForPartner")}</Mark>}
@@ -767,11 +739,8 @@ export function CategoryListPanel({
                     <button
                       type="button"
                       disabled={busy}
-                      aria-label={`${tRegExcel("notesLabel")} — ${reg.display_name}`}
-                      onClick={() => {
-                        setEditingNotesReg(reg);
-                        setEditingNotesValue(reg.notes ?? "");
-                      }}
+                      aria-label={t("editDetails", { name: reg.display_name })}
+                      onClick={() => setEditing(reg.id)}
                       className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-border text-muted-foreground hover:border-primary hover:text-primary"
                     >
                       <Pencil className="h-4 w-4" />
@@ -799,59 +768,25 @@ export function CategoryListPanel({
         </>
       )}
 
-      {/* Staff-only edit notes dialog */}
-      {canManageNotes && editingNotesReg && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="edit-reg-notes-title"
-          onClick={() => {
-            if (!savingNotes) setEditingNotesReg(null);
+      {canManageNotes && editing && (
+        <EntryDetailsSheet
+          key={editing}
+          slug={eventSlug}
+          entryId={editing}
+          villages={villages}
+          onClose={() => setEditing(null)}
+          onSaved={(name, notes) => {
+            const id = editing;
+            setEditing(null);
+            setError(null);
+            setNotice(t("detailsSaved", { name }));
+            // The public list has no notes, so the copy that this page shows them from is corrected too.
+            void localDb.registrations
+              .update(id, { notes } as Partial<StaffRegistrationRecord>)
+              .catch(() => 0)
+              .then(refreshAll);
           }}
-        >
-          <form
-            onSubmit={(e) => void handleSaveNotes(e)}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md space-y-4 rounded-xl bg-card p-5 shadow-xl"
-          >
-            <div className="space-y-1">
-              <h4 id="edit-reg-notes-title" className="font-heading text-lg font-bold">
-                {tRegExcel("notesLabel")}
-              </h4>
-              <p className="text-base font-semibold text-foreground">
-                {editingNotesReg.display_name}
-              </p>
-              <p className="text-base text-muted-foreground">{tRegExcel("notesHint")}</p>
-            </div>
-            <textarea
-              value={editingNotesValue}
-              onChange={(e) => setEditingNotesValue(e.target.value)}
-              maxLength={500}
-              rows={3}
-              placeholder={tRegExcel("notesPlaceholder")}
-              aria-label={tRegExcel("notesLabel")}
-              className="min-h-24 w-full rounded-lg border border-border bg-background px-3 py-2 text-base"
-            />
-            <div className="flex gap-2">
-              <button
-                type="submit"
-                disabled={savingNotes}
-                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-[10px] bg-foreground px-4 text-base font-bold text-background disabled:opacity-50"
-              >
-                {tSchedule("save")}
-              </button>
-              <button
-                type="button"
-                disabled={savingNotes}
-                onClick={() => setEditingNotesReg(null)}
-                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg border border-border px-4 text-base font-semibold"
-              >
-                {t("cancel")}
-              </button>
-            </div>
-          </form>
-        </div>
+        />
       )}
 
       {/* Confirm delete dialog */}

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, Pencil } from "lucide-react";
+import { ChevronRight, Pencil, SlidersHorizontal } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
@@ -22,20 +22,61 @@ export interface RowJob {
   strong: boolean;
 }
 
+/** The scorer of a match as one line under it. A plain link: the sheet opens over this page. */
+export function JobLine({ job, about, className }: { job: RowJob; about: string; className?: string }) {
+  return (
+    <a
+      href={job.href}
+      aria-label={`${job.text}: ${about}`}
+      className={cn(
+        "flex min-h-12 w-full items-center gap-2 rounded-lg px-3 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        job.strong ? "bg-amber-100 text-amber-950 dark:bg-amber-950/60 dark:text-amber-100" : "bg-secondary",
+        className,
+      )}
+    >
+      <Pencil className="h-5 w-5 shrink-0" aria-hidden="true" />
+      <span className="min-w-0 flex-1 break-words">{job.text}</span>
+      <ChevronRight className="h-5 w-5 shrink-0" aria-hidden="true" />
+    </a>
+  );
+}
+
+/** "Manage", beside a match: only admins see it. Black always means staff. */
+export function ManageButton({ href, about, wide = false }: { href: string; about: string; wide?: boolean }) {
+  const t = useTranslations("findMatch");
+  return (
+    <a
+      href={href}
+      aria-label={`${t("manage")}: ${about}`}
+      className={cn(
+        "flex min-h-12 shrink-0 items-center justify-center rounded-lg bg-stone-900 font-bold text-white hover:bg-stone-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:bg-stone-700",
+        wide ? "w-full gap-2 px-4" : "w-12",
+      )}
+    >
+      <SlidersHorizontal className="h-5 w-5 shrink-0" aria-hidden="true" />
+      {wide && t("manage")}
+    </a>
+  );
+}
+
 /** One match, race or stage programme of the schedule: when, who, what, where and how it ended (spec 057). */
 export const Row = React.memo(function Row({
   row,
   slug,
   today,
   alerts,
-  href: jobHref,
-  text: jobText,
-  strong,
+  manage,
+  href: jobHref = "",
+  text: jobText = "",
+  strong = false,
 }: {
   row: MatchRow;
   slug: string;
   today: string;
-  alerts: ReturnType<typeof useMatchAlerts>;
+  /** Without it there is no bell. */
+  alerts?: ReturnType<typeof useMatchAlerts>;
+  /** For admins: where this match is run. It takes the place of the bell, which is on the page of the match. */
+  manage?: string;
 } & Partial<RowJob>) {
   const t = useTranslations("findMatch");
   const locale = useLocale();
@@ -51,6 +92,7 @@ export const Row = React.memo(function Row({
   const what = [row.game, row.group, row.round].filter(Boolean);
   // Without names the game itself is the headline.
   const title = names.length ? names : what.splice(0, 1);
+  const about = [...title, ...what].join(", ");
   const result = [row.winner && t("won", { name: row.winner }), together(row.score)].filter(Boolean).join(", ");
   const href =
     row.kind === "match" ? `/events/${slug}/matches/${row.id}` : row.gameSlug ? `/events/${slug}/activities/${row.gameSlug}` : "";
@@ -97,23 +139,12 @@ export const Row = React.memo(function Row({
       {row.state === "live" && (
         <span className="shrink-0 rounded-md bg-primary px-2 font-bold leading-6 text-primary-foreground">{t("live")}</span>
       )}
-      {upcoming && row.kind === "match" && !nobody && (
-        <MatchBell alerts={alerts} id={row.id} name={[...names, ...what].join(", ")} />
+      {manage ? (
+        <ManageButton href={manage} about={about} />
+      ) : (
+        alerts && upcoming && row.kind === "match" && !nobody && <MatchBell alerts={alerts} id={row.id} name={[...names, ...what].join(", ")} />
       )}
-      {jobHref && (
-        <Link
-          href={jobHref}
-          aria-label={`${jobText}: ${[...title, ...what].join(", ")}`}
-          className={cn(
-            "flex min-h-12 w-full items-center gap-2 rounded-lg px-3 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            strong ? "bg-amber-100 text-amber-950 dark:bg-amber-950/60 dark:text-amber-100" : "bg-secondary",
-          )}
-        >
-          <Pencil className="h-5 w-5 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 flex-1 break-words">{jobText}</span>
-          <ChevronRight className="h-5 w-5 shrink-0" aria-hidden="true" />
-        </Link>
-      )}
+      {jobHref && <JobLine job={{ href: jobHref, text: jobText, strong }} about={about} />}
     </li>
   );
 });

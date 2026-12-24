@@ -4253,6 +4253,33 @@ paths:
                 $ref: '#/components/schemas/ParticipantSheetResponse'
           description: ''
   /api/v1/festivals/{slug}/participant-sheet/{registration_id}/direct-edit/:
+    get:
+      operationId: getEntryForm
+      description: 'Spec 027 (Q3: A): strict global Site Admin instant edit endpoint.'
+      summary: The people of one entry with their details, to correct them (site admins)
+      parameters:
+      - in: path
+        name: registration_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Participant Sheet
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EntryForm'
+          description: ''
     patch:
       operationId: directEditParticipantSheetRow
       description: 'Spec 027 (Q3: A): strict global Site Admin instant edit endpoint.'
@@ -11575,6 +11602,26 @@ components:
         * `PENDING` - Pending
         * `APPROVED` - Approved
         * `REJECTED` - Rejected
+    EntryForm:
+      type: object
+      description: Private details of the people of one entry, only for site admins.
+      properties:
+        registration_id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+        notes:
+          type: string
+        people:
+          type: array
+          items:
+            $ref: '#/components/schemas/EntryPersonForm'
+      required:
+      - display_name
+      - notes
+      - people
+      - registration_id
     EntryKindEnum:
       enum:
       - SOLO
@@ -11626,6 +11673,48 @@ components:
       - round_label_hi
       - scheduled_at
       - status
+    EntryPersonForm:
+      type: object
+      properties:
+        member_id:
+          type: string
+          format: uuid
+          nullable: true
+        team_member_id:
+          type: string
+          format: uuid
+          nullable: true
+        is_guest:
+          type: boolean
+        has_birth_date:
+          type: boolean
+        full_name:
+          type: string
+        full_name_hi:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+        phone:
+          type: string
+        approx_age:
+          type: integer
+          nullable: true
+        gender:
+          type: string
+      required:
+      - approx_age
+      - full_name
+      - full_name_hi
+      - gender
+      - has_birth_date
+      - is_guest
+      - member_id
+      - phone
+      - team_member_id
+      - village_unit
+      - village_unit_hi
     EntryPhoto:
       type: object
       properties:
@@ -11740,6 +11829,26 @@ components:
         override_cap:
           type: boolean
           default: false
+    EntryShown:
+      type: object
+      properties:
+        full_name:
+          type: string
+        full_name_hi:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+        phone:
+          type: string
+        approx_age:
+          type: integer
+          nullable: true
+        gender:
+          type: string
+        notes:
+          type: string
     EntrySquadInput:
       type: object
       properties:
@@ -18872,6 +18981,10 @@ components:
         override_cap:
           type: boolean
           default: true
+        shown:
+          allOf:
+          - $ref: '#/components/schemas/EntryShown'
+          description: The changed fields as the form showed them before (spec 070).
     PatchedBracketTemplateUpdate:
       type: object
       properties:

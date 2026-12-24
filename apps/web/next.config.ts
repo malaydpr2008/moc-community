@@ -32,7 +32,7 @@ const withSerwist = withSerwistInit({
 // Old addresses keep working (spec 015 FR-002, FR-006, FR-007), in English and under /hi.
 // Every page folder under events/[slug] must be named here; `event-pages.test.ts` checks it.
 const EVENT_SUB_PAGES =
-  "participants|people|schedule|draws|results|winners|photos|news|info|activities|tv|digitize|register|invoice|nominations|volunteer|receipts|bracket|matches";
+  "participants|people|schedule|draws|results|winners|photos|news|info|activities|tv|monitor|digitize|register|invoice|nominations|volunteer|receipts|bracket|matches";
 
 type Moved = {
   source: string;

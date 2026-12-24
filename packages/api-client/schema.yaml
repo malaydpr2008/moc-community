@@ -6600,42 +6600,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/CombineCategoriesResult'
           description: ''
-  /api/v1/modules/{module_id}/library-groups/:
-    put:
-      operationId: setActivityGroups
-      description: 'Spec 011 Part D, helper step 3: the activity''s groups are the
-        ticked library ones.'
-      summary: Set an activity's groups from the library
-      parameters:
-      - in: path
-        name: module_id
-        schema:
-          type: string
-          format: uuid
-        required: true
-      tags:
-      - Events
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SetGroups'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/SetGroups'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/SetGroups'
-        required: true
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SetupResult'
-          description: ''
   /api/v1/modules/{module_id}/live-status/:
     post:
       operationId: setModuleLiveStatus
@@ -22381,17 +22345,6 @@ components:
           maxItems: 100
       required:
       - activity_type_ids
-    SetGroups:
-      type: object
-      properties:
-        division_ids:
-          type: array
-          items:
-            type: string
-            format: uuid
-          maxItems: 100
-      required:
-      - division_ids
     SetupResult:
       type: object
       description: 'Spec 011 Part D: what changed; `kept` are unticked items that

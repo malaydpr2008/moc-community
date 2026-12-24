@@ -7,6 +7,16 @@ A decision that changes several features or is hard to undo also gets a [decisio
 States: **Decided** by the owner, **Our choice** (made while building, the owner can change it), **Open** (waits for the owner),
 **Replaced** (with a link to the newer one).
 
+## 2026-12-25
+
+| No. | Decision | Why | State | Where |
+|---|---|---|---|---|
+| 1 | There is one way to make the lists of a game: the list builder in its settings. All lists are shown there and empty ones can be removed | Owner: "there are definately two modules working" | Built 2026-12-25 | [066](../specs/066-one-way-to-make-lists/spec.md) |
+| 2 | The site makes no list by itself any more, also not "Open to all" for a new stage programme or fun game | Owner: "find them all and remove". Replaces 95 of 2026-12-24 | Built 2026-12-25 | [066](../specs/066-one-way-to-make-lists/spec.md) |
+| 3 | One tap makes one common list for a game that has none | Poetry, drawing, rangoli and the like still need one (94 of 2026-12-24) | Our choice | [066](../specs/066-one-way-to-make-lists/spec.md) |
+| 4 | Lists that exist are not deleted by the update. The admin removes them | A list may be in use, and only the owner knows which | Our choice | [066](../specs/066-one-way-to-make-lists/spec.md) |
+| 5 | The demo entries can also be put in by a script on the home server. It stops if the event is not empty | Owner asked for it | Ready; tried on a copy, not on the server | This log |
+
 ## 2026-12-24
 
 | No. | Decision | Why | State | Where |
@@ -113,6 +123,9 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 100 | A team name that is in the group already is left out, and the page says so | A list pasted twice must not make teams twice | Our choice | [065](../specs/065-teams-by-name/spec.md) |
 | 101 | The page asks once for each game how many of a team play in a match, and then makes the roles captain and vice-captain | The site cannot know it, and the admin need not set up a team game first | Our choice | [065](../specs/065-teams-by-name/spec.md) |
 | 102 | The public page of a team game lists the teams by name, each opening to its players | Teams without players were not shown at all | Our choice | [065](../specs/065-teams-by-name/spec.md) |
+| 103 | The demo runs in the current event, filled with made-up people and teams, before the real lists come in. Afterwards "Start fresh" empties it | Owner: "we can fill current event with random names and teams and start demo" | Decided. The sheet is ready and tried on a copy; the owner imports it | This log |
+| 104 | Dance and singing have separate lists for women and men, each with solo, duet and group. The other stage programmes keep one common list | Owner, from the notice of the organizers. Changes 94 for these two | Decided. The owner makes the groups in Game settings | [064](../specs/064-photos-of-participants/spec.md) |
+| 105 | The made-up people have invented surnames, "Demo" villages and no phone number | Nobody may take them for real people, and no call may reach a stranger | Our choice | This log |
 
 ## 2026-12-23
 

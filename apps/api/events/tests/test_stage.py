@@ -61,8 +61,9 @@ def make_songs(event: m.Festival, name: str = "Songs", count: int = 3, **more: A
     return group, make_entries(group, count)
 
 
-def test_a_new_programme_starts_with_one_common_list(event) -> None:  # noqa: ANN001
+def test_a_new_programme_has_only_the_lists_somebody_makes(event) -> None:  # noqa: ANN001
     from events.services import setup
+    from events.services.category_modules import combine_categories
 
     styles = ("JUDGE_RUBRIC", "PARTICIPATION")
     song, talk = (
@@ -70,22 +71,40 @@ def test_a_new_programme_starts_with_one_common_list(event) -> None:  # noqa: AN
     )
     match = m.ActivityType.objects.filter(template_type="SETS_POINTS", kind="GAME")[0]
     setup.set_activities(event, [song.pk, talk.pk, match.pk])
-    for kind in (song, talk):
-        group = event.modules.get(activity_type=kind).categories.get()
-        assert (group.name, group.is_stage) == ("Open to all", True)
-    assert not event.modules.get(activity_type=match).categories.exists()
+    # Nothing is made behind the admin's back (spec 066).
+    assert not m.EventCategory.objects.filter(module__festival=event).exists()
 
-    # Groups after all: the empty common list goes, one with somebody on it stays.
-    ages = list(m.Division.objects.values_list("pk", flat=True)[:2])
-    first, second = (event.modules.get(activity_type=k) for k in (song, talk))
-    make_entries(second.categories.get(), 1)
-    setup.set_groups(first, ages)
-    setup.set_groups(second, ages)
-    assert (first.categories.count(), second.categories.count()) == (2, 3)
+    # One common list is made like all others.
+    first = event.modules.get(activity_type=song)
+    block = {(b.dimension, b.slug): b for b in m.CategoryModule.objects.all()}
+    single, neutral = block["FORMAT", "singles"].pk, block["AGE_TIER", "open"].pk
+    made, _ = combine_categories(
+        first,
+        [
+            {
+                "format_id": single,
+                "age_tier_id": neutral,
+                "name": "Open to all",
+                "name_hi": "सबके लिए खुला",
+            }
+        ],
+    )
+    assert (made[0].name, made[0].entry_type, made[0].gender_filter) == ("Open to all", "SOLO", "")
+    assert made[0].is_stage and made[0].age_min is None and made[0].age_max is None
 
-    # A programme that is there already gets nothing when it is changed.
-    first.categories.all().delete()
-    assert setup.ensure_open_group(first) is None
+
+def test_an_empty_list_from_before_can_be_removed_and_one_with_people_stays(event) -> None:  # noqa: ANN001
+    old, _ = make_songs(event, count=0)
+    used, _ = make_songs(event, "Talks", count=1)
+    assert old.module_signature == ""
+    path = "/api/v1/categories/{}/".format
+    owner, person = _person("owner@samaj.test", "Owner")
+    assert owner.delete(path(old.pk)).status_code == 403
+    RoleAssignment.objects.create(member=person, role=Role.ADMIN)
+    assert owner.delete(path(old.pk)).status_code == 204
+    refused = owner.delete(path(used.pk))
+    assert refused.status_code == 409 and refused.json()["code"] == "has_entries"
+    assert m.EventCategory.objects.filter(pk=used.pk).exists()
 
 
 def url(group: m.EventCategory) -> str:

@@ -3310,26 +3310,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/modules/{module_id}/library-groups/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set an activity's groups from the library
-         * @description Spec 011 Part D, helper step 3: the activity's groups are the ticked library ones.
-         */
-        put: operations["setActivityGroups"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/modules/{module_id}/live-status/": {
         parameters: {
             query?: never;
@@ -9809,9 +9789,6 @@ export interface components {
         };
         SetActivities: {
             activity_type_ids: string[];
-        };
-        SetGroups: {
-            division_ids: string[];
         };
         /** @description Spec 011 Part D: what changed; `kept` are unticked items that already have people in them. */
         SetupResult: {
@@ -16336,33 +16313,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CombineCategoriesResult"];
-                };
-            };
-        };
-    };
-    setActivityGroups: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                module_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetGroups"];
-                "application/x-www-form-urlencoded": components["schemas"]["SetGroups"];
-                "multipart/form-data": components["schemas"]["SetGroups"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SetupResult"];
                 };
             };
         };

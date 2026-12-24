@@ -17,6 +17,7 @@ from core.models import HistoryEntry
 from events.models import (
     ActivityModule,
     ActivityType,
+    CategoryModule,
     EventCategory,
     EventInfo,
     EventRegistration,
@@ -25,6 +26,7 @@ from events.models import (
     Team,
 )
 from events.services import caps, draws, intake, setup
+from events.services.category_modules import combine_categories
 from events.services.entry_book import EntryBook
 
 pytestmark = pytest.mark.django_db
@@ -303,12 +305,15 @@ def test_cultural_events_have_no_limit_unless_one_is_set(fest: Festival) -> None
     assert _signed(fest, *songs)["status"] == "AUTO_ADDED"
 
 
-def test_a_fun_game_from_the_library_starts_with_one_open_group(fest: Festival) -> None:
+def test_a_list_of_a_fun_game_is_open_and_ends_with_places(fest: Festival) -> None:
     fun = ActivityType.objects.filter(kind=ActivityModule.Kind.FUN)
     assert fun.count() == 4
     setup.set_activities(fest, [a.pk for a in fun])
+    single = CategoryModule.objects.get(slug="singles").pk
     for module in fest.modules.all():
-        group = module.categories.get()
+        # Nothing is made behind the admin's back (spec 066).
+        assert not module.categories.exists()
+        (group,), _ = combine_categories(module, [{"format_id": single, "name": "Open to all"}])
         assert group.format == EventCategory.Format.DIRECT_PODIUM
         assert (group.max_participants, group.registration_open) == (None, True)
 

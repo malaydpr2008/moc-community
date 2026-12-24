@@ -11,7 +11,7 @@ from core.models import HistoryEntry
 from events.models import (
     ActivityModule,
     ActivityType,
-    Division,
+    CategoryModule,
     EventCategory,
     EventRegistration,
     Festival,
@@ -27,6 +27,14 @@ from events.tests.test_site_layout import _client, _days, _member
 def _organizer():  # noqa: ANN202
     user, _ = _member("org@samaj.test", "Org", RoleAssignment.Role.ADMIN)
     return _client(user)
+
+
+def _lists(c, module_id, *wanted):  # noqa: ANN001, ANN002, ANN202
+    block = {b.slug: str(b.pk) for b in CategoryModule.objects.all()}
+    rows = [{"format_id": block[how], "group_id": block[who]} for how, who in wanted]
+    url = f"/api/v1/modules/{module_id}/combine-categories/"
+    res = c.post(url, {"combinations": rows}, format="json")
+    assert res.status_code == 200 and len(res.json()["created"]) == len(rows), res.json()
 
 
 @pytest.mark.django_db
@@ -62,17 +70,8 @@ def test_a_helper_who_leaves_at_step_3_comes_back_to_a_draft_at_step_3():
     assert row["is_published"] is False and row["setup_step"] == 3
 
     modules = {m["slug"]: m for m in c.get(f"/api/v1/festivals/{slug}/").json()["modules"]}
-    u16, open_, women = (Division.objects.get(slug=s) for s in ("under-16", "open", "women"))
-    c.put(
-        f"/api/v1/modules/{modules['carrom']['id']}/library-groups/",
-        {"division_ids": [str(u16.pk), str(open_.pk)]},
-        format="json",
-    )
-    c.put(
-        f"/api/v1/modules/{modules['singing']['id']}/library-groups/",
-        {"division_ids": [str(women.pk)]},
-        format="json",
-    )
+    _lists(c, modules["carrom"]["id"], ("singles", "men"), ("singles", "women"))
+    _lists(c, modules["singing"]["id"], ("singles", "women"))
     board = c.get(f"/api/v1/festivals/{slug}/dashboard/").json()
     assert board["activities"] == 2 and len(board["groups"]) == 3
     keys = [j["key"] for j in board["jobs"]]
@@ -94,14 +93,9 @@ def test_unticking_removes_only_empty_activities_and_groups():
     )
     festival = Festival.objects.get(slug=slug)
     carrom_module = festival.modules.get(activity_type=carrom)
-    open_ = Division.objects.get(slug="open")
-    c.put(
-        f"/api/v1/modules/{carrom_module.pk}/library-groups/",
-        {"division_ids": [str(open_.pk)]},
-        format="json",
-    )
+    _lists(c, carrom_module.pk, ("singles", "men"))
     group = carrom_module.categories.get()
-    assert group.entry_type == "SOLO" and group.format == "KNOCKOUT" and group.name == open_.name
+    assert group.entry_type == "SOLO" and group.format == "KNOCKOUT" and group.name == "Men Singles"
     EventRegistration.objects.create(
         category=group, member=MemberProfile.objects.create(full_name="A")
     )
@@ -111,10 +105,6 @@ def test_unticking_removes_only_empty_activities_and_groups():
         f"/api/v1/festivals/{slug}/library-activities/", {"activity_type_ids": []}, format="json"
     ).json()
     assert res["removed"] == 1 and res["kept"] == [carrom_module.name]
-    res = c.put(
-        f"/api/v1/modules/{carrom_module.pk}/library-groups/", {"division_ids": []}, format="json"
-    ).json()
-    assert res == {"added": 0, "removed": 0, "kept": [open_.name]}
 
 
 @pytest.mark.django_db

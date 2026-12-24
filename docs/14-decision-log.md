@@ -92,6 +92,7 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 79 | Judging and marks go away completely, also "Write the marks". For a stage programme the scorer marks from the uploaded list who is live and who is done, in any order | Owner: "we do not judge anymore". Media will do more for these programmes later | Built 2026-12-24 | [062](../specs/062-scorers-do-the-work/spec.md) |
 | 80 | Scorers are trusted, and the winner moves on at once. A site admin can change any result, also when later matches have begun | Owner. Until now the site refuses that to everybody | Built 2026-12-24 | [0025](adr/0025-admin-overrides-any-result.md) |
 | 81 | When later matches are affected, the site asks whether only the name was wrong or the match has to be played again. Event admins correct only until the next match begins, as today | Both mistakes happen, and they need different repairs | Our choice, told to the owner | [063](../specs/063-put-a-result-right/spec.md) |
+| 82 | Old descriptions such as "Judged on …" on games already on the site are replaced once, only where nobody changed the text | Owner. Nobody judges any more, and visitors read these texts | Built 2026-12-24 | [062](../specs/062-scorers-do-the-work/spec.md) |
 
 ## 2026-12-23
 

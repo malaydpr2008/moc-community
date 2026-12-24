@@ -20,6 +20,7 @@ from accounts.tests.test_member_register import _person
 from core.models import HistoryEntry
 from events import models as m
 from events.services import my_alerts, scoring_jobs
+from events.services.library import STARTER_FILE
 from events.tests.control_client import (
     act,
     code_of,
@@ -390,3 +391,25 @@ def test_the_bell_of_the_scorer_opens_the_stage_page(event, boss) -> None:  # no
     [line] = my_alerts.alerts_for(person)["items"][:1]
     assert line["url"] == f"/work/events/{event.slug}/stage/{group.pk}"
     assert (line["side_a"], line["game"]) == ("", "Songs")
+
+
+def test_old_descriptions_do_not_speak_of_judges_and_own_words_stay(event) -> None:  # noqa: ANN001
+    migration = import_module("events.migrations.0059_no_more_judged_on")
+    old, old_hi, (new, new_hi) = migration.OLD[0]
+    game = make_game(event, "Songs", rules_summary=old, rules_summary_hi=old_hi)
+    mine = make_game(event, "Poems", rules_summary="Two minutes each.", rules_summary_hi=old_hi)
+    kind = m.ActivityType.objects.create(name="Songs", slug="songs-x", rules_summary=old)
+    before = game.updated_at
+    migration.replace(apps, None)
+    for row in (game, mine, kind):
+        row.refresh_from_db()
+    assert (game.rules_summary, game.rules_summary_hi) == (new, new_hi)
+    assert game.updated_at > before
+    assert (mine.rules_summary, mine.rules_summary_hi) == ("Two minutes each.", new_hi)
+    assert kind.rules_summary == new
+
+
+def test_the_starter_list_does_not_speak_of_judges() -> None:
+    migration = import_module("events.migrations.0059_no_more_judged_on")
+    starter = STARTER_FILE.read_text(encoding="utf-8")
+    assert not [t for old, old_hi, _ in migration.OLD for t in (old, old_hi) if t in starter]

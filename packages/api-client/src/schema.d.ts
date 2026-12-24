@@ -4288,7 +4288,6 @@ export interface components {
             rules_declaration_required?: boolean;
             rules_declaration_text?: string;
             rules_declaration_text_hi?: string;
-            /** Format: int64 */
             display_order?: number;
             readonly live_status: components["schemas"]["ActivityLiveStatusEnum"];
             /** Format: date-time */
@@ -4330,7 +4329,6 @@ export interface components {
             rules_summary_hi?: string;
             entry_kind?: components["schemas"]["EntryKindEnum"];
             active?: boolean;
-            /** Format: int64 */
             display_order?: number;
             /** @description Event activities made from it. */
             readonly uses: number;
@@ -4649,9 +4647,7 @@ export interface components {
             format?: components["schemas"]["CategoryFormatEnum"];
             age_group_filter?: string;
             gender_filter?: string;
-            /** Format: int64 */
             age_min?: number | null;
-            /** Format: int64 */
             age_max?: number | null;
             readonly module_signature: string;
             /** Format: uuid */
@@ -4662,13 +4658,9 @@ export interface components {
              * @description The day ages are counted on (the event's first day).
              */
             readonly age_on: string | null;
-            /** Format: int64 */
             max_participants?: number | null;
-            /** Format: int64 */
             squad_min?: number | null;
-            /** Format: int64 */
             squad_max?: number | null;
-            /** Format: int64 */
             playing?: number | null;
             registration_open?: boolean;
             readonly winners_published: boolean;
@@ -4738,13 +4730,10 @@ export interface components {
             doubles_name_hi?: string;
             entry_type?: components["schemas"]["EntryTypeEnum"] | components["schemas"]["BlankEnum"];
             gender?: components["schemas"]["GenderE47Enum"] | components["schemas"]["BlankEnum"];
-            /** Format: int64 */
             age_min?: number | null;
-            /** Format: int64 */
             age_max?: number | null;
             is_default_neutral?: boolean;
             active?: boolean;
-            /** Format: int64 */
             display_order?: number;
             /** @description Event game lists built using this module. */
             readonly uses: number;
@@ -5452,13 +5441,10 @@ export interface components {
             readonly slug: string;
             name?: string;
             name_hi?: string;
-            /** Format: int64 */
             age_min?: number | null;
-            /** Format: int64 */
             age_max?: number | null;
             gender?: components["schemas"]["GenderE47Enum"] | components["schemas"]["BlankEnum"];
             active?: boolean;
-            /** Format: int64 */
             display_order?: number;
             /** @description Event groups linked to it. */
             readonly uses: number;
@@ -5701,7 +5687,6 @@ export interface components {
             note?: string;
             note_hi?: string;
             published?: boolean;
-            /** Format: int64 */
             order?: number;
         };
         EventAwardsPage: {
@@ -5722,9 +5707,7 @@ export interface components {
             format?: components["schemas"]["CategoryFormatEnum"];
             age_group_filter?: string;
             gender_filter?: string;
-            /** Format: int64 */
             age_min?: number | null;
-            /** Format: int64 */
             age_max?: number | null;
             readonly module_signature: string;
             /** Format: uuid */
@@ -5735,13 +5718,9 @@ export interface components {
              * @description The day ages are counted on (the event's first day).
              */
             readonly age_on: string | null;
-            /** Format: int64 */
             max_participants?: number | null;
-            /** Format: int64 */
             squad_min?: number | null;
-            /** Format: int64 */
             squad_max?: number | null;
-            /** Format: int64 */
             playing?: number | null;
             registration_open?: boolean;
             readonly winners_published: boolean;
@@ -5986,13 +5965,11 @@ export interface components {
             /** @description Spec 017: the lasting team. */
             readonly lasting_team_id: string | null;
             status?: components["schemas"]["RegistrationStatusEnum"];
-            /** Format: int64 */
             seed_number?: number | null;
             performance_title?: string;
             readonly performance_summary: {
                 [key: string]: unknown;
             } | null;
-            /** Format: int64 */
             version?: number;
             /** Format: date-time */
             readonly updated_at: string;
@@ -6027,13 +6004,11 @@ export interface components {
             /** @description Spec 017: the lasting team. */
             readonly lasting_team_id: string | null;
             status?: components["schemas"]["RegistrationStatusEnum"];
-            /** Format: int64 */
             seed_number?: number | null;
             performance_title?: string;
             readonly performance_summary: {
                 [key: string]: unknown;
             } | null;
-            /** Format: int64 */
             version?: number;
             /** Format: date-time */
             readonly updated_at: string;
@@ -6072,13 +6047,11 @@ export interface components {
             /** @description Spec 017: the lasting team. */
             readonly lasting_team_id: string | null;
             status?: components["schemas"]["RegistrationStatusEnum"];
-            /** Format: int64 */
             seed_number?: number | null;
             performance_title?: string;
             readonly performance_summary: {
                 [key: string]: unknown;
             } | null;
-            /** Format: int64 */
             version?: number;
             /** Format: date-time */
             readonly updated_at: string;
@@ -6094,7 +6067,6 @@ export interface components {
             name_hi?: string;
             icon?: string;
             active?: boolean;
-            /** Format: int64 */
             display_order?: number;
             /** @description Events of this type. */
             readonly uses: number;
@@ -6194,7 +6166,6 @@ export interface components {
             nomination_instructions?: string;
             nomination_instructions_hi?: string;
             nomination_categories?: unknown;
-            /** Format: int64 */
             setup_step?: number;
             readonly modules_count: number;
             readonly activities: components["schemas"]["FestivalActivity"][];
@@ -6256,7 +6227,6 @@ export interface components {
             nomination_instructions?: string;
             nomination_instructions_hi?: string;
             nomination_categories?: unknown;
-            /** Format: int64 */
             setup_step?: number;
             readonly modules_count: number;
             readonly activities: components["schemas"]["FestivalActivity"][];
@@ -7022,7 +6992,6 @@ export interface components {
             readonly total_score: number;
             comment?: string;
             is_submitted?: boolean;
-            /** Format: int64 */
             version?: number;
             /** Format: date-time */
             readonly updated_at: string;
@@ -7416,9 +7385,7 @@ export interface components {
             round_label_hi?: string;
             stage?: string;
             group_label?: string;
-            /** Format: int64 */
             round_number?: number;
-            /** Format: int64 */
             bracket_position?: number | null;
             /** Format: uuid */
             readonly next_match_id: string | null;
@@ -7453,7 +7420,6 @@ export interface components {
              *     nobody else (spec 057 FR-014).
              */
             readonly recorded_by_id: string | null;
-            /** Format: int64 */
             version?: number;
             /** Format: date-time */
             readonly updated_at: string;
@@ -8025,7 +7991,6 @@ export interface components {
             readonly total_score: number;
             comment?: string;
             is_submitted?: boolean;
-            /** Format: int64 */
             version?: number;
             /** Format: date-time */
             readonly updated_at: string;
@@ -8472,7 +8437,6 @@ export interface components {
             rules_declaration_required?: boolean;
             rules_declaration_text?: string;
             rules_declaration_text_hi?: string;
-            /** Format: int64 */
             display_order?: number;
             readonly live_status?: components["schemas"]["ActivityLiveStatusEnum"];
             /** Format: date-time */
@@ -8514,7 +8478,6 @@ export interface components {
             rules_summary_hi?: string;
             entry_kind?: components["schemas"]["EntryKindEnum"];
             active?: boolean;
-            /** Format: int64 */
             display_order?: number;
             /** @description Event activities made from it. */
             readonly uses?: number;
@@ -8576,13 +8539,10 @@ export interface components {
             doubles_name_hi?: string;
             entry_type?: components["schemas"]["EntryTypeEnum"] | components["schemas"]["BlankEnum"];
             gender?: components["schemas"]["GenderE47Enum"] | components["schemas"]["BlankEnum"];
-            /** Format: int64 */
             age_min?: number | null;
-            /** Format: int64 */
             age_max?: number | null;
             is_default_neutral?: boolean;
             active?: boolean;
-            /** Format: int64 */
             display_order?: number;
             /** @description Event game lists built using this module. */
             readonly uses?: number;
@@ -8603,13 +8563,10 @@ export interface components {
             readonly slug?: string;
             name?: string;
             name_hi?: string;
-            /** Format: int64 */
             age_min?: number | null;
-            /** Format: int64 */
             age_max?: number | null;
             gender?: components["schemas"]["GenderE47Enum"] | components["schemas"]["BlankEnum"];
             active?: boolean;
-            /** Format: int64 */
             display_order?: number;
             /** @description Event groups linked to it. */
             readonly uses?: number;
@@ -8632,7 +8589,6 @@ export interface components {
             note?: string;
             note_hi?: string;
             published?: boolean;
-            /** Format: int64 */
             order?: number;
         };
         PatchedEventCategory: {
@@ -8646,9 +8602,7 @@ export interface components {
             format?: components["schemas"]["CategoryFormatEnum"];
             age_group_filter?: string;
             gender_filter?: string;
-            /** Format: int64 */
             age_min?: number | null;
-            /** Format: int64 */
             age_max?: number | null;
             readonly module_signature?: string;
             /** Format: uuid */
@@ -8659,13 +8613,9 @@ export interface components {
              * @description The day ages are counted on (the event's first day).
              */
             readonly age_on?: string | null;
-            /** Format: int64 */
             max_participants?: number | null;
-            /** Format: int64 */
             squad_min?: number | null;
-            /** Format: int64 */
             squad_max?: number | null;
-            /** Format: int64 */
             playing?: number | null;
             registration_open?: boolean;
             readonly winners_published?: boolean;
@@ -8718,7 +8668,6 @@ export interface components {
             name_hi?: string;
             icon?: string;
             active?: boolean;
-            /** Format: int64 */
             display_order?: number;
             /** @description Events of this type. */
             readonly uses?: number;
@@ -8770,7 +8719,6 @@ export interface components {
             nomination_instructions?: string;
             nomination_instructions_hi?: string;
             nomination_categories?: unknown;
-            /** Format: int64 */
             setup_step?: number;
             readonly modules_count?: number;
             readonly activities?: components["schemas"]["FestivalActivity"][];
@@ -8949,7 +8897,6 @@ export interface components {
             readonly performer_avatar_url: string | null;
             readonly is_group: boolean;
             title_or_topic?: string;
-            /** Format: int64 */
             order_number?: number;
             status?: components["schemas"]["PerformanceEntryStatusEnum"];
             /** Format: double */
@@ -8960,7 +8907,6 @@ export interface components {
             readonly public_judge_breakdown: {
                 [key: string]: unknown;
             }[];
-            /** Format: int64 */
             version?: number;
             /** Format: date-time */
             readonly updated_at: string;
@@ -10729,7 +10675,6 @@ export interface components {
             game_name?: string;
             game_name_hi?: string;
             what?: string;
-            /** Format: int64 */
             points?: number;
             undone?: boolean;
             /** Format: date-time */

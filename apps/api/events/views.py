@@ -600,7 +600,7 @@ class FestivalModuleCreateView(APIView):
         serializer.validated_data.pop("preset_key", None)
         with transaction.atomic():
             module = serializer.save(festival=festival, activity_type=activity)
-            setup.ensure_fun_group(module)
+            setup.ensure_open_group(module, new=True)
         return Response(ActivityModuleSerializer(module).data, status=status.HTTP_201_CREATED)
 
 
@@ -652,7 +652,7 @@ class ModuleDetailUpdateDeleteView(APIView):
         with transaction.atomic():
             before = {f: getattr(module, f) for f in MODULE_RULE_FIELDS}
             module = serializer.save(version=module.version + 1)
-            setup.ensure_fun_group(module)
+            setup.ensure_open_group(module)
             _record_rule_changes(
                 profile,
                 "module.settings_changed",

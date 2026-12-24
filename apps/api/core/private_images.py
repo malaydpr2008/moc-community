@@ -11,6 +11,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 MAX_IMAGE_DIM = 2000
+SMALL_SIDE = 640  # For lists.
 ALLOWED_IMAGE_FORMATS = frozenset({"JPEG", "PNG", "WEBP"})
 
 
@@ -71,3 +72,14 @@ def sanitize_private_image(uploaded_file: Any) -> ContentFile:
         raise PrivateImageError("invalid_image", http_status=400) from exc
 
     return ContentFile(out.getvalue(), name=f"{uuid.uuid4().hex}.jpg")
+
+
+def small_copy(photo: ContentFile) -> ContentFile:
+    """The copy for lists, of a photo that is already clean."""
+    photo.seek(0)
+    with Image.open(io.BytesIO(photo.read())) as img:
+        img.thumbnail((SMALL_SIDE, SMALL_SIDE), Image.Resampling.LANCZOS)
+        out = io.BytesIO()
+        img.save(out, format="JPEG", quality=80, optimize=True)
+    photo.seek(0)
+    return ContentFile(out.getvalue(), name="small.jpg")

@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { askAgainIn, codeUrl, qrPath, wantedBefore } from "./match-code.ts";
+import { askAgainIn, codePath, qrPath, wantedBefore } from "./match-code.ts";
 
 const ID = "0b8f3c1e-7f7d-4a55-9d0e-2f4b1a6c9e11";
 
 test("the address keeps the language", () => {
-  assert.equal(codeUrl("https://a.example", "en", ID), `https://a.example/score/${ID}`);
-  assert.equal(codeUrl("https://a.example", "hi", ID), `https://a.example/hi/score/${ID}`);
+  assert.equal(codePath("en", ID), `/score/${ID}`);
+  assert.equal(codePath("hi", ID), `/hi/score/${ID}`);
 });
 
 test("the picture has a white edge of four and the corner marks", () => {
-  const { size, path } = qrPath(codeUrl("https://a.example", "en", ID));
+  const { size, path } = qrPath(`https://a.example${codePath("en", ID)}`);
   assert.equal((size - 8 - 17) % 4, 0);
   assert.ok(path.startsWith("M4 4h1"));
   assert.equal(/M[0-3] |M\d+ [0-3]h/.test(path), false);

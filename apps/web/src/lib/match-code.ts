@@ -5,10 +5,6 @@ import { encode } from "uqr";
 const HOUR = 60 * 60 * 1000;
 
 /** Short, so that the picture stays coarse and cheap phones can read it. */
-export function codeUrl(origin: string, locale: string, itemId: string): string {
-  return `${origin}${codePath(locale, itemId)}`;
-}
-
 export function codePath(locale: string, itemId: string): string {
   return `${locale === "hi" ? "/hi" : ""}/score/${itemId}`;
 }

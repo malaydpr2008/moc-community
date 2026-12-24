@@ -40,7 +40,7 @@ from events.models import (
     TeamMember,
 )
 from events.permissions import can_manage_festival
-from events.services import draws, eligibility
+from events.services import draws, eligibility, entry_photos
 from events.services.caps import (
     BUCKETS,
     counts_toward_limit,
@@ -2234,6 +2234,8 @@ def combine_pair(
     )
     carry_into_pair(combined, [reg_a, reg_b], stamps=field_ts, now_iso=now_iso)
     combined.save()
+    for single in (reg_a, reg_b):
+        entry_photos.move_all(single, combined)
     reg_a.delete()
     reg_b.delete()
     record(

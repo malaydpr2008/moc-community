@@ -61,6 +61,33 @@ def make_songs(event: m.Festival, name: str = "Songs", count: int = 3, **more: A
     return group, make_entries(group, count)
 
 
+def test_a_new_programme_starts_with_one_common_list(event) -> None:  # noqa: ANN001
+    from events.services import setup
+
+    styles = ("JUDGE_RUBRIC", "PARTICIPATION")
+    song, talk = (
+        m.ActivityType.objects.filter(template_type=s, kind="CULTURAL")[0] for s in styles
+    )
+    match = m.ActivityType.objects.filter(template_type="SETS_POINTS", kind="GAME")[0]
+    setup.set_activities(event, [song.pk, talk.pk, match.pk])
+    for kind in (song, talk):
+        group = event.modules.get(activity_type=kind).categories.get()
+        assert (group.name, group.is_stage) == ("Open to all", True)
+    assert not event.modules.get(activity_type=match).categories.exists()
+
+    # Groups after all: the empty common list goes, one with somebody on it stays.
+    ages = list(m.Division.objects.values_list("pk", flat=True)[:2])
+    first, second = (event.modules.get(activity_type=k) for k in (song, talk))
+    make_entries(second.categories.get(), 1)
+    setup.set_groups(first, ages)
+    setup.set_groups(second, ages)
+    assert (first.categories.count(), second.categories.count()) == (2, 3)
+
+    # A programme that is there already gets nothing when it is changed.
+    first.categories.all().delete()
+    assert setup.ensure_open_group(first) is None
+
+
 def url(group: m.EventCategory) -> str:
     return f"{FAIR}stage/{group.pk}/"
 

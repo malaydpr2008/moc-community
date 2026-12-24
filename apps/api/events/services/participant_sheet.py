@@ -35,6 +35,7 @@ from events.models import (
     TeamMember,
 )
 from events.permissions import can_manage_festival, is_global_admin
+from events.services import entry_photos
 from events.services.caps import evaluate_member_combined_caps, place_limit
 from events.services.entry_moves import restart_for_new_activity
 from events.services.excel_io import (
@@ -2050,6 +2051,7 @@ def _pair_registrations_in_place(
     stamps["team"] = ts
     stamps["needs_partner"] = ts
     stamps["requested_partner_name"] = ts
+    entry_photos.move_all(partner_reg, reg)
     partner_reg.delete()
     return {
         "pair_combined": True,

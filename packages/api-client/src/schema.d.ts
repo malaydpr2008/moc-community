@@ -1016,6 +1016,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/entry-photos/{photo_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One photo */
+        get: operations["getEntryPhoto"];
+        put?: never;
+        post?: never;
+        /** Remove a photo for good: the participant, whoever added it, or an admin */
+        delete: operations["removeEntryPhoto"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entry-photos/{photo_id}/decide/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Show, hide or move a photo (admins) */
+        post: operations["decideEntryPhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/entry-photos/{photo_id}/report/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Something is wrong with this photo: it is hidden until an admin has looked */
+        post: operations["reportEntryPhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/feedback/{note_id}/": {
         parameters: {
             query?: never;
@@ -1981,6 +2033,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/people/{number}/photos/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The photos of what a person does on a stage */
+        get: operations["getPersonPhotos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/people/cards/": {
         parameters: {
             query?: never;
@@ -2009,6 +2078,74 @@ export interface paths {
         get: operations["downloadFestivalPeopleList"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/photos/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add one photo; it is shown at once */
+        post: operations["addEntryPhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/photos/choices/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everybody on a stage, to choose whose photos to see or to take */
+        get: operations["listPhotoChoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/photos/desk/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reported and hidden photos, and where none may be added (admins) */
+        get: operations["getPhotoDesk"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/photos/stops/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop or allow photos of the event, a programme, an entry, or by one person */
+        post: operations["stopPhotos"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4881,9 +5018,10 @@ export interface components {
          *     * `GROUPS` - GROUPS
          *     * `RESULTS` - RESULTS
          *     * `NEWS` - NEWS
+         *     * `PHOTOS` - PHOTOS
          * @enum {string}
          */
-        ControlNeedKindEnum: "VOLUNTEERS" | "GROUPS" | "RESULTS" | "NEWS";
+        ControlNeedKindEnum: "VOLUNTEERS" | "GROUPS" | "RESULTS" | "NEWS" | "PHOTOS";
         ControlPlace: {
             key: string;
             kind: components["schemas"]["ControlPlaceKindEnum"];
@@ -5308,6 +5446,28 @@ export interface components {
             status: string;
             /** Format: date-time */
             scheduled_at: string | null;
+        };
+        EntryPhoto: {
+            /** Format: uuid */
+            id: string;
+            can_remove: boolean;
+            /** @description Only for admins, else empty. */
+            added_by: string;
+            /** Format: uuid */
+            added_by_id: string | null;
+        };
+        EntryPhotos: {
+            game: string;
+            game_hi: string;
+            group: string;
+            group_hi: string;
+            /** Format: uuid */
+            entry_id: string;
+            /** @description Empty when photos can be added: not_yet, event_over, no_photos_here, you_are_stopped, your_limit, entry_full. */
+            why_not: string;
+            photos: components["schemas"]["EntryPhoto"][];
+            /** @description Only for admins: no photos of this entry. */
+            stopped: boolean;
         };
         EntryPlayer: {
             /** Format: uuid */
@@ -8588,6 +8748,12 @@ export interface components {
             group: string;
             group_hi: string;
         };
+        PersonPhotos: {
+            /** @description The number of the person today. */
+            number: string;
+            is_admin: boolean;
+            entries: components["schemas"]["EntryPhotos"][];
+        };
         PersonRight: {
             right: components["schemas"]["PersonRightEnum"];
             /** @description Also for later events. */
@@ -8614,6 +8780,94 @@ export interface components {
          * @enum {string}
          */
         PhaseEnum: "PREPARE" | "LIVE" | "CORRECT";
+        PhotoAdd: {
+            /**
+             * Format: uuid
+             * @description Made on the phone, so that a photo is never there twice.
+             */
+            id: string;
+            /** Format: uuid */
+            entry: string;
+            /** Format: uri */
+            photo: string;
+        };
+        PhotoAdded: {
+            /** Format: uuid */
+            id: string;
+        };
+        PhotoChoice: {
+            game: string;
+            game_hi: string;
+            group: string;
+            group_hi: string;
+            /** Format: uuid */
+            entry_id: string;
+            /** Format: uuid */
+            game_id: string;
+            name: string;
+            name_hi: string;
+            number: string;
+            photos: number;
+        };
+        PhotoDecide: {
+            decision: components["schemas"]["PhotoDecisionEnum"];
+            /**
+             * Format: uuid
+             * @description For MOVE: where the photo belongs.
+             */
+            entry?: string;
+        };
+        /**
+         * @description * `SHOW` - SHOW
+         *     * `HIDE` - HIDE
+         *     * `MOVE` - MOVE
+         * @enum {string}
+         */
+        PhotoDecisionEnum: "SHOW" | "HIDE" | "MOVE";
+        PhotoDesk: {
+            event_title: string;
+            event_title_hi: string;
+            stopped: boolean;
+            programmes: components["schemas"]["PhotoDeskProgramme"][];
+            reported: components["schemas"]["PhotoDeskRow"][];
+            hidden: components["schemas"]["PhotoDeskRow"][];
+            people: components["schemas"]["PhotoDeskName"][];
+            entries: components["schemas"]["PhotoDeskName"][];
+        };
+        PhotoDeskName: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            name_hi: string;
+        };
+        PhotoDeskProgramme: {
+            game: string;
+            game_hi: string;
+            group: string;
+            group_hi: string;
+            /** Format: uuid */
+            id: string;
+            stopped: boolean;
+            photos: number;
+        };
+        PhotoDeskRow: {
+            game: string;
+            game_hi: string;
+            group: string;
+            group_hi: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            entry_id: string;
+            name: string;
+            name_hi: string;
+            added_by: string;
+            /** Format: uuid */
+            added_by_id: string | null;
+            is_shown: boolean;
+            /** Format: date-time */
+            created_at: string;
+        };
         /**
          * @description * `NONE` - No photo
          *     * `MEMBERS` - Members only
@@ -8621,6 +8875,24 @@ export interface components {
          * @enum {string}
          */
         PhotoEnum: "NONE" | "MEMBERS" | "EVERYONE";
+        PhotoStop: {
+            kind: components["schemas"]["PhotoStopKindEnum"];
+            /**
+             * Format: uuid
+             * @description Not for EVENT.
+             */
+            target?: string;
+            /** @description True: nobody adds photos. False: allowed again. */
+            on: boolean;
+        };
+        /**
+         * @description * `EVENT` - EVENT
+         *     * `PROGRAMME` - PROGRAMME
+         *     * `ENTRY` - ENTRY
+         *     * `PERSON` - PERSON
+         * @enum {string}
+         */
+        PhotoStopKindEnum: "EVENT" | "PROGRAMME" | "ENTRY" | "PERSON";
         PlanClash: {
             name: string;
             name_hi: string;
@@ -12288,6 +12560,97 @@ export interface operations {
             };
         };
     };
+    getEntryPhoto: {
+        parameters: {
+            query?: {
+                /** @description 640 px */
+                size?: "small";
+            };
+            header?: never;
+            path: {
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+        };
+    };
+    removeEntryPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    decideEntryPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotoDecide"];
+                "application/x-www-form-urlencoded": components["schemas"]["PhotoDecide"];
+                "multipart/form-data": components["schemas"]["PhotoDecide"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoDesk"];
+                };
+            };
+        };
+    };
+    reportEntryPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     deleteFestivalFeedbackNote: {
         parameters: {
             query?: never;
@@ -13881,6 +14244,28 @@ export interface operations {
             };
         };
     };
+    getPersonPhotos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                number: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonPhotos"];
+                };
+            };
+        };
+    };
     makeFestivalPeopleCards: {
         parameters: {
             query?: never;
@@ -13919,6 +14304,108 @@ export interface operations {
                 };
                 content: {
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+        };
+    };
+    addEntryPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["PhotoAdd"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoAdded"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoAdded"];
+                };
+            };
+        };
+    };
+    listPhotoChoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoChoice"][];
+                };
+            };
+        };
+    };
+    getPhotoDesk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoDesk"];
+                };
+            };
+        };
+    };
+    stopPhotos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotoStop"];
+                "application/x-www-form-urlencoded": components["schemas"]["PhotoStop"];
+                "multipart/form-data": components["schemas"]["PhotoStop"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoDesk"];
                 };
             };
         };

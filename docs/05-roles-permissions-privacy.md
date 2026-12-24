@@ -79,4 +79,7 @@ To support kids, elders, and walk-in participants who do not have a phone or acc
   showing only the name and native place; no matching by name or phone.
 - **Photos**: location data removed on upload; albums and news are members-only unless an Admin makes them public;
   members-only photos are served only after a permission check; no face tagging.
+- **Photos of participants of stage programmes** are public ([0026](adr/0026-photos-of-participants-are-public.md)). Whoever is
+  signed in adds them without an approval; only admins see who did. Everybody can report one, which hides it until an admin
+  decides. The participant, a linked parent, whoever added it and admins can delete it.
 - **Member export** (Excel): Admins only, each export recorded.

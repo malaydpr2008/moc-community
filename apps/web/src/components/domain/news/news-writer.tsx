@@ -7,10 +7,12 @@ import * as React from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { BUTTON, DARK, DONE, INPUT, LINE, PROBLEM, troubleOf, useSignedIn, type Trouble } from "@/components/domain/news/bits";
+import { PhotoInput } from "@/components/domain/photos/photo-input";
 import { ShareButton } from "@/components/domain/ShareButton";
 import { Switch } from "@/components/ui/switch";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
+import { entryPhotoPath } from "@/lib/events/entry-photos-api";
 import { compressReceiptImage } from "@/lib/events/image-compress";
 import { ABOUT, BODY_MAX, HEADING_MAX, KINDS, afterSending, headline, linesFor, missing, subjectsFor } from "@/lib/events/news";
 import { fetchNewsWriting, sendNews } from "@/lib/events/news-api";
@@ -21,8 +23,6 @@ import { LoadingBox } from "@/components/ui/loading-box";
 
 const TITLE = "font-heading text-xl font-bold";
 const FEW = 5;
-// Without "image/*": the iPhone then hands over a JPEG instead of its own format.
-const PHOTOS = "image/jpeg,image/png,image/webp";
 
 interface Words {
   kind: NewsKind;
@@ -79,6 +79,24 @@ export function NewsWriter({ slug }: { slug: string }) {
     };
   }, [signedIn, slug, draftKey]);
 
+  // "Use in news" at a photo of a participant (spec 064): it is here already, as if it was chosen.
+  React.useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("photo");
+    if (!signedIn || !id || !/^[0-9a-f-]{36}$/i.test(id)) return;
+    let active = true;
+    void (async () => {
+      const res = await fetch(entryPhotoPath(id)).catch(() => null);
+      const blob = res?.ok ? await res.blob().catch(() => null) : null;
+      if (!active) return;
+      if (!blob) return setProblem("photo_gone");
+      const file = new File([blob], "photo.jpg", { type: "image/jpeg" });
+      setPhoto({ file, url: URL.createObjectURL(file) });
+    })();
+    return () => {
+      active = false;
+    };
+  }, [signedIn]);
+
   React.useEffect(() => {
     if (!photo) return;
     return () => URL.revokeObjectURL(photo.url);
@@ -113,9 +131,7 @@ export function NewsWriter({ slug }: { slug: string }) {
     [valueOf(s, "game"), valueOf(s, "group"), pickField(locale, s, "round_label")].filter(Boolean).join(", ");
   const shown = headline({ heading: words.heading, line: line?.text ?? "", line_hi: line?.text ?? "" }, locale);
 
-  const takePhoto = async (input: HTMLInputElement) => {
-    const file = input.files?.[0];
-    input.value = "";
+  const takePhoto = async ([file]: File[]) => {
     if (!file) return;
     setProblem("");
     try {
@@ -266,11 +282,11 @@ export function NewsWriter({ slug }: { slug: string }) {
               </p>
             )}
             <div className="grid grid-cols-[1.6fr_1fr] gap-2">
-              <PhotoInput camera onPick={takePhoto} className={cn(BUTTON, photo ? LINE : DARK)}>
+              <PhotoInput camera onPick={(files) => void takePhoto(files)} className={cn(BUTTON, photo ? LINE : DARK)}>
                 <Camera className="h-5 w-5 shrink-0" aria-hidden="true" />
                 {t("takePhoto")}
               </PhotoInput>
-              <PhotoInput onPick={takePhoto} className={cn(BUTTON, LINE)}>
+              <PhotoInput onPick={(files) => void takePhoto(files)} className={cn(BUTTON, LINE)}>
                 {t("choosePhoto")}
               </PhotoInput>
             </div>
@@ -377,30 +393,5 @@ export function NewsWriter({ slug }: { slug: string }) {
         </>
       )}
     </div>
-  );
-}
-
-function PhotoInput({
-  camera = false,
-  onPick,
-  className,
-  children,
-}: {
-  camera?: boolean;
-  onPick: (input: HTMLInputElement) => Promise<void>;
-  className: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <label className={cn(className, "cursor-pointer focus-within:ring-2 focus-within:ring-ring")}>
-      <input
-        type="file"
-        accept={PHOTOS}
-        {...(camera ? { capture: "environment" as const } : {})}
-        onChange={(e) => void onPick(e.currentTarget)}
-        className="sr-only"
-      />
-      {children}
-    </label>
   );
 }

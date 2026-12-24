@@ -92,7 +92,8 @@ pnpm --filter web check:i18n
 appear in public pages, public API responses, public printouts or public offline caches. Village/unit may.
 - Any change near personal data needs a test proving that private fields don't leak.
 - Private uploads (nomination proofs) go under `private/` in media. Strip photo metadata, serve them only
-  through a permission-checked view, and send `Cache-Control: private, no-store`.
+  through a permission-checked view, and send `Cache-Control: private, no-store`. Only the photos of participants, which are
+  public (`docs/adr/0026`), may stay in a browser, for at most a minute.
 - Add new private field names to `PRIVATE_FIELDS` in `apps/api/core/history.py`, so history never stores their values.
 
 **Permissions.** They come only from `RoleAssignment`, with optional event, activity or team scope. Roles can begin and end by time

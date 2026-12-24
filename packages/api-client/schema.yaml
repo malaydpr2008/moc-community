@@ -2162,6 +2162,109 @@ paths:
               schema:
                 $ref: '#/components/schemas/RegistrationEditSuggestionStaff'
           description: ''
+  /api/v1/entry-photos/{photo_id}/:
+    get:
+      operationId: getEntryPhoto
+      summary: One photo
+      parameters:
+      - in: path
+        name: photo_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: size
+        schema:
+          type: string
+          enum:
+          - small
+        description: 640 px
+      tags:
+      - Photos
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+          description: ''
+    delete:
+      operationId: removeEntryPhoto
+      summary: 'Remove a photo for good: the participant, whoever added it, or an
+        admin'
+      parameters:
+      - in: path
+        name: photo_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Photos
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/entry-photos/{photo_id}/decide/:
+    post:
+      operationId: decideEntryPhoto
+      summary: Show, hide or move a photo (admins)
+      parameters:
+      - in: path
+        name: photo_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Photos
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhotoDecide'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PhotoDecide'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PhotoDecide'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhotoDesk'
+          description: ''
+  /api/v1/entry-photos/{photo_id}/report/:
+    post:
+      operationId: reportEntryPhoto
+      summary: 'Something is wrong with this photo: it is hidden until an admin has
+        looked'
+      parameters:
+      - in: path
+        name: photo_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Photos
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '204':
+          description: No response body
   /api/v1/feedback/{note_id}/:
     patch:
       operationId: updateFestivalFeedbackNote
@@ -4124,6 +4227,33 @@ paths:
               schema:
                 $ref: '#/components/schemas/EventPeople'
           description: ''
+  /api/v1/festivals/{slug}/people/{number}/photos/:
+    get:
+      operationId: getPersonPhotos
+      summary: The photos of what a person does on a stage
+      parameters:
+      - in: path
+        name: number
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Photos
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonPhotos'
+          description: ''
   /api/v1/festivals/{slug}/people/cards/:
     post:
       operationId: makeFestivalPeopleCards
@@ -4166,6 +4296,118 @@ paths:
               schema:
                 type: string
                 format: binary
+          description: ''
+  /api/v1/festivals/{slug}/photos/:
+    post:
+      operationId: addEntryPhoto
+      summary: Add one photo; it is shown at once
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Photos
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PhotoAdd'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhotoAdded'
+          description: ''
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhotoAdded'
+          description: ''
+  /api/v1/festivals/{slug}/photos/choices/:
+    get:
+      operationId: listPhotoChoices
+      summary: Everybody on a stage, to choose whose photos to see or to take
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Photos
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PhotoChoice'
+          description: ''
+  /api/v1/festivals/{slug}/photos/desk/:
+    get:
+      operationId: getPhotoDesk
+      summary: Reported and hidden photos, and where none may be added (admins)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Photos
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhotoDesk'
+          description: ''
+  /api/v1/festivals/{slug}/photos/stops/:
+    post:
+      operationId: stopPhotos
+      summary: Stop or allow photos of the event, a programme, an entry, or by one
+        person
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Photos
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhotoStop'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PhotoStop'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PhotoStop'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhotoDesk'
           description: ''
   /api/v1/festivals/{slug}/plan/:
     get:
@@ -10256,12 +10498,14 @@ components:
       - GROUPS
       - RESULTS
       - NEWS
+      - PHOTOS
       type: string
       description: |-
         * `VOLUNTEERS` - VOLUNTEERS
         * `GROUPS` - GROUPS
         * `RESULTS` - RESULTS
         * `NEWS` - NEWS
+        * `PHOTOS` - PHOTOS
     ControlPlace:
       type: object
       properties:
@@ -11296,6 +11540,60 @@ components:
       - round_label_hi
       - scheduled_at
       - status
+    EntryPhoto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        can_remove:
+          type: boolean
+        added_by:
+          type: string
+          description: Only for admins, else empty.
+        added_by_id:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - added_by
+      - added_by_id
+      - can_remove
+      - id
+    EntryPhotos:
+      type: object
+      properties:
+        game:
+          type: string
+        game_hi:
+          type: string
+        group:
+          type: string
+        group_hi:
+          type: string
+        entry_id:
+          type: string
+          format: uuid
+        why_not:
+          type: string
+          description: 'Empty when photos can be added: not_yet, event_over, no_photos_here,
+            you_are_stopped, your_limit, entry_full.'
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/EntryPhoto'
+        stopped:
+          type: boolean
+          description: 'Only for admins: no photos of this entry.'
+      required:
+      - entry_id
+      - game
+      - game_hi
+      - group
+      - group_hi
+      - photos
+      - stopped
+      - why_not
     EntryPlayer:
       type: object
       properties:
@@ -19488,6 +19786,22 @@ components:
       - group_hi
       - name
       - name_hi
+    PersonPhotos:
+      type: object
+      properties:
+        number:
+          type: string
+          description: The number of the person today.
+        is_admin:
+          type: boolean
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/EntryPhotos'
+      required:
+      - entries
+      - is_admin
+      - number
     PersonRight:
       type: object
       properties:
@@ -19530,6 +19844,211 @@ components:
         * `PREPARE` - Prepare
         * `LIVE` - Event days
         * `CORRECT` - Correct
+    PhotoAdd:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Made on the phone, so that a photo is never there twice.
+        entry:
+          type: string
+          format: uuid
+        photo:
+          type: string
+          format: uri
+      required:
+      - entry
+      - id
+      - photo
+    PhotoAdded:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+      required:
+      - id
+    PhotoChoice:
+      type: object
+      properties:
+        game:
+          type: string
+        game_hi:
+          type: string
+        group:
+          type: string
+        group_hi:
+          type: string
+        entry_id:
+          type: string
+          format: uuid
+        game_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        number:
+          type: string
+        photos:
+          type: integer
+      required:
+      - entry_id
+      - game
+      - game_hi
+      - game_id
+      - group
+      - group_hi
+      - name
+      - name_hi
+      - number
+      - photos
+    PhotoDecide:
+      type: object
+      properties:
+        decision:
+          $ref: '#/components/schemas/PhotoDecisionEnum'
+        entry:
+          type: string
+          format: uuid
+          description: 'For MOVE: where the photo belongs.'
+      required:
+      - decision
+    PhotoDecisionEnum:
+      enum:
+      - SHOW
+      - HIDE
+      - MOVE
+      type: string
+      description: |-
+        * `SHOW` - SHOW
+        * `HIDE` - HIDE
+        * `MOVE` - MOVE
+    PhotoDesk:
+      type: object
+      properties:
+        event_title:
+          type: string
+        event_title_hi:
+          type: string
+        stopped:
+          type: boolean
+        programmes:
+          type: array
+          items:
+            $ref: '#/components/schemas/PhotoDeskProgramme'
+        reported:
+          type: array
+          items:
+            $ref: '#/components/schemas/PhotoDeskRow'
+        hidden:
+          type: array
+          items:
+            $ref: '#/components/schemas/PhotoDeskRow'
+        people:
+          type: array
+          items:
+            $ref: '#/components/schemas/PhotoDeskName'
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/PhotoDeskName'
+      required:
+      - entries
+      - event_title
+      - event_title_hi
+      - hidden
+      - people
+      - programmes
+      - reported
+      - stopped
+    PhotoDeskName:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+      required:
+      - id
+      - name
+      - name_hi
+    PhotoDeskProgramme:
+      type: object
+      properties:
+        game:
+          type: string
+        game_hi:
+          type: string
+        group:
+          type: string
+        group_hi:
+          type: string
+        id:
+          type: string
+          format: uuid
+        stopped:
+          type: boolean
+        photos:
+          type: integer
+      required:
+      - game
+      - game_hi
+      - group
+      - group_hi
+      - id
+      - photos
+      - stopped
+    PhotoDeskRow:
+      type: object
+      properties:
+        game:
+          type: string
+        game_hi:
+          type: string
+        group:
+          type: string
+        group_hi:
+          type: string
+        id:
+          type: string
+          format: uuid
+        entry_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        added_by:
+          type: string
+        added_by_id:
+          type: string
+          format: uuid
+          nullable: true
+        is_shown:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - added_by
+      - added_by_id
+      - created_at
+      - entry_id
+      - game
+      - game_hi
+      - group
+      - group_hi
+      - id
+      - is_shown
+      - name
+      - name_hi
     PhotoEnum:
       enum:
       - NONE
@@ -19540,6 +20059,33 @@ components:
         * `NONE` - No photo
         * `MEMBERS` - Members only
         * `EVERYONE` - Everyone
+    PhotoStop:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/PhotoStopKindEnum'
+        target:
+          type: string
+          format: uuid
+          description: Not for EVENT.
+        'on':
+          type: boolean
+          description: 'True: nobody adds photos. False: allowed again.'
+      required:
+      - kind
+      - 'on'
+    PhotoStopKindEnum:
+      enum:
+      - EVENT
+      - PROGRAMME
+      - ENTRY
+      - PERSON
+      type: string
+      description: |-
+        * `EVENT` - EVENT
+        * `PROGRAMME` - PROGRAMME
+        * `ENTRY` - ENTRY
+        * `PERSON` - PERSON
     PlanClash:
       type: object
       properties:

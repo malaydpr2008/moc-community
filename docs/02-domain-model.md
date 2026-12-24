@@ -206,6 +206,7 @@ Created whenever an incoming offline mutation has `base_version < current_server
 | `BracketTemplate` | 012 | Bracket shapes as data (knockout, league, groups then knockout; places, 3rd place, round names) |
 | `Draw`, `DrawGroup`, `Match.draw` | 012 | A group's draw: placements, how filled (hand, seeding, lots), draft or locked |
 | `NewsPost`, `PunchLine` | 013 | News of an event: ready line, own heading and text, one private photo, state; and the ready lines in two languages |
+| `EntryPhoto`, `PhotoStop` | 064 | Public photos of the entries of stage programmes; and where, or by whom, none may be added |
 | `Album`, `Photo`, `AlbumVideo` | 014 | Gallery: albums with visibility, resized photos, YouTube links |
 | `SiteSettings` | 015 | One record: name, short name, tagline, logo, cover, about, contact |
 | `Festival.is_current`, `cover`, `short_name` | 015 | The current event (one at a time) and its mini-site header |

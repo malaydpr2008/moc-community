@@ -6,8 +6,6 @@ import {
   type BracketLockedError,
   type BracketTemplate,
   type BulkEntryResult,
-  type CallingQueueConfig,
-  type CallingQueueResponse,
   type CategoryFormatEnum,
   type CombineCategoriesResult,
   type DirectPodiumHeat,
@@ -21,7 +19,6 @@ import {
   type SetupResult,
   type DrawState,
   type DrawTemplateList,
-  type CategoryCulturalResults,
   type CategoryWinners,
   type CategoryDetail,
   type EventInfo,
@@ -35,9 +32,7 @@ import {
   type FollowState,
   type GameRanking,
   type HomePayload,
-  type JudgeScore,
   type LastingTeam,
-  type JudgeSheetResponse,
   type LiveFeed,
   type MatchLive,
   type MatchPublic,
@@ -50,10 +45,6 @@ import {
   type PaperworkDocTypeEnum,
   type PaperworkPackResponse,
   type PatchedDirectPodiumHeatUpdate,
-  type PerformanceEntry,
-  type PerformanceStageStatus,
-  type PerformanceStageStatusResponse,
-  type StageListFilled,
   type PushKey,
   type QuickPodiumPlaceInput,
   type QuickPodiumResponse,
@@ -593,96 +584,6 @@ export async function fetchWorkAssignments() {
   return apiFetch<WorkAssignmentsResponse>("/api/v1/work/assignments/");
 }
 
-// Slice 04: Cultural Lineup, Judge Rubric & Winner Publication APIs
-
-export async function fetchCategoryPerformances(categoryId: string) {
-  return apiFetch<PerformanceEntry[]>(`/api/v1/categories/${categoryId}/performances/`);
-}
-
-/** Puts everybody who is entered on the stage list, and returns the list. */
-export async function bringEntriesToStage(categoryId: string) {
-  return apiFetch<StageListFilled>(`/api/v1/categories/${categoryId}/calling-queue/`, {
-    method: "POST",
-  });
-}
-
-// --- Spec 030 US3: Locked Stage Calling Queue & Backstage Stepping ---------------------------
-
-export async function configureCategoryCallingQueue(
-  categoryId: string,
-  payload: CallingQueueConfig,
-) {
-  return apiFetch<CallingQueueResponse>(
-    `/api/v1/categories/${categoryId}/calling-queue/`,
-    {
-      method: "PUT",
-      body: JSON.stringify(payload),
-    },
-  );
-}
-
-export async function updatePerformanceStageStatus(
-  entryId: string,
-  payload: Partial<PerformanceStageStatus> & {
-    status: PerformanceStageStatus["status"];
-  },
-) {
-  return apiFetch<PerformanceStageStatusResponse>(
-    `/api/v1/performances/${entryId}/stage-status/`,
-    {
-      method: "POST",
-      body: JSON.stringify(payload),
-    },
-  );
-}
-
-export async function fetchCategoryJudgeSheet(categoryId: string) {
-  return apiFetch<JudgeSheetResponse>(`/api/v1/categories/${categoryId}/judge-sheet/`);
-}
-
-export async function upsertJudgeScoreApi(
-  entryId: string,
-  payload: {
-    id?: string;
-    criterion_scores: Record<string, number>;
-    comment?: string;
-    is_submitted: boolean;
-  },
-) {
-  return apiFetch<JudgeScore>(`/api/v1/performances/${entryId}/judge-score/`, {
-    method: "PUT",
-    body: JSON.stringify(payload),
-  });
-}
-
-export async function fetchCategoryCulturalResults(categoryId: string) {
-  return apiFetch<CategoryCulturalResults>(`/api/v1/categories/${categoryId}/cultural-results/`);
-}
-
-export async function publishCategoryWinnersApi(
-  categoryId: string,
-  rankings: Array<{
-    entry_id: string;
-    final_rank?: number | null;
-    award_label?: string;
-    remarks?: string;
-  }>,
-) {
-  return apiFetch<CategoryCulturalResults>(`/api/v1/categories/${categoryId}/publish-winners/`, {
-    method: "POST",
-    body: JSON.stringify({ rankings }),
-  });
-}
-
-export async function unpublishCategoryWinnersApi(categoryId: string) {
-  return apiFetch<{ winners_published: boolean }>(
-    `/api/v1/categories/${categoryId}/unpublish-winners/`,
-    {
-      method: "POST",
-    },
-  );
-}
-
 // Spec 015: the site layout's public reads and the current-event switch.
 
 export async function fetchHome() {
@@ -1163,7 +1064,6 @@ export interface PaperworkPackQuery {
   module_id?: string[];
   category_id?: string[];
   blank_count?: number;
-  judge_copies?: number;
 }
 
 export async function fetchFestivalPaperworkPack(
@@ -1183,7 +1083,6 @@ export async function fetchFestivalPaperworkPack(
     }
   }
   if (query.blank_count !== undefined) qs.set("blank_count", String(query.blank_count));
-  if (query.judge_copies !== undefined) qs.set("judge_copies", String(query.judge_copies));
   const tail = qs.toString() ? `?${qs.toString()}` : "";
   return apiFetch<PaperworkPackResponse>(
     `/api/v1/festivals/${encodeURIComponent(slug)}/paperwork-pack/${tail}`,

@@ -28,10 +28,8 @@ from events.models import (
 )
 from events.permissions import (
     can_edit_match,
-    can_enter_marks,
     can_enter_people,
     can_enter_places,
-    can_keep_stage,
     can_manage_festival,
     can_score_module,
 )
@@ -45,10 +43,6 @@ from events.services.brackets import (
 )
 from events.services.caps import ACTIVE_STATUSES, evaluate_member_combined_caps
 from events.services.casual import create_casual_match
-from events.services.cultural import (
-    WINNERS_PUBLISHED_LOCK_MESSAGE,
-    recompute_performance_score,
-)
 from events.services.final_lists import LOCKED, is_day_work, is_locked_for
 from events.services.innings import balls_held_by_other, decision_changed, lineups_of
 from events.services.live_guard import LiveGuardError, assert_activity_editable
@@ -59,7 +53,6 @@ from events.services.schedule import (
 )
 from events.services.templates import (
     validate_and_normalize_score_payload,
-    validate_criterion_scores,
 )
 from sync_engine.handlers import ForbiddenSyncError, InvalidSyncPayloadError
 
@@ -696,12 +689,6 @@ PERFORMANCE_UPDATE_FIELDS = {
     "remarks",
 }
 
-JUDGE_SCORE_UPDATE_FIELDS = {
-    "criterion_scores",
-    "comment",
-    "is_submitted",
-}
-
 
 class PerformanceEntrySyncHandler:
     entity_type = "PerformanceEntry"
@@ -760,19 +747,9 @@ class PerformanceEntrySyncHandler:
                 raise ForbiddenSyncError(exc.code) from exc
             return
 
-        # Spec 030: scoped Scorers may sync status-only backstage updates (incl. UP_NEXT);
-        # structural fields remain restricted to Festival Organizers / Admins.
-        is_manager = can_manage_festival(actor, instance.category.module.festival_id)
-        if not is_manager:
-            if not can_keep_stage(actor, instance.category.module):
-                raise ForbiddenSyncError(
-                    "Only Festival Organizers, Admins, or scoped Scorers can update stage status."
-                )
-            editable_keys = {k for k in payload.keys() if k in PERFORMANCE_UPDATE_FIELDS}
-            if editable_keys != {"status"}:
-                raise ForbiddenSyncError(
-                    "Scoped Scorers may only sync stage status updates on performance entries."
-                )
+        # Who is on stage has its own address now (spec 062, `services/stage.py`).
+        if not can_manage_festival(actor, instance.category.module.festival_id):
+            raise ForbiddenSyncError("Only site admins can change the list of a programme.")
         try:
             assert_activity_editable(
                 actor,
@@ -872,193 +849,21 @@ class PerformanceEntrySyncHandler:
 
 
 class JudgeScoreSyncHandler:
+    """Nothing is judged any more (spec 062). Marks that an older app still sends are refused, so
+    they stay on that phone; marks that were saved before stay in the database."""
+
     entity_type = "JudgeScore"
-    together = ({"criterion_scores", "comment", "is_submitted"},)
 
     def get_instance(self, entity_id: UUID) -> JudgeScore | None:
-        return (
-            JudgeScore.objects.select_related(
-                "entry__category__module__festival",
-                "judge_member",
-            )
-            .filter(pk=entity_id)
-            .first()
-        )
-
-    def resolve_instance(
-        self, entity_id: UUID, payload: dict[str, Any], actor: MemberProfile
-    ) -> JudgeScore | None:
-        """Resolve by pk or (entry_id, judge_member=actor) to prevent multi-device duplicates."""
-        existing = self.get_instance(entity_id)
-        if existing is not None:
-            return existing
-        entry_id = payload.get("entry_id")
-        if entry_id:
-            return (
-                JudgeScore.objects.select_related(
-                    "entry__category__module__festival",
-                    "judge_member",
-                )
-                .filter(entry_id=entry_id, judge_member=actor)
-                .first()
-            )
-        return None
+        return JudgeScore.objects.filter(pk=entity_id).first()
 
     def snapshot(self, instance: JudgeScore) -> dict[str, Any]:
-        return {
-            "entry_id": str(instance.entry_id),
-            "judge_member_id": str(instance.judge_member_id),
-            "criterion_scores": {k: float(v) for k, v in (instance.criterion_scores or {}).items()},
-            "total_score": float(instance.total_score),
-            "comment": instance.comment,
-            "is_submitted": instance.is_submitted,
-        }
+        return {"entry_id": str(instance.entry_id), "is_submitted": instance.is_submitted}
 
     def check_permission(
-        self,
-        actor: MemberProfile,
-        instance: JudgeScore | None,
-        payload: dict[str, Any],
+        self, actor: MemberProfile, instance: JudgeScore | None, payload: dict[str, Any]
     ) -> None:
-        # Strict Judge isolation: never allow forging another judge's ID
-        req_judge_id = payload.get("judge_member_id")
-        if req_judge_id and str(req_judge_id) != str(actor.id):
-            raise ForbiddenSyncError("Judges can only create or edit their own JudgeScore entries.")
-
-        if instance is None:
-            entry = (
-                PerformanceEntry.objects.select_related("category__module__festival")
-                .filter(pk=payload.get("entry_id"))
-                .first()
-            )
-            if entry is None:
-                return  # Caught as invalid in create_instance
-            if not can_enter_marks(actor, entry.category.module):
-                raise ForbiddenSyncError("You are not assigned as a Judge for this module.")
-            try:
-                assert_activity_editable(
-                    actor,
-                    entry.category.module,
-                    override_not_live=bool(payload.get("override_not_live", False)),
-                    action_label="sync.judge_score.create",
-                )
-            except LiveGuardError as exc:
-                raise ForbiddenSyncError(exc.code) from exc
-            return
-
-        if instance.judge_member_id != actor.id:
-            raise ForbiddenSyncError("Judges can only view and edit their own JudgeScore entries.")
-        if not can_enter_marks(actor, instance.entry.category.module):
-            raise ForbiddenSyncError("You are not assigned as a Judge for this module.")
-        try:
-            assert_activity_editable(
-                actor,
-                instance.entry.category.module,
-                override_not_live=bool(payload.get("override_not_live", False)),
-                action_label="sync.judge_score.update",
-            )
-        except LiveGuardError as exc:
-            raise ForbiddenSyncError(exc.code) from exc
-
-    def validate_fields(
-        self, fields: dict[str, Any], *, is_create_guest: bool = False
-    ) -> dict[str, Any]:
-        cleaned: dict[str, Any] = {}
-        for key, value in fields.items():
-            if key not in JUDGE_SCORE_UPDATE_FIELDS:
-                continue
-            if key == "criterion_scores":
-                if not isinstance(value, dict):
-                    raise InvalidSyncPayloadError("criterion_scores must be a JSON object.")
-                cleaned[key] = value
-            elif key == "comment":
-                cleaned[key] = str(value or "").strip()[:1000]
-            elif key == "is_submitted":
-                cleaned[key] = bool(value)
-        return cleaned
-
-    def create_instance(
-        self,
-        entity_id: UUID,
-        payload: dict[str, Any],
-        field_timestamps: dict[str, str],
-        actor: MemberProfile | None = None,
-    ) -> JudgeScore:
-        if actor is None:
-            raise InvalidSyncPayloadError("Authenticated actor is required.")
-        entry = (
-            PerformanceEntry.objects.select_related("category__module__festival")
-            .filter(pk=payload.get("entry_id"))
-            .first()
-        )
-        if entry is None:
-            raise InvalidSyncPayloadError("Target PerformanceEntry not found.")
-
-        module = entry.category.module
-        if module.template_type != ActivityModule.TemplateType.JUDGE_RUBRIC:
-            raise InvalidSyncPayloadError("This module does not use Judge Rubric scoring.")
-        if entry.category.winners_published:
-            raise InvalidSyncPayloadError(WINNERS_PUBLISHED_LOCK_MESSAGE)
-
-        cleaned = self.validate_fields(payload)
-        is_submitted = cleaned.get("is_submitted", False)
-        try:
-            validated_scores, total_score = validate_criterion_scores(
-                template_config=module.template_config,
-                criterion_scores=cleaned.get("criterion_scores", {}),
-                is_submitted=is_submitted,
-            )
-        except DjangoValidationError as exc:
-            raise InvalidSyncPayloadError(exc.messages[0]) from exc
-
-        score = JudgeScore.objects.create(
-            id=entity_id,
-            entry=entry,
-            judge_member=actor,
-            criterion_scores=validated_scores,
-            total_score=total_score,
-            comment=cleaned.get("comment", ""),
-            is_submitted=is_submitted,
-            version=1,
-            field_updated_at=dict(field_timestamps),
-        )
-        recompute_performance_score(entry)
-        return score
-
-    def apply_fields(
-        self,
-        instance: JudgeScore,
-        fields: dict[str, Any],
-        timestamps: dict[str, str],
-    ) -> JudgeScore:
-        module = instance.entry.category.module
-        if module.template_type != ActivityModule.TemplateType.JUDGE_RUBRIC:
-            raise InvalidSyncPayloadError("This module does not use Judge Rubric scoring.")
-        if instance.entry.category.winners_published:
-            raise InvalidSyncPayloadError(WINNERS_PUBLISHED_LOCK_MESSAGE)
-
-        cleaned = self.validate_fields(fields)
-        raw_scores = cleaned.get("criterion_scores", instance.criterion_scores)
-        is_submitted = cleaned.get("is_submitted", instance.is_submitted)
-        try:
-            validated_scores, total_score = validate_criterion_scores(
-                template_config=module.template_config,
-                criterion_scores=raw_scores,
-                is_submitted=is_submitted,
-            )
-        except DjangoValidationError as exc:
-            raise InvalidSyncPayloadError(exc.messages[0]) from exc
-
-        instance.criterion_scores = validated_scores
-        instance.total_score = total_score
-        instance.is_submitted = is_submitted
-        if "comment" in cleaned:
-            instance.comment = cleaned["comment"]
-        instance.version += 1
-        instance.field_updated_at = timestamps
-        instance.save()
-        recompute_performance_score(instance.entry)
-        return instance
+        raise ForbiddenSyncError("no_marks_any_more")
 
 
 class RegistrationRequestSyncHandler:

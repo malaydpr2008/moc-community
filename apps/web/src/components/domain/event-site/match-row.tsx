@@ -9,6 +9,7 @@ import { Link } from "@/i18n/routing";
 import { timeInWords } from "@/lib/events/event-home";
 import type { MatchRow } from "@/lib/events/find-match";
 import { dayLabel } from "@/lib/live";
+import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
 /** "21-15" must not break between its two numbers. */
@@ -21,7 +22,7 @@ export interface RowJob {
   strong: boolean;
 }
 
-/** One match, race or performance of the schedule: when, who, what, where and how it ended (spec 057). */
+/** One match, race or stage programme of the schedule: when, who, what, where and how it ended (spec 057). */
 export const Row = React.memo(function Row({
   row,
   slug,
@@ -40,7 +41,13 @@ export const Row = React.memo(function Row({
   const locale = useLocale();
   const upcoming = row.state === "upcoming";
   const nobody = row.names.every((n) => !n);
-  const names = row.kind === "match" && !nobody ? row.names.map((n) => n || t("notKnown")) : row.names.filter(Boolean);
+  const drawn = row.from.some(Boolean);
+  const comesFrom = (i: number) => {
+    const from = row.from[i];
+    if (!from) return t("notKnown");
+    return t(from.who, { round: [pickField(locale, from, "round"), from.number || ""].filter(Boolean).join(" ") });
+  };
+  const names = row.kind === "match" && (!nobody || drawn) ? row.names.map((n, i) => n || comesFrom(i)) : row.names.filter(Boolean);
   const what = [row.game, row.group, row.round].filter(Boolean);
   // Without names the game itself is the headline.
   const title = names.length ? names : what.splice(0, 1);
@@ -65,7 +72,12 @@ export const Row = React.memo(function Row({
             {name}
           </strong>
         ))}
-        {row.kind === "match" && nobody && <span className="block">{t("sidesNotKnown")}</span>}
+        {row.onStage && (
+          <span className="block">
+            {t("onStage")} <strong>{row.onStage}</strong>
+          </span>
+        )}
+        {row.kind === "match" && nobody && !drawn && <span className="block">{t("sidesNotKnown")}</span>}
         {what.length > 0 && <span className="block text-muted-foreground">{what.join(", ")}</span>}
         {row.place && <span className="block text-muted-foreground">{row.place}</span>}
         {result && <span className="block font-bold text-emerald-800 dark:text-emerald-300">{result}</span>}

@@ -151,8 +151,7 @@ export function TodayPage() {
   if (!festival) return null;
 
   const names = (list: readonly string[]) => list.slice(0, 5).join(", ") + (list.length > 5 ? " …" : "");
-  const undrawn = gamesWithoutDraw(groups.filter((g) => !g.stage));
-  const unordered = gamesWithoutDraw(groups.filter((g) => g.stage));
+  const undrawn = gamesWithoutDraw(groups);
   const gameNames = (found: typeof undrawn) => names(found.map((x) => pickField(locale, x.groups[0], "module_name")));
   const gamePage = (found: typeof undrawn) =>
     found.length === 1 ? gameHref(slug, found[0]!.slug, "draw", found[0]!.groups[0]?.id) : deskHref(slug, "games", { show: "noDraw" });
@@ -187,9 +186,6 @@ export function TodayPage() {
       : []),
     ...(undrawn.length
       ? [{ key: "draws", href: gamePage(undrawn), n: undrawn.length, title: t("noDraw", { count: undrawn.length }), sub: gameNames(undrawn) }]
-      : []),
-    ...(unordered.length
-      ? [{ key: "orders", href: gamePage(unordered), n: unordered.length, title: t("noOrder", { count: unordered.length }), sub: gameNames(unordered) }]
       : []),
     ...(board?.no_time
       ? [{ key: "times", href: `/work/events/${slug}/plan`, n: board.no_time, title: t("noTime", { count: board.no_time }), sub: t("noTimeSub") }]

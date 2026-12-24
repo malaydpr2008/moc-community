@@ -21,6 +21,8 @@ Tap = ControlAction.Kind
 FINISHED = (Match.Status.COMPLETED, Match.Status.WALKOVER)
 # Notes of a finish that the phone puts into words. Everything else is what a person typed.
 LATER, WALKOVER, NO_SCORE = "LATER", "WALKOVER", "NO_SCORE"
+# Spec 063: a site admin changed an earlier result. This match is played again, or has other names.
+AGAIN, NAMES = "AGAIN", "NAMES"
 
 
 def add(

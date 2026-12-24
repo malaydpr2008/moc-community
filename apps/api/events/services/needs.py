@@ -23,7 +23,6 @@ from events.models import (
     VolunteerRequest,
 )
 from events.services import other_results, push
-from events.services.control_board import places_of
 from events.services.current import phase_of
 
 Area = RoleAssignment.Area
@@ -38,7 +37,6 @@ AREAS = {
     "VOLUNTEERS": Area.PEOPLE,
     "GROUPS": Area.GAMES,
     "RESULTS": Area.GAMES,
-    "WINNERS": Area.STAGE,
     "NEWS": Area.STAGE,
 }
 
@@ -46,7 +44,6 @@ TEXTS: dict[str, dict[str, str]] = {
     "en": {
         "GROUPS": "All group matches are done: {what}",
         "RESULTS": "Two different results: {what}",
-        "WINNERS": "The winners can be posted: {what}",
         "NEWS": "News waits for an OK",
         "VOLUNTEERS": "People want to help",
         "many": "{count} things need you",
@@ -55,7 +52,6 @@ TEXTS: dict[str, dict[str, str]] = {
     "hi": {
         "GROUPS": "ग्रुप के सभी मैच हो गए: {what}",
         "RESULTS": "दो अलग परिणाम: {what}",
-        "WINNERS": "विजेता प्रकाशित कर सकते हैं: {what}",
         "NEWS": "समाचार मंज़ूरी के इंतज़ार में है",
         "VOLUNTEERS": "लोग सेवा देना चाहते हैं",
         "many": "{count} काम आपका इंतज़ार कर रहे हैं",
@@ -79,16 +75,6 @@ def _need(kind: str, key: Any, since: datetime, **more: Any) -> dict[str, Any]:
         "results": [],
         **more,
     }
-
-
-def _what(place: dict[str, Any], item: dict[str, Any] | None) -> tuple[str, str]:
-    def line(suffix: str) -> str:
-        game = place[f"module_name{suffix}"] or place["module_name"] or place["module_name_hi"]
-        spot = place[f"name{suffix}"] or place["name"]
-        sides = " – ".join(s for s in (item["side_a"], item["side_b"]) if s) if item else ""
-        return ", ".join(p for p in (game, spot, sides) if p)
-
-    return line(""), line("_hi")
 
 
 def needs_of(festival: Festival, now: datetime | None = None) -> list[dict[str, Any]]:
@@ -116,23 +102,6 @@ def needs_of(festival: Festival, now: datetime | None = None) -> list[dict[str, 
     if phase_of(festival) != "during":
         return out
 
-    places, _ = places_of(festival)
-    for place in places:
-        more = {"place": place["key"], "module_id": place["module_id"]}
-        if place["winners_ready"]:
-            what, what_hi = _what(place, None)
-            since = _first_seen(f"WINNERS:{place['key']}", now)
-            out.append(
-                _need(
-                    "WINNERS",
-                    place["key"],
-                    since,
-                    **more,
-                    item_id=place["category_id"],
-                    what=what,
-                    what_hi=what_hi,
-                )
-            )
     out += _groups_done(festival, now)
     return out
 

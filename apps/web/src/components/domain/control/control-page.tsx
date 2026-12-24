@@ -7,6 +7,7 @@ import * as React from "react";
 import { AccessPanel } from "@/components/domain/alerts/access-panel";
 import { useAuth } from "@/components/domain/auth-provider";
 import { CARD, Choice, H2, Head, ItemActions, NeedCard, PlaceCard, ReadyPart, Said, SOFT, Tag, useNames } from "@/components/domain/control/bits";
+import { ChangeView } from "@/components/domain/control/change-view";
 import { EarlyView } from "@/components/domain/control/early-view";
 import { LateView } from "@/components/domain/control/late-view";
 import { MissingView, PickMatch, PlacesView } from "@/components/domain/control/match-views";
@@ -27,13 +28,13 @@ import { placeOf } from "@/lib/control-matches";
 import { daysUntil, findItem, mayFinish, needsFor, startsSoon, type NeedTab } from "@/lib/control";
 import { todayIso } from "@/lib/events/dates";
 import { bigDate } from "@/lib/events/event-home";
+import { stageHref } from "@/lib/events/stage";
 import { pickField } from "@/lib/pick";
-import { mayAnnounce } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
 
 /** These pages also show matches that are over, or not among the next ones of their place. */
-const ALL_MATCHES = ["matches", "match", "missing", "scorer", "code"];
+const ALL_MATCHES = ["matches", "match", "missing", "scorer", "code", "change"];
 
 /** One page for everything that happens at the event (spec 046), for the owner, the event admins
  * and helpers with a task. Each sees only what they may do. */
@@ -72,9 +73,14 @@ export function ControlPage({ slug }: { slug: string }) {
       void control.reload();
     });
   const leads = rights.manages || rights.phase !== "";
-  // Somebody with one match has its buttons on the card and needs no others.
-  const manyMatches = mayAnnounce(session.profile?.roles, leads);
-  const act: ItemDo = { ...taps, soon: manyMatches ? taps.soon : undefined, myself: rights.people ? myself : undefined };
+  // A scorer has the buttons of the one match on its card and needs no others.
+  const act: ItemDo = {
+    ...taps,
+    soon: leads ? taps.soon : undefined,
+    myself: rights.people ? myself : undefined,
+    change: rights.manages ? (item) => view.open(`change/${item.id}`) : undefined,
+    stage: (item) => stageHref(slug, item.id),
+  };
   const before = board.event_phase === "before";
   const listed = control.matches?.matches.find((m) => m.id === view.id);
   const found = !view.id
@@ -105,6 +111,32 @@ export function ControlPage({ slug }: { slug: string }) {
           {said}
         </MatchesView>
       );
+    }
+    if (view.name === "change" && rights.manages) {
+      if (!control.matches && !control.problem) {
+        return (
+          <div className="space-y-4">
+            <Head title={t("changeResult.title")} onBack={view.close} />
+            <LoadingBox className="h-72 rounded-xl bg-secondary" />
+          </div>
+        );
+      }
+      if (listed?.status === "DONE" && control.matches) {
+        return (
+          <ChangeView
+            key={listed.id}
+            slug={slug}
+            match={listed}
+            games={control.matches.games}
+            onBack={() => view.swap("matches")}
+            onSaved={(text) => {
+              setLast({ id: null, text, what: "" });
+              void control.reload();
+              view.swap("matches");
+            }}
+          />
+        );
+      }
     }
     if (view.name === "early") {
       return <EarlyView board={board} now={now} onBack={view.close} onStart={start} />;
@@ -246,7 +278,6 @@ export function ControlPage({ slug }: { slug: string }) {
   }
 
   // The job of a volunteer ends with the result; the score page is not theirs any more.
-  const has = (role_: string) => (session.profile?.roles ?? []).some((r) => r.role === role_);
   const confirmed = board.actions.some((a) => (a.kind === "RESULT" || a.kind === "PODIUM") && !a.undone);
   const waiting = needsFor(board, "all");
   const mine = needsFor(board, "mine");
@@ -254,7 +285,7 @@ export function ControlPage({ slug }: { slug: string }) {
   const needs = shownTab === "mine" ? mine : waiting;
   // Matches are the area "Games"; the others see them under "All".
   const soon =
-    rights.start && !before && manyMatches && shownTab !== "places" && (shownTab === "all" || rights.area === "GAMES")
+    rights.start && !before && leads && shownTab !== "places" && (shownTab === "all" || rights.area === "GAMES")
       ? startsSoon(board, now, rights.people)
       : [];
   const days = daysUntil(board.start_date, todayIso());
@@ -330,15 +361,13 @@ export function ControlPage({ slug }: { slug: string }) {
       {shownTab === "places" ? (
         <ul className="grid gap-3 sm:grid-cols-2">
           {places.map((p) => (
-            <PlaceCard key={p.key} slug={slug} place={p} may={rights.start} orders={leads || has("STAGE")} posts={manyMatches} act={act} />
+            <PlaceCard key={p.key} place={p} may={rights.start} leads={leads} act={act} />
           ))}
           {places.length === 0 && (leads ? <li className={SOFT}>{t("noPlaces")}</li> : <li className={cn(SOFT, "space-y-3 sm:col-span-2")}>
-            <p className="font-heading text-xl font-bold">{t(has("STAGE") ? "noStage" : confirmed ? "scorer.done" : "scorer.noMatch")}</p>
-            {!has("STAGE") && (
-              <Link href={board.practice ? `/events/${slug}/volunteer` : `/events/${slug}/schedule?scorer=free`} className={cn(BUTTON, LINE, "w-full")}>
-                {t("scorer.moreMatches")}
-              </Link>
-            )}
+            <p className="font-heading text-xl font-bold">{t(confirmed ? "scorer.done" : "scorer.noMatch")}</p>
+            <Link href={board.practice ? `/events/${slug}/volunteer` : `/events/${slug}/schedule?scorer=free`} className={cn(BUTTON, LINE, "w-full")}>
+              {t("scorer.moreMatches")}
+            </Link>
           </li>)}
         </ul>
       ) : needs.length > 0 ? (
@@ -390,8 +419,8 @@ export function ControlPage({ slug }: { slug: string }) {
       )}
 
       <nav aria-label={t("more")} className="grid grid-cols-2 gap-2">
-        {rights.start && !before && manyMatches && link("early", t("startEarly"), <Play className={icon} aria-hidden="true" />, true)}
-        {rights.start && !before && manyMatches && link("missing", t("playerMissing"), <UsersRound className={icon} aria-hidden="true" />, true)}
+        {rights.start && !before && leads && link("early", t("startEarly"), <Play className={icon} aria-hidden="true" />, true)}
+        {rights.start && !before && leads && link("missing", t("playerMissing"), <UsersRound className={icon} aria-hidden="true" />, true)}
         {rights.people &&
           board.scoring.waiting > 0 &&
           (board.practice

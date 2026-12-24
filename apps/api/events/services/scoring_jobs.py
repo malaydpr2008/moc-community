@@ -1,7 +1,8 @@
 """Spec 055: scoring one match is a job for one person, and it ends with the result (ADR 0019).
 
-A job is a role for one match (or for the result list of a race). The database allows one open job
-for each of them, so when two admins tap together the first counts and the second learns who has it.
+A job is a role for one match, for the result list of a race, or for a stage programme (spec 062).
+The database allows one open job for each of them, so when two admins tap together the first counts
+and the second learns who has it.
 """
 
 from __future__ import annotations
@@ -46,6 +47,7 @@ from events.services.control_board import (
 Role = RoleAssignment.Role
 OVER = (Match.Status.COMPLETED, Match.Status.WALKOVER, Match.Status.CANCELLED)
 CLOSE = timedelta(minutes=30)  # Two matches that begin this close together are at the same time.
+SCORED = ("MATCH", "RACE", "PROGRAMME")  # What a volunteer can have as a job.
 UNDO_FOR = timedelta(minutes=2)
 # "Starts soon" looks for a scorer this long, also when the match went live meanwhile.
 LOOKS_FOR = timedelta(hours=1)
@@ -143,7 +145,7 @@ def _named(festival: Festival) -> dict[str, dict[str, Any]]:
             "game_hi": p["module_name_hi"],
             "group": i["group_name"],
             "group_hi": i["group_name_hi"],
-            "side_a": i["side_a"],
+            "side_a": i["side_a"] if i["kind"] == "MATCH" else "",
             "side_b": i["side_b"],
             "planned_at": i["planned_at"],
         }
@@ -262,16 +264,26 @@ def _target(festival: Festival, item_id: UUID) -> Match | EventCategory:
         if match.status in OVER:
             raise JobError("already_done")
         return match
-    race = (
+    group = (
         EventCategory.objects.select_related("module")
-        .filter(pk=item_id, module__festival=festival, format=EventCategory.Format.DIRECT_PODIUM)
+        .filter(pk=item_id, module__festival=festival)
         .first()
     )
-    if race is None:
+    if group is None or not has_scorer(group):
         raise JobError("not_found", 404)
-    if race.winners_published:
+    if is_over(group):
         raise JobError("already_done")
-    return race
+    return group
+
+
+def has_scorer(group: EventCategory) -> bool:
+    """A race or a stage programme. Other groups are scored match by match."""
+    return group.format == EventCategory.Format.DIRECT_PODIUM or group.is_stage
+
+
+def is_over(group: EventCategory) -> bool:
+    """A race ends with its places, a stage programme with a tap."""
+    return group.stage_over_at is not None if group.is_stage else group.winners_published
 
 
 def _label(item: Match | EventCategory) -> str:
@@ -341,7 +353,7 @@ def _open_items(festival: Festival) -> list[tuple[dict[str, Any], dict[str, Any]
         (place, item)
         for place in places
         for item in place["items"]
-        if item["kind"] in ("MATCH", "RACE") and item["sides_known"]
+        if item["kind"] in SCORED and item["sides_known"]
     ]
 
 
@@ -577,19 +589,17 @@ def ask(
 
 
 def item_event(item_id: UUID) -> Festival | None:
-    """The event of a match or race, for the code of a match: it knows nothing else."""
-    return (
-        Festival.objects.filter(is_casual_bucket=False)
-        .filter(
-            Q(modules__categories__matches=item_id)
-            | Q(
-                modules__categories=item_id,
-                modules__categories__format=EventCategory.Format.DIRECT_PODIUM,
-            )
-        )
-        .distinct()
-        .first()
+    """The event of a match, race or programme, for the code of a match: it knows nothing else."""
+    match = Match.objects.select_related("category__module__festival").filter(pk=item_id).first()
+    group = (
+        match.category
+        if match
+        else EventCategory.objects.select_related("module__festival").filter(pk=item_id).first()
     )
+    if group is None or not (match or has_scorer(group)):
+        return None
+    festival = group.module.festival
+    return None if festival.is_casual_bucket else festival
 
 
 def by_code(festival: Festival, item_id: UUID, member: MemberProfile | None) -> dict[str, Any]:
@@ -599,7 +609,7 @@ def by_code(festival: Festival, item_id: UUID, member: MemberProfile | None) -> 
     module = match.category.module if match else race.module
     plan = planned_items(festival, timezone.now()).get(item_id)
     court = court_of(match, plan) if match else (race.name, race.name_hi)
-    over = match.status in OVER if match else race.winners_published
+    over = match.status in OVER if match else is_over(race)
     holder = holders([item_id]).get(str(item_id))
     if over:
         state = "OVER"
@@ -614,6 +624,7 @@ def by_code(festival: Festival, item_id: UUID, member: MemberProfile | None) -> 
         "event": festival.slug,
         "practice": festival.is_practice,
         "is_match": match is not None,
+        "is_stage": race is not None and race.is_stage,
         "game": module.name,
         "game_hi": module.name_hi or "",
         "place": court[0],
@@ -621,7 +632,9 @@ def by_code(festival: Festival, item_id: UUID, member: MemberProfile | None) -> 
         "side_a": match.side_a_name if match else "",
         "side_b": match.side_b_name if match else "",
         "planned_at": planned_start(match, plan) if match else (plan.start if plan else None),
-        "live": match is not None and match.status == Match.Status.IN_PROGRESS,
+        "live": match.status == Match.Status.IN_PROGRESS
+        if match
+        else race.stage_started_at is not None and not over,
         "state": state,
     }
 
@@ -757,11 +770,13 @@ def mine_and_free(festival: Festival, member: MemberProfile) -> dict[str, Any]:
         others = waiting.get(item["id"], [])
         return {
             "id": item["id"],
+            "kind": item["kind"],
             "game": place["module_name"],
             "game_hi": place["module_name_hi"],
             "place": place["name"],
             "place_hi": place["name_hi"],
-            "side_a": item["side_a"],
+            # On a stage it is whoever performs now, and that changes every few minutes.
+            "side_a": item["side_a"] if item["kind"] == "MATCH" else "",
             "side_b": item["side_b"],
             "planned_at": item["planned_at"],
             "live": item["status"] == "LIVE",
@@ -842,16 +857,16 @@ def _match_saved(sender: type[Match], instance: Match, created: bool, **_kwargs:
 def _race_saved(
     sender: type[EventCategory], instance: EventCategory, created: bool, **_kwargs: Any
 ) -> None:
-    if created or instance.format != EventCategory.Format.DIRECT_PODIUM:
+    if created or not has_scorer(instance):
         return
-    if instance.winners_published:
+    if is_over(instance):
         _finished(instance.pk, done=True)
     else:
         _reopen(instance.pk)
 
 
 def forget_gone(festival_id: UUID | None = None) -> None:
-    """Jobs for matches and races that do not exist any more."""
+    """Jobs for matches, races and programmes that do not exist any more."""
     rows = RoleAssignment.everything.filter(role=Role.MATCH_SCORER)
     if festival_id:
         rows = rows.filter(scope_festival_id=festival_id)

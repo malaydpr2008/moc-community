@@ -118,23 +118,6 @@ def paper_schedule(
             )
         )
 
-    with_session: set[UUID] = set()
-    for group in groups.values():
-        if group.calling_session_starts_at is None:
-            continue
-        with_session.add(group.module_id)
-        rows.append(
-            _row(
-                starts_at=group.calling_session_starts_at,
-                place=group.calling_stage_label or "",
-                place_hi=group.calling_stage_label_hi or "",
-                module_name=group.module.name,
-                module_name_hi=group.module.name_hi or "",
-                group_name=group.name,
-                group_name_hi=group.name_hi or "",
-            )
-        )
-
     allowed = set(module_ids)
     for track in tracks:
         module_id = track["activity_module_id"]
@@ -159,9 +142,9 @@ def paper_schedule(
                     title_hi=block["title_hi"],
                 )
             )
-        # A stage list is one line here; its order is on the stage calling sheet.
+        # Schedules of before spec 062 have a line for each performance. Here it is one line.
         on_stage = [b for b in others if b["performance_id"] is not None]
-        if (on_stage or not track["blocks"]) and module_id not in with_session:
+        if on_stage or not track["blocks"]:
             rows.append(
                 _row(
                     starts_at=on_stage[0]["projected_start_at"]

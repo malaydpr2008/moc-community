@@ -11,9 +11,9 @@ A single responsive Next.js application at `community.malayonlineclasses.in` ser
 
 | Aspect | Desktop / Laptop Web View (`≥ 1024px`) | Mobile Web & Installed PWA (`< 768px`) |
 |---|---|---|
-| **Navigation** | Top horizontal header bar + persistent left sidebar in the workspace | Compact top bar (Title + Sync Pill + Language Toggle) + sticky bottom tab bar (Home, Events, Score/Judge, Directory, Profile) |
+| **Navigation** | Top horizontal header bar + persistent left sidebar in the workspace | Compact top bar (Title + Sync Pill + Language Toggle) + sticky bottom tab bar (Home, Events, Score, Directory, Profile) |
 | **Brackets & Standings** | Full horizontal visual Knockout bracket tree + wide multi-column Round-Robin & Cricket tables | Swipeable round-by-round tabs (Round 1 → QF → SF → Final) + stacked match cards |
-| **Scoring & Judging** | Side-by-side match list + score editor panel; full matrix grid for Judge Rubrics | Focused full-screen touch-friendly scorecard (large `+` / `-` buttons for sets/points, slider/tap buttons for judge criteria) |
+| **Scoring** | Side-by-side match list + score editor panel | Focused full-screen touch-friendly scorecard (large `+` / `-` buttons for sets/points) |
 | **Admin & Conflict Review** | Wide data tables, side-by-side JSON/field diff viewer for `SyncConflict` resolution, bulk bracket generator | Quick status cards, walk-in registration, and basic conflict approval |
 | **Installability** | Standard web app (also installable as desktop PWA if desired) | Web App Manifest (`display: standalone`), home-screen icon, subtle "Install App" banner |
 
@@ -46,7 +46,7 @@ Follows the exact locale pattern of `malay-online-classes`:
 ### Workspace of admins and scorers (`/work`)
 - `/work` — **My Assignments & Sync Center:** Assigned games/events, offline cache toggle ("Download for Offline"), Sync Outbox status & manual "Sync Now" button.
 - `/work/score/[matchId]` — **Offline-Capable Game Scorer:** Adapts automatically to `SETS_POINTS`, `WIN_DRAW_LOSS`, `CRICKET_INNINGS`, or `GENERIC_SCORE`.
-- `/work/judge/[categoryId]` — **Marks of the judges:** an event admin or Admin copies them from paper, for Singing, Poetry, Speech, etc., with auto-calculated totals and submit toggle.
+- `/work/events/[slug]/stage/[categoryId]` — **Who is on stage:** the scorer of a stage programme or an admin starts it, taps who is on stage, and ends it (062). It replaced the pages for marks and for the order.
 - `/work/festivals` — **Admin Festival & Module Builder:** Create festivals, add/configure game or cultural modules (including custom new games), manage categories, generate Knockout/Round-Robin brackets.
 - `/work/members` — **Admin Member & Guest Manager:** View all members (including private fields), create Guest/Offline profiles, generate/merge claim codes.
 - `/work/conflicts` — **Admin Sync Conflict Review Log:** Side-by-side comparison and resolution of offline edit conflicts.

@@ -16,7 +16,6 @@ export type PaperworkDocType =
   | "all"
   | "brackets"
   | "scorecards"
-  | "rubrics"
   | "heats"
   | "stage_queue"
   | "innings";
@@ -130,12 +129,6 @@ export interface PaperworkCategory {
   entry_type: string;
   format: string;
   draw_state?: string | null;
-  calling_queue_locked?: boolean;
-  calling_session_starts_at?: string | null;
-  /** Staff-only planning duration shown strictly on printed Anchor Cue Sheets. */
-  calling_slot_duration_minutes?: number | null;
-  calling_stage_label?: string | null;
-  calling_stage_label_hi?: string | null;
   playing?: number | null;
   squad_max?: number | null;
   participants: PaperworkParticipant[];
@@ -161,16 +154,7 @@ export interface PaperworkPackData {
   generated_at: string;
   doc_type: PaperworkDocType;
   blank_count: number;
-  judge_copies: number;
   modules: PaperworkModule[];
-}
-
-export interface PaperworkRubricCriterion {
-  key: string;
-  label: string;
-  label_hi?: string;
-  max_score: number;
-  weight?: number;
 }
 
 export const PAPERWORK_PRINT_EXACT_STYLE = {
@@ -276,48 +260,6 @@ export function formatPaperworkDateTime(
  */
 export function pl(lang: PaperworkLang, en: string, hi: string): string {
   return paperworkText(lang, en, hi);
-}
-
-/**
- * Safely parse rubric criteria from `module.template_config.criteria`.
- */
-export function extractRubricCriteria(
-  templateConfig: Record<string, unknown> | null | undefined,
-): PaperworkRubricCriterion[] {
-  const raw = templateConfig?.criteria;
-  if (Array.isArray(raw) && raw.length > 0) {
-    const parsed: PaperworkRubricCriterion[] = [];
-    raw.forEach((item, index) => {
-      if (!item || typeof item !== "object") return;
-      const obj = item as Record<string, unknown>;
-      const label = String(obj.label ?? obj.name ?? `Criterion ${index + 1}`).trim();
-      const labelHi =
-        typeof obj.label_hi === "string"
-          ? obj.label_hi.trim()
-          : typeof obj.name_hi === "string"
-            ? obj.name_hi.trim()
-            : undefined;
-      const maxNum = Number(obj.max_score ?? obj.max ?? 10);
-      const weightNum = Number(obj.weight ?? 1);
-      parsed.push({
-        key: String(obj.key ?? `c_${index + 1}`),
-        label: label || `Criterion ${index + 1}`,
-        ...(labelHi ? { label_hi: labelHi } : {}),
-        max_score: Number.isFinite(maxNum) && maxNum > 0 ? maxNum : 10,
-        weight: Number.isFinite(weightNum) && weightNum > 0 ? weightNum : 1,
-      });
-    });
-    if (parsed.length > 0) return parsed;
-  }
-  return [
-    {
-      key: "overall",
-      label: "Overall Score",
-      label_hi: "कुल अंक",
-      max_score: 10,
-      weight: 1,
-    },
-  ];
 }
 
 /**
@@ -453,24 +395,6 @@ export function validatePodiumPlaces(
 export function clampBlankCount(raw: number): number {
   if (!Number.isFinite(raw)) return 0;
   return Math.min(50, Math.max(0, Math.floor(raw)));
-}
-
-/** Clamp Judge Rubric copy count to the contract bounds (1..10). */
-export function clampJudgeCopies(raw: number): number {
-  if (!Number.isFinite(raw)) return 1;
-  return Math.min(10, Math.max(1, Math.floor(raw)));
-}
-
-/** Build ordered Judge 1..N pagination descriptors for print sheets. */
-export function buildJudgeCopyPages(rawCopies: number): Array<{
-  judgeNumber: number;
-  totalCopies: number;
-}> {
-  const totalCopies = clampJudgeCopies(rawCopies);
-  return Array.from({ length: totalCopies }, (_, i) => ({
-    judgeNumber: i + 1,
-    totalCopies,
-  }));
 }
 
 /** Deduplicate UUID/ID string arrays preserving first-seen order (used by outbox/heats). */

@@ -400,6 +400,8 @@ def _reset_setup(festival: Festival) -> None:
         winners_published_at=None,
         calling_queue_locked=False,
         calling_queue_locked_at=None,
+        stage_started_at=None,
+        stage_over_at=None,
         calling_session_starts_at=None,
         updated_at=now,
     )

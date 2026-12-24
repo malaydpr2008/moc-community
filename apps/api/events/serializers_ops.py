@@ -184,6 +184,9 @@ class ScheduleBlockSerializer(serializers.Serializer):
     category_id = serializers.UUIDField(allow_null=True)
     match_id = serializers.UUIDField(allow_null=True)
     performance_id = serializers.UUIDField(allow_null=True)
+    on_stage = serializers.CharField(
+        allow_blank=True, help_text="Who is on stage now, in the line of a stage programme."
+    )
     order_index = serializers.IntegerField()
     title = serializers.CharField(allow_blank=True)
     title_hi = serializers.CharField(allow_blank=True)

@@ -28,8 +28,6 @@ from events.permissions import (
     can_score_module,
     event_admin_phase,
     is_global_admin,
-    stage_modules,
-    startable_modules,
 )
 from events.serializers_admins import (
     CallPlayerSerializer,
@@ -44,11 +42,14 @@ from events.serializers_admins import (
     StopEventAdminsSerializer,
 )
 from events.serializers_control import (
+    ChangedResultSerializer,
+    ChangeResultSerializer,
     ControlBoardSerializer,
     ControlCountSerializer,
     ControlMatchesSerializer,
 )
 from events.services import (
+    change_result,
     event_admins,
     match_day,
     match_steps,
@@ -109,27 +110,16 @@ def needs_count(festival: Festival, member: MemberProfile, now: datetime) -> int
     """What needs this person now; None for people without any work here. Only event admins are
     asked for something (spec 057: nobody is asked because of the time)."""
     if not _leads(festival, member):
-        works = _games_of(member, festival) or scoring_jobs.items_of(member, festival)
-        return 0 if works else None
+        return 0 if scoring_jobs.items_of(member, festival) else None
     area = _area(festival, member)
     return sum(1 for n in needs_of(festival, now) if not area or n["area"] == area)
 
 
-def _games_of(member: MemberProfile, festival: Festival) -> set[str]:
-    """Games this person starts matches of, and games whose stage list they keep."""
-    found = startable_modules(member, festival) | stage_modules(member, festival)
-    return {str(pk) for pk in found}
-
-
-def _only_mine(
-    places: list[dict[str, Any]], mine: set[str], jobs: set[str]
-) -> list[dict[str, Any]]:
-    """Whole games for those who have them, else only the matches that are this person's job."""
+def _only_mine(places: list[dict[str, Any]], jobs: set[str]) -> list[dict[str, Any]]:
+    """Only the matches, races and programmes that are this person's job."""
     out = []
     for place in places:
-        if place["module_id"] in mine:
-            out.append(place)
-        elif items := [i for i in place["items"] if i["id"] in jobs]:
+        if items := [i for i in place["items"] if i["id"] in jobs]:
             out.append({**place, "items": items, "left": len(items), "done": 0})
     return out
 
@@ -148,7 +138,7 @@ def _with_scorers(
         for game in ActivityModule.objects.filter(pk__in=shown)
         if can_score_module(member, game)
     }
-    ids = [i["id"] for p in places for i in p["items"] if i["kind"] in ("MATCH", "RACE")]
+    ids = [i["id"] for p in places for i in p["items"] if i["kind"] in scoring_jobs.SCORED]
     taken = scoring_jobs.holders(ids) if leads else {}
     waiting = scoring_jobs.asked(festival) if leads else {}
     # Names of who moved a match are for the event admins and the owner only (spec 057 FR-014).
@@ -170,8 +160,7 @@ def _with_scorers(
                     "last": match_steps.last_of(steps.get(UUID(i["id"]), [])),
                     "may_count": i["kind"] == "MATCH"
                     and (p["module_id"] in counts or i["id"] in jobs),
-                    # A volunteer who starts matches enters no results (ADR 0021).
-                    "may_finish": i["kind"] not in ("MATCH", "RACE") or leads or i["id"] in jobs,
+                    "may_finish": leads or i["id"] in jobs,
                 }
                 for i in p["items"]
             ],
@@ -192,9 +181,8 @@ def board(festival: Festival, member: MemberProfile) -> dict[str, Any] | None:
     manages = can_manage_festival(member, festival.pk)
     phase = event_admin_phase(member, festival.pk)
     leads = manages or bool(phase)
-    mine = _games_of(member, festival)
     jobs = scoring_jobs.items_of(member, festival)
-    if not (leads or mine or jobs or scoring_jobs.had_any(member, festival)):
+    if not (leads or jobs or scoring_jobs.had_any(member, festival)):
         return None  # Whoever scored a match keeps an empty page, with Undo and a thank you.
     now = timezone.now()
     days = event_days(festival)
@@ -203,7 +191,7 @@ def board(festival: Festival, member: MemberProfile) -> dict[str, Any] | None:
     waiting = needs_of(festival, now) if leads else []
     actions = ControlAction.objects.filter(festival=festival).select_related("made_by")
     if not leads:
-        places = _only_mine(places, mine, jobs)
+        places = _only_mine(places, jobs)
         actions = actions.filter(made_by=member)
     places = _with_scorers(festival, member, places, leads, jobs)
     return {
@@ -219,7 +207,7 @@ def board(festival: Festival, member: MemberProfile) -> dict[str, Any] | None:
             "manages": manages,
             "phase": phase,
             "area": _area(festival, member),
-            "start": manages or (event_runs and (phase == LIVE or bool(mine or jobs))),
+            "start": manages or (event_runs and (phase == LIVE or bool(jobs))),
             "people": can_decide_volunteers(member, festival.pk),
             "news": can_post_notice(member, festival.pk),
             "call": can_run_event(member, festival.pk),
@@ -289,6 +277,32 @@ class ControlMatchesView(APIView):
         if member is None or not _leads(festival, member):
             return _forbidden()
         return _private(ControlMatchesSerializer(matches_of(festival, member)).data)
+
+
+class ChangeResultView(APIView):
+    """Spec 063: a site admin puts any result right, also when later matches have begun."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="changeMatchResult",
+        summary="Change a result, or only say what that would change (site admins)",
+        tags=["Control"],
+        request=ChangeResultSerializer,
+        responses={200: ChangedResultSerializer},
+    )
+    def post(self, request: Request, slug: str, match_id: UUID) -> Response:
+        festival = _event(slug)
+        member = _request_profile(request)
+        if member is None or not can_manage_festival(member, festival.pk):
+            return _forbidden()
+        body = ChangeResultSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        try:
+            answer = change_result.change(festival, match_id, member, body.validated_data)
+        except change_result.ChangeError as exc:
+            return _refused(exc)
+        return _private(ChangedResultSerializer(answer).data)
 
 
 class ControlCountView(APIView):

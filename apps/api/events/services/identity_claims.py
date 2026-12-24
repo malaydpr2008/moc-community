@@ -22,7 +22,6 @@ from events.models import (
     EventRegistration,
     Festival,
     IdentityClaimRequest,
-    PerformanceEntry,
     RegistrationEditSuggestion,
 )
 from events.services.intake import ACTIVE_STATUSES
@@ -710,28 +709,6 @@ def build_my_sheet_status(festival: Festival, actor: MemberProfile) -> dict[str,
             "category__name",
         )
     )
-    # Spec 030 (Q3: A): batch-load confirmed calling slots for locked categories only.
-    locked_queue_cat_ids = {
-        reg.category_id for reg in entry_regs if reg.category.calling_queue_locked
-    }
-    perf_by_reg_id: dict[uuid.UUID, PerformanceEntry] = {}
-    now_on_stage_by_cat_id: dict[uuid.UUID, int | None] = {}
-    if locked_queue_cat_ids:
-        for perf in PerformanceEntry.objects.filter(
-            category_id__in=locked_queue_cat_ids,
-            registration_id__in=[r.id for r in entry_regs],
-        ):
-            perf_by_reg_id[perf.registration_id] = perf
-        for cat_id, slot in (
-            PerformanceEntry.objects.filter(
-                category_id__in=locked_queue_cat_ids,
-                status=PerformanceEntry.Status.PERFORMING,
-            )
-            .order_by("order_number", "created_at")
-            .values_list("category_id", "order_number")
-        ):
-            if cat_id not in now_on_stage_by_cat_id:
-                now_on_stage_by_cat_id[cat_id] = slot
     my_entries: list[dict[str, Any]] = []
     for reg in entry_regs:
         cat = reg.category
@@ -759,7 +736,6 @@ def build_my_sheet_status(festival: Festival, actor: MemberProfile) -> dict[str,
                 or member_names_hi
                 or partner_team
             )
-        perf = perf_by_reg_id.get(reg.id) if cat.calling_queue_locked else None
         my_entries.append(
             {
                 "registration_id": str(reg.id),
@@ -786,16 +762,6 @@ def build_my_sheet_status(festival: Festival, actor: MemberProfile) -> dict[str,
                     reg.rules_declaration_accepted_at.isoformat()
                     if reg.rules_declaration_accepted_at is not None
                     else None
-                ),
-                "calling_slot_number": perf.order_number if perf is not None else None,
-                "calling_session_starts_at": (
-                    cat.calling_session_starts_at if perf is not None else None
-                ),
-                "calling_stage_label": (cat.calling_stage_label if perf is not None else ""),
-                "calling_stage_label_hi": (cat.calling_stage_label_hi if perf is not None else ""),
-                "calling_entry_status": perf.status if perf is not None else None,
-                "calling_now_on_stage_slot": (
-                    now_on_stage_by_cat_id.get(cat.id) if perf is not None else None
                 ),
             }
         )

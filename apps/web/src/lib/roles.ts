@@ -2,7 +2,7 @@
 
 export type RoleLike = { role: string; scope_festival_id?: string | null; scope_module_id?: string | null; scope_item_id?: string | null };
 
-const RUNS_GAMES = new Set(["EVENT_ADMIN", "MATCH_STARTER", "MATCH_SCORER", "STAGE"]);
+const RUNS_GAMES = new Set(["EVENT_ADMIN", "MATCH_SCORER"]);
 
 /**
  * Whether this person has work in Control of this event (spec 046). Only for showing the way there:
@@ -33,25 +33,14 @@ export function scoresThis(roles: readonly RoleLike[] | null | undefined, itemId
   return (roles ?? []).some((r) => r.role === "MATCH_SCORER" && r.scope_item_id === itemId);
 }
 
-/**
- * The words on the staff button of one match, or nothing. Whoever only starts matches is not offered
- * a result, and the scorer of one match gets no button at the others.
- */
+/** The words on the staff button of one match, or nothing. The scorer of one match gets none at the others. */
 export function matchButton(
   roles: readonly RoleLike[] | null | undefined,
   leads: boolean,
   matchId: string,
   status: string,
-): "startOrResult" | "result" | "start" | null {
+): "startOrResult" | "result" | null {
   if (status !== "SCHEDULED" && status !== "IN_PROGRESS") return null;
-  if (leads || scoresThis(roles, matchId)) return status === "IN_PROGRESS" ? "result" : "startOrResult";
-  return status === "SCHEDULED" && (roles ?? []).some((r) => r.role === "MATCH_STARTER") ? "start" : null;
-}
-
-/**
- * Whether this person may say "Starts soon". The scorer of one match starts, scores and finishes it,
- * and the server refuses more. `leads`: a site admin or event admin of this event.
- */
-export function mayAnnounce(roles: readonly RoleLike[] | null | undefined, leads: boolean): boolean {
-  return leads || (roles ?? []).some((r) => r.role === "MATCH_STARTER");
+  if (!leads && !scoresThis(roles, matchId)) return null;
+  return status === "IN_PROGRESS" ? "result" : "startOrResult";
 }

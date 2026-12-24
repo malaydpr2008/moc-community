@@ -27,7 +27,7 @@ from events.models import (
     PerformanceEntry,
     TeamMember,
 )
-from events.permissions import can_manage_festival, can_score_module
+from events.permissions import can_manage_festival
 from events.serializers_intake import PublicCoordinatorOptionSerializer
 from events.serializers_news import NewsPostSerializer
 from events.services import eligibility, volunteers
@@ -87,7 +87,7 @@ class EventCategorySerializer(serializers.ModelSerializer):
     registrations_count = serializers.SerializerMethodField()
     matches_count = serializers.SerializerMethodField()
     performances_count = serializers.SerializerMethodField()
-    calling_slot_duration_minutes = serializers.SerializerMethodField()
+    stage_state = serializers.SerializerMethodField()
 
     class Meta:
         model = EventCategory
@@ -113,15 +113,10 @@ class EventCategorySerializer(serializers.ModelSerializer):
             "registration_open",
             "winners_published",
             "winners_published_at",
-            "calling_queue_locked",
-            "calling_queue_locked_at",
-            "calling_session_starts_at",
-            "calling_slot_duration_minutes",
-            "calling_stage_label",
-            "calling_stage_label_hi",
             "registrations_count",
             "matches_count",
             "performances_count",
+            "stage_state",
             "version",
             "updated_at",
         ]
@@ -131,33 +126,9 @@ class EventCategorySerializer(serializers.ModelSerializer):
             "module_signature",
             "winners_published",
             "winners_published_at",
-            "calling_queue_locked",
-            "calling_queue_locked_at",
-            "calling_session_starts_at",
-            "calling_slot_duration_minutes",
-            "calling_stage_label",
-            "calling_stage_label_hi",
             "version",
             "updated_at",
         ]
-
-    @extend_schema_field(serializers.IntegerField(allow_null=True))
-    def get_calling_slot_duration_minutes(self, obj: EventCategory) -> int | None:
-        """Staff-only planning estimate (Q3: A): never exposed to public/non-staff callers."""
-        member = self.context.get("member")
-        if member is None:
-            req = self.context.get("request")
-            user = getattr(req, "user", None) if req is not None else None
-            if user is not None and getattr(user, "is_authenticated", False):
-                member = getattr(user, "member_profile", None)
-        if member is None:
-            return None
-        scorable_mod_ids = self.context.get("scorable_module_ids")
-        if scorable_mod_ids is not None:
-            return obj.calling_slot_duration_minutes if obj.module_id in scorable_mod_ids else None
-        if can_score_module(member, obj.module):
-            return obj.calling_slot_duration_minutes
-        return None
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         require_one_of(attrs, self.instance, "name", "name_hi")
@@ -179,6 +150,18 @@ class EventCategorySerializer(serializers.ModelSerializer):
             "age_max": d.age_max,
             "gender": d.gender,
         }
+
+    @extend_schema_field(
+        serializers.CharField(
+            help_text="Spec 062: WAITING, LIVE or OVER; empty when it is no stage programme."
+        )
+    )
+    def get_stage_state(self, obj: EventCategory) -> str:
+        if not obj.is_stage:
+            return ""
+        if obj.stage_over_at:
+            return "OVER"
+        return "LIVE" if obj.stage_started_at else "WAITING"
 
     def get_age_on(self, obj: EventCategory) -> date | None:
         """The day ages are counted on (the event's first day)."""
@@ -1068,14 +1051,8 @@ class GroupStandingsSerializer(serializers.Serializer):
     rows = GroupStandingsRowSerializer(many=True)
 
 
-class PublicJudgeBreakdownSerializer(serializers.Serializer):
-    judge_label = serializers.CharField()
-    criterion_scores = serializers.DictField(child=serializers.FloatField())
-    total_score = serializers.FloatField()
-
-
 class PerformanceEntrySerializer(serializers.ModelSerializer):
-    """Privacy-safe PerformanceEntry projection (zero PII, zero private judge remarks)."""
+    """Privacy-safe PerformanceEntry projection (zero PII)."""
 
     category_id = serializers.UUIDField(read_only=True)
     registration_id = serializers.UUIDField(read_only=True)
@@ -1083,10 +1060,8 @@ class PerformanceEntrySerializer(serializers.ModelSerializer):
     performer_age_group = serializers.SerializerMethodField()
     performer_avatar_url = serializers.SerializerMethodField()
     is_group = serializers.SerializerMethodField()
-    computed_total_score = serializers.SerializerMethodField()
     final_rank = serializers.SerializerMethodField()
     remarks = serializers.SerializerMethodField()
-    public_judge_breakdown = serializers.SerializerMethodField()
 
     class Meta:
         model = PerformanceEntry
@@ -1101,11 +1076,9 @@ class PerformanceEntrySerializer(serializers.ModelSerializer):
             "title_or_topic",
             "order_number",
             "status",
-            "computed_total_score",
             "final_rank",
             "award_label",
             "remarks",
-            "public_judge_breakdown",
             "version",
             "updated_at",
         ]
@@ -1126,13 +1099,6 @@ class PerformanceEntrySerializer(serializers.ModelSerializer):
     def get_is_group(self, obj: PerformanceEntry) -> bool:
         return obj.registration.team_id is not None
 
-    def get_computed_total_score(self, obj: PerformanceEntry) -> float | None:
-        if obj.computed_total_score is None:
-            return None
-        if obj.category.winners_published or self._is_organizer(obj):
-            return float(obj.computed_total_score)
-        return None
-
     def get_final_rank(self, obj: PerformanceEntry) -> int | None:
         if obj.category.winners_published or self._is_organizer(obj):
             return obj.final_rank
@@ -1142,63 +1108,6 @@ class PerformanceEntrySerializer(serializers.ModelSerializer):
         if obj.category.winners_published or self._is_organizer(obj):
             return obj.remarks
         return ""
-
-    def get_public_judge_breakdown(self, obj: PerformanceEntry) -> list[dict[str, Any]]:
-        module = obj.category.module
-        if module.template_type != ActivityModule.TemplateType.JUDGE_RUBRIC:
-            return []
-        if not obj.category.winners_published:
-            return []
-        if not bool((module.template_config or {}).get("show_individual_judge_scores_publicly")):
-            return []
-
-        # Deterministic anonymous Judge labels sorted stably by judge_member_id across the category
-        label_map: dict[Any, str] | None = self.context.get("judge_label_map")
-        if label_map is None:
-            judge_ids = sorted(
-                {
-                    str(jid)
-                    for jid in JudgeScore.objects.filter(
-                        entry__category_id=obj.category_id, is_submitted=True
-                    ).values_list("judge_member_id", flat=True)
-                }
-            )
-            label_map = {jid: f"Judge {idx + 1}" for idx, jid in enumerate(judge_ids)}
-
-        submitted = sorted(
-            [s for s in obj.judge_scores.all() if s.is_submitted],
-            key=lambda s: str(s.judge_member_id),
-        )
-        return [
-            {
-                "judge_label": label_map.get(str(s.judge_member_id), "Judge"),
-                "criterion_scores": {k: float(v) for k, v in (s.criterion_scores or {}).items()},
-                "total_score": float(s.total_score),
-            }
-            for s in submitted
-        ]
-
-
-class PerformanceEntryWriteSerializer(serializers.Serializer):
-    id = serializers.UUIDField(required=False)
-    registration_id = serializers.UUIDField(required=False)
-    title_or_topic = serializers.CharField(required=False, allow_blank=True, max_length=200)
-    order_number = serializers.IntegerField(required=False, min_value=1, max_value=5000)
-    status = serializers.ChoiceField(choices=PerformanceEntry.Status.choices, required=False)
-    award_label = serializers.CharField(required=False, allow_blank=True, max_length=120)
-    remarks = serializers.CharField(required=False, allow_blank=True, max_length=1000)
-    override_not_live = serializers.BooleanField(required=False, default=False)
-
-
-class PopulateLineupResponseSerializer(serializers.Serializer):
-    created_count = serializers.IntegerField()
-    performances = PerformanceEntrySerializer(many=True)
-
-
-class StageListFilledSerializer(serializers.Serializer):
-    added = serializers.IntegerField()
-    waiting = serializers.IntegerField(help_text="Entries that a locked order keeps out")
-    performances = PerformanceEntrySerializer(many=True)
 
 
 class JudgeScoreSerializer(serializers.ModelSerializer):
@@ -1225,97 +1134,6 @@ class JudgeScoreSerializer(serializers.ModelSerializer):
         ]
 
 
-class JudgeScoreUpsertSerializer(serializers.Serializer):
-    id = serializers.UUIDField(required=False)
-    criterion_scores = serializers.DictField(
-        child=serializers.FloatField(), required=False, default=dict
-    )
-    comment = serializers.CharField(required=False, allow_blank=True, max_length=1000, default="")
-    is_submitted = serializers.BooleanField(required=False, default=False)
-    override_not_live = serializers.BooleanField(required=False, default=False)
-
-
-class JudgeSheetResponseSerializer(serializers.Serializer):
-    category = EventCategorySerializer()
-    module = ActivityModuleSerializer()
-    festival = FestivalListSerializer()
-    performances = PerformanceEntrySerializer(many=True)
-    my_scores = JudgeScoreSerializer(many=True)
-
-
-class OrganizerJudgeScoreDetailSerializer(serializers.ModelSerializer):
-    entry_id = serializers.UUIDField(read_only=True)
-    judge_member_id = serializers.UUIDField(read_only=True)
-    judge_name = serializers.CharField(source="judge_member.full_name", read_only=True)
-    total_score = serializers.FloatField(read_only=True)
-
-    class Meta:
-        model = JudgeScore
-        fields = [
-            "id",
-            "entry_id",
-            "judge_member_id",
-            "judge_name",
-            "criterion_scores",
-            "total_score",
-            "comment",
-            "is_submitted",
-            "version",
-            "updated_at",
-        ]
-
-
-class CulturalResultEntrySerializer(serializers.Serializer):
-    performance = PerformanceEntrySerializer()
-    submitted_judges_count = serializers.IntegerField()
-    draft_judges_count = serializers.IntegerField()
-    computed_total_score = serializers.FloatField(allow_null=True)
-    suggested_rank = serializers.IntegerField(allow_null=True)
-    is_tied = serializers.BooleanField()
-    judge_scores = OrganizerJudgeScoreDetailSerializer(many=True)
-
-
-class CategoryCulturalResultsSerializer(serializers.Serializer):
-    category_id = serializers.UUIDField()
-    winners_published = serializers.BooleanField()
-    winners_published_at = serializers.DateTimeField(allow_null=True)
-    entries = CulturalResultEntrySerializer(many=True)
-
-
-class PublishWinnerRankItemSerializer(serializers.Serializer):
-    entry_id = serializers.UUIDField()
-    final_rank = serializers.IntegerField(
-        required=False, allow_null=True, min_value=1, max_value=500
-    )
-    award_label = serializers.CharField(required=False, allow_blank=True, max_length=120)
-    remarks = serializers.CharField(required=False, allow_blank=True, max_length=1000)
-
-
-class PublishWinnersRequestSerializer(serializers.Serializer):
-    rankings = PublishWinnerRankItemSerializer(many=True)
-
-
-class UnpublishWinnersResponseSerializer(serializers.Serializer):
-    winners_published = serializers.BooleanField()
-
-
-class AssignedCulturalCategorySerializer(serializers.Serializer):
-    category_id = serializers.UUIDField()
-    category_name = serializers.CharField()
-    category_name_hi = serializers.CharField()
-    module_id = serializers.UUIDField()
-    module_name = serializers.CharField()
-    module_name_hi = serializers.CharField()
-    module_slug = serializers.CharField()
-    festival_id = serializers.UUIDField()
-    festival_slug = serializers.CharField()
-    festival_title = serializers.CharField()
-    festival_title_hi = serializers.CharField()
-    winners_published = serializers.BooleanField()
-    scored_count = serializers.IntegerField()
-    total_performances_count = serializers.IntegerField()
-
-
 class PodiumPlaceSerializer(serializers.Serializer):
     rank = serializers.IntegerField()
     registration_id = serializers.CharField()
@@ -1332,15 +1150,11 @@ class CategoryDetailSerializer(EventCategorySerializer):
     performances = serializers.SerializerMethodField()
     podium = serializers.SerializerMethodField()
     unpaired_count = serializers.SerializerMethodField()
-    now_on_stage_slot = serializers.SerializerMethodField()
-    up_next_slot = serializers.SerializerMethodField()
 
     class Meta(EventCategorySerializer.Meta):
         fields = [
             *EventCategorySerializer.Meta.fields,
             "unpaired_count",
-            "now_on_stage_slot",
-            "up_next_slot",
             "registrations",
             "matches",
             "standings",
@@ -1348,24 +1162,6 @@ class CategoryDetailSerializer(EventCategorySerializer):
             "performances",
             "podium",
         ]
-
-    def _live_slots(self, obj: EventCategory) -> tuple[int | None, int | None]:
-        cached = getattr(self, "_cached_live_slots", None)
-        if cached is not None and cached[0] == obj.id:
-            return cached[1]
-        from events.services.cultural import calling_queue_live_slots
-
-        slots = calling_queue_live_slots(obj)
-        self._cached_live_slots = (obj.id, slots)
-        return slots
-
-    @extend_schema_field(serializers.IntegerField(allow_null=True))
-    def get_now_on_stage_slot(self, obj: EventCategory) -> int | None:
-        return self._live_slots(obj)[0]
-
-    @extend_schema_field(serializers.IntegerField(allow_null=True))
-    def get_up_next_slot(self, obj: EventCategory) -> int | None:
-        return self._live_slots(obj)[1]
 
     @extend_schema_field(PodiumPlaceSerializer(many=True))
     def get_podium(self, obj: EventCategory) -> list[dict[str, Any]]:
@@ -1561,7 +1357,6 @@ class CasualMatchCreateSerializer(serializers.Serializer):
 class WorkAssignmentsResponseSerializer(serializers.Serializer):
     festivals = FestivalListSerializer(many=True)
     matches = MatchPublicSerializer(many=True)
-    assigned_cultural_categories = AssignedCulturalCategorySerializer(many=True)
 
 
 # ── Spec 015: the current event, event sections, winners, home page, stats ─────────────────────
@@ -2014,22 +1809,6 @@ class MyEntrySerializer(serializers.Serializer):
     category_name_hi = serializers.CharField(allow_blank=True)
     can_withdraw = serializers.BooleanField()
     lists_locked = serializers.BooleanField()
-    # Spec 030 (Q3: A): confirmed calling queue slot fields (no auto-calculated clock times).
-    calling_slot_number = serializers.IntegerField(allow_null=True, required=False, default=None)
-    calling_session_starts_at = serializers.DateTimeField(
-        allow_null=True, required=False, default=None
-    )
-    calling_stage_label = serializers.CharField(allow_blank=True, required=False, default="")
-    calling_stage_label_hi = serializers.CharField(allow_blank=True, required=False, default="")
-    calling_entry_status = serializers.ChoiceField(
-        choices=PerformanceEntry.Status.choices,
-        allow_null=True,
-        required=False,
-        default=None,
-    )
-    calling_now_on_stage_slot = serializers.IntegerField(
-        allow_null=True, required=False, default=None
-    )
 
 
 class SetActivitiesSerializer(serializers.Serializer):
@@ -2426,40 +2205,3 @@ class QuickPodiumResponseSerializer(serializers.Serializer):
     places = PodiumPlaceSerializer(many=True)
     winners_published = serializers.BooleanField()
     category_version = serializers.IntegerField()
-
-
-class CallingQueueConfigSerializer(serializers.Serializer):
-    ordered_entry_ids = serializers.ListField(child=serializers.UUIDField(), required=False)
-    calling_queue_locked = serializers.BooleanField(required=False)
-    calling_session_starts_at = serializers.DateTimeField(required=False, allow_null=True)
-    calling_slot_duration_minutes = serializers.IntegerField(
-        required=False, allow_null=True, min_value=1, max_value=180
-    )
-    calling_stage_label = serializers.CharField(max_length=120, required=False, allow_blank=True)
-    calling_stage_label_hi = serializers.CharField(max_length=120, required=False, allow_blank=True)
-
-
-class CallingQueueResponseSerializer(serializers.Serializer):
-    category_id = serializers.UUIDField()
-    calling_queue_locked = serializers.BooleanField()
-    calling_queue_locked_at = serializers.DateTimeField(allow_null=True)
-    calling_session_starts_at = serializers.DateTimeField(allow_null=True)
-    calling_slot_duration_minutes = serializers.IntegerField(allow_null=True)
-    calling_stage_label = serializers.CharField(allow_blank=True)
-    calling_stage_label_hi = serializers.CharField(allow_blank=True)
-    now_on_stage_slot = serializers.IntegerField(allow_null=True)
-    up_next_slot = serializers.IntegerField(allow_null=True)
-    category_version = serializers.IntegerField()
-    performances = PerformanceEntrySerializer(many=True)
-
-
-class PerformanceStageStatusSerializer(serializers.Serializer):
-    status = serializers.ChoiceField(choices=PerformanceEntry.Status.choices)
-    auto_complete_current = serializers.BooleanField(required=False, default=True)
-    override_not_live = serializers.BooleanField(required=False, default=False)
-
-
-class PerformanceStageStatusResponseSerializer(serializers.Serializer):
-    performance = PerformanceEntrySerializer()
-    now_on_stage_slot = serializers.IntegerField(allow_null=True)
-    up_next_slot = serializers.IntegerField(allow_null=True)

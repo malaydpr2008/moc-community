@@ -35,6 +35,8 @@ export interface ScheduleBlockInput {
   after_break_id?: string | null;
   projected_start_at?: string | null;
   projected_end_at?: string | null;
+  /** Of a stage programme: who is on stage now. Missing in a copy that this phone kept. */
+  on_stage?: string;
 }
 
 export interface ScheduleTrackInput {

@@ -151,7 +151,7 @@ def test_group_link_only_for_approved_adults(event, boss) -> None:  # noqa: ANN0
 
     # A new task that waits keeps the group; taking everything back ends it.
     approved = people["approved"][0]
-    assert _offer(approved, "HELP", "STAGE").json()["group_link"] == GROUP
+    assert _offer(approved, "HELP", "MEDIA").json()["group_link"] == GROUP
     assert _offer(approved).json()["group_link"] == ""
 
 

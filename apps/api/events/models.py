@@ -336,6 +336,9 @@ class EventCategory(models.Model):
     )
     calling_stage_label = models.CharField(max_length=120, blank=True, default="")
     calling_stage_label_hi = models.CharField(max_length=120, blank=True, default="")
+    # Spec 062: a stage programme begins and ends by a tap of its scorer or an admin.
+    stage_started_at = models.DateTimeField(null=True, blank=True)
+    stage_over_at = models.DateTimeField(null=True, blank=True)
     version = models.PositiveIntegerField(default=1)
     field_updated_at = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -347,6 +350,16 @@ class EventCategory(models.Model):
     @property
     def display_name(self) -> str:
         return self.name or self.name_hi
+
+    @property
+    def is_stage(self) -> bool:
+        """One after the other on a stage, without places (spec 062). A group that ends with first,
+        second and third place is a race, whatever the style of its game."""
+        styles = ActivityModule.TemplateType
+        return self.format != self.Format.DIRECT_PODIUM and self.module.template_type in (
+            styles.JUDGE_RUBRIC,
+            styles.PARTICIPATION,
+        )
 
     def __str__(self) -> str:
         return f"{self.module.display_name} — {self.display_name}"
@@ -2246,6 +2259,8 @@ class ControlAction(models.Model):
         SHIFT = "SHIFT", "Move times"
         BREAK = "BREAK", "Break"
         GO_ON = "GO_ON", "Go on after a break"
+        # Spec 063: a site admin changed a result, also after later matches had begun.
+        CHANGE = "CHANGE", "Changed a result"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     festival = models.ForeignKey(Festival, on_delete=models.CASCADE, related_name="control_actions")

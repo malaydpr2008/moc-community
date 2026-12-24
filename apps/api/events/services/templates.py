@@ -5,7 +5,7 @@ The games themselves are library data (spec 011), not code."""
 from __future__ import annotations
 
 import re
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from django.core.exceptions import ValidationError
@@ -189,73 +189,6 @@ def _to_decimal(value: Any, field_name: str) -> Decimal:
     if not dec.is_finite():
         raise ValidationError(f"Invalid numeric value for '{field_name}'.")
     return dec
-
-
-def validate_criterion_scores(
-    *,
-    template_config: dict[str, Any] | None,
-    criterion_scores: dict[str, Any] | None,
-    is_submitted: bool = False,
-) -> tuple[dict[str, float], Decimal]:
-    """Validate criterion_scores against JUDGE_RUBRIC config; return (cleaned, total_score)."""
-    config = normalize_template_config(ActivityModule.TemplateType.JUDGE_RUBRIC, template_config)
-    criteria = config["criteria"]
-    raw = dict(criterion_scores or {})
-
-    criteria_by_key = {c["key"]: c for c in criteria}
-    cleaned: dict[str, float] = {}
-    total = Decimal("0.00")
-
-    for key, val in raw.items():
-        if key not in criteria_by_key:
-            continue
-        if val is None or val == "":
-            continue
-        crit = criteria_by_key[key]
-        dec_val = _to_decimal(val, key)
-        max_dec = _to_decimal(crit["max_score"], f"{key}.max_score")
-        if dec_val < Decimal("0") or dec_val > max_dec:
-            raise ValidationError(f"Score for '{crit['label']}' must be between 0 and {max_dec}.")
-        # The average of several judges on paper is seldom a half (spec 061).
-        if dec_val != dec_val.quantize(Decimal("0.01")):
-            raise ValidationError(f"Score for '{crit['label']}' has more than two decimals.")
-        cleaned[key] = float(dec_val)
-        weight_dec = _to_decimal(crit["weight"], f"{key}.weight")
-        total += dec_val * weight_dec
-
-    if is_submitted:
-        missing = [c["label"] for c in criteria if c["key"] not in cleaned]
-        if missing:
-            raise ValidationError(
-                f"All criteria must be scored before submitting: {', '.join(missing)}."
-            )
-
-    quantized_total = total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    return cleaned, quantized_total
-
-
-def compute_judge_total_score(
-    *,
-    template_config: dict[str, Any] | None,
-    criterion_scores: dict[str, Any] | None,
-) -> Decimal:
-    """Safely recompute total_score for existing criterion_scores against current rubric config."""
-    config = normalize_template_config(ActivityModule.TemplateType.JUDGE_RUBRIC, template_config)
-    raw = dict(criterion_scores or {})
-    total = Decimal("0.00")
-    for crit in config["criteria"]:
-        key = crit["key"]
-        if key not in raw or raw[key] is None or raw[key] == "":
-            continue
-        try:
-            dec_val = _to_decimal(raw[key], key)
-            max_dec = _to_decimal(crit["max_score"], key)
-            clamped = min(max(dec_val, Decimal("0")), max_dec)
-            weight_dec = _to_decimal(crit["weight"], key)
-            total += clamped * weight_dec
-        except ValidationError:
-            continue
-    return total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def validate_and_normalize_score_payload(

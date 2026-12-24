@@ -22,7 +22,6 @@ from rest_framework.test import APIClient
 from accounts.models import MemberProfile, RoleAssignment, User
 from accounts.services.guests import merge_guest_into_profile
 from accounts.services.roles import assign_role
-from core.models import HistoryEntry
 from events.models import (
     ActivityModule,
     CategoryPodium,
@@ -342,7 +341,7 @@ def env() -> dict[str, Any]:
     )
 
     assign_role(org, RoleAssignment.Role.ADMIN)
-    assign_role(scorer, RoleAssignment.Role.MATCH_STARTER, scope_festival_id=festival.id)
+    assign_role(scorer, RoleAssignment.Role.JOURNALIST, scope_festival_id=festival.id)
     assign_role(judge, RoleAssignment.Role.JOURNALIST, scope_festival_id=festival.id)
 
     return {
@@ -625,15 +624,6 @@ def test_paperwork_pack_headers_validation_and_filtering(env: dict[str, Any]) ->
     assert ok_blank.status_code == 200
     assert ok_blank.data["blank_count"] == 50
 
-    # Validation bounds: judge_copies 1..10
-    assert admin_client.get(f"{url}?judge_copies=0").status_code == 400
-    assert admin_client.get(f"{url}?judge_copies=11").status_code == 400
-    assert admin_client.get(f"{url}?judge_copies=xyz").status_code == 400
-    assert admin_client.get(f"{url}?judge_copies=1").status_code == 200
-    ok_copies = admin_client.get(f"{url}?judge_copies=10")
-    assert ok_copies.status_code == 200
-    assert ok_copies.data["judge_copies"] == 10
-
     # Invalid doc_type
     assert admin_client.get(f"{url}?doc_type=invalid_type").status_code == 400
 
@@ -655,9 +645,8 @@ def test_paperwork_pack_headers_validation_and_filtering(env: dict[str, Any]) ->
         str(env["mod_f"].id),
     }
 
-    rubrics_res = admin_client.get(f"{url}?doc_type=rubrics")
-    assert rubrics_res.status_code == 200
-    assert {m["id"] for m in rubrics_res.data["modules"]} == {str(env["mod_c"].id)}
+    # There is no judging any more, and so no sheet for it (ADR 0024).
+    assert admin_client.get(f"{url}?doc_type=rubrics").status_code == 400
 
     heats_res = admin_client.get(f"{url}?doc_type=heats")
     assert heats_res.status_code == 200
@@ -878,16 +867,12 @@ def test_paperwork_pack_multi_template_payloads_and_bilingual_villages(
     assert mod_d_data["categories"][0]["matches"][0]["side_a_name"] == "Squad North"
     assert mod_d_data["categories"][0]["matches"][0]["side_b_village_hi"] == "दक्षिणी क्षेत्र"
 
-    # JUDGE_RUBRIC assertions
+    # Stage programme
     mod_c_data = by_slug["activity-gamma"]
     assert mod_c_data["template_type"] == "JUDGE_RUBRIC"
     assert len(mod_c_data["template_config"]["criteria"]) == 2
     assert mod_c_data["template_config"]["criteria"][0]["max_score"] == 10
     cat_c_data = mod_c_data["categories"][0]
-    assert cat_c_data["calling_queue_locked"] is True
-    assert cat_c_data["calling_slot_duration_minutes"] == 5
-    assert cat_c_data["calling_stage_label"] == "Main Stage"
-    assert cat_c_data["calling_stage_label_hi"] == "मुख्य मंच"
     assert [p["status"] for p in cat_c_data["performances"]] == ["PERFORMING", "UP_NEXT"]
     assert cat_c_data["performances"][0]["title_or_topic"] == "Classic Recital"
 
@@ -895,7 +880,6 @@ def test_paperwork_pack_multi_template_payloads_and_bilingual_villages(
     mod_e_data = by_slug["activity-epsilon"]
     assert mod_e_data["template_type"] == "PARTICIPATION"
     cat_e_data = mod_e_data["categories"][0]
-    assert cat_e_data["calling_slot_duration_minutes"] == 7
     assert cat_e_data["performances"][0]["title_or_topic"] == "Welcome Presentation"
 
     # DIRECT_PODIUM heats + podium assertions
@@ -915,7 +899,7 @@ def test_paperwork_pack_multi_template_payloads_and_bilingual_villages(
 # --- 6. Strict zero-PII assertions --------------------------------------------------------------
 
 
-def test_paperwork_pack_strict_zero_pii_and_includes_staff_slot_duration(
+def test_paperwork_pack_strict_zero_pii(
     env: dict[str, Any],
 ) -> None:
     sentinels = [
@@ -989,7 +973,7 @@ def test_paperwork_pack_strict_zero_pii_and_includes_staff_slot_duration(
     url = f"/api/v1/festivals/{env['festival'].slug}/paperwork-pack/"
     admin_client = _client_for(env["admin_user"])
 
-    for doc_type in ("all", "brackets", "scorecards", "rubrics", "heats", "stage_queue"):
+    for doc_type in ("all", "brackets", "scorecards", "heats", "stage_queue"):
         res = admin_client.get(f"{url}?doc_type={doc_type}")
         assert res.status_code == 200, (doc_type, res.content)
         keys = _collect_keys(res.data)
@@ -1005,11 +989,6 @@ def test_paperwork_pack_strict_zero_pii_and_includes_staff_slot_duration(
                 for participant in cat["participants"]:
                     assert 38 not in participant.values()
                     assert "38" not in participant.values()
-
-        # Confirm calling_slot_duration_minutes IS present on the staff-only paperwork pack.
-        if doc_type in ("all", "rubrics", "stage_queue"):
-            by_slug = {m["slug"]: m for m in res.data["modules"]}
-            assert by_slug["activity-gamma"]["categories"][0]["calling_slot_duration_minutes"] == 5
 
 
 # --- Phase 3 (T015): Direct Podium, Multi-Heat, Privacy Gating & Offline Sync -------------------
@@ -1669,372 +1648,7 @@ def test_sync_push_direct_podium_heat_collisions_and_conflicts(env: dict[str, An
     ).exists()
 
 
-# --- Phase 4 (T020): Locked Stage Calling Queue, Staff Gating & Backstage Sync -----------------
-
-
-def _setup_stage_performances(
-    cat: EventCategory, count: int = 3, *, prefix: str = "stg"
-) -> list[tuple[User, MemberProfile, EventRegistration, PerformanceEntry]]:
-    rows: list[tuple[User, MemberProfile, EventRegistration, PerformanceEntry]] = []
-    for idx in range(1, count + 1):
-        user, profile = _make_member(
-            f"s30-{prefix}-{idx}@example.test",
-            f"Performer {prefix.upper()} {idx}",
-            full_name_hi=f"कलाकार {idx}",
-            village=f"Stage Zone {idx}",
-            village_hi=f"मंच क्षेत्र {idx}",
-        )
-        reg = EventRegistration.objects.create(category=cat, member=profile)
-        perf = PerformanceEntry.objects.create(
-            category=cat,
-            registration=reg,
-            order_number=idx,
-            title_or_topic=f"Item {idx}",
-            status=PerformanceEntry.Status.SCHEDULED,
-        )
-        rows.append((user, profile, reg, perf))
-    return rows
-
-
-def test_calling_queue_configure_rbac_reorder_validation_and_history(env: dict[str, Any]) -> None:
-    cat_c = env["cat_c"]
-    cat_e = env["cat_e"]
-    cat_c.calling_queue_locked = False
-    cat_c.calling_queue_locked_at = None
-    cat_c.calling_slot_duration_minutes = None
-    cat_c.save(
-        update_fields=[
-            "calling_queue_locked",
-            "calling_queue_locked_at",
-            "calling_slot_duration_minutes",
-        ]
-    )
-
-    rows = _setup_stage_performances(cat_c, 3, prefix="cfg")
-    _, _, _, p1 = rows[0]
-    _, _, _, p2 = rows[1]
-    _, _, _, p3 = rows[2]
-
-    _, foreign_m = _make_member("s30-cfg-foreign@example.test", "Foreign Performer")
-    foreign_reg = EventRegistration.objects.create(category=cat_e, member=foreign_m)
-    foreign_perf = PerformanceEntry.objects.create(
-        category=cat_e, registration=foreign_reg, order_number=1
-    )
-
-    url = f"/api/v1/categories/{cat_c.id}/calling-queue/"
-    payload = {
-        "ordered_entry_ids": [str(p3.id), str(p1.id), str(p2.id)],
-        "calling_queue_locked": True,
-        "calling_session_starts_at": "2026-12-28T19:00:00+05:30",
-        "calling_slot_duration_minutes": 6,
-        "calling_stage_label": "Grand Stage",
-        "calling_stage_label_hi": "भव्य मंच",
-    }
-
-    # 403 for anonymous, plain member, Judge (even assigned to mod_c), and Scorer
-    for client in (
-        APIClient(),
-        _client_for(env["plain_user"]),
-        _client_for(env["judge_user"]),
-        _client_for(env["scorer_user"]),
-    ):
-        assert client.put(url, payload, format="json").status_code == 403
-
-    org_client = _client_for(env["org_user"])
-    # Duration bounds (0, 181 -> 400)
-    for bad_dur in (0, 181):
-        res_bad = org_client.put(
-            url, {**payload, "calling_slot_duration_minutes": bad_dur}, format="json"
-        )
-        assert res_bad.status_code == 400, res_bad.content
-
-    # Foreign entry ID rejected (400)
-    res_foreign = org_client.put(
-        url, {**payload, "ordered_entry_ids": [str(p1.id), str(foreign_perf.id)]}, format="json"
-    )
-    assert res_foreign.status_code == 400, res_foreign.content
-
-    # Organizer locks & atomically reorders 1..3
-    res_ok = org_client.put(url, payload, format="json")
-    assert res_ok.status_code == 200, res_ok.content
-    cat_c.refresh_from_db()
-    assert cat_c.calling_queue_locked is True
-    assert cat_c.calling_queue_locked_at is not None
-    assert cat_c.calling_slot_duration_minutes == 6
-    assert cat_c.calling_stage_label == "Grand Stage"
-    assert cat_c.calling_stage_label_hi == "भव्य मंच"
-
-    p1.refresh_from_db()
-    p2.refresh_from_db()
-    p3.refresh_from_db()
-    assert (p3.order_number, p1.order_number, p2.order_number) == (1, 2, 3)
-
-    assert HistoryEntry.objects.filter(
-        action="event.calling_queue.update", target_id=str(cat_c.id)
-    ).exists()
-
-    # Global Admin unlocks -> calling_queue_locked_at cleared
-    admin_res = _client_for(env["admin_user"]).put(
-        url, {"calling_queue_locked": False}, format="json"
-    )
-    assert admin_res.status_code == 200, admin_res.content
-    cat_c.refresh_from_db()
-    assert cat_c.calling_queue_locked is False
-    assert cat_c.calling_queue_locked_at is None
-
-
-def test_calling_queue_lock_enforces_409_on_populate_and_order_edit(env: dict[str, Any]) -> None:
-    _set_module_live(env["mod_c"])
-    cat_c = env["cat_c"]
-    rows = _setup_stage_performances(cat_c, 2, prefix="lck")
-    _, _, _, p1 = rows[0]
-
-    org_client = _client_for(env["org_user"])
-    populate_url = f"/api/v1/categories/{cat_c.id}/populate-lineup/"
-    perf_url = f"/api/v1/performances/{p1.id}/"
-
-    # cat_c starts locked in env fixture
-    assert cat_c.calling_queue_locked is True
-    pop_locked = org_client.post(populate_url, {}, format="json")
-    assert pop_locked.status_code == 409, pop_locked.content
-    assert pop_locked.data.get("code") == "calling_queue_locked"
-
-    patch_locked = org_client.patch(perf_url, {"order_number": 5}, format="json")
-    assert patch_locked.status_code == 409, patch_locked.content
-    assert patch_locked.data.get("code") == "calling_queue_locked"
-
-    # Unlocking allows both populate and individual order_number edit
-    assert (
-        org_client.put(
-            f"/api/v1/categories/{cat_c.id}/calling-queue/",
-            {"calling_queue_locked": False},
-            format="json",
-        ).status_code
-        == 200
-    )
-    assert org_client.post(populate_url, {}, format="json").status_code in (200, 201)
-    assert org_client.patch(perf_url, {"order_number": 5}, format="json").status_code == 200
-
-
-def test_calling_slot_duration_staff_gating_and_confirmed_slots(env: dict[str, Any]) -> None:
-    _set_module_live(env["mod_c"])
-    festival = env["festival"]
-    cat_c = env["cat_c"]
-    assert cat_c.calling_queue_locked is True
-    assert cat_c.calling_slot_duration_minutes == 5
-
-    rows = _setup_stage_performances(cat_c, 3, prefix="slot")
-    u1, _, r1, p1 = rows[0]
-    u2, _, r2, p2 = rows[1]
-    p1.status = PerformanceEntry.Status.PERFORMING
-    p1.save(update_fields=["status"])
-    p2.status = PerformanceEntry.Status.UP_NEXT
-    p2.save(update_fields=["status"])
-
-    cat_url = f"/api/v1/categories/{cat_c.id}/"
-    bundle_url = f"/api/v1/festivals/{festival.slug}/offline-bundle/"
-    pull_url = "/api/v1/sync/pull/"
-
-    # Hidden (None) for anonymous, plain member, and Judge
-    for client in (APIClient(), _client_for(env["plain_user"]), _client_for(env["judge_user"])):
-        c_res = client.get(cat_url)
-        assert c_res.status_code == 200, c_res.content
-        assert c_res.data["calling_slot_duration_minutes"] is None
-        assert c_res.data["calling_queue_locked"] is True
-        assert c_res.data["now_on_stage_slot"] == 1
-        assert c_res.data["up_next_slot"] == 2
-
-        b_res = client.get(bundle_url)
-        assert b_res.status_code == 200, b_res.content
-        b_cat = next(c for c in b_res.data["categories"] if c["id"] == str(cat_c.id))
-        assert b_cat["calling_slot_duration_minutes"] is None
-
-    for client in (_client_for(env["plain_user"]), _client_for(env["judge_user"])):
-        p_res = client.get(pull_url)
-        assert p_res.status_code == 200, p_res.content
-        p_cat = next(c for c in p_res.data["categories"] if c["id"] == str(cat_c.id))
-        assert p_cat["calling_slot_duration_minutes"] is None
-
-    # Visible (5) for the Organizer and the Global Admin
-    for client in (
-        _client_for(env["org_user"]),
-        _client_for(env["admin_user"]),
-    ):
-        assert client.get(cat_url).data["calling_slot_duration_minutes"] == 5
-        b_cat = next(
-            c for c in client.get(bundle_url).data["categories"] if c["id"] == str(cat_c.id)
-        )
-        assert b_cat["calling_slot_duration_minutes"] == 5
-        p_cat = next(c for c in client.get(pull_url).data["categories"] if c["id"] == str(cat_c.id))
-        assert p_cat["calling_slot_duration_minutes"] == 5
-
-    # Confirmed slot fields on my-sheet-status & me/entries (ZERO duration)
-    u2_client = _client_for(u2)
-    me_res = u2_client.get("/api/v1/me/entries/")
-    assert me_res.status_code == 200, me_res.content
-    me_entry = next(e for e in me_res.data if str(e["registration_id"]) == str(r2.id))
-    assert me_entry["calling_slot_number"] == 2
-    assert me_entry["calling_session_starts_at"] is not None
-    assert me_entry["calling_stage_label"] == "Main Stage"
-    assert me_entry["calling_stage_label_hi"] == "मुख्य मंच"
-    assert me_entry["calling_entry_status"] == "UP_NEXT"
-    assert me_entry["calling_now_on_stage_slot"] == 1
-    assert "calling_slot_duration_minutes" not in me_entry
-
-    sheet_res = u2_client.get(f"/api/v1/festivals/{festival.slug}/my-sheet-status/")
-    assert sheet_res.status_code == 200, sheet_res.content
-    sheet_entry = next(
-        e for e in sheet_res.data["my_entries"] if str(e["registration_id"]) == str(r2.id)
-    )
-    assert sheet_entry["calling_slot_number"] == 2
-    assert sheet_entry["calling_session_starts_at"] is not None
-    assert sheet_entry["calling_stage_label"] == "Main Stage"
-    assert sheet_entry["calling_stage_label_hi"] == "मुख्य मंच"
-    assert sheet_entry["calling_entry_status"] == "UP_NEXT"
-    assert sheet_entry["calling_now_on_stage_slot"] == 1
-    assert "calling_slot_duration_minutes" not in sheet_entry
-
-    # Unlocked queue emits None/empty confirmed slot fields
-    cat_c.calling_queue_locked = False
-    cat_c.save(update_fields=["calling_queue_locked"])
-    u1_entry = next(
-        e
-        for e in _client_for(u1).get("/api/v1/me/entries/").data
-        if str(e["registration_id"]) == str(r1.id)
-    )
-    assert u1_entry["calling_slot_number"] is None
-    assert u1_entry["calling_entry_status"] is None
-    assert u1_entry["calling_now_on_stage_slot"] is None
-
-
-def test_stage_status_endpoint_and_offline_scorer_sync_permissions(env: dict[str, Any]) -> None:
-    cat_c = env["cat_c"]
-    mod_c = env["mod_c"]
-    rows = _setup_stage_performances(cat_c, 3, prefix="stgs")
-    _, _, _, p1 = rows[0]
-    _, _, _, p2 = rows[1]
-    _, _, _, p3 = rows[2]
-
-    scorer_c_user, scorer_c = _make_member("s30-stgs-scorer@example.test", "Stage Scorer C")
-    assign_role(scorer_c, RoleAssignment.Role.STAGE, scope_festival_id=env["festival"].id)
-    scorer_c_client = _client_for(scorer_c_user)
-
-    stage_url_1 = f"/api/v1/performances/{p1.id}/stage-status/"
-    stage_url_2 = f"/api/v1/performances/{p2.id}/stage-status/"
-    stage_url_3 = f"/api/v1/performances/{p3.id}/stage-status/"
-
-    # 403 for Judge, plain member, a judge of another game, and anonymous
-    for client in (
-        APIClient(),
-        _client_for(env["plain_user"]),
-        _client_for(env["judge_user"]),
-        _client_for(env["scorer_user"]),
-    ):
-        assert client.post(stage_url_1, {"status": "UP_NEXT"}, format="json").status_code == 403
-
-    # 409 activity_not_live when mod_c is UPCOMING (both REST & offline sync)
-    not_live = scorer_c_client.post(stage_url_1, {"status": "UP_NEXT"}, format="json")
-    assert not_live.status_code == 409, not_live.content
-    assert not_live.data.get("code") == "activity_not_live"
-
-    sync_not_live = scorer_c_client.post(
-        "/api/v1/sync/push/",
-        {
-            "mutations": [
-                {
-                    "mutation_id": str(uuid.uuid4()),
-                    "entity_type": "PerformanceEntry",
-                    "entity_id": str(p1.id),
-                    "operation": "UPSERT",
-                    "base_version": p1.version,
-                    "payload": {"status": "UP_NEXT"},
-                    "field_timestamps": {"status": "2026-12-28T12:00:00Z"},
-                }
-            ]
-        },
-        format="json",
-    )
-    assert sync_not_live.status_code == 200
-    assert sync_not_live.data["results"][0]["status"] == "REJECTED_FORBIDDEN"
-    assert sync_not_live.data["results"][0]["error_code"] == "activity_not_live"
-
-    # Once LIVE: one-tap transitions + auto_complete_current=True
-    _set_module_live(mod_c)
-    r_up = scorer_c_client.post(stage_url_2, {"status": "UP_NEXT"}, format="json")
-    assert r_up.status_code == 200, r_up.content
-    assert r_up.data["up_next_slot"] == 2
-
-    r_on1 = scorer_c_client.post(
-        stage_url_1, {"status": "PERFORMING", "auto_complete_current": True}, format="json"
-    )
-    assert r_on1.status_code == 200, r_on1.content
-    assert r_on1.data["now_on_stage_slot"] == 1
-    assert r_on1.data["up_next_slot"] == 2
-
-    r_on2 = scorer_c_client.post(
-        stage_url_2, {"status": "PERFORMING", "auto_complete_current": True}, format="json"
-    )
-    assert r_on2.status_code == 200, r_on2.content
-    p1.refresh_from_db()
-    assert p1.status == PerformanceEntry.Status.COMPLETED
-    assert r_on2.data["now_on_stage_slot"] == 2
-
-    r_abs = _client_for(env["org_user"]).post(stage_url_3, {"status": "ABSENT"}, format="json")
-    assert r_abs.status_code == 200
-    p3.refresh_from_db()
-    assert p3.status == PerformanceEntry.Status.ABSENT
-
-    # Offline status-only sync (incl. UP_NEXT) succeeds for scoped Scorer when LIVE
-    p3.refresh_from_db()
-    sync_ok = scorer_c_client.post(
-        "/api/v1/sync/push/",
-        {
-            "mutations": [
-                {
-                    "mutation_id": str(uuid.uuid4()),
-                    "entity_type": "PerformanceEntry",
-                    "entity_id": str(p3.id),
-                    "operation": "UPSERT",
-                    "base_version": p3.version,
-                    "payload": {"status": "UP_NEXT"},
-                    "field_timestamps": {"status": "2026-12-28T12:10:00Z"},
-                }
-            ]
-        },
-        format="json",
-    )
-    assert sync_ok.status_code == 200, sync_ok.content
-    assert sync_ok.data["results"][0]["status"] == "APPLIED"
-    p3.refresh_from_db()
-    assert p3.status == PerformanceEntry.Status.UP_NEXT
-
-    # Structural field edits via sync MUST be rejected for scoped Scorer
-    for bad_payload in (
-        {"order_number": 99},
-        {"title_or_topic": "Hijacked"},
-        {"award_label": "Gold"},
-        {"remarks": "Staff note"},
-        {"status": "COMPLETED", "order_number": 1},
-    ):
-        res_bad = scorer_c_client.post(
-            "/api/v1/sync/push/",
-            {
-                "mutations": [
-                    {
-                        "mutation_id": str(uuid.uuid4()),
-                        "entity_type": "PerformanceEntry",
-                        "entity_id": str(p3.id),
-                        "operation": "UPSERT",
-                        "base_version": p3.version,
-                        "payload": bad_payload,
-                        "field_timestamps": {k: "2026-12-28T12:15:00Z" for k in bad_payload},
-                    }
-                ]
-            },
-            format="json",
-        )
-        assert res_bad.status_code == 200
-        assert res_bad.data["results"][0]["status"] == "REJECTED_FORBIDDEN", bad_payload
+# --- Refusals ---
 
 
 def test_podium_and_heat_refusals_carry_stable_codes(env: dict[str, Any]) -> None:

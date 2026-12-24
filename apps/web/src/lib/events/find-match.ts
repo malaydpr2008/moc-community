@@ -1,8 +1,9 @@
-/** Spec 057, story 1: every match, race and performance of the event in one list, to find one quickly. */
+/** Spec 057, story 1: every match, race and stage programme of the event in one list, to find one quickly. */
 import { sideName } from "../draw.ts";
 import { hasWords, searchText, wordsOf } from "../find-words.ts";
 import { pick, pickField } from "../pick.ts";
-import type { ProjectedScheduleTrack } from "./schedule";
+import { cameFrom, roundNumbers, type CameFrom } from "./came-from.ts";
+import type { ProjectedScheduleBlock, ProjectedScheduleTrack } from "./schedule";
 import { fitsScorer, type ScorerFilter, type ScoringNews } from "./scoring.ts";
 
 export type RowState = "live" | "upcoming" | "finished";
@@ -10,9 +11,9 @@ export const ROW_STATES: readonly RowState[] = ["live", "upcoming", "finished"];
 
 export interface MatchRow {
   id: string;
-  /** The match, or the group of a race: what a scorer is given (spec 058). "" for anything else. */
+  /** The match, or the group of a race or a stage programme: what a scorer is given (spec 058). "" for anything else. */
   itemId: string;
-  kind: "match" | "performance" | "race" | "program";
+  kind: "match" | "stage" | "race" | "program";
   state: RowState;
   /** The local date it belongs to; "" when nobody knows yet. */
   day: string;
@@ -22,8 +23,12 @@ export interface MatchRow {
   soon: boolean;
   /** When it ended, to show the newest first. */
   ended: string;
-  /** Who plays or performs. "" is a side that is not known yet. */
+  /** Who is on stage now, of a stage programme that runs. */
+  onStage: string;
+  /** Who plays. "" is a side that is not known yet. */
   names: string[];
+  /** For a side that is not known: which match decides it. */
+  from: (CameFrom | null)[];
   gameId: string;
   gameSlug: string;
   game: string;
@@ -47,7 +52,7 @@ interface Named {
 }
 export interface RowSource {
   modules: readonly (Named & { slug?: string; live_status?: string | null })[];
-  categories: readonly (Named & { module_id: string; format?: string | null; winners_published?: boolean; registrations_count?: number })[];
+  categories: readonly (Named & { module_id: string; format?: string | null; winners_published?: boolean; registrations_count?: number; stage_state?: string })[];
   matches: readonly {
     id: string;
     category_id: string;
@@ -58,6 +63,10 @@ export interface RowSource {
     side_b_registration_id?: string | null;
     round_label?: string;
     round_label_hi?: string;
+    stage?: string;
+    bracket_position?: number | null;
+    next_match_id?: string | null;
+    next_match_slot?: string;
     scheduled_at?: string | null;
     soon_at?: string | null;
     started_at?: string | null;
@@ -71,11 +80,8 @@ export interface RowSource {
   performances: readonly {
     id: string;
     category_id: string;
-    registration_id?: string | null;
     performer_name?: string;
-    title_or_topic?: string;
     status?: string;
-    updated_at?: string;
   }[];
 }
 
@@ -89,6 +95,8 @@ export interface RowOptions {
   /** The date of day N of the event; "" without a date. */
   dateOfDay: (day: number) => string;
   entries: EntryWords;
+  /** Everybody who is entered in a group: a stage programme is found by the name of who performs. */
+  inGroup?: ReadonlyMap<string, readonly string[]>;
 }
 
 const MATCH_STATE: Record<string, RowState> = {
@@ -98,12 +106,7 @@ const MATCH_STATE: Record<string, RowState> = {
   WALKOVER: "finished",
 };
 const BLOCK_STATE: Record<string, RowState> = { QUEUED: "upcoming", IN_PROGRESS: "live", COMPLETED: "finished" };
-const PERFORMANCE_STATE: Record<string, RowState> = {
-  SCHEDULED: "upcoming",
-  UP_NEXT: "upcoming",
-  PERFORMING: "live",
-  COMPLETED: "finished",
-};
+const STAGE_STATE: Record<string, RowState> = { WAITING: "upcoming", LIVE: "live", OVER: "finished" };
 
 const same = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
 /** A result entered before its planned time: the plan says nothing about when it was. */
@@ -138,7 +141,9 @@ export function matchRows(source: RowSource, tracks: readonly ProjectedScheduleT
     };
   };
 
-  const hasRows = new Set([...source.matches, ...source.performances].map((x) => x.category_id));
+  const hasRows = new Set(source.matches.map((x) => x.category_id));
+  const stages = new Set(source.categories.filter((c) => c.stage_state).map((c) => c.id));
+  const stageBlocks = new Map<string, ProjectedScheduleBlock>();
   for (const track of tracks) {
     const place = pick(locale, track.title, track.title_hi);
     const placeWords = [track.title, track.title_hi];
@@ -147,16 +152,17 @@ export function matchRows(source: RowSource, tracks: readonly ProjectedScheduleT
     for (const [at, block] of order.entries()) {
       const time = block.projected_start_at;
       const spot = { time, day: time ? dayOf(time) : dateOfDay(track.day_number), place, placeWords };
-      const own = block.match_id ?? block.performance_id;
-      if (own) {
-        plan.set(own, spot);
+      if (block.match_id) {
+        plan.set(block.match_id, spot);
         continue;
       }
-      // A stage program as a whole: its people stand in the list one by one.
-      if (block.category_id && source.performances.some((p) => p.category_id === block.category_id)) {
-        plan.set(block.category_id, spot);
+      // A stage programme is one row. Schedules of before spec 062 have a line for each entry.
+      if (block.category_id && stages.has(block.category_id)) {
+        if (!plan.has(block.category_id)) plan.set(block.category_id, spot);
+        if (!block.performance_id) stageBlocks.set(block.category_id, block);
         continue;
       }
+      if (block.performance_id) continue;
       // Nobody presses a button for lunch: it is behind us once something after it has begun.
       if (!block.category_id && block.state === "QUEUED" && at < reached) continue;
       const race = Boolean(block.category_id) && !hasRows.has(block.category_id ?? "");
@@ -176,6 +182,8 @@ export function matchRows(source: RowSource, tracks: readonly ProjectedScheduleT
         time: state === "upcoming" ? time : (block.actual_started_at ?? time),
         soon: false,
         ended: block.actual_ended_at ?? "",
+        from: [],
+        onStage: "",
         names: title && !same(title, what.game) && !same(title, what.group) ? [title] : [],
         round: "",
         place: same(place, what.game) ? "" : place,
@@ -187,6 +195,8 @@ export function matchRows(source: RowSource, tracks: readonly ProjectedScheduleT
     }
   }
 
+  const comes = cameFrom(source.matches);
+  const numbers = roundNumbers(source.matches);
   const matches = source.matches.flatMap((m): MatchRow[] => {
     const state = MATCH_STATE[m.status ?? "SCHEDULED"];
     if (!state || (m.score_payload as { bye?: unknown } | null | undefined)?.bye) return [];
@@ -209,7 +219,9 @@ export function matchRows(source: RowSource, tracks: readonly ProjectedScheduleT
         soon: state === "upcoming" && Boolean(m.soon_at),
         ended: state === "finished" ? (m.ended_at ?? time ?? "") : "",
         names,
-        round: pickField(locale, m, "round_label"),
+        onStage: "",
+        from: comes.get(m.id) ?? [],
+        round: [pickField(locale, m, "round_label"), numbers.get(m.id)].filter(Boolean).join(" "),
         place: same(place, what.game) ? "" : place,
         score: scoreOf(m),
         winner: state !== "finished" ? "" : m.winner_side === "A" ? (names[0] ?? "") : m.winner_side === "B" ? (names[1] ?? "") : "",
@@ -227,30 +239,37 @@ export function matchRows(source: RowSource, tracks: readonly ProjectedScheduleT
     ];
   });
 
-  const performances = source.performances.flatMap((p): MatchRow[] => {
-    const state = PERFORMANCE_STATE[p.status ?? "SCHEDULED"];
-    if (!state) return [];
-    const { words, ...what } = about(p.category_id);
-    const spot = plan.get(p.id) ?? plan.get(p.category_id);
-    const entryIds = p.registration_id ? [p.registration_id] : [];
+  const programmes = source.categories.flatMap((c): MatchRow[] => {
+    const known = STAGE_STATE[c.stage_state ?? ""];
+    const spot = plan.get(c.id);
+    // Nobody is on its list, and nobody planned it.
+    if (!known || (known === "upcoming" && !spot && c.registrations_count === 0)) return [];
+    const { words, ...what } = about(c.id);
+    const block = stageBlocks.get(c.id);
+    // The schedule comes again and again, the groups only once.
+    const state = block && block.state !== "QUEUED" ? (BLOCK_STATE[block.state] ?? known) : known;
+    const now = source.performances.find((p) => p.category_id === c.id && p.status === "PERFORMING");
+    const entryIds = [...(options.inGroup?.get(c.id) ?? [])];
     return [
       {
         ...what,
-        id: p.id,
-        itemId: "",
-        kind: "performance",
+        id: c.id,
+        itemId: c.id,
+        kind: "stage",
         state,
         day: spot?.day ?? "",
-        time: spot?.time ?? null,
+        time: state === "upcoming" ? (spot?.time ?? null) : (block?.actual_started_at ?? spot?.time ?? null),
         soon: false,
-        ended: state === "finished" ? (p.updated_at ?? "") : "",
-        names: [p.performer_name ?? ""],
-        round: p.title_or_topic ?? "",
+        ended: state === "finished" ? (block?.actual_ended_at ?? "") : "",
+        from: [],
+        names: [],
+        onStage: state === "live" ? (block?.on_stage ?? now?.performer_name ?? "") : "",
+        round: "",
         place: spot && !same(spot.place, what.game) ? spot.place : "",
         score: "",
         winner: "",
         entryIds,
-        words: searchText([p.performer_name, p.title_or_topic, ...entryIds.flatMap((id) => entries.get(id) ?? []), ...words, ...(spot?.placeWords ?? [])]),
+        words: searchText([...words, ...entryIds.flatMap((id) => entries.get(id) ?? []), ...(spot?.placeWords ?? [])]),
       },
     ];
   });
@@ -273,6 +292,8 @@ export function matchRows(source: RowSource, tracks: readonly ProjectedScheduleT
         time: null,
         soon: false,
         ended: "",
+        from: [],
+        onStage: "",
         names: [],
         round: "",
         place: "",
@@ -283,7 +304,7 @@ export function matchRows(source: RowSource, tracks: readonly ProjectedScheduleT
       };
     });
 
-  return [...matches, ...performances, ...programs, ...races];
+  return [...matches, ...programmes, ...programs, ...races];
 }
 
 export interface RowFilter {

@@ -171,7 +171,7 @@ def seed_festival() -> dict[str, Any]:
     )
     assign_role(
         mod_scorer,
-        RoleAssignment.Role.MATCH_STARTER,
+        RoleAssignment.Role.JOURNALIST,
         scope_festival_id=fest.id,
         scope_module_id=mod_badminton.id,
     )

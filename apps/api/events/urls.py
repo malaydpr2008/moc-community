@@ -6,24 +6,17 @@ from events.views import (
     CasualMatchDetailUpdateView,
     CasualMatchListCreateView,
     CategoryBulkEntryView,
-    CategoryCallingQueueView,
-    CategoryCulturalResultsView,
     CategoryDetailView,
     CategoryGenerateBracketView,
     CategoryGenerateRoundRobinView,
     CategoryJoinCheckView,
-    CategoryJudgeSheetView,
     CategoryMatchCreateView,
     CategoryPairCreateView,
-    CategoryPerformanceListCreateView,
     CategoryPodiumHeatAdvanceView,
     CategoryPodiumHeatListCreateView,
     CategoryPodiumView,
-    CategoryPopulateLineupView,
-    CategoryPublishWinnersView,
     CategoryRegistrationListCreateView,
     CategoryStandingsView,
-    CategoryUnpublishWinnersView,
     CurrentFestivalView,
     DirectPodiumHeatDetailView,
     EventAwardDetailView,
@@ -56,9 +49,6 @@ from events.views import (
     ModuleSetGroupsView,
     MyEntriesView,
     NoticeDetailView,
-    PerformanceDetailUpdateDeleteView,
-    PerformanceJudgeScoreUpsertView,
-    PerformanceStageStatusView,
     PushKeyView,
     PushSubscribeView,
     PushUnsubscribeView,
@@ -73,6 +63,7 @@ from events.views_brackets import BracketTemplateDetailView, BracketTemplateList
 from events.views_clean_up import EventDeleteView, FreshStartView, PracticeEventView
 from events.views_control import (
     CallPlayerView,
+    ChangeResultView,
     ControlBoardView,
     ControlCountView,
     ControlMatchesView,
@@ -186,6 +177,7 @@ from events.views_sheet import (
     TalentNominationReviewView,
     TalentNominationUnpublishView,
 )
+from events.views_stage import StageProgrammeView
 from events.views_teams import (
     CategoryTeamEntryView,
     CategoryTeamLinkView,
@@ -377,57 +369,6 @@ urlpatterns = [
         name="casual-match-update",
     ),
     path("work/assignments/", WorkAssignmentsView.as_view(), name="work-assignments"),
-    # Slice 04: Cultural Lineup, Judge Rubric & Winner Publication
-    path(
-        "categories/<uuid:category_id>/performances/",
-        CategoryPerformanceListCreateView.as_view(),
-        name="category-performance-list-create",
-    ),
-    path(
-        "categories/<uuid:category_id>/populate-lineup/",
-        CategoryPopulateLineupView.as_view(),
-        name="category-populate-lineup",
-    ),
-    path(
-        "categories/<uuid:category_id>/calling-queue/",
-        CategoryCallingQueueView.as_view(),
-        name="category-calling-queue",
-    ),
-    path(
-        "performances/<uuid:entry_id>/",
-        PerformanceDetailUpdateDeleteView.as_view(),
-        name="performance-detail-update-delete",
-    ),
-    path(
-        "performances/<uuid:entry_id>/stage-status/",
-        PerformanceStageStatusView.as_view(),
-        name="performance-stage-status",
-    ),
-    path(
-        "categories/<uuid:category_id>/judge-sheet/",
-        CategoryJudgeSheetView.as_view(),
-        name="category-judge-sheet",
-    ),
-    path(
-        "performances/<uuid:entry_id>/judge-score/",
-        PerformanceJudgeScoreUpsertView.as_view(),
-        name="performance-judge-score-upsert",
-    ),
-    path(
-        "categories/<uuid:category_id>/cultural-results/",
-        CategoryCulturalResultsView.as_view(),
-        name="category-cultural-results",
-    ),
-    path(
-        "categories/<uuid:category_id>/publish-winners/",
-        CategoryPublishWinnersView.as_view(),
-        name="category-publish-winners",
-    ),
-    path(
-        "categories/<uuid:category_id>/unpublish-winners/",
-        CategoryUnpublishWinnersView.as_view(),
-        name="category-unpublish-winners",
-    ),
     path(
         "categories/<uuid:category_id>/podium/",
         CategoryPodiumView.as_view(),
@@ -909,6 +850,16 @@ urlpatterns = [
         "festivals/<slug:slug>/control/count/",
         ControlCountView.as_view(),
         name="festival-control-count",
+    ),
+    path(
+        "festivals/<slug:slug>/stage/<uuid:category_id>/",
+        StageProgrammeView.as_view(),
+        name="festival-stage-programme",
+    ),
+    path(
+        "festivals/<slug:slug>/control/matches/<uuid:match_id>/change/",
+        ChangeResultView.as_view(),
+        name="festival-control-change-result",
     ),
     path(
         "festivals/<slug:slug>/control/matches/<uuid:match_id>/players/",

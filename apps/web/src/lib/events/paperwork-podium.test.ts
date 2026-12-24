@@ -2,11 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  buildJudgeCopyPages,
   categoryFormatLabel,
   clampBlankCount,
-  clampJudgeCopies,
-  extractRubricCriteria,
   formatPaperworkDate,
   formatPaperworkDateRange,
   formatPaperworkDateTime,
@@ -50,30 +47,6 @@ test("formatPaperworkDate, formatPaperworkDateRange, and formatPaperworkDateTime
   assert.match(dt, /28 Dec 2026/);
   assert.match(dt, /7:00/);
   assert.equal(formatPaperworkDateTime("en", "not-a-date"), "not-a-date");
-});
-
-test("extractRubricCriteria parses configured criteria and falls back safely", () => {
-  const parsed = extractRubricCriteria({
-    criteria: [
-      { key: "rhythm", label: "Rhythm", label_hi: "ताल", max_score: 15, weight: 2 },
-      { name: "Expression", max: 10 },
-    ],
-  });
-  assert.equal(parsed.length, 2);
-  assert.deepEqual(parsed[0], {
-    key: "rhythm",
-    label: "Rhythm",
-    label_hi: "ताल",
-    max_score: 15,
-    weight: 2,
-  });
-  assert.equal(parsed[1]?.label, "Expression");
-  assert.equal(parsed[1]?.max_score, 10);
-
-  const fallback = extractRubricCriteria({});
-  assert.equal(fallback.length, 1);
-  assert.equal(fallback[0]?.key, "overall");
-  assert.equal(fallback[0]?.max_score, 10);
 });
 
 test("templateScorecardTitle and categoryFormatLabel use template-derived labels only", () => {
@@ -181,22 +154,11 @@ test("validatePodiumPlaces allows partial podiums, ties up to 4 per rank / 12 to
   );
 });
 
-test("blank_count, judge_copies, Judge 1..N pagination, and UUID deduplication helpers normalize safely", () => {
+test("blank_count and UUID deduplication helpers normalize safely", () => {
   assert.equal(clampBlankCount(-5), 0);
   assert.equal(clampBlankCount(4.9), 4);
   assert.equal(clampBlankCount(120), 50);
   assert.equal(clampBlankCount(Number.NaN), 0);
-
-  assert.equal(clampJudgeCopies(0), 1);
-  assert.equal(clampJudgeCopies(3.7), 3);
-  assert.equal(clampJudgeCopies(25), 10);
-  assert.equal(clampJudgeCopies(Number.NaN), 1);
-
-  assert.deepEqual(buildJudgeCopyPages(3), [
-    { judgeNumber: 1, totalCopies: 3 },
-    { judgeNumber: 2, totalCopies: 3 },
-    { judgeNumber: 3, totalCopies: 3 },
-  ]);
 
   assert.deepEqual(normalizeUniqueIds(["a", "b", " a ", "", "c", "b"]), ["a", "b", "c"]);
 });

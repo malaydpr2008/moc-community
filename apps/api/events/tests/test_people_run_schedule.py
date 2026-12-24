@@ -302,9 +302,7 @@ def test_scorers_and_others_cannot_open_or_change_it(event, games, boss) -> None
     act(phone, "START", one)
     done = act(phone, "RESULT", one, **won("A"))
     wide, person = _person("sam@example.test", "Sam")
-    RoleAssignment.objects.create(
-        member=person, role=Role.MATCH_STARTER, scope_festival_id=event.pk
-    )
+    RoleAssignment.objects.create(member=person, role=Role.JOURNALIST, scope_festival_id=event.pk)
     member, _ = _person("x@example.test", "X")
     for client in (phone, wide, member):
         assert code_of(act(client, "REOPEN", one)) in ("ask_event_admin", "forbidden")
@@ -334,9 +332,7 @@ def test_names_are_only_for_event_admins(event, games, boss) -> None:  # noqa: A
     act(boss, "RESULT", one, winner="A")
     act(boss, "REOPEN", one)
     wide, person = _person("sam@example.test", "Sam")
-    RoleAssignment.objects.create(
-        member=person, role=Role.MATCH_STARTER, scope_festival_id=event.pk
-    )
+    RoleAssignment.objects.create(member=person, role=Role.JOURNALIST, scope_festival_id=event.pk)
     owner, _ = _person("owner@example.test", "Owner", Role.ADMIN)
     assert row(owner, one)["last"]["who"]["name"] == "Kavya"
     member, _ = _person("x@example.test", "X")

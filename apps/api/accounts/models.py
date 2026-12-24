@@ -249,14 +249,11 @@ class RoleAssignment(models.Model):
         TEAM_MANAGER = "TEAM_MANAGER", "Team manager"
         # ADR 0016: runs one event for its days. Every right is opened one by one, never by default.
         EVENT_ADMIN = "EVENT_ADMIN", "Event admin"
-        # Starts and finishes matches of one event or game, and enters who won.
-        MATCH_STARTER = "MATCH_STARTER", "Match starter"
-        # Spec 055: scores one match, until its result is confirmed. One open row for each match.
+        # Spec 055: scores one match, race or stage programme until it is over. One open row each.
         MATCH_SCORER = "MATCH_SCORER", "Scorer of one match"
         # Spec 055, story 3: permanent controls of volunteers. Each opens one thing only.
         # Without an event: given by a site admin, for later events too.
         JOURNALIST = "JOURNALIST", "Journalist"
-        STAGE = "STAGE", "Stage list"
         TRUSTED_WRITER = "TRUSTED_WRITER", "Trusted journalist"
         MEMBER = "MEMBER", "Member"
 
@@ -270,7 +267,7 @@ class RoleAssignment(models.Model):
     scope_festival_id = models.UUIDField(null=True, blank=True)
     scope_module_id = models.UUIDField(null=True, blank=True)
     scope_team_id = models.UUIDField(null=True, blank=True)
-    # A match, or the group of a race: only for MATCH_SCORER.
+    # A match, or the group of a race or stage programme: only for MATCH_SCORER.
     scope_item_id = models.UUIDField(null=True, blank=True, db_index=True)
     # MATCH_SCORER: it ended with a result, so Undo of the result brings it back.
     done = models.BooleanField(default=False)

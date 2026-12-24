@@ -896,86 +896,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/EventRegistrationWithWarnings'
           description: ''
-  /api/v1/categories/{category_id}/calling-queue/:
-    post:
-      operationId: bringEntriesToStage
-      description: 'Spec 030: Organizer/Admin setup, atomic reorder, and lock/unlock
-        of Stage Calling Queue.'
-      summary: Fit the stage list to the entries, for whoever keeps the order
-      parameters:
-      - in: path
-        name: category_id
-        schema:
-          type: string
-          format: uuid
-        required: true
-      tags:
-      - Cultural
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StageListFilled'
-          description: ''
-    put:
-      operationId: configureCategoryCallingQueue
-      description: 'Spec 030: Organizer/Admin setup, atomic reorder, and lock/unlock
-        of Stage Calling Queue.'
-      summary: Configure, reorder, and lock/unlock a category's Stage Calling Queue
-      parameters:
-      - in: path
-        name: category_id
-        schema:
-          type: string
-          format: uuid
-        required: true
-      tags:
-      - Cultural
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CallingQueueConfig'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/CallingQueueConfig'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/CallingQueueConfig'
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CallingQueueResponse'
-          description: ''
-  /api/v1/categories/{category_id}/cultural-results/:
-    get:
-      operationId: getCategoryCulturalResults
-      summary: Organizer/Admin multi-judge tally, tie indicators & suggested rankings
-      parameters:
-      - in: path
-        name: category_id
-        schema:
-          type: string
-          format: uuid
-        required: true
-      tags:
-      - Cultural
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CategoryCulturalResults'
-          description: ''
   /api/v1/categories/{category_id}/draw/:
     get:
       operationId: getDraw
@@ -1653,29 +1573,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/JoinCheck'
           description: ''
-  /api/v1/categories/{category_id}/judge-sheet/:
-    get:
-      operationId: getCategoryJudgeSheet
-      summary: Load category lineup and ONLY the signed-in Judge's own scores (strict
-        isolation)
-      parameters:
-      - in: path
-        name: category_id
-        schema:
-          type: string
-          format: uuid
-        required: true
-      tags:
-      - Cultural
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/JudgeSheetResponse'
-          description: ''
   /api/v1/categories/{category_id}/matches/:
     post:
       operationId: createManualMatch
@@ -1781,64 +1678,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/EventRegistrationWithWarnings'
           description: ''
-  /api/v1/categories/{category_id}/performances/:
-    get:
-      operationId: listCategoryPerformances
-      summary: List privacy-safe stage performance lineup for a cultural/other category
-      parameters:
-      - in: path
-        name: category_id
-        schema:
-          type: string
-          format: uuid
-        required: true
-      tags:
-      - Cultural
-      security:
-      - cookieAuth: []
-      - {}
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/PerformanceEntry'
-          description: ''
-    post:
-      operationId: createCategoryPerformance
-      summary: Add a performance entry to a cultural/other category lineup
-      parameters:
-      - in: path
-        name: category_id
-        schema:
-          type: string
-          format: uuid
-        required: true
-      tags:
-      - Cultural
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PerformanceEntryWrite'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/PerformanceEntryWrite'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/PerformanceEntryWrite'
-      security:
-      - cookieAuth: []
-      - {}
-      responses:
-        '201':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PerformanceEntry'
-          description: ''
   /api/v1/categories/{category_id}/podium/:
     get:
       operationId: getCategoryPodium
@@ -1918,63 +1757,6 @@ paths:
       responses:
         '204':
           description: No response body
-  /api/v1/categories/{category_id}/populate-lineup/:
-    post:
-      operationId: populateCategoryLineup
-      summary: Populate stage lineup from active registrations carrying over performance
-        titles
-      parameters:
-      - in: path
-        name: category_id
-        schema:
-          type: string
-          format: uuid
-        required: true
-      tags:
-      - Cultural
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PopulateLineupResponse'
-          description: ''
-  /api/v1/categories/{category_id}/publish-winners/:
-    post:
-      operationId: publishCategoryWinners
-      summary: Confirm final ranks/awards and publish winners (locks Judge edits)
-      parameters:
-      - in: path
-        name: category_id
-        schema:
-          type: string
-          format: uuid
-        required: true
-      tags:
-      - Cultural
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PublishWinnersRequest'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/PublishWinnersRequest'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/PublishWinnersRequest'
-        required: true
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/CategoryCulturalResults'
-          description: ''
   /api/v1/categories/{category_id}/registrations/:
     get:
       operationId: listCategoryRegistrations
@@ -2224,28 +2006,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/TeamProblem'
-          description: ''
-  /api/v1/categories/{category_id}/unpublish-winners/:
-    post:
-      operationId: unpublishCategoryWinners
-      summary: Re-open judging for a cultural category (allows late Judge syncs/edits)
-      parameters:
-      - in: path
-        name: category_id
-        schema:
-          type: string
-          format: uuid
-        required: true
-      tags:
-      - Cultural
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/UnpublishWinnersResponse'
           description: ''
   /api/v1/conflicts/:
     get:
@@ -2913,6 +2673,47 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ControlMatches'
+          description: ''
+  /api/v1/festivals/{slug}/control/matches/{match_id}/change/:
+    post:
+      operationId: changeMatchResult
+      description: 'Spec 063: a site admin puts any result right, also when later
+        matches have begun.'
+      summary: Change a result, or only say what that would change (site admins)
+      parameters:
+      - in: path
+        name: match_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Control
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeResult'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ChangeResult'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ChangeResult'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangedResult'
           description: ''
   /api/v1/festivals/{slug}/control/matches/{match_id}/players/:
     get:
@@ -4150,7 +3951,6 @@ paths:
           - brackets
           - heats
           - innings
-          - rubrics
           - schedule
           - scorecards
           - set_points
@@ -4158,11 +3958,6 @@ paths:
           - team_sheets
           - winners
         description: 'Document section filter (default: ''all'').'
-      - in: query
-        name: judge_copies
-        schema:
-          type: integer
-        description: Number of judge rubric sheet copies (1..10).
       - in: query
         name: module_id
         schema:
@@ -5147,6 +4942,71 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FestivalSections'
+          description: ''
+  /api/v1/festivals/{slug}/stage/{category_id}/:
+    get:
+      operationId: getStageProgramme
+      summary: Everybody on the list of a stage programme, and who is on stage now
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Stage
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StageProgramme'
+          description: ''
+    post:
+      operationId: tapStageProgramme
+      summary: Start, on stage, done, back, over, open again
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Stage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StageTap'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/StageTap'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StageTap'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StageProgramme'
           description: ''
   /api/v1/festivals/{slug}/talent-nominations/:
     get:
@@ -6760,126 +6620,6 @@ paths:
       responses:
         '204':
           description: No response body
-  /api/v1/performances/{entry_id}/:
-    patch:
-      operationId: updatePerformanceEntry
-      summary: Update performance order, title/topic, stage status, award label, or
-        remarks
-      parameters:
-      - in: path
-        name: entry_id
-        schema:
-          type: string
-          format: uuid
-        required: true
-      tags:
-      - Cultural
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PatchedPerformanceEntryWrite'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/PatchedPerformanceEntryWrite'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/PatchedPerformanceEntryWrite'
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PerformanceEntry'
-          description: ''
-    delete:
-      operationId: deletePerformanceEntry
-      summary: Remove a performance entry from the lineup
-      parameters:
-      - in: path
-        name: entry_id
-        schema:
-          type: string
-          format: uuid
-        required: true
-      tags:
-      - Cultural
-      security:
-      - cookieAuth: []
-      responses:
-        '204':
-          description: No response body
-  /api/v1/performances/{entry_id}/judge-score/:
-    put:
-      operationId: upsertJudgeScore
-      summary: Create or update the signed-in Judge's own rubric score for a performance
-      parameters:
-      - in: path
-        name: entry_id
-        schema:
-          type: string
-          format: uuid
-        required: true
-      tags:
-      - Cultural
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/JudgeScoreUpsert'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/JudgeScoreUpsert'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/JudgeScoreUpsert'
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/JudgeScore'
-          description: ''
-  /api/v1/performances/{entry_id}/stage-status/:
-    post:
-      operationId: updatePerformanceStageStatus
-      description: 'Spec 030: One-tap backstage stage status stepping for Scorers,
-        Organizers, and Admins.'
-      summary: Update a performance's backstage stage status (Up Next/On Stage/Done/Absent)
-      parameters:
-      - in: path
-        name: entry_id
-        schema:
-          type: string
-          format: uuid
-        required: true
-      tags:
-      - Cultural
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PerformanceStageStatus'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/PerformanceStageStatus'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/PerformanceStageStatus'
-        required: true
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PerformanceStageStatusResponse'
-          description: ''
   /api/v1/podium-heats/{heat_id}/:
     patch:
       operationId: updateDirectPodiumHeat
@@ -8961,55 +8701,6 @@ components:
         wants:
           type: boolean
           default: true
-    AssignedCulturalCategory:
-      type: object
-      properties:
-        category_id:
-          type: string
-          format: uuid
-        category_name:
-          type: string
-        category_name_hi:
-          type: string
-        module_id:
-          type: string
-          format: uuid
-        module_name:
-          type: string
-        module_name_hi:
-          type: string
-        module_slug:
-          type: string
-        festival_id:
-          type: string
-          format: uuid
-        festival_slug:
-          type: string
-        festival_title:
-          type: string
-        festival_title_hi:
-          type: string
-        winners_published:
-          type: boolean
-        scored_count:
-          type: integer
-        total_performances_count:
-          type: integer
-      required:
-      - category_id
-      - category_name
-      - category_name_hi
-      - festival_id
-      - festival_slug
-      - festival_title
-      - festival_title_hi
-      - module_id
-      - module_name
-      - module_name_hi
-      - module_slug
-      - scored_count
-      - total_performances_count
-      - winners_published
     AuthSession:
       type: object
       properties:
@@ -9311,78 +9002,6 @@ components:
       required:
       - match_id
       - member_id
-    CallingQueueConfig:
-      type: object
-      properties:
-        ordered_entry_ids:
-          type: array
-          items:
-            type: string
-            format: uuid
-        calling_queue_locked:
-          type: boolean
-        calling_session_starts_at:
-          type: string
-          format: date-time
-          nullable: true
-        calling_slot_duration_minutes:
-          type: integer
-          maximum: 180
-          minimum: 1
-          nullable: true
-        calling_stage_label:
-          type: string
-          maxLength: 120
-        calling_stage_label_hi:
-          type: string
-          maxLength: 120
-    CallingQueueResponse:
-      type: object
-      properties:
-        category_id:
-          type: string
-          format: uuid
-        calling_queue_locked:
-          type: boolean
-        calling_queue_locked_at:
-          type: string
-          format: date-time
-          nullable: true
-        calling_session_starts_at:
-          type: string
-          format: date-time
-          nullable: true
-        calling_slot_duration_minutes:
-          type: integer
-          nullable: true
-        calling_stage_label:
-          type: string
-        calling_stage_label_hi:
-          type: string
-        now_on_stage_slot:
-          type: integer
-          nullable: true
-        up_next_slot:
-          type: integer
-          nullable: true
-        category_version:
-          type: integer
-        performances:
-          type: array
-          items:
-            $ref: '#/components/schemas/PerformanceEntry'
-      required:
-      - calling_queue_locked
-      - calling_queue_locked_at
-      - calling_session_starts_at
-      - calling_slot_duration_minutes
-      - calling_stage_label
-      - calling_stage_label_hi
-      - category_id
-      - category_version
-      - now_on_stage_slot
-      - performances
-      - up_next_slot
     CardsMade:
       type: object
       properties:
@@ -9427,27 +9046,6 @@ components:
       description: |-
         * `IN_PROGRESS` - IN_PROGRESS
         * `COMPLETED` - COMPLETED
-    CategoryCulturalResults:
-      type: object
-      properties:
-        category_id:
-          type: string
-          format: uuid
-        winners_published:
-          type: boolean
-        winners_published_at:
-          type: string
-          format: date-time
-          nullable: true
-        entries:
-          type: array
-          items:
-            $ref: '#/components/schemas/CulturalResultEntry'
-      required:
-      - category_id
-      - entries
-      - winners_published
-      - winners_published_at
     CategoryDetail:
       type: object
       properties:
@@ -9533,29 +9131,6 @@ components:
           format: date-time
           readOnly: true
           nullable: true
-        calling_queue_locked:
-          type: boolean
-          readOnly: true
-        calling_queue_locked_at:
-          type: string
-          format: date-time
-          readOnly: true
-          nullable: true
-        calling_session_starts_at:
-          type: string
-          format: date-time
-          readOnly: true
-          nullable: true
-        calling_slot_duration_minutes:
-          type: integer
-          nullable: true
-          readOnly: true
-        calling_stage_label:
-          type: string
-          readOnly: true
-        calling_stage_label_hi:
-          type: string
-          readOnly: true
         registrations_count:
           type: integer
           readOnly: true
@@ -9564,6 +9139,11 @@ components:
           readOnly: true
         performances_count:
           type: integer
+          readOnly: true
+        stage_state:
+          type: string
+          description: 'Spec 062: WAITING, LIVE or OVER; empty when it is no stage
+            programme.'
           readOnly: true
         version:
           type: integer
@@ -9574,14 +9154,6 @@ components:
           readOnly: true
         unpaired_count:
           type: integer
-          readOnly: true
-        now_on_stage_slot:
-          type: integer
-          nullable: true
-          readOnly: true
-        up_next_slot:
-          type: integer
-          nullable: true
           readOnly: true
         registrations:
           type: array
@@ -9619,12 +9191,6 @@ components:
           readOnly: true
       required:
       - age_on
-      - calling_queue_locked
-      - calling_queue_locked_at
-      - calling_session_starts_at
-      - calling_slot_duration_minutes
-      - calling_stage_label
-      - calling_stage_label_hi
       - division
       - group_standings
       - id
@@ -9632,15 +9198,14 @@ components:
       - matches_count
       - module_id
       - module_signature
-      - now_on_stage_slot
       - performances
       - performances_count
       - podium
       - registrations
       - registrations_count
+      - stage_state
       - standings
       - unpaired_count
-      - up_next_slot
       - updated_at
       - version
       - winners_published
@@ -9836,6 +9401,100 @@ components:
       - module_slug
       - places
       - year
+    ChangeResult:
+      type: object
+      properties:
+        winner:
+          oneOf:
+          - $ref: '#/components/schemas/WinnerEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        score:
+          type: object
+          additionalProperties: {}
+          nullable: true
+        words:
+          type: string
+          description: The result in words, public.
+          maxLength: 120
+        note:
+          type: string
+          description: Why. Only admins read it.
+          maxLength: 120
+        later:
+          description: |-
+            What really happened in later matches that have begun.
+
+            * `NAME` - Only the name was wrong
+            * `AGAIN` - Play again
+          oneOf:
+          - $ref: '#/components/schemas/LaterEnum'
+          - $ref: '#/components/schemas/BlankEnum'
+        save:
+          type: boolean
+          default: false
+          description: Without it, only what would change is said.
+        seen:
+          type: string
+          maxLength: 64
+        id:
+          type: string
+          format: uuid
+          description: Made on the phone. Sent twice, saved once.
+      required:
+      - winner
+    ChangedMatch:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        round_label:
+          type: string
+        round_label_hi:
+          type: string
+        side_a:
+          type: string
+        side_b:
+          type: string
+        status:
+          $ref: '#/components/schemas/MatchStatusEnum'
+        winner:
+          type: string
+        score:
+          type: string
+      required:
+      - id
+      - round_label
+      - round_label_hi
+      - score
+      - side_a
+      - side_b
+      - status
+      - winner
+    ChangedResult:
+      type: object
+      properties:
+        saved:
+          type: boolean
+        seen:
+          type: string
+          description: Send it back when saving.
+        asks:
+          type: boolean
+          description: 'A later match has begun: `later` is needed.'
+        may_rename:
+          type: boolean
+          description: No later scorecard names the players of the wrong side.
+        later:
+          type: array
+          items:
+            $ref: '#/components/schemas/LaterMatch'
+      required:
+      - asks
+      - later
+      - may_rename
+      - saved
+      - seen
     ChooseEventAdmin:
       type: object
       properties:
@@ -10173,7 +9832,7 @@ components:
       type: object
       properties:
         kind:
-          $ref: '#/components/schemas/KindA5bEnum'
+          $ref: '#/components/schemas/Kind3e5Enum'
         id:
           type: string
           format: uuid
@@ -10191,6 +9850,7 @@ components:
           type: string
         side_a:
           type: string
+          description: 'Of a stage programme: who is on stage now.'
         side_b:
           type: string
         status:
@@ -10304,6 +9964,7 @@ components:
       - SHIFT
       - BREAK
       - GO_ON
+      - CHANGE
       type: string
       description: |-
         * `READY` - Starts soon
@@ -10319,6 +9980,7 @@ components:
         * `SHIFT` - Move times
         * `BREAK` - Break
         * `GO_ON` - Go on after a break
+        * `CHANGE` - Changed a result
     ControlLastStep:
       type: object
       properties:
@@ -10353,7 +10015,7 @@ components:
       type: object
       properties:
         kind:
-          $ref: '#/components/schemas/KindA5bEnum'
+          $ref: '#/components/schemas/Kind3e5Enum'
         id:
           type: string
           format: uuid
@@ -10371,6 +10033,7 @@ components:
           type: string
         side_a:
           type: string
+          description: 'Of a stage programme: who is on stage now.'
         side_b:
           type: string
         status:
@@ -10592,14 +10255,12 @@ components:
       - VOLUNTEERS
       - GROUPS
       - RESULTS
-      - WINNERS
       - NEWS
       type: string
       description: |-
         * `VOLUNTEERS` - VOLUNTEERS
         * `GROUPS` - GROUPS
         * `RESULTS` - RESULTS
-        * `WINNERS` - WINNERS
         * `NEWS` - NEWS
     ControlPlace:
       type: object
@@ -10631,17 +10292,7 @@ components:
           type: integer
         done:
           type: integer
-        winners_ready:
-          type: boolean
-        takes_marks:
-          type: boolean
-          description: Judges give marks here, and the winners are not posted yet.
-        category_id:
-          type: string
-          format: uuid
-          nullable: true
       required:
-      - category_id
       - done
       - items
       - key
@@ -10654,8 +10305,6 @@ components:
       - module_slug
       - name
       - name_hi
-      - takes_marks
-      - winners_ready
     ControlPlaceKindEnum:
       enum:
       - MATCHES
@@ -10828,36 +10477,6 @@ components:
       - made_at
       - note
       - who
-    CulturalResultEntry:
-      type: object
-      properties:
-        performance:
-          $ref: '#/components/schemas/PerformanceEntry'
-        submitted_judges_count:
-          type: integer
-        draft_judges_count:
-          type: integer
-        computed_total_score:
-          type: number
-          format: double
-          nullable: true
-        suggested_rank:
-          type: integer
-          nullable: true
-        is_tied:
-          type: boolean
-        judge_scores:
-          type: array
-          items:
-            $ref: '#/components/schemas/OrganizerJudgeScoreDetail'
-      required:
-      - computed_total_score
-      - draft_judges_count
-      - is_tied
-      - judge_scores
-      - performance
-      - submitted_judges_count
-      - suggested_rank
     CurrentFestival:
       type: object
       properties:
@@ -12047,29 +11666,6 @@ components:
           format: date-time
           readOnly: true
           nullable: true
-        calling_queue_locked:
-          type: boolean
-          readOnly: true
-        calling_queue_locked_at:
-          type: string
-          format: date-time
-          readOnly: true
-          nullable: true
-        calling_session_starts_at:
-          type: string
-          format: date-time
-          readOnly: true
-          nullable: true
-        calling_slot_duration_minutes:
-          type: integer
-          nullable: true
-          readOnly: true
-        calling_stage_label:
-          type: string
-          readOnly: true
-        calling_stage_label_hi:
-          type: string
-          readOnly: true
         registrations_count:
           type: integer
           readOnly: true
@@ -12078,6 +11674,11 @@ components:
           readOnly: true
         performances_count:
           type: integer
+          readOnly: true
+        stage_state:
+          type: string
+          description: 'Spec 062: WAITING, LIVE or OVER; empty when it is no stage
+            programme.'
           readOnly: true
         version:
           type: integer
@@ -12088,12 +11689,6 @@ components:
           readOnly: true
       required:
       - age_on
-      - calling_queue_locked
-      - calling_queue_locked_at
-      - calling_session_starts_at
-      - calling_slot_duration_minutes
-      - calling_stage_label
-      - calling_stage_label_hi
       - division
       - id
       - matches_count
@@ -12101,6 +11696,7 @@ components:
       - module_signature
       - performances_count
       - registrations_count
+      - stage_state
       - updated_at
       - version
       - winners_published
@@ -15157,50 +14753,6 @@ components:
       - judge_member_id
       - total_score
       - updated_at
-    JudgeScoreUpsert:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-        criterion_scores:
-          type: object
-          additionalProperties:
-            type: number
-            format: double
-        comment:
-          type: string
-          default: ''
-          maxLength: 1000
-        is_submitted:
-          type: boolean
-          default: false
-        override_not_live:
-          type: boolean
-          default: false
-    JudgeSheetResponse:
-      type: object
-      properties:
-        category:
-          $ref: '#/components/schemas/EventCategory'
-        module:
-          $ref: '#/components/schemas/ActivityModule'
-        festival:
-          $ref: '#/components/schemas/FestivalList'
-        performances:
-          type: array
-          items:
-            $ref: '#/components/schemas/PerformanceEntry'
-        my_scores:
-          type: array
-          items:
-            $ref: '#/components/schemas/JudgeScore'
-      required:
-      - category
-      - festival
-      - module
-      - my_scores
-      - performances
     KeyEnum:
       enum:
       - entries
@@ -15229,6 +14781,18 @@ components:
         * `RACE` - RACE
         * `STAGE` - STAGE
         * `GUESS` - GUESS
+    Kind3e5Enum:
+      enum:
+      - MATCH
+      - RACE
+      - PROGRAMME
+      - GAME
+      type: string
+      description: |-
+        * `MATCH` - Match
+        * `RACE` - Race or fun game
+        * `PROGRAMME` - Stage programme
+        * `GAME` - The game as a whole
     Kind3fdEnum:
       enum:
       - SOON
@@ -15255,18 +14819,6 @@ components:
         * `BACK` - Brought back
         * `REOPEN` - Opened again
         * `UNDO` - Took back
-    KindA5bEnum:
-      enum:
-      - MATCH
-      - PERFORMANCE
-      - RACE
-      - GAME
-      type: string
-      description: |-
-        * `MATCH` - Match
-        * `PERFORMANCE` - Performance
-        * `RACE` - Race or fun game
-        * `GAME` - The game as a whole
     LanguageEnum:
       enum:
       - en
@@ -15450,6 +15002,50 @@ components:
       required:
       - name
       - registration_id
+    LaterEnum:
+      enum:
+      - NAME
+      - AGAIN
+      type: string
+      description: |-
+        * `NAME` - Only the name was wrong
+        * `AGAIN` - Play again
+    LaterMatch:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        round_label:
+          type: string
+        round_label_hi:
+          type: string
+        side_a:
+          type: string
+        side_b:
+          type: string
+        status:
+          $ref: '#/components/schemas/MatchStatusEnum'
+        winner:
+          type: string
+        score:
+          type: string
+        after:
+          $ref: '#/components/schemas/ChangedMatch'
+        again:
+          type: boolean
+          description: Its result is taken back.
+      required:
+      - after
+      - again
+      - id
+      - round_label
+      - round_label_hi
+      - score
+      - side_a
+      - side_b
+      - status
+      - winner
     Leader:
       type: object
       properties:
@@ -15755,7 +15351,10 @@ components:
           type: boolean
         is_match:
           type: boolean
-          description: 'False: a race.'
+          description: 'False: a race or a stage programme.'
+        is_stage:
+          type: boolean
+          description: A stage programme.
         game:
           type: string
         game_hi:
@@ -15786,6 +15385,7 @@ components:
       - game
       - game_hi
       - is_match
+      - is_stage
       - live
       - other
       - place
@@ -16271,6 +15871,8 @@ components:
         id:
           type: string
           format: uuid
+        kind:
+          $ref: '#/components/schemas/MatchToScoreKindEnum'
         game:
           type: string
         game_hi:
@@ -16299,12 +15901,23 @@ components:
       - game
       - game_hi
       - id
+      - kind
       - live
       - place
       - place_hi
       - planned_at
       - side_a
       - side_b
+    MatchToScoreKindEnum:
+      enum:
+      - MATCH
+      - RACE
+      - PROGRAMME
+      type: string
+      description: |-
+        * `MATCH` - MATCH
+        * `RACE` - RACE
+        * `PROGRAMME` - PROGRAMME
     MaybeSamePair:
       type: object
       properties:
@@ -16697,27 +16310,6 @@ components:
           type: boolean
         lists_locked:
           type: boolean
-        calling_slot_number:
-          type: integer
-          nullable: true
-        calling_session_starts_at:
-          type: string
-          format: date-time
-          nullable: true
-        calling_stage_label:
-          type: string
-          default: ''
-        calling_stage_label_hi:
-          type: string
-          default: ''
-        calling_entry_status:
-          nullable: true
-          oneOf:
-          - $ref: '#/components/schemas/PerformanceEntryStatusEnum'
-          - $ref: '#/components/schemas/NullEnum'
-        calling_now_on_stage_slot:
-          type: integer
-          nullable: true
       required:
       - can_withdraw
       - category_id
@@ -16877,27 +16469,6 @@ components:
         rules_declaration_accepted_at:
           type: string
           format: date-time
-          nullable: true
-        calling_slot_number:
-          type: integer
-          nullable: true
-        calling_session_starts_at:
-          type: string
-          format: date-time
-          nullable: true
-        calling_stage_label:
-          type: string
-          default: ''
-        calling_stage_label_hi:
-          type: string
-          default: ''
-        calling_entry_status:
-          nullable: true
-          oneOf:
-          - $ref: '#/components/schemas/PerformanceEntryStatusEnum'
-          - $ref: '#/components/schemas/NullEnum'
-        calling_now_on_stage_slot:
-          type: integer
           nullable: true
       required:
       - activity_name
@@ -17501,7 +17072,7 @@ components:
         id:
           type: string
           format: uuid
-          description: A match, or the group of a race.
+          description: A match, or the group of a race or stage programme.
         scorer:
           allOf:
           - $ref: '#/components/schemas/Scorer'
@@ -17518,48 +17089,6 @@ components:
       - UPSERT
       type: string
       description: '* `UPSERT` - UPSERT'
-    OrganizerJudgeScoreDetail:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-          readOnly: true
-        entry_id:
-          type: string
-          format: uuid
-          readOnly: true
-        judge_member_id:
-          type: string
-          format: uuid
-          readOnly: true
-        judge_name:
-          type: string
-          readOnly: true
-        criterion_scores: {}
-        total_score:
-          type: number
-          format: double
-          readOnly: true
-        comment:
-          type: string
-        is_submitted:
-          type: boolean
-        version:
-          type: integer
-          maximum: 2147483647
-          minimum: 0
-        updated_at:
-          type: string
-          format: date-time
-          readOnly: true
-      required:
-      - entry_id
-      - id
-      - judge_member_id
-      - judge_name
-      - total_score
-      - updated_at
     OtherMatch:
       type: object
       properties:
@@ -17695,7 +17224,6 @@ components:
       - all
       - brackets
       - scorecards
-      - rubrics
       - heats
       - stage_queue
       - innings
@@ -17708,9 +17236,8 @@ components:
         * `all` - All
         * `brackets` - Brackets
         * `scorecards` - Scorecards
-        * `rubrics` - Judge Rubrics
         * `heats` - Mass-Start Heats
-        * `stage_queue` - Stage Calling Queue
+        * `stage_queue` - Stage list
         * `innings` - Innings game sheets
         * `set_points` - Point-by-point set sheets
         * `team_sheets` - Team sheets
@@ -17731,19 +17258,6 @@ components:
         format:
           $ref: '#/components/schemas/CategoryFormatEnum'
         draw_state:
-          type: string
-        calling_queue_locked:
-          type: boolean
-        calling_session_starts_at:
-          type: string
-          format: date-time
-          nullable: true
-        calling_slot_duration_minutes:
-          type: integer
-          nullable: true
-        calling_stage_label:
-          type: string
-        calling_stage_label_hi:
           type: string
         playing:
           type: integer
@@ -17776,11 +17290,6 @@ components:
           items:
             $ref: '#/components/schemas/PaperworkPackPodiumPlace'
       required:
-      - calling_queue_locked
-      - calling_session_starts_at
-      - calling_slot_duration_minutes
-      - calling_stage_label
-      - calling_stage_label_hi
       - draw_state
       - entry_type
       - format
@@ -18096,8 +17605,6 @@ components:
           $ref: '#/components/schemas/PaperworkDocTypeEnum'
         blank_count:
           type: integer
-        judge_copies:
-          type: integer
         modules:
           type: array
           items:
@@ -18111,7 +17618,6 @@ components:
       - doc_type
       - festival
       - generated_at
-      - judge_copies
       - modules
       - schedule
     PaperworkPackScheduleRow:
@@ -19193,29 +18699,6 @@ components:
           format: date-time
           readOnly: true
           nullable: true
-        calling_queue_locked:
-          type: boolean
-          readOnly: true
-        calling_queue_locked_at:
-          type: string
-          format: date-time
-          readOnly: true
-          nullable: true
-        calling_session_starts_at:
-          type: string
-          format: date-time
-          readOnly: true
-          nullable: true
-        calling_slot_duration_minutes:
-          type: integer
-          nullable: true
-          readOnly: true
-        calling_stage_label:
-          type: string
-          readOnly: true
-        calling_stage_label_hi:
-          type: string
-          readOnly: true
         registrations_count:
           type: integer
           readOnly: true
@@ -19224,6 +18707,11 @@ components:
           readOnly: true
         performances_count:
           type: integer
+          readOnly: true
+        stage_state:
+          type: string
+          description: 'Spec 062: WAITING, LIVE or OVER; empty when it is no stage
+            programme.'
           readOnly: true
         version:
           type: integer
@@ -19486,33 +18974,6 @@ components:
           maxLength: 1500
         photo_public:
           type: boolean
-    PatchedPerformanceEntryWrite:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-        registration_id:
-          type: string
-          format: uuid
-        title_or_topic:
-          type: string
-          maxLength: 200
-        order_number:
-          type: integer
-          maximum: 5000
-          minimum: 1
-        status:
-          $ref: '#/components/schemas/PerformanceEntryStatusEnum'
-        award_label:
-          type: string
-          maxLength: 120
-        remarks:
-          type: string
-          maxLength: 1000
-        override_not_live:
-          type: boolean
-          default: false
     PatchedPunchLineChange:
       type: object
       properties:
@@ -19866,8 +19327,7 @@ components:
       - several
     PerformanceEntry:
       type: object
-      description: Privacy-safe PerformanceEntry projection (zero PII, zero private
-        judge remarks).
+      description: Privacy-safe PerformanceEntry projection (zero PII).
       properties:
         id:
           type: string
@@ -19903,11 +19363,6 @@ components:
           minimum: 0
         status:
           $ref: '#/components/schemas/PerformanceEntryStatusEnum'
-        computed_total_score:
-          type: number
-          format: double
-          nullable: true
-          readOnly: true
         final_rank:
           type: integer
           nullable: true
@@ -19917,12 +19372,6 @@ components:
           maxLength: 120
         remarks:
           type: string
-          readOnly: true
-        public_judge_breakdown:
-          type: array
-          items:
-            type: object
-            additionalProperties: {}
           readOnly: true
         version:
           type: integer
@@ -19934,14 +19383,12 @@ components:
           readOnly: true
       required:
       - category_id
-      - computed_total_score
       - final_rank
       - id
       - is_group
       - performer_age_group
       - performer_avatar_url
       - performer_name
-      - public_judge_breakdown
       - registration_id
       - remarks
       - updated_at
@@ -19959,61 +19406,6 @@ components:
         * `PERFORMING` - Performing
         * `COMPLETED` - Completed
         * `ABSENT` - Absent
-    PerformanceEntryWrite:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-        registration_id:
-          type: string
-          format: uuid
-        title_or_topic:
-          type: string
-          maxLength: 200
-        order_number:
-          type: integer
-          maximum: 5000
-          minimum: 1
-        status:
-          $ref: '#/components/schemas/PerformanceEntryStatusEnum'
-        award_label:
-          type: string
-          maxLength: 120
-        remarks:
-          type: string
-          maxLength: 1000
-        override_not_live:
-          type: boolean
-          default: false
-    PerformanceStageStatus:
-      type: object
-      properties:
-        status:
-          $ref: '#/components/schemas/PerformanceEntryStatusEnum'
-        auto_complete_current:
-          type: boolean
-          default: true
-        override_not_live:
-          type: boolean
-          default: false
-      required:
-      - status
-    PerformanceStageStatusResponse:
-      type: object
-      properties:
-        performance:
-          $ref: '#/components/schemas/PerformanceEntry'
-        now_on_stage_slot:
-          type: integer
-          nullable: true
-        up_next_slot:
-          type: integer
-          nullable: true
-      required:
-      - now_on_stage_slot
-      - performance
-      - up_next_slot
     Person:
       type: object
       properties:
@@ -20120,16 +19512,12 @@ components:
       enum:
       - JOURNALIST
       - TRUSTED_WRITER
-      - MATCH_STARTER
-      - STAGE
       - EVENT_ADMIN
       - ADMIN
       type: string
       description: |-
         * `JOURNALIST` - Journalist
         * `TRUSTED_WRITER` - Trusted journalist
-        * `MATCH_STARTER` - Match starter
-        * `STAGE` - Stage list
         * `EVENT_ADMIN` - Event admin
         * `ADMIN` - Site admin
     PhaseEnum:
@@ -20459,18 +19847,6 @@ components:
       - name
       - rank
       - registration_id
-    PopulateLineupResponse:
-      type: object
-      properties:
-        created_count:
-          type: integer
-        performances:
-          type: array
-          items:
-            $ref: '#/components/schemas/PerformanceEntry'
-      required:
-      - created_count
-      - performances
     PracticeEvent:
       type: object
       properties:
@@ -20689,34 +20065,6 @@ components:
       - avatar_url
       - full_name
       - roles
-    PublishWinnerRankItem:
-      type: object
-      properties:
-        entry_id:
-          type: string
-          format: uuid
-        final_rank:
-          type: integer
-          maximum: 500
-          minimum: 1
-          nullable: true
-        award_label:
-          type: string
-          maxLength: 120
-        remarks:
-          type: string
-          maxLength: 1000
-      required:
-      - entry_id
-    PublishWinnersRequest:
-      type: object
-      properties:
-        rankings:
-          type: array
-          items:
-            $ref: '#/components/schemas/PublishWinnerRankItem'
-      required:
-      - rankings
     PunchLine:
       type: object
       properties:
@@ -21810,10 +21158,8 @@ components:
       - ADMIN
       - TEAM_MANAGER
       - EVENT_ADMIN
-      - MATCH_STARTER
       - MATCH_SCORER
       - JOURNALIST
-      - STAGE
       - TRUSTED_WRITER
       - MEMBER
       type: string
@@ -21821,10 +21167,8 @@ components:
         * `ADMIN` - Admin
         * `TEAM_MANAGER` - Team manager
         * `EVENT_ADMIN` - Event admin
-        * `MATCH_STARTER` - Match starter
         * `MATCH_SCORER` - Scorer of one match
         * `JOURNALIST` - Journalist
-        * `STAGE` - Stage list
         * `TRUSTED_WRITER` - Trusted journalist
         * `MEMBER` - Member
     RoundName:
@@ -21858,6 +21202,9 @@ components:
           type: string
           format: uuid
           nullable: true
+        on_stage:
+          type: string
+          description: Who is on stage now, in the line of a stage programme.
         order_index:
           type: integer
         title:
@@ -21898,6 +21245,7 @@ components:
       - duration_minutes
       - id
       - match_id
+      - on_stage
       - order_index
       - performance_id
       - projected_end_at
@@ -22616,22 +21964,119 @@ components:
       - value
       - value_label
       - value_label_hi
-    StageListFilled:
+    StageEntry:
       type: object
       properties:
-        added:
-          type: integer
-        waiting:
-          type: integer
-          description: Entries that a locked order keeps out
-        performances:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        village_unit:
+          type: string
+        village_unit_hi:
+          type: string
+        title:
+          type: string
+          description: What they perform.
+        state:
+          $ref: '#/components/schemas/StageEntryStateEnum'
+      required:
+      - id
+      - name
+      - name_hi
+      - state
+      - title
+      - village_unit
+      - village_unit_hi
+    StageEntryStateEnum:
+      enum:
+      - WAITING
+      - LIVE
+      - DONE
+      type: string
+      description: |-
+        * `WAITING` - Still to come
+        * `LIVE` - On stage
+        * `DONE` - Done
+    StageProgramme:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        game:
+          type: string
+        game_hi:
+          type: string
+        name:
+          type: string
+        name_hi:
+          type: string
+        started_at:
+          type: string
+          format: date-time
+          nullable: true
+        over_at:
+          type: string
+          format: date-time
+          nullable: true
+        refused:
+          type: string
+          description: Why this person can change nothing now; empty when they can.
+        entries:
           type: array
           items:
-            $ref: '#/components/schemas/PerformanceEntry'
+            $ref: '#/components/schemas/StageEntry'
       required:
-      - added
-      - performances
-      - waiting
+      - entries
+      - game
+      - game_hi
+      - id
+      - name
+      - name_hi
+      - over_at
+      - refused
+      - started_at
+    StageTap:
+      type: object
+      properties:
+        action:
+          allOf:
+          - $ref: '#/components/schemas/StageTapActionEnum'
+          description: |-
+            How it should be. The same tap twice changes nothing.
+
+            * `START` - START
+            * `LIVE` - LIVE
+            * `DONE` - DONE
+            * `BACK` - BACK
+            * `OVER` - OVER
+            * `REOPEN` - REOPEN
+        entry_id:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - action
+    StageTapActionEnum:
+      enum:
+      - START
+      - LIVE
+      - DONE
+      - BACK
+      - OVER
+      - REOPEN
+      type: string
+      description: |-
+        * `START` - START
+        * `LIVE` - LIVE
+        * `DONE` - DONE
+        * `BACK` - BACK
+        * `OVER` - OVER
+        * `REOPEN` - REOPEN
     StandingsRow:
       type: object
       properties:
@@ -23710,13 +23155,6 @@ components:
       - game_hi
       - name
       - team_name
-    UnpublishWinnersResponse:
-      type: object
-      properties:
-        winners_published:
-          type: boolean
-      required:
-      - winners_published
     VerificationActivityEntry:
       type: object
       properties:
@@ -23884,14 +23322,10 @@ components:
       enum:
       - JOURNALIST
       - TRUSTED_WRITER
-      - MATCH_STARTER
-      - STAGE
       type: string
       description: |-
         * `JOURNALIST` - Journalist
         * `TRUSTED_WRITER` - Trusted journalist
-        * `MATCH_STARTER` - Match starter
-        * `STAGE` - Stage list
     VolunteerGroup:
       type: object
       properties:
@@ -24245,12 +23679,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MatchPublic'
-        assigned_cultural_categories:
-          type: array
-          items:
-            $ref: '#/components/schemas/AssignedCulturalCategory'
       required:
-      - assigned_cultural_categories
       - festivals
       - matches
     WorkEnum:

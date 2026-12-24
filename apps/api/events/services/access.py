@@ -34,8 +34,6 @@ Task = VolunteerRequest.Task
 RIGHTS = [
     ("JOURNALIST", "Journalist"),
     ("TRUSTED_WRITER", "Trusted journalist"),
-    ("MATCH_STARTER", "Match starter"),
-    ("STAGE", "Stage list"),
     ("EVENT_ADMIN", "Event admin"),
     ("ADMIN", "Site admin"),
 ]
@@ -43,7 +41,7 @@ SITE_WIDE = (Role.ADMIN,)
 # Given elsewhere. They are named, so that nobody thinks the list is complete without them.
 OTHERS = (Role.TEAM_MANAGER,)
 # What event admins may give and take. The rest is for site admins.
-FOR_VOLUNTEERS = (Role.JOURNALIST, Role.MATCH_STARTER, Role.STAGE)
+FOR_VOLUNTEERS = (Role.JOURNALIST,)
 
 
 def _roles(festival: Festival) -> Any:

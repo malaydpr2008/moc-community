@@ -95,7 +95,9 @@ export function MatchButtons({
       <div className="space-y-3">
         <div role="alert" className="space-y-1 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
           {match.blocked_by ? (
-            <p className="break-words">{t("openAgainBlocked", { what: match.blocked_by })}</p>
+            <p className="break-words">
+              {t("openAgainBlocked", { what: match.blocked_by })} {t(act.change ? "changeResult.useIt" : "changeResult.askAdmin")}
+            </p>
           ) : (
             <>
               <strong className="block">{t("openAgainAsk")}</strong>
@@ -129,6 +131,7 @@ export function MatchButtons({
     return (
       <div className="grid gap-2">
         {match?.missing && button(t("addResult"), () => setPanel("finish"), DARK)}
+        {match && !match.missing && !match.waiting && act.change && button(t("changeResult.title"), () => act.change?.(item), LINE)}
         {button(t("openAgain"), () => setPanel("open"), LINE, <RotateCcw className="h-5 w-5 shrink-0" aria-hidden="true" />)}
       </div>
     );

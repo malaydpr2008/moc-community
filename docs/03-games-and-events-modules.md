@@ -144,6 +144,9 @@ Each `EventCategory` supports three formats:
 
 ### 1. `JUDGE_RUBRIC` — Singing, Poetry, Speech, Dance, Debate, etc.
 
+> Since 2026-12-24 ([0024](adr/0024-volunteers-score-admins-start.md)) nobody gives marks on the site. The style means "on stage, one after the
+> other": the scorer marks who is on stage now. The criteria below stay in the data and do nothing. The workflow below is history.
+
 **Template Config (`template_config`):**
 ```json
 {

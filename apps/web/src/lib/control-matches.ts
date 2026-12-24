@@ -138,15 +138,15 @@ export function placeOf(match: ControlMatch, data: Pick<ControlMatches, "games">
     items: [match],
     left: 0,
     done: 0,
-    winners_ready: false,
-    takes_marks: false,
-    category_id: match.category_id,
   };
 }
 
 /** Which sentence tells this step, and the names in it. */
 export function stepWords(step: ControlStep | ControlLastStep): { key: string; scorer: ControlStep["who"] } {
   const none = { key: step.kind as string, scorer: null };
+  // Spec 063: a site admin changed an earlier result, and this match with it.
+  if (step.kind === "REOPEN" && step.note === "AGAIN") return { key: "AGAIN", scorer: null };
+  if (step.kind === "CORRECT" && step.note === "NAMES") return { key: "NAMES", scorer: null };
   if (step.kind !== "FINISH") return none;
   if (step.note === "LATER" || step.note === "NO_SCORE") return { key: "NO_SCORE", scorer: null };
   if (step.note === "WALKOVER") return { key: "WALKOVER", scorer: null };

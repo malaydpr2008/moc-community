@@ -12,8 +12,8 @@ test("only the whole site asks once more, and only when they are given", () => {
 });
 
 test("an event admin sees only the jobs of volunteers", () => {
-  const may = ["JOURNALIST", "MATCH_STARTER", "STAGE"];
-  assert.deepEqual(shownGroups(may), [{ name: "small", rights: ["MATCH_STARTER", "STAGE", "JOURNALIST"] }]);
+  const may = ["JOURNALIST"];
+  assert.deepEqual(shownGroups(may), [{ name: "small", rights: ["JOURNALIST"] }]);
   assert.deepEqual(shownGroups(ALL).map((g) => g.name), ["event", "small", "site"]);
 });
 
@@ -21,8 +21,8 @@ test("nobody takes the site from themselves, and what the owner gave for always 
   assert.equal(canSwitch(true, held("ADMIN", true), true), false);
   assert.equal(canSwitch(true, undefined, false), false);
   assert.equal(canSwitch(false, held("ADMIN", true), true), true);
-  assert.equal(canSwitch(false, held("STAGE", true), false), false);
-  assert.equal(canSwitch(false, held("STAGE", true), true), true);
+  assert.equal(canSwitch(false, held("JOURNALIST", true), false), false);
+  assert.equal(canSwitch(false, held("JOURNALIST", true), true), true);
   assert.equal(canSwitch(false, undefined, false), true);
 });
 

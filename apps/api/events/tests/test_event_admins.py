@@ -19,7 +19,6 @@ from core.models import HistoryEntry
 from events import models as m
 from events.permissions import (
     can_edit_event_info,
-    can_enter_marks,
     can_enter_people,
     can_manage_festival,
     can_post_notice,
@@ -90,7 +89,6 @@ def test_the_rights_open_in_steps_and_close_by_themselves() -> None:
         with at(moment):
             assert event_admin_phase(kavya, event.pk) == phase, moment
             assert can_score_module(kavya, game) is (phase in ("LIVE", "CORRECT"))
-            assert can_enter_marks(kavya, game) is (phase in ("LIVE", "CORRECT"))
             assert member_has_workspace_access(kavya) is bool(phase)
 
 
@@ -214,12 +212,13 @@ def test_a_late_change_counts_by_the_time_it_was_made() -> None:
     now = timezone.now()
     RoleAssignment.everything.create(
         member=person,
-        role=Role.MATCH_STARTER,
-        scope_module_id=matches["one"].category.module_id,
+        role=Role.MATCH_SCORER,
+        scope_festival_id=event.pk,
+        scope_item_id=matches["one"].pk,
         starts_at=now - timedelta(hours=5),
         ends_at=now - timedelta(minutes=30),
     )
-    assert code_of(act(client, "START", matches["one"])) == "forbidden"
+    assert code_of(act(client, "START", matches["one"])) == "not_your_match"
     done = act(client, "START", matches["one"], at=now - timedelta(minutes=45))
     assert done["status"] == "APPLIED"
     # A false clock helps for twelve hours at most.
@@ -257,7 +256,7 @@ def test_an_event_admin_cannot_name_another() -> None:
 
 def test_timed_roles_are_not_given_on_the_people_page(owner) -> None:  # noqa: ANN001
     boss, me = owner
-    for role in ("EVENT_ADMIN", "MATCH_STARTER"):
+    for role in ("EVENT_ADMIN", "JOURNALIST"):
         res = boss.post(
             "/api/v1/admin/roles/", {"member_id": str(me.pk), "role": role}, format="json"
         )
@@ -273,7 +272,7 @@ def test_declining_or_leaving_ends_the_job() -> None:
     event = make_event(0)
     client, _ = make_admin(event)
     helper, nirali, row = _offer(event)
-    controls = {"id": str(row.pk), "on": ["MATCH_STARTER"], "off": []}
+    controls = {"id": str(row.pk), "on": ["JOURNALIST"], "off": []}
     assert client.post(f"{LIST}controls/", controls, format="json").status_code == 200
     assert RoleAssignment.everything.filter(member=nirali).exists()
     body = {"ids": [str(row.pk)], "decision": "DECLINE"}
@@ -319,7 +318,7 @@ def test_nobody_calls_players_before_the_event_or_without_the_right() -> None:
     matches = make_knockout(make_game(event))
     client, _ = make_admin(event)
     helper, person = _person("scorer@example.test", "Scorer")
-    assign_role(person, Role.MATCH_STARTER)
+    assign_role(person, Role.JOURNALIST)
     body = {
         "match_id": str(matches["one"].pk),
         "member_id": str(matches["one"].side_a_registration.member_id),

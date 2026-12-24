@@ -28,6 +28,8 @@ site works across several features, or is hard to undo. One decision per file, o
 | [0021](0021-scoring-is-a-right-for-one-match.md) | Scoring is a right for one match, and only an admin gives it | Accepted 2026-12-24 |
 | [0022](0022-online-only.md) | The site works online only | Accepted 2026-12-24 |
 | [0023](0023-fewer-roles.md) | Site admins and event admins replace four older roles | Accepted 2026-12-24 |
+| [0024](0024-volunteers-score-admins-start.md) | Event admins start matches, volunteers score | Accepted 2026-12-24, not built |
+| [0025](0025-admin-overrides-any-result.md) | Winners go on at once, and a site admin can change any result | Accepted 2026-12-24, not built |
 
 ## Rules
 

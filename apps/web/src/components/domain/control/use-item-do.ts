@@ -22,11 +22,9 @@ export interface LastTap {
 const target = (item: ControlItem): Target =>
   item.kind === "MATCH"
     ? { match_id: item.id }
-    : item.kind === "PERFORMANCE"
-      ? { performance_id: item.id }
-      : item.kind === "RACE"
-        ? { category_id: item.id }
-        : { module_id: item.id };
+    : item.kind === "GAME"
+      ? { module_id: item.id }
+      : { category_id: item.id };
 
 /** Every tap of Control: save it, say what happened, and offer Undo. */
 export function useItemDo(control: Control, open: (view: string) => void, close: () => void) {
@@ -44,7 +42,7 @@ export function useItemDo(control: Control, open: (view: string) => void, close:
   };
 
   const label = (item: ControlItem, place: ControlPlace) =>
-    item.kind === "MATCH" || item.kind === "PERFORMANCE" ? `${names.place(place)}: ${names.item(item, place)}` : names.place(place);
+    item.kind === "MATCH" ? `${names.place(place)}: ${names.item(item, place)}` : names.place(place);
 
   const start = (item: ControlItem, place: ControlPlace) => {
     // A race is started with its game; its own places are entered at the end.
@@ -78,13 +76,8 @@ export function useItemDo(control: Control, open: (view: string) => void, close:
     later: (item, place) =>
       void tap("RESULT", target(item), { later: true }, label(item, place), t("said.LATER", { what: names.item(item, place) })),
     reopen: (item, place) => void tap("REOPEN", target(item), {}, label(item, place), t("said.REOPEN", { what: names.item(item, place) })),
-    done: (item, place, next) =>
-      void tap("DONE", target(item), next ? { next: true } : {}, label(item, place), t("said.DONE", { what: names.item(item, place) })),
-    absent: (item, place) =>
-      void tap("NOT_HERE", target(item), {}, label(item, place), t("said.ABSENT", { what: names.item(item, place) })),
+    done: (item, place) => void tap("DONE", target(item), {}, label(item, place), t("said.DONE", { what: names.item(item, place) })),
     back: (item, place) => void tap("BACK", target(item), {}, label(item, place), t("said.BACK", { what: names.item(item, place) })),
-    publish: (place) =>
-      void tap("PUBLISH", { category_id: String(place.category_id) }, {}, names.place(place), t("said.PUBLISH", { what: names.place(place) })),
     settle: (need, chosen) => {
       const what = pickField(locale, need, "what");
       const other = chosen.id ?? need.results.find((r) => r.id)?.id;

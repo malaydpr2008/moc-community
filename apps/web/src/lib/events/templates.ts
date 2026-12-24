@@ -11,61 +11,6 @@ export type GameTemplateType =
 
 export type CulturalTemplateType = "JUDGE_RUBRIC" | "PARTICIPATION";
 
-export interface JudgeRubricCriterion {
-  key: string;
-  label: string;
-  max_score: number;
-  weight: number;
-}
-
-export interface JudgeRubricConfig {
-  criteria: JudgeRubricCriterion[];
-  show_individual_judge_scores_publicly: boolean;
-}
-
-export function parseRubricConfig(raw: Record<string, unknown> | undefined | null): JudgeRubricConfig {
-  const cfg = raw || {};
-  const rawCriteria = Array.isArray(cfg.criteria) ? cfg.criteria : [];
-  const criteria: JudgeRubricCriterion[] = rawCriteria
-    .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === "object"))
-    .map((c, idx) => ({
-      key: String(c.key || `criterion_${idx + 1}`),
-      label: String(c.label || `Criterion ${idx + 1}`),
-      max_score: Number(c.max_score || 10),
-      weight: Number(c.weight || 1),
-    }));
-  return {
-    criteria:
-      criteria.length > 0
-        ? criteria
-        : [{ key: "overall", label: "Overall Performance", max_score: 10, weight: 1 }],
-    show_individual_judge_scores_publicly: Boolean(cfg.show_individual_judge_scores_publicly),
-  };
-}
-
-export function computeJudgeTotal(
-  config: JudgeRubricConfig,
-  criterionScores: Record<string, number>,
-): number {
-  let sum = 0;
-  for (const crit of config.criteria) {
-    const val = criterionScores[crit.key];
-    if (typeof val === "number" && Number.isFinite(val)) {
-      const clamped = Math.min(Math.max(val, 0), crit.max_score);
-      sum += clamped * crit.weight;
-    }
-  }
-  return Math.round(sum * 100) / 100;
-}
-
-export function computeRubricMaxTotal(config: JudgeRubricConfig): number {
-  let sum = 0;
-  for (const crit of config.criteria) {
-    sum += crit.max_score * crit.weight;
-  }
-  return Math.round(sum * 100) / 100;
-}
-
 export interface SetScore {
   a: number;
   b: number;

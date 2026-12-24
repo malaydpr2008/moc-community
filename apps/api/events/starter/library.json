@@ -161,8 +161,8 @@
         ],
         "show_individual_judge_scores_publicly": false
       },
-      "rules_summary": "Judged on Sur/Pitch (10), Taal/Rhythm (10), and Expression (10).",
-      "rules_summary_hi": "सुर (10), ताल (10) और भाव (10) पर निर्णय।",
+      "rules_summary": "One after the other on stage.",
+      "rules_summary_hi": "एक के बाद एक मंच पर।",
       "entry_kind": "SOLO",
       "display_order": 70
     },
@@ -197,8 +197,8 @@
         ],
         "show_individual_judge_scores_publicly": false
       },
-      "rules_summary": "Judged on Content & Originality, Delivery, and Expression.",
-      "rules_summary_hi": "विषय और मौलिकता, प्रस्तुति और भाव पर निर्णय।",
+      "rules_summary": "One after the other on stage.",
+      "rules_summary_hi": "एक के बाद एक मंच पर।",
       "entry_kind": "SOLO",
       "display_order": 80
     },
@@ -233,8 +233,8 @@
         ],
         "show_individual_judge_scores_publicly": false
       },
-      "rules_summary": "Judged on Content & Structure, Clarity, and Stage Presence.",
-      "rules_summary_hi": "विषय और क्रम, स्पष्टता और मंच पर आत्मविश्वास पर निर्णय।",
+      "rules_summary": "One after the other on stage.",
+      "rules_summary_hi": "एक के बाद एक मंच पर।",
       "entry_kind": "SOLO",
       "display_order": 90
     },
@@ -257,8 +257,8 @@
         ],
         "show_individual_judge_scores_publicly": false
       },
-      "rules_summary": "Customizable judge rubric criteria for any cultural competition.",
-      "rules_summary_hi": "किसी भी सांस्कृतिक प्रतियोगिता के लिए: निर्णय के मापदंड खुद तय करें।",
+      "rules_summary": "One after the other on stage.",
+      "rules_summary_hi": "एक के बाद एक मंच पर।",
       "entry_kind": "SOLO",
       "display_order": 100
     },
@@ -393,8 +393,8 @@
         ],
         "show_individual_judge_scores_publicly": false
       },
-      "rules_summary": "Judged on steps, expression and presentation.",
-      "rules_summary_hi": "ताल और कदम, भाव और प्रस्तुति पर निर्णय।",
+      "rules_summary": "One after the other on stage.",
+      "rules_summary_hi": "एक के बाद एक मंच पर।",
       "entry_kind": "SOLO",
       "display_order": 72
     },
@@ -429,8 +429,8 @@
         ],
         "show_individual_judge_scores_publicly": false
       },
-      "rules_summary": "Judged on idea, skill and neatness.",
-      "rules_summary_hi": "विचार, कौशल और सफाई पर निर्णय।",
+      "rules_summary": "Made on the day, at the event.",
+      "rules_summary_hi": "आयोजन के दिन वहीं बनाते हैं।",
       "entry_kind": "SOLO",
       "display_order": 92
     },
@@ -465,8 +465,8 @@
         ],
         "show_individual_judge_scores_publicly": false
       },
-      "rules_summary": "Judged on design, neatness and finishing on time.",
-      "rules_summary_hi": "डिज़ाइन, सफाई और समय पर पूरा करने पर निर्णय।",
+      "rules_summary": "Made on the day, at the event.",
+      "rules_summary_hi": "आयोजन के दिन वहीं बनाते हैं।",
       "entry_kind": "SOLO",
       "display_order": 94
     },
@@ -501,8 +501,8 @@
         ],
         "show_individual_judge_scores_publicly": false
       },
-      "rules_summary": "Judged on design, colour and neatness.",
-      "rules_summary_hi": "डिज़ाइन, रंग और सफाई पर निर्णय।",
+      "rules_summary": "Made on the day, at the event.",
+      "rules_summary_hi": "आयोजन के दिन वहीं बनाते हैं।",
       "entry_kind": "SOLO",
       "display_order": 96
     },

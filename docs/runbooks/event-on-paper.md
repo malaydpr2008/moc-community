@@ -1,6 +1,6 @@
 # Runbook: run the event on paper
 
-For the Organizers, the entry desk, Scorers and judges. Specs 032 and 045. The whole event can run with pen and paper, then be
+For the Organizers, the entry desk and Scorers. Specs 032 and 045. The whole event can run with pen and paper, then be
 typed into the site later. Even when phones are used, keep this set at the desk as the backup.
 
 All papers are on one page: Work → the event → **Print papers**. Choose the language (EN, HI or both), one game or all,
@@ -29,8 +29,7 @@ Open the print page once more on a laptop that evening. It can print again witho
 | Day schedule | 1 for each ground, 2 more | Ground, notice board, announcer |
 | Score cards, set sheets, innings sheets | 1 for each match, 5 blank for each game | Scorer |
 | Rounds and places | 1 for each group | Fun game volunteers |
-| Judge sheets | 1 for each judge and group | Judges |
-| Stage calling list | 2 | Announcer, stage |
+| Stage list | 2 | Announcer, stage |
 | Winners sheet | 2 | Announcer, prize table |
 
 "Print everything" prints one set of these, without the two lists that have their own page (public name list,
@@ -56,7 +55,7 @@ Do it the same evening if you can, in this order. Tick each paper when it is typ
 1. **New people:** Work → the event → the game → "Enter many people", or the sign-up form on the event page.
 2. **Match results:** open the match and type the score. An innings game is typed on its Scorecard page; see
    [cricket-scoring.md](cricket-scoring.md).
-3. **Judges' marks:** open the group and tap "Write the marks". Event admins can do this too. With several judges, type the average.
+3. **Stage programmes:** nothing to type. If you like, open the programme and tap who was on stage.
 4. **Winners of fun games:** pick first, second and third in the group, then publish.
 5. **Check:** open the Winners page of the event and compare it with the winners sheet.
 

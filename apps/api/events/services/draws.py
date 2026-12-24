@@ -610,22 +610,15 @@ def groups_progress(draw: Draw | None) -> dict[str, bool]:
     return {"groups_done": done, "knockout_filled": filled}
 
 
-@transaction.atomic
-def advance_groups(draw: Draw, actor: Any) -> Draw:
-    """FR-005: when every group match is done, the Organizer confirms; the top go through."""
-    if draw.kind != BracketTemplate.Kind.GROUPS_KNOCKOUT or draw.state != Draw.State.LOCKED:
-        raise DrawError("not_locked")
-    if not groups_progress(draw)["groups_done"]:
-        raise DrawError("groups_not_done")
+def who_goes_on(
+    draw: Draw,
+) -> list[tuple[Match, EventRegistration | None, EventRegistration | None]]:
+    """The first knockout round as the tables of the groups say it now."""
     first = list(
         Match.objects.select_for_update()
         .filter(draw=draw, stage="KNOCKOUT", round_number=1)
         .order_by("bracket_position")
     )
-    if any(
-        m.status != Match.Status.SCHEDULED and not (m.score_payload or {}).get("bye") for m in first
-    ):
-        raise DrawError("started")
     tables = group_tables(draw)
 
     def pick(code: str) -> str | None:
@@ -638,18 +631,43 @@ def advance_groups(draw: Draw, actor: Any) -> Draw:
         rows = tables.get(letter) or []
         return rows[rank - 1]["registration_id"] if len(rows) >= rank else None
 
+    pairs = [(pick(a), pick(b)) for a, b in (draw.structure or {}).get("crossover") or []]
+    wanted = [w for pair in pairs for w in pair if w]
+    regs = {str(r.pk): r for r in EventRegistration.objects.filter(pk__in=wanted)}
+    out = []
+    for match, (a, b) in zip(first, pairs, strict=False):
+        reg_a, reg_b = regs.get(a or ""), regs.get(b or "")
+        if reg_a is None and (match.score_payload or {}).get("bye"):
+            reg_a, reg_b = reg_b, None
+        out.append((match, reg_a, reg_b))
+    return out
+
+
+@transaction.atomic
+def advance_groups(draw: Draw, actor: Any) -> Draw:
+    """FR-005: when every group match is done, the Organizer confirms; the top go through."""
+    if draw.kind != BracketTemplate.Kind.GROUPS_KNOCKOUT or draw.state != Draw.State.LOCKED:
+        raise DrawError("not_locked")
+    if not groups_progress(draw)["groups_done"]:
+        raise DrawError("groups_not_done")
+    first = who_goes_on(draw)
+    if any(
+        m.status != Match.Status.SCHEDULED and not (m.score_payload or {}).get("bye")
+        for m, _, _ in first
+    ):
+        raise DrawError("started")
+
     from events.services.brackets import advance_knockout_winner
 
-    crossover = (draw.structure or {}).get("crossover") or []
-    wanted = [pick(code) for pair in crossover for code in pair]
-    regs = {str(r.pk): r for r in EventRegistration.objects.filter(pk__in=[w for w in wanted if w])}
     now = _now_iso()
-    for match, (code_a, code_b) in zip(first, crossover, strict=False):
-        reg_a = regs.get(pick(code_a) or "")
-        reg_b = regs.get(pick(code_b) or "")
-        is_bye_pair = (code_a == BYE) != (code_b == BYE)
-        if is_bye_pair and reg_a is None and reg_b is not None:
-            reg_a, reg_b = reg_b, None
+    through: dict[str, str] = {}
+    crossover = (draw.structure or {}).get("crossover") or []
+    for (match, reg_a, reg_b), codes in zip(first, crossover, strict=False):
+        is_bye_pair = (codes[0] == BYE) != (codes[1] == BYE)
+        shown = [c for c in codes if c != BYE] if is_bye_pair else codes
+        for code, reg in zip(shown, (reg_a, reg_b), strict=False):
+            if reg is not None:
+                through[code] = reg.display_name
         match.side_a_registration = reg_a
         match.side_b_registration = reg_b
         stamps = dict(match.field_updated_at or {})
@@ -667,11 +685,6 @@ def advance_groups(draw: Draw, actor: Any) -> Draw:
             advance_knockout_winner(match)
     draw.version += 1
     draw.save(update_fields=["version", "updated_at"])
-    through = {
-        code: regs[w].display_name
-        for code, w in zip([c for pair in crossover for c in pair], wanted, strict=False)
-        if w and w in regs
-    }
     record(actor, "draw.advance", "draw", draw.pk, str(draw.category), {"through": through})
     return draw
 

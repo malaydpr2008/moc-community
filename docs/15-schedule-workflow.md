@@ -62,7 +62,8 @@ If it starts later than announced, tap "Starts soon" again with the new time. Th
 | The whole day runs late | Nothing has to be moved: each match begins when somebody taps "Start". Tell people with "Message to everybody" |
 | Finished by mistake | The same button, now "Open again". The site warns, and after "Yes" the match goes on |
 | Wrong score, right winner | Correct the score. It stands in the list with your name |
-| Wrong winner | "Open again", then "Finish" with the right winner |
+| Wrong winner, next match not begun | "Open again", then "Finish" with the right winner. Or a site admin taps "Change result" |
+| Wrong winner, next match has begun | Only a site admin: "Change result". The page says which later matches change |
 
 ## What opening again does
 
@@ -70,7 +71,20 @@ If it starts later than announced, tap "Starts soon" again with the new time. Th
 2. After "Yes" the match is live again with its old points, or upcoming if it was never started.
 3. The tiny line says who opened it. The owner sees it in the list of steps.
 
-If the next match of the winner has already begun, the site names that match and changes nothing. That one has to be settled first.
+If the next match of the winner has already begun, the site names that match and changes nothing. A site admin uses "Change result" then
+([0025](adr/0025-admin-overrides-any-result.md)):
+
+1. Choose the right result.
+2. Say what really happened: "Only the name was wrong" (the names change places, scores stay) or "It has to be played again" (the later
+   result is taken back).
+3. Read which matches change, then save. All of it is saved together or not at all.
+
+## A stage programme
+
+1. The names come from the entries. There is no order.
+2. A volunteer asks for the programme, or an event admin gives it, like a match.
+3. The scorer taps "Start the programme", then "On stage" beside a name, and "Done" after it. Tapping the next name marks the one before as done.
+4. "End the programme" ends the job too. It can be opened again.
 
 ## Who did what
 

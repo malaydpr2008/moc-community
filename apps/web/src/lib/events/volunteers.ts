@@ -1,16 +1,16 @@
 /** Spec 051: the rules of the Volunteer page and of the organizer's request list. */
 
+/** "PLACE" and "STAGE" are not offered since spec 062; whoever asked for them before still sees them. */
 export const TASKS = ["SCORER", "MEDIA", "PLACE", "STAGE", "HELP"] as const;
 export type Task = (typeof TASKS)[number];
 
 /** Permanent controls (spec 055), in the order they are shown. */
-export const CONTROLS = ["JOURNALIST", "TRUSTED_WRITER", "MATCH_STARTER", "STAGE"] as const;
+export const CONTROLS = ["JOURNALIST", "TRUSTED_WRITER"] as const;
 export type ControlName = (typeof CONTROLS)[number];
 
 /** What somebody needs for the tasks they asked for. Scoring and website help need no switch. */
 export function controlsFor(tasks: readonly string[]): ControlName[] {
-  const of: Record<string, ControlName> = { MEDIA: "JOURNALIST", PLACE: "MATCH_STARTER", STAGE: "STAGE" };
-  return CONTROLS.filter((c) => tasks.some((x) => of[x] === c));
+  return tasks.includes("MEDIA") ? ["JOURNALIST"] : [];
 }
 
 export interface HalfDay {

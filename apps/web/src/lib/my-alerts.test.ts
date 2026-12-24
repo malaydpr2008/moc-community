@@ -29,7 +29,7 @@ test("broken storage counts as nothing seen", () => {
 test("the strip stays away from the pages where scoring is done", () => {
   assert.equal(liveJob([next, now], "/"), now);
   assert.equal(liveJob([next], "/"), null);
-  for (const path of ["/work/score/1", "/work/score/1/points", "/work/scorecard/1", "/work/events/fair/control"]) {
+  for (const path of ["/work/score/1", "/work/score/1/points", "/work/scorecard/1", "/work/events/fair/control", "/work/events/fair/stage/1"]) {
     assert.equal(liveJob([now], path), null);
   }
 });

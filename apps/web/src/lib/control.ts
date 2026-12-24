@@ -33,12 +33,13 @@ export function nowAndNext(place: ControlPlace): { now: ControlItem | null; next
   return live ? { now: live, next: ready[0] ?? null } : { now: ready[0] ?? null, next: ready[1] ?? null };
 }
 
-/** For "Start early": the next one of every place where nothing runs, the soonest first. */
+/** For "Start early": the next one of every place where nothing runs, the soonest first. A stage
+ * programme is started on its own page. */
 export function canStartNow(places: readonly ControlPlace[]): { place: ControlPlace; item: ControlItem }[] {
   return places
     .flatMap((place) => {
       const { now } = nowAndNext(place);
-      return now && now.status === "READY" && now.sides_known ? [{ place, item: now }] : [];
+      return now && now.status === "READY" && now.sides_known && now.kind !== "PROGRAMME" ? [{ place, item: now }] : [];
     })
     .sort((a, b) => (a.item.planned_at ?? "9").localeCompare(b.item.planned_at ?? "9"));
 }
@@ -55,7 +56,7 @@ export function openMatches(places: readonly ControlPlace[]): { place: ControlPl
     .sort((a, b) => (a.item.planned_at ?? "9").localeCompare(b.item.planned_at ?? "9"));
 }
 
-/** Whoever only starts matches enters no result (ADR 0021). A copy from before has no word about it. */
+/** Who may enter the result (ADR 0021). A copy from before has no word about it. */
 export const mayFinish = (item: ControlItem): boolean => item.may_finish !== false;
 
 export function findItem(places: readonly ControlPlace[], id: string) {
@@ -68,7 +69,7 @@ export function findItem(places: readonly ControlPlace[], id: string) {
 
 /** Where the black button would lie on other buttons, or lead to the page itself. */
 export function hidesControlButton(pathname: string): boolean {
-  return /\/(control|roles|digitize)$|^\/work\/(score|scorecard|judge|stage|podium|lineup)\//.test(pathname);
+  return /\/(control|roles|digitize)$|^\/work\/(score|scorecard|podium|lineup)\/|^\/work\/events\/[^/]+\/stage\//.test(pathname);
 }
 
 /** The order of taps gives the places; a second tap takes one back and the others move up. */
@@ -136,7 +137,7 @@ function applied(board: ShownBoard, tap: WaitingTap): ShownBoard {
   const kind = p.kind as ControlKind;
   const data = (p.data ?? {}) as Record<string, unknown>;
   const at = String(p.made_at ?? tap.created_at);
-  const id = String(p.match_id ?? p.performance_id ?? p.category_id ?? p.module_id ?? "");
+  const id = String(p.match_id ?? p.category_id ?? p.module_id ?? "");
   const found = findItem(board.places, id);
   const change = (fn: (place: ControlPlace) => ControlPlace): ShownBoard => ({
     ...board,
@@ -144,12 +145,7 @@ function applied(board: ShownBoard, tap: WaitingTap): ShownBoard {
   });
   let next = board;
 
-  if (kind === "PUBLISH") {
-    next = {
-      ...board,
-      places: board.places.map((place) => (place.category_id === id ? { ...place, winners_ready: false, takes_marks: false } : place)),
-    };
-  } else if (kind === "START" && p.module_id && !found) {
+  if (kind === "START" && p.module_id && !found) {
     // Races start with their game, not one by one.
     next = {
       ...board,
@@ -160,23 +156,9 @@ function applied(board: ShownBoard, tap: WaitingTap): ShownBoard {
       ),
     };
   } else if (found && kind === "START") {
-    next = change((place) => {
-      let out = place;
-      if (found.item.kind === "PERFORMANCE") {
-        // One person is on the stage at a time.
-        for (const other of place.items) if (other.status === "LIVE" && other.id !== id) out = finish(out, other.id);
-      }
-      out = withItem(out, id, { status: "LIVE", started_at: at });
-      return out;
-    });
-  } else if (found && (kind === "RESULT" || kind === "PODIUM")) {
+    next = change((place) => withItem(place, id, { status: "LIVE", started_at: at }));
+  } else if (found && (kind === "RESULT" || kind === "PODIUM" || kind === "DONE")) {
     next = change((place) => finish(place, id));
-  } else if (found && kind === "DONE") {
-    next = change((place) => {
-      const out = finish(place, id);
-      const following = data.next ? out.items.find((i) => i.status === "READY") : undefined;
-      return following ? withItem(out, following.id, { status: "LIVE", started_at: at }) : out;
-    });
   } else if (found && kind === "NOT_HERE") {
     next = change((place) =>
       data.side === "BOTH" ? withItem(place, id, { status: "ASIDE", started_at: null, ready_at: null, soon_at: null }) : finish(place, id),

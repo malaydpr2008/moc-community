@@ -115,3 +115,30 @@ def test_the_schedule_is_offered_as_soon_as_there_are_matches(env):  # noqa: ANN
     assert sections_of(fest)["schedule"] is False
     Match.objects.filter(pk=match.pk).update(score_payload={})
     assert sections_of(fest)["schedule"] is True
+
+
+@pytest.mark.parametrize("kind", ["DOUBLES", "TEAM"])
+@pytest.mark.parametrize("ravi_first", [True, False])
+def test_a_corrected_name_reaches_the_team_in_any_order(env, kind, ravi_first):  # noqa: ANN001
+    """The database gives the players of a team in no fixed order."""
+    fest, group, guest, _, boss = env
+    guest.full_name_hi = "रवि"
+    guest.save()
+    other = MemberProfile.objects.create(full_name="Mina Guest", full_name_hi="मीना")
+    sep = " & " if kind == "DOUBLES" else ", "
+
+    def joined(ravi: str, mina: str) -> str:
+        return sep.join([ravi, mina] if ravi_first else [mina, ravi])
+
+    more = EventCategory.objects.create(module=group.module, name="More", entry_type=kind)
+    team = Team.objects.create(
+        category=more, name=joined("Ravi Guest", "Mina Guest"), name_hi=joined("रवि", "मीना")
+    )
+    for person in (guest, other):
+        TeamMember.objects.create(team=team, member=person)
+    entry = EventRegistration.objects.create(category=more, team=team)
+    body = {"target_member_id": str(guest.pk), "full_name": "Ravi New", "full_name_hi": "रवी"}
+    assert boss.patch(_url(fest, entry), body, format="json").status_code == 200
+    team.refresh_from_db()
+    assert team.name == joined("Ravi New", "Mina Guest")
+    assert team.name_hi == joined("रवी", "मीना")

@@ -20,6 +20,8 @@ The pencil beside an entry opened only the staff notes. A guest got a name and n
   keeps.
 - **FR-007** If somebody else changed the same person since the form was opened, nothing is replaced and the page says so.
 - **FR-008** The staff notes are in the same form.
+- **FR-009** A corrected name also changes in the name of a pair or team that is made of its players, in both languages and in whatever order
+  they stand. A team with a name of its own keeps it.
 
 ## Edge cases
 

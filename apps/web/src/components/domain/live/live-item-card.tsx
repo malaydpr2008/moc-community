@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock, MapPin, Mic2 } from "lucide-react";
+import { Clock, MapPin } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import type { LiveItem } from "@moc-community/api-client";
 
@@ -109,7 +109,7 @@ export function LiveItemCard({
         <StateBadge state={state} />
       </div>
 
-      {item.kind === "performance" ? (
+      {item.kind === "performance" ? item.performer_name && (
         <div className="flex items-center gap-3">
           <Avatar url={item.side_a_avatar_url} name={item.performer_name} />
           <div className="min-w-0">
@@ -121,9 +121,6 @@ export function LiveItemCard({
               <p className="truncate text-xs text-muted-foreground">{item.title_or_topic}</p>
             )}
           </div>
-          <span className="ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground">
-            <Mic2 className="h-3.5 w-3.5" />#{item.order_number ?? "–"}
-          </span>
         </div>
       ) : (
         <div className="flex items-center gap-3">

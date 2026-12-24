@@ -173,7 +173,7 @@ export function StagePage({ slug, categoryId }: { slug: string; categoryId: stri
       {data.entries.length > 0 && (
         <section>
           <h2 className={H2}>{t("waiting", { count: left })}</h2>
-          {may && !over && left > 0 && <p className="text-muted-foreground">{t("anyOrder")}</p>}
+          {may && !over && left > 0 && <p className="text-muted-foreground">{t(live || done.length ? "anyOrder" : "namesOptional")}</p>}
           {waiting.length > 0 ? (
             <ul className="divide-y divide-border">{waiting.map((e) => row(e, t("putOnStage"), "LIVE", MAIN))}</ul>
           ) : (
@@ -192,7 +192,7 @@ export function StagePage({ slug, categoryId }: { slug: string; categoryId: stri
         <section className="space-y-3 border-t border-border pt-4">
           {ending ? (
             <div role="alertdialog" aria-label={t("end")} className={cn(SOFT, "space-y-3")}>
-              <p className="font-semibold">{left ? t("endAskLeft", { count: left }) : t("endAsk")}</p>
+              <p className="font-semibold">{left && done.length ? t("endAskLeft", { count: left }) : t("endAsk")}</p>
               <div className="grid grid-cols-2 gap-2">
                 {button(t("endYes"), () => void tap("OVER"), DARK)}
                 {button(t("endNo"), () => setEnding(false), LINE)}

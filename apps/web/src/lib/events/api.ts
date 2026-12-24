@@ -56,6 +56,7 @@ import {
   type TeamList,
   type TeamPerson,
   type TeamEntryState,
+  type TeamsByNameResult,
   type EntryTeam,
   type WorkAssignmentsResponse,
 } from "@moc-community/api-client";
@@ -885,6 +886,17 @@ export async function linkImportedTeams(categoryId: string, gameId: string) {
     `/api/v1/categories/${categoryId}/team-entry/link/`,
     json("POST", { game_id: gameId }),
   );
+}
+/** Spec 065: enter teams that have only a name so far. Names that are there already are left out. */
+export async function addTeamsByName(categoryId: string, names: string[], playing: number | null) {
+  return apiFetch<TeamsByNameResult>(
+    `/api/v1/categories/${categoryId}/team-entry/by-name/`,
+    json("POST", { names, playing }),
+  );
+}
+/** Spec 065: a whole list of new players for one team: all of them, or none. */
+export async function addEntryPlayers(registrationId: string, names: string[]) {
+  return apiFetch<EntryTeam>(`/api/v1/registrations/${registrationId}/squad/add/`, json("POST", { names }));
 }
 /** Spec 031: add one player to a team entry by name (a card is made) or by member card. */
 export async function addEntryPlayer(registrationId: string, who: { member_id?: string; name?: string }) {

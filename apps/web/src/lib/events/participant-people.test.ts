@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { findPeople, gameNames, peopleFromRows, sortPeople, villagesOf } from "./participant-people.ts";
+import { findPeople, gameNames, peopleFromRows, sortPeople, teamsOf, villagesOf } from "./participant-people.ts";
 import type { ParticipantSheetRow } from "./sheet-api";
 
 const member = (n: number, name: string, name_hi: string, village: string, extra = {}) => ({
@@ -65,4 +65,27 @@ test("filters by game and village", () => {
 
 test("sorted by the name the reader sees", () => {
   assert.deepEqual(sortPeople(people, "en").map((p) => p.name), ["Asha Testwala", "No Number", "Vikram Demo"]);
+});
+
+test("a team group shows its teams by name, also those without players", () => {
+  const team = (id: string, name: string, members: object[], status = "REGISTERED") =>
+    ({
+      ...row(id, "Relay", members, status),
+      category_id: "relay",
+      entry_type: "TEAM",
+      player_name: name,
+      player_name_hi: "",
+      is_locked_for_draw: false,
+    }) as unknown as ParticipantSheetRow;
+  const rows = [
+    team("t1", "River 10", [vik, { ...asha, is_current_user: true }]),
+    team("t2", "River 2", []),
+    team("t3", "Gone", [], "WITHDRAWN"),
+    { ...team("t4", "Other group", []), category_id: "else" },
+    { ...row("p1", "Relay", [asha]), category_id: "relay", entry_type: "SOLO" } as ParticipantSheetRow,
+  ];
+  const teams = teamsOf(rows, peopleFromRows(rows), "relay", "en");
+  assert.deepEqual(teams.map((x) => x.name), ["River 2", "River 10"]);
+  assert.deepEqual(teams.map((x) => x.people.map((p) => p.name)), [[], ["Asha Testwala", "Vikram Demo"]]);
+  assert.deepEqual(teams.map((x) => x.isMine), [false, true]);
 });

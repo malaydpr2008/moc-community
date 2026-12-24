@@ -911,6 +911,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/categories/{category_id}/team-entry/by-name/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enter teams by name only, one or many (who runs the event)
+         * @description Spec 065: enter teams that have only a name so far; their players come later.
+         */
+        post: operations["addTeamsByName"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories/{category_id}/team-entry/link/": {
         parameters: {
             query?: never;
@@ -5488,6 +5508,8 @@ export interface components {
             /** Format: uuid */
             member_id?: string | null;
             name?: string;
+            /** @description Spec 065: many new players at once; names already in the team are left out. */
+            names?: string[];
             /** @default false */
             override_cap: boolean;
         };
@@ -10286,6 +10308,8 @@ export interface components {
             rules_declaration_text: string;
             rules_declaration_text_hi: string;
             teams: components["schemas"]["EntryTeam"][];
+            /** @description The first team here must say how many of a team play in a match. */
+            needs_playing: boolean;
             /** @description Team entries in this group with no team page yet (imported or added by hand). */
             unlinked_entries: number;
             /**
@@ -10383,6 +10407,16 @@ export interface components {
             member_id?: string | null;
             guest_name?: string;
             role_label?: string;
+        };
+        TeamsByNameInput: {
+            names: string[];
+            playing?: number | null;
+        };
+        TeamsByNameResult: {
+            added: number;
+            /** @description Names that were in the group already. */
+            skipped: string[];
+            state: components["schemas"]["TeamEntryState"];
         };
         /**
          * @description * `SETS_POINTS` - Sets & Points
@@ -12365,6 +12399,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EntryTeam"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamProblem"];
+                };
+            };
+        };
+    };
+    addTeamsByName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeamsByNameInput"];
+                "application/x-www-form-urlencoded": components["schemas"]["TeamsByNameInput"];
+                "multipart/form-data": components["schemas"]["TeamsByNameInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamsByNameResult"];
                 };
             };
             400: {

@@ -6,7 +6,30 @@ from django.utils import timezone
 
 from accounts.models import MemberProfile
 from accounts.services.guests import create_guest_profile
-from events.models import EventRegistration, TeamMember
+from events.models import EventCategory, EventRegistration, Team, TeamMember
+
+
+def has_own_name(team: Team, players: list[TeamMember], entry_type: str) -> bool:
+    """Whether the team has a name of its own. Pairs, and teams called "A, B, C", are named after
+    their players."""
+    if entry_type == EventCategory.EntryType.DOUBLES or not team.name:
+        return False
+    return team.name != ", ".join(p.display_name for p in players if p.display_name)[:120]
+
+
+def team_label_hi(team: Team, players: list[TeamMember], entry_type: str) -> str:
+    """The name in Hindi: the team's own, else the players' names if it is named after them."""
+    if team.name_hi:
+        return team.name_hi
+    if has_own_name(team, players, entry_type):
+        return team.name
+    sep = " & " if entry_type == EventCategory.EntryType.DOUBLES else ", "
+    names = sep.join(
+        (p.member.full_name_hi or p.member.full_name) if p.member is not None else p.guest_name
+        for p in players
+        if p.display_name
+    )
+    return names or team.name
 
 
 def profile_for_team_member(team_member: TeamMember) -> MemberProfile:

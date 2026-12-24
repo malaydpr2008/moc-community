@@ -5,7 +5,8 @@ import { ArrowLeft, Check, ChevronRight, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
-import { Choice, Said, SearchBox } from "@/components/domain/control/bits";
+import { Choice, Said } from "@/components/domain/control/bits";
+import { SearchBox } from "@/components/domain/search-box";
 import { BUTTON, DARK, LINE, PROBLEM } from "@/components/domain/news/bits";
 import { Switch } from "@/components/ui/switch";
 import { Link } from "@/i18n/routing";

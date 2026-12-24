@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+import uuid
 from datetime import timedelta
 from typing import Any
 
@@ -13,12 +14,14 @@ from django.utils import timezone
 from accounts.models import RoleAssignment
 from accounts.tests.test_member_register import _person
 from events import models as m
-from events.services import scoring_jobs
+from events.services import scoring_jobs, volunteers
+from events.services.control_board import ITEMS
 from events.services.needs import needs_of
 from events.tests.control_client import (
     act,
     code_of,
     make_admin,
+    make_entries,
     make_event,
     make_game,
     make_knockout,
@@ -306,6 +309,125 @@ def test_leaving_the_team_or_scoring_ends_the_jobs(event, games, boss) -> None: 
     assert open_jobs(games["one"]) == []
 
 
+def many_matches(event: m.Festival, count: int) -> list[m.Match]:
+    """One long list at one place, ten minutes apart."""
+    group = m.EventCategory.objects.create(
+        module=make_game(event, "Long game"), name="Open", format="LEAGUE"
+    )
+    entries = make_entries(group, 2 * count)
+    now = timezone.now()
+    return [
+        m.Match.objects.create(
+            category=group,
+            court_or_table="Court 1",
+            side_a_registration=entries[2 * n],
+            side_b_registration=entries[2 * n + 1],
+            scheduled_at=now + timedelta(minutes=10 * n + 5),
+        )
+        for n in range(count)
+    ]
+
+
+def on_board(client: Any) -> dict[str, Any]:
+    board = client.get("/api/v1/festivals/fair/control/").json()
+    return {i["id"]: i for p in board["places"] for i in p["items"]}
+
+
+def test_a_request_far_down_the_list_reaches_the_admin_and_the_scorer(event, boss) -> None:  # noqa: ANN001
+    matches = many_matches(event, ITEMS + 9)
+    late = matches[-1]
+    phone, asha = _person("asha@example.test", "Asha")
+    assert str(late.pk) not in on_board(boss[0])
+    assert phone.post(f"/api/v1/scoring/{late.pk}/", {}, format="json").json()["state"] == "ASKED"
+    board = boss[0].get("/api/v1/festivals/fair/control/").json()
+    assert board["scoring"] == {"waiting": 1, "no_match": 0}
+    shown = on_board(boss[0])
+    assert shown[str(late.pk)]["asked"] == 1
+    assert len(shown) == ITEMS + 1  # The rest of a long list still stays away from the phone.
+    assert give(boss[0], late, asha).status_code == 200
+    assert on_board(boss[0])[str(late.pk)]["scorer"]["name"] == "Asha"
+    assert list(on_board(phone)) == [str(late.pk)]
+    assert [i["id"] for i in phone.get(BASE).json()["mine"]] == [str(late.pk)]
+    assert code_of(act(phone, "START", late)) == "APPLIED"
+
+
+def test_a_volunteer_finds_every_free_match(event, boss) -> None:  # noqa: ANN001
+    matches = many_matches(event, 25)
+    phone, _ = volunteer(event, "Ravi")
+    assert {i["id"] for i in phone.get(BASE).json()["free"]} == {str(x.pk) for x in matches}
+
+
+def test_the_next_matches_leave_out_those_the_person_plays(event, boss) -> None:  # noqa: ANN001
+    matches = many_matches(event, 4)
+    m.Match.objects.filter(pk=matches[3].pk).update(
+        scheduled_at=timezone.now() + timedelta(hours=3)
+    )
+    _, ravi = volunteer(event, "Ravi")
+    # He plays the third match, so the second and the fourth are at another time than his own.
+    m.Match.objects.filter(pk=matches[2].pk).update(
+        scheduled_at=timezone.now() + timedelta(hours=1)
+    )
+    side = matches[2].side_a_registration
+    side.member = ravi
+    side.save()
+    given = give(boss[0], matches[0], ravi, also_next=True).json()["item_ids"]
+    assert given == [str(matches[n].pk) for n in (0, 1, 3)]
+    assert open_jobs(matches[2]) == []
+
+
+def test_leaving_ends_the_jobs_also_while_a_new_offer_waits(event, games, boss) -> None:  # noqa: ANN001
+    _, ravi = volunteer(event, "Ravi")
+    give(boss[0], games["one"], ravi)
+    volunteers.offer(event, ravi, ["SCORER", "HELP"], [])
+    assert len(open_jobs(games["one"])) == 1
+    volunteers.offer(event, ravi, [], [])
+    assert open_jobs(games["one"]) == []
+    # Nobody said yes yet: what they asked for goes with the offer.
+    phone, _ = _person("asha@example.test", "Asha")
+    phone.post(f"/api/v1/scoring/{games['two'].pk}/", {}, format="json")
+    phone.put("/api/v1/festivals/fair/volunteer/", {"tasks": []}, format="json")
+    assert not m.ScoringRequest.objects.exists()
+    assert on_board(boss[0])[str(games["two"].pk)]["asked"] == 0
+
+
+def test_undo_gives_no_match_back_to_somebody_who_was_told_no(event, games, boss) -> None:  # noqa: ANN001
+    phone, ravi = volunteer(event, "Ravi")
+    give(boss[0], games["one"], ravi)
+    act(phone, "START", games["one"])
+    done = act(phone, "RESULT", games["one"], **WIN)
+    row = m.VolunteerRequest.objects.get(member=ravi)
+    volunteers.decide(event, [row.pk], "DECLINE", boss[1])
+    assert code_of(undo(boss[0], done)) == "APPLIED"
+    assert open_jobs(games["one"]) == []
+    # An admin who scored it themselves never volunteered, and has it again.
+    give(boss[0], games["two"])
+    act(boss[0], "START", games["two"])
+    done = act(boss[0], "RESULT", games["two"], **WIN)
+    assert code_of(undo(boss[0], done)) == "APPLIED"
+    assert [r.member_id for r in open_jobs(games["two"])] == [boss[1].pk]
+
+
+def test_the_scorer_is_not_told_that_somebody_else_has_the_match(event, games, boss) -> None:  # noqa: ANN001
+    phone, ravi = volunteer(event, "Ravi")
+    give(boss[0], games["one"], ravi)
+    assert code_of(act(phone, "READY", games["one"], minutes=15)) == "forbidden"
+    _, sita = volunteer(event, "Sita")
+    give(boss[0], games["one"], sita, instead_of=str(ravi.pk))
+    assert code_of(act(phone, "START", games["one"])) == "not_your_match"
+
+
+def test_a_request_in_the_practice_event_can_be_taken_back(event, games) -> None:  # noqa: ANN001
+    m.Festival.objects.filter(pk=event.pk).update(is_practice=True, is_published=False)
+    phone, _ = _person("asha@example.test", "Asha")
+    phone.post(f"/api/v1/scoring/{games['one'].pk}/", {}, format="json")
+    back = phone.post(f"{BASE}{games['one'].pk}/ask/", {"wants": False}, format="json")
+    assert back.status_code == 200
+    assert not m.ScoringRequest.objects.exists()
+    # Any other hidden event stays hidden.
+    m.Festival.objects.filter(pk=event.pk).update(is_practice=False)
+    assert phone.get(BASE).status_code == 404
+
+
 def test_a_race_is_a_job_too(event, boss) -> None:  # noqa: ANN001
     from events.tests.control_client import make_entries
 
@@ -403,3 +525,43 @@ def test_fifty_clashes_leave_one_scorer_each() -> None:
         assert sorted(moved) == ["changed", "given"], round_no
         assert len(open_jobs(match)) == 1
         RoleAssignment.everything.filter(scope_item_id=match.pk).delete()
+
+
+def test_start_and_points_made_without_internet_arrive_together(event, games, boss) -> None:  # noqa: ANN001
+    """The first match of a game: the phone still has the version from before the start."""
+    phone, ravi = volunteer(event, "Ravi")
+    give(boss[0], games["one"], ravi)
+    match = games["one"]
+    match.refresh_from_db()
+    began, scored = timezone.now() - timedelta(minutes=5), timezone.now() - timedelta(minutes=2)
+    points = {"score_payload": {"sets": [{"a": 5, "b": 3}]}, "status": "IN_PROGRESS"}
+    start = {
+        "festival_id": str(event.pk),
+        "kind": "START",
+        "match_id": str(match.pk),
+        "data": {},
+        "made_at": began.isoformat(),
+    }
+
+    def line(entity: str, pk: Any, payload: dict, at: Any, version: int) -> dict[str, Any]:
+        return {
+            "mutation_id": str(uuid.uuid4()),
+            "entity_type": entity,
+            "entity_id": str(pk),
+            "operation": "UPSERT",
+            "base_version": version,
+            "payload": payload,
+            "field_timestamps": {k: at.isoformat() for k in payload},
+        }
+
+    sent = [
+        line("ControlAction", uuid.uuid4(), start, began, 0),
+        line("Match", match.pk, points, scored, match.version),
+    ]
+    res = phone.post("/api/v1/sync/push/", {"mutations": sent}, format="json").json()["results"]
+    assert code_of(res[0]) == "APPLIED"
+    # The start touched the score too, so the server notes both; the newer points count.
+    assert code_of(res[1]) in ("APPLIED", "MERGED_WITH_CONFLICT")
+    match.refresh_from_db()
+    assert match.status == "IN_PROGRESS"
+    assert match.score_payload["sets"][0]["a"] == 5

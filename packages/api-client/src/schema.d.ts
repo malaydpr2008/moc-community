@@ -8813,6 +8813,8 @@ export interface components {
             readonly email?: string;
             readonly avatar_url?: string | null;
             readonly person_number?: string;
+            /** @description The person wrote the name; it is not only made from the email address. */
+            readonly name_given?: boolean;
             /** Format: date */
             date_of_birth?: string | null;
             approx_age?: number | null;
@@ -9919,6 +9921,8 @@ export interface components {
             readonly email: string;
             readonly avatar_url: string | null;
             readonly person_number: string;
+            /** @description The person wrote the name; it is not only made from the email address. */
+            readonly name_given: boolean;
             /** Format: date */
             date_of_birth?: string | null;
             approx_age?: number | null;

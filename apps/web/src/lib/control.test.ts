@@ -15,6 +15,7 @@ import {
   startsSoon,
   tapPlace,
   withWaiting,
+  startWaits,
   type WaitingTap,
 } from "./control.ts";
 
@@ -286,4 +287,15 @@ test("the limits of the organizer count, and an old copy without them still work
 test("the black button is on every page but where it would be in the way", () => {
   for (const path of ["/", "/events/fair/schedule", "/work", "/me"]) assert.equal(hidesControlButton(path), false);
   for (const path of ["/work/events/fair/control", "/work/score/1/points", "/work/judge/2"]) assert.equal(hidesControlButton(path), true);
+});
+
+test("a match started without internet may be scored at once, unless the start was taken back", () => {
+  const line = (id: string, payload: Record<string, unknown>, status = "QUEUED") =>
+    ({ entity_type: "ControlAction", entity_id: id, status, payload }) as Parameters<typeof startWaits>[0][number];
+  const start = line("t1", { kind: "START", match_id: "m1" });
+  assert.equal(startWaits([start], "m1"), true);
+  assert.equal(startWaits([start], "m2"), false);
+  assert.equal(startWaits([line("t1", { kind: "READY", match_id: "m1" })], "m1"), false);
+  assert.equal(startWaits([line("t1", start.payload, "REJECTED")], "m1"), false);
+  assert.equal(startWaits([start, line("t1", { undone: true })], "m1"), false);
 });

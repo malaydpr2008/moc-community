@@ -6,12 +6,14 @@ import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
 import { BUTTON, LINE, PROBLEM } from "@/components/domain/news/bits";
+import { SearchBox } from "@/components/domain/search-box";
 import { SECTION_TITLE } from "@/components/domain/site/plain-list";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
 import { sideName } from "@/lib/draw";
 import { askForMatch, fetchMyScoring, giveUpMatch } from "@/lib/events/control-api";
 import { timeInWords } from "@/lib/events/event-home";
+import { findToScore } from "@/lib/events/scoring";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
@@ -28,6 +30,7 @@ export function MyScoringBox({ slug }: { slug: string }) {
   const [problem, setProblem] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [all, setAll] = React.useState(false);
+  const [text, setText] = React.useState("");
 
   const load = React.useCallback(async () => {
     const res = await orOffline(fetchMyScoring(slug));
@@ -83,7 +86,8 @@ export function MyScoringBox({ slug }: { slug: string }) {
   );
   if (!data) return problemBox || <LoadingBox className="h-24 rounded-xl bg-secondary" />;
   if (!data.approved && data.mine.length === 0) return null;
-  const free = all ? data.free : data.free.slice(0, FEW);
+  const found = findToScore(data.free, text);
+  const free = all ? found : found.slice(0, FEW);
 
   return (
     <>
@@ -124,6 +128,12 @@ export function MyScoringBox({ slug }: { slug: string }) {
           <h2 className={SECTION_TITLE}>{t("free")}</h2>
           {data.somebody_else && <p className="rounded-xl bg-secondary p-3.5">{t("somebodyElse")}</p>}
           <p className="text-muted-foreground">{t(data.free.length ? "freeHint" : "noneFree")}</p>
+          {data.free.length > FEW && <SearchBox label={t("find")} value={text} onChange={setText} />}
+          {data.free.length > 0 && found.length === 0 && (
+            <p role="status" className="rounded-xl bg-secondary p-3.5">
+              {t("notFound")}
+            </p>
+          )}
           <ul className="space-y-3">
             {free.map((m) => (
               <li key={m.id} className={CARD}>
@@ -159,9 +169,9 @@ export function MyScoringBox({ slug }: { slug: string }) {
               </li>
             ))}
           </ul>
-          {data.free.length > FEW && !all && (
+          {found.length > FEW && !all && (
             <button type="button" onClick={() => setAll(true)} className={cn(BUTTON, LINE, "w-full")}>
-              {t("more", { count: data.free.length - FEW })}
+              {t("more", { count: found.length - FEW })}
             </button>
           )}
         </section>

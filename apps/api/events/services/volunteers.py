@@ -205,11 +205,14 @@ def offer(
     chosen = [t for t in Task.values if t in wanted]
     if not chosen:
         if row is not None:
-            approved = row.status == Status.APPROVED
+            # A new task that still waits does not hide that they are in the team.
+            in_team = row.status == Status.APPROVED or _in_team(row)
             row.delete()
-            if approved:
+            if in_team:
                 drop_tasks(festival, member.pk)
                 _tell_gone(festival, member)
+            else:
+                scoring_jobs.drop_all(festival, member.pk)
         return
     now = timezone.now()
     new = set(chosen) - set(old)

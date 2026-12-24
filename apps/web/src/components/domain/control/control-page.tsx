@@ -27,6 +27,7 @@ import { daysUntil, findItem, needsFor, startsSoon, type NeedTab } from "@/lib/c
 import { todayIso } from "@/lib/events/dates";
 import { bigDate } from "@/lib/events/event-home";
 import { pickField } from "@/lib/pick";
+import { mayAnnounce } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
 
@@ -69,8 +70,10 @@ export function ControlPage({ slug }: { slug: string }) {
       setLast({ id: null, text: t("said.MYSELF", { what: names.item(item, place) }), what: "" });
       void control.reload();
     });
-  const act: ItemDo = rights.people ? { ...taps, myself } : taps;
   const leads = rights.manages || rights.phase !== "";
+  // Somebody with one match has its buttons on the card and needs no others.
+  const manyMatches = mayAnnounce(session.profile?.roles, leads);
+  const act: ItemDo = { ...taps, soon: manyMatches ? taps.soon : undefined, myself: rights.people ? myself : undefined };
   const before = board.event_phase === "before";
   const listed = control.matches?.matches.find((m) => m.id === view.id);
   const found = !view.id
@@ -277,8 +280,6 @@ export function ControlPage({ slug }: { slug: string }) {
 
   // The job of a volunteer ends with the result; the score page is not theirs any more.
   const has = (role_: string) => (session.profile?.roles ?? []).some((r) => r.role === role_);
-  // Somebody with one match has its buttons on the card and needs no others.
-  const manyMatches = leads || has("SCORER") || has("MATCH_STARTER");
   const confirmed = board.actions.some((a) => (a.kind === "RESULT" || a.kind === "PODIUM") && !a.undone);
   const waiting = needsFor(board, "all");
   const mine = needsFor(board, "mine");

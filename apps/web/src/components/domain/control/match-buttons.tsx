@@ -49,10 +49,11 @@ export function MatchButtons({
     </button>
   );
 
-  if (panel === "soon") {
+  if (panel === "soon" && act.soon) {
+    const announce = act.soon;
     const say = (minutes: 15 | 30) => {
       close();
-      act.soon(item, place, minutes);
+      announce(item, place, minutes);
     };
     return (
       <div className="space-y-3 border-t border-border pt-3">
@@ -117,7 +118,8 @@ export function MatchButtons({
     );
   }
 
-  const soon = button(t("soonButton"), () => setPanel("soon"), LINE, <BellRing className="h-5 w-5 shrink-0" aria-hidden="true" />);
+  const soon =
+    act.soon && button(t("soonButton"), () => setPanel("soon"), LINE, <BellRing className="h-5 w-5 shrink-0" aria-hidden="true" />);
   const check = <Check className="h-5 w-5 shrink-0" strokeWidth={3} aria-hidden="true" />;
 
   if (item.status === "DONE") {
@@ -157,10 +159,10 @@ export function MatchButtons({
       </>
     );
   }
-  if (onlySoon) return item.soon_at ? null : <div className="grid">{soon}</div>;
+  if (onlySoon) return item.soon_at || !soon ? null : <div className="grid">{soon}</div>;
   return (
     <>
-      <div className={PAIR}>
+      <div className={soon ? PAIR : "grid"}>
         {soon}
         {button(t("start"), () => act.start(item, place), MAIN, <Play className="h-5 w-5 shrink-0" aria-hidden="true" />)}
       </div>

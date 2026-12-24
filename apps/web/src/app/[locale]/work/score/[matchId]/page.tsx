@@ -12,6 +12,7 @@ import { MatchScorerPanel } from "@/components/domain/MatchScorerPanel";
 import { useSync } from "@/components/domain/sync-provider";
 import { Link } from "@/i18n/routing";
 import { fetchFestivalDetail, fetchMatchDetail } from "@/lib/events/api";
+import { startWaits } from "@/lib/control";
 import { leadsEvent } from "@/lib/leads";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 import {
@@ -55,7 +56,7 @@ export default function MatchScorerPage() {
   const tReq = useTranslations("requests");
   const locale = useLocale();
   const { session } = useAuth();
-  const { isOnline, syncNow, refreshLocalState } = useSync();
+  const { isOnline, syncNow, refreshLocalState, outboxItems } = useSync();
 
   const [match, setMatch] = useState<LocalMatchRecord | null>(null);
   const [moduleLiveStatus, setModuleLiveStatus] = useState<string | null>(null);
@@ -72,6 +73,9 @@ export default function MatchScorerPage() {
     /^[a-z0-9_]+$/i.test(code) && tReq.has(`syncErrorCode.${code}`)
       ? tReq(`syncErrorCode.${code}`)
       : tReq("syncErrorCode.generic");
+
+  // Started here without internet: the copy of the game on this phone does not know it yet.
+  const waits = startWaits(outboxItems, matchId);
 
   useEffect(() => {
     let active = true;
@@ -141,7 +145,8 @@ export default function MatchScorerPage() {
     return () => {
       active = false;
     };
-  }, [matchId]);
+    // Once the start has gone out, the game is asked for again.
+  }, [matchId, waits]);
 
   useEffect(() => {
     if (!pendingOverride) return;
@@ -175,7 +180,7 @@ export default function MatchScorerPage() {
   }
 
   const canOverride = canOverrideNotLive(session, match.festival_id);
-  const nonLive = !isCasual && Boolean(moduleLiveStatus && moduleLiveStatus !== "LIVE");
+  const nonLive = !isCasual && !waits && Boolean(moduleLiveStatus && moduleLiveStatus !== "LIVE");
   const leads = leadsEvent(session, match.festival_id);
   const finished = match.status === "COMPLETED" || match.status === "WALKOVER";
   const lockedForUser = nonLive && !canOverride;

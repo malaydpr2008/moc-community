@@ -189,3 +189,19 @@ def test_role_changes_are_recorded():
         ("role.remove", "MEMBER_MANAGER"),
         ("role.add", "MEMBER_MANAGER"),
     ]
+
+
+@pytest.mark.django_db
+def test_a_name_the_person_wrote_counts_even_if_it_equals_the_email():
+    client, person = _person("asha@example.test", "Asha")
+
+    def given() -> bool:
+        client.force_authenticate(user=User.objects.get(pk=person.user_id))
+        return client.get("/api/v1/auth/session/").json()["profile"]["name_given"]
+
+    assert given() is False
+    _push(client, str(person.pk), {"phone": "+919800000001"}, person.version)
+    assert given() is False
+    person.refresh_from_db()
+    _push(client, str(person.pk), {"full_name": "Asha"}, person.version)
+    assert given() is True

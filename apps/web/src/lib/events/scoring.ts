@@ -1,4 +1,6 @@
-import type { ControlItem, ControlPlace } from "@moc-community/api-client";
+import type { ControlItem, ControlPlace, MatchToScore } from "@moc-community/api-client";
+
+import { hasWords, searchText, wordsOf } from "../find-words.ts";
 
 /** Spec 055: small rules of the pages about who scores which match. */
 
@@ -51,6 +53,13 @@ export function askedFor(places: readonly ControlPlace[]): number {
 
 const count = (places: readonly ControlPlace[], show: "asked" | "free") =>
   forScorers(places, show).reduce((n, p) => n + p.items.length, 0);
+
+/** For a volunteer who looks for one match by a name, a game or a place, in either language. */
+export function findToScore<T extends MatchToScore>(matches: readonly T[], text: string): T[] {
+  const words = wordsOf(text);
+  if (!words.length) return [...matches];
+  return matches.filter((m) => hasWords(searchText([m.side_a, m.side_b, m.game, m.game_hi, m.place, m.place_hi]), words));
+}
 
 /** Whether "the next matches here too" can do anything. */
 export function hasNextHere(place: ControlPlace, id: string): boolean {

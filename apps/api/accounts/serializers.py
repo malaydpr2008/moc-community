@@ -35,6 +35,9 @@ class RoleAssignmentSerializer(serializers.ModelSerializer):
 class SelfMemberProfileSerializer(serializers.ModelSerializer):
     avatar_url = serializers.SerializerMethodField()
     person_number = serializers.SerializerMethodField()
+    name_given = serializers.SerializerMethodField(
+        help_text="The person wrote the name; it is not only made from the email address."
+    )
     roles = RoleAssignmentSerializer(source="role_assignments", many=True, read_only=True)
     phone = serializers.CharField(
         required=False, allow_blank=True, max_length=20, validators=[validate_e164_phone]
@@ -57,6 +60,7 @@ class SelfMemberProfileSerializer(serializers.ModelSerializer):
             "email",
             "avatar_url",
             "person_number",
+            "name_given",
             "date_of_birth",
             "approx_age",
             "age_group",
@@ -80,6 +84,7 @@ class SelfMemberProfileSerializer(serializers.ModelSerializer):
             "email",
             "avatar_url",
             "person_number",
+            "name_given",
             "is_guest_profile",
             "version",
             "roles",
@@ -89,6 +94,9 @@ class SelfMemberProfileSerializer(serializers.ModelSerializer):
 
     def get_person_number(self, obj: MemberProfile) -> str:
         return person_number(obj)
+
+    def get_name_given(self, obj: MemberProfile) -> bool:
+        return "full_name" in (obj.field_updated_at or {})
 
     def get_avatar_url(self, obj: MemberProfile) -> str | None:
         if not obj.avatar:

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { ControlItem, ControlPlace } from "@moc-community/api-client";
+import type { ControlItem, ControlPlace, MatchToScore } from "@moc-community/api-client";
 
-import { askedFor, canHaveScorer, forScorers, giveAnswer, hasNextHere, withoutScorer } from "./scoring.ts";
+import { askedFor, canHaveScorer, findToScore, forScorers, giveAnswer, hasNextHere, withoutScorer } from "./scoring.ts";
 
 const ravi = { id: "r", name: "Ravi", name_hi: "" };
 const item = (id: string, more: Partial<ControlItem> = {}) =>
@@ -46,4 +46,16 @@ test("the next matches here are offered only when there is a free one", () => {
   assert.equal(hasNextHere(place(item("a"), item("b")), "a"), true);
   assert.equal(hasNextHere(place(item("a"), item("b", { scorer: ravi })), "a"), false);
   assert.equal(hasNextHere(place(item("a"), item("b")), "b"), false);
+});
+
+test("a volunteer finds a match by a name, a game or a place", () => {
+  const match = (id: string, more: Partial<MatchToScore>) =>
+    ({ id, game: "Net game", game_hi: "नेट खेल", place: "Court 1", place_hi: "", side_a: "Asha", side_b: "Ravi", ...more }) as MatchToScore;
+  const all = [match("a", {}), match("b", { side_b: "Sita", place: "Court 2" })];
+  const ids = (text: string) => findToScore(all, text).map((m) => m.id);
+  assert.deepEqual(ids("  "), ["a", "b"]);
+  assert.deepEqual(ids("sita"), ["b"]);
+  assert.deepEqual(ids("COURT 1 asha"), ["a"]);
+  assert.deepEqual(ids("नेट"), ["a", "b"]);
+  assert.deepEqual(ids("nobody"), []);
 });

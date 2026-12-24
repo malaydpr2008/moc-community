@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { canBeLimitedToEvent, manageScope, onlyScoresMatches, worksInControl } from "./roles.ts";
+import { canBeLimitedToEvent, manageScope, mayAnnounce, onlyScoresMatches, worksInControl } from "./roles.ts";
 
 test("site-wide managers run every event", () => {
   assert.deepEqual(manageScope([{ role: "ORGANIZER" }]), { all: true, eventIds: [] });
@@ -52,4 +52,13 @@ test("whoever only scores matches needs no way to Control", () => {
   assert.equal(onlyScoresMatches([match, { role: "MATCH_STARTER" }]), false);
   assert.equal(onlyScoresMatches([{ role: "MEMBER" }]), false);
   assert.equal(onlyScoresMatches(undefined), false);
+});
+
+test("the scorer of one match does not announce it", () => {
+  const match = { role: "MATCH_SCORER", scope_festival_id: "e1" };
+  assert.equal(mayAnnounce([match, { role: "JOURNALIST" }], false), false);
+  assert.equal(mayAnnounce([match, { role: "MATCH_STARTER" }], false), true);
+  assert.equal(mayAnnounce([{ role: "SCORER" }], false), true);
+  assert.equal(mayAnnounce([], true), true);
+  assert.equal(mayAnnounce(undefined, false), false);
 });

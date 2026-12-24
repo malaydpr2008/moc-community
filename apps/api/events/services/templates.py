@@ -216,9 +216,9 @@ def validate_criterion_scores(
         max_dec = _to_decimal(crit["max_score"], f"{key}.max_score")
         if dec_val < Decimal("0") or dec_val > max_dec:
             raise ValidationError(f"Score for '{crit['label']}' must be between 0 and {max_dec}.")
-        doubled = dec_val * Decimal("2")
-        if doubled != doubled.to_integral_value():
-            raise ValidationError(f"Score for '{crit['label']}' must be in 0.5 increments.")
+        # The average of several judges on paper is seldom a half (spec 061).
+        if dec_val != dec_val.quantize(Decimal("0.01")):
+            raise ValidationError(f"Score for '{crit['label']}' has more than two decimals.")
         cleaned[key] = float(dec_val)
         weight_dec = _to_decimal(crit["weight"], f"{key}.weight")
         total += dec_val * weight_dec

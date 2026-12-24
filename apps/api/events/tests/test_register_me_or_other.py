@@ -134,7 +134,7 @@ def test_only_staff_can_try_the_form_of_an_unpublished_event(fest: Festival) -> 
     assert member.get(f"{base}/people/").status_code == 404
     assert not EventRegistration.objects.exists()
 
-    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER, village_unit="My Village")
+    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ADMIN, village_unit="My Village")
     options = staff.get(f"{base}/options/")
     assert options.status_code == 200
     assert options.json()["modules"][0]["intake_state"] == "OPEN"

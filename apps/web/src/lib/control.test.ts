@@ -63,6 +63,7 @@ const place = (key: string, items: ControlItem[], more: Partial<ControlPlace> = 
   left: items.length,
   done: 0,
   winners_ready: false,
+  takes_marks: false,
   category_id: null,
   ...more,
 });

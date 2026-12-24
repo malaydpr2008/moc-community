@@ -80,7 +80,6 @@ def test_an_event_admin_switches_until_the_event_ends(event, boss) -> None:  # n
     _, ravi = volunteer(event, "Ravi", ("MEDIA",))
     res = switch(boss[0], ravi, ["JOURNALIST", "STAGE"])
     assert shown(res, "Ravi") == {"JOURNALIST": False, "STAGE": False}
-    assert next(p for p in res.json()["people"])["given"] == []
     rows = RoleAssignment.everything.filter(member=ravi)
     assert {r.ends_at for r in rows} == {event_admins._days_of(event).ends_at}
     # The same tap again, or another admin at the same time, changes nothing.
@@ -162,7 +161,7 @@ def test_who_may_not_switch(event, boss) -> None:  # noqa: ANN001
     unknown = boss[0].post(URL, {"id": str(uuid.uuid4()), "on": ["STAGE"]}, format="json")
     assert unknown.status_code == 404
     row = m.VolunteerRequest.objects.get(member=ravi)
-    for role in ("ADMIN", "ORGANIZER", "EVENT_ADMIN", "SCORER", "EDITOR"):
+    for role in ("ADMIN", "EVENT_ADMIN", "JUDGE", "ORGANIZER", "EDITOR"):
         body = {"id": str(row.pk), "on": [role]}
         assert boss[0].post(URL, body, format="json").status_code == 400
     admin, _ = _person("site@example.test", "Site", Role.ADMIN)
@@ -189,7 +188,6 @@ def test_a_task_from_before_becomes_the_new_role(event) -> None:  # noqa: ANN001
     task.refresh_from_db()
     named.refresh_from_db()
     assert (task.role, named.role) == ("JOURNALIST", "EDITOR")
-    assert [t.pk for t in event_admins.tasks(event)] == [task.pk]
 
 
 # ---- What each one opens ---------------------------------------------------------------------
@@ -283,3 +281,44 @@ def test_the_stage_list_fills_itself_from_the_entries(event, boss) -> None:  # n
     make_entries(group, 1)
     added, waiting, listed = fill(phone)
     assert (added, waiting, len(listed)) == (0, 1, 2)
+
+
+# ---- The marks of the judges (spec 061) ------------------------------------------------------
+
+
+def test_an_event_admin_types_in_the_marks_of_the_judges(event, boss, owner) -> None:  # noqa: ANN001
+    first, second = stage(event, 2)
+    game = first.category.module
+    m.ActivityModule.objects.filter(pk=game.pk).update(
+        live_status="LIVE",
+        template_config={"criteria": [{"key": "voice", "label": "Voice", "max_score": 10}]},
+    )
+    chief, _ = make_admin(event, "Om")
+    keeper, meera = volunteer(event, "Meera", ("STAGE",))
+    switch(boss[0], meera, ["STAGE"])
+
+    def write(client: Any, entry: m.PerformanceEntry, marks: float, **more: Any) -> Any:
+        body = {"criterion_scores": {"voice": marks}, "is_submitted": True, **more}
+        return client.put(f"/api/v1/performances/{entry.pk}/judge-score/", body, format="json")
+
+    def place() -> dict[str, Any]:
+        board = chief.get(f"/api/v1/festivals/{event.slug}/control/").json()
+        return next(p for p in board["places"] if p["category_id"] == str(first.category_id))
+
+    assert place()["takes_marks"] is True
+    assert write(keeper, first, 7).status_code == 403  # The stage list gives no marks.
+    assert write(chief, first, 7.33).status_code == 200  # The average of three judges.
+    first.refresh_from_db()
+    assert str(first.computed_total_score) == "7.33"
+    # Paper comes late: after the game is over a confirmation is enough, and it is written down.
+    m.ActivityModule.objects.filter(pk=game.pk).update(live_status="COMPLETED")
+    asked = write(chief, second, 9)
+    assert (asked.status_code, asked.json()["code"]) == (409, "activity_not_live_confirm_override")
+    assert write(chief, second, 9, override_not_live=True).status_code == 200
+    assert HistoryEntry.objects.filter(action="module.not_live_override").exists()
+    # Before the event days an event admin has no marks to write.
+    m.Festival.objects.filter(pk=event.pk).update(
+        start_date=event.start_date + timedelta(days=3), end_date=event.start_date + timedelta(3)
+    )
+    assert write(chief, first, 8, override_not_live=True).status_code == 403
+    assert write(owner[0], first, 8, override_not_live=True).status_code == 200

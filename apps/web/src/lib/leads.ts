@@ -1,4 +1,4 @@
-/** Who runs an event: the owner, an Organizer or an event admin. The server decides; this only chooses what is shown. */
+/** Who runs an event: a site admin or an event admin. The server decides; this only chooses what is shown. */
 
 interface RoleLike {
   role: string;
@@ -13,7 +13,7 @@ export function leadsEvent(
   return (session.profile?.roles ?? []).some(
     (r) =>
       r.role === "ADMIN" ||
-      ((r.role === "ORGANIZER" || r.role === "EVENT_ADMIN") &&
+      (r.role === "EVENT_ADMIN" &&
         (!r.scope_festival_id || !festivalId || String(r.scope_festival_id) === String(festivalId))),
   );
 }

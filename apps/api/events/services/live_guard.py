@@ -12,7 +12,7 @@ from django.utils import timezone
 from accounts.models import MemberProfile
 from core.history import diff, record
 from events.models import ActivityModule, Festival
-from events.permissions import can_manage_festival
+from events.permissions import can_score_module
 
 
 def _now_iso() -> str:
@@ -177,11 +177,11 @@ def assert_activity_editable(
 
     - Casual-bucket festivals are always editable.
     - ``LIVE`` activities are editable by authorized staff.
-    - Non-``LIVE`` activities block non-Organizer/Admin roles with ``409 activity_not_live``.
-    - Admins and scoped Organizers require ``override_not_live=True`` (else
+    - Non-``LIVE`` activities block everybody else with ``409 activity_not_live``.
+    - Site admins, and event admins on their days, require ``override_not_live=True`` (else
       ``409 activity_not_live_confirm_override``); overrides are recorded in ``HistoryEntry``.
 
-    Returns ``True`` when an Organizer/Admin override was applied, else ``False``.
+    Returns ``True`` when an override was applied, else ``False``.
     """
     festival = module.festival
     if festival.is_casual_bucket:
@@ -189,7 +189,7 @@ def assert_activity_editable(
     if module.live_status == ActivityModule.LiveStatus.LIVE:
         return False
 
-    if not can_manage_festival(profile, module.festival_id):
+    if profile is None or not can_score_module(profile, module):
         raise LiveGuardError(
             "activity_not_live",
             http_status=409,

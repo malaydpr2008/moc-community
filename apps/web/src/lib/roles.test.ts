@@ -1,36 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { canBeLimitedToEvent, manageScope, matchButton, mayAnnounce, onlyScoresMatches, worksInControl } from "./roles.ts";
-
-test("site-wide managers run every event", () => {
-  assert.deepEqual(manageScope([{ role: "ORGANIZER" }]), { all: true, eventIds: [] });
-  assert.deepEqual(manageScope([{ role: "ADMIN", scope_festival_id: null }, { role: "ORGANIZER", scope_festival_id: "e1" }]), {
-    all: true,
-    eventIds: [],
-  });
-});
-
-test("event-only organizers run their events", () => {
-  assert.deepEqual(
-    manageScope([
-      { role: "ORGANIZER", scope_festival_id: "e1" },
-      { role: "ORGANIZER", scope_festival_id: "e1" },
-      { role: "ORGANIZER", scope_festival_id: "e2", scope_module_id: "m1" },
-      { role: "JUDGE" },
-      { role: "JOURNALIST" },
-    ]),
-    { all: false, eventIds: ["e1"] },
-  );
-  assert.deepEqual(manageScope(undefined), { all: false, eventIds: [] });
-});
-
-test("only some roles can be limited to one event", () => {
-  assert.equal(canBeLimitedToEvent("ORGANIZER"), true);
-  assert.equal(canBeLimitedToEvent("JOURNALIST"), false);
-  assert.equal(canBeLimitedToEvent("MEMBER_MANAGER"), false);
-  assert.equal(canBeLimitedToEvent("ADMIN"), false);
-});
+import { matchButton, mayAnnounce, onlyScoresMatches, worksInControl } from "./roles.ts";
 
 test("the button of a match offers only what this person may do", () => {
   const scorer = [{ role: "MATCH_SCORER", scope_item_id: "m1" }];
@@ -49,13 +20,11 @@ test("who gets the way to Control", () => {
   const at = (role: string, event: string | null = null, game: string | null = null) =>
     worksInControl([{ role, scope_festival_id: event, scope_module_id: game }], false, "e1");
   assert.equal(worksInControl([], true, "e1"), true);
-  assert.equal(at("ORGANIZER"), true);
-  assert.equal(at("ORGANIZER", "e2"), false);
   assert.equal(at("EVENT_ADMIN", "e1"), true);
   assert.equal(at("EVENT_ADMIN", "e2"), false);
   assert.equal(at("MATCH_STARTER", null, "g1"), true);
   assert.equal(at("STAGE"), true);
-  for (const role of ["JOURNALIST", "TRUSTED_WRITER", "JUDGE", "MEMBER_MANAGER", "TEAM_MANAGER"]) assert.equal(at(role, "e1"), false);
+  for (const role of ["JOURNALIST", "TRUSTED_WRITER", "TEAM_MANAGER"]) assert.equal(at(role, "e1"), false);
   assert.equal(worksInControl([{ role: "EVENT_ADMIN", scope_festival_id: "e2" }], false, null), true);
 });
 

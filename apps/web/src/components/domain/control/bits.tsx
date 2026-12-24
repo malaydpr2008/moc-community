@@ -353,6 +353,11 @@ export function PlaceCard({
           {t("stageOrder")}
         </Link>
       )}
+      {place.takes_marks && may && posts && place.category_id && (
+        <Link href={`/work/judge/${place.category_id}`} className={cn(BUTTON, LINE, "w-full")}>
+          {t("writeMarks")}
+        </Link>
+      )}
       {place.winners_ready && may && posts && (
         <>
           <button type="button" onClick={() => act.publish(place)} className={cn(BUTTON, MAIN, "w-full")}>

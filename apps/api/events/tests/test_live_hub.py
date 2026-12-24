@@ -140,7 +140,7 @@ def test_notices_posted_by_organizers_only():
     assert _client(member_user).get(url).data["can_post"] is False
 
     org_user, org = _member("org@samaj.test", "Organizer")
-    assign_role(org, RoleAssignment.Role.ORGANIZER, scope_festival_id=fest.id)
+    assign_role(org, RoleAssignment.Role.ADMIN)
     ok = _client(org_user).post(
         url,
         {"text_hi": "दोपहर 2 बजे तक भोजन", "important": True, "module_id": str(module.id)},

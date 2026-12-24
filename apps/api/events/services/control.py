@@ -653,13 +653,10 @@ class _Run:
         if category.winners_published:
             return
         rows = build_cultural_results_summary(category)
-        judges = rows["assigned_judges_count"]
         shown = [
             r for r in rows["entries"] if r["performance"].status != PerformanceEntry.Status.ABSENT
         ]
-        if not shown or any(
-            r["suggested_rank"] is None or r["submitted_judges_count"] < judges for r in shown
-        ):
+        if not shown or any(r["suggested_rank"] is None for r in shown):
             raise ControlError("marks_missing")
         if any(r["is_tied"] and r["suggested_rank"] <= 3 for r in shown):
             raise ControlError("marks_equal")

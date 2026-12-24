@@ -47,9 +47,9 @@ from events.models import (
 from events.permissions import (
     can_edit_event_info,
     can_edit_match,
+    can_enter_marks,
     can_enter_people,
     can_enter_places,
-    can_judge_module,
     can_keep_stage,
     can_manage_festival,
     can_post_notice,
@@ -58,7 +58,6 @@ from events.permissions import (
     event_admin_phase,
     has_control,
     is_global_admin,
-    is_global_admin_or_organizer,
 )
 from events.serializers import (
     ActivityModuleSerializer,
@@ -288,17 +287,8 @@ class FestivalListCreateView(APIView):
         )
         qs = Festival.objects.filter(is_casual_bucket=False).select_related("event_type")
         if include_drafts and profile is not None:
-            if is_global_admin_or_organizer(profile):
-                pass
-            else:
-                managed_ids = RoleAssignment.objects.filter(
-                    member=profile,
-                    role__in=[
-                        RoleAssignment.Role.ADMIN,
-                        RoleAssignment.Role.ORGANIZER,
-                    ],
-                ).values_list("scope_festival_id", flat=True)
-                qs = qs.filter(Q(is_published=True) | Q(id__in=managed_ids))
+            if not is_global_admin(profile):
+                qs = qs.filter(is_published=True)
         else:
             qs = qs.filter(is_published=True)
         qs = qs.prefetch_related("modules")
@@ -313,7 +303,7 @@ class FestivalListCreateView(APIView):
     )
     def post(self, request: Request) -> Response:
         profile = _request_profile(request)
-        if not is_global_admin_or_organizer(profile):
+        if not is_global_admin(profile):
             return Response(
                 {"detail": "Only global Admins or Organizers can create festivals."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -2108,18 +2098,15 @@ class WorkAssignmentsView(APIView):
         assert profile is not None
 
         # Made-up matches do not stand among the real ones, but for people with a task there.
-        hide_practice = is_global_admin_or_organizer(profile)
+        hide_practice = is_global_admin(profile)
         if hide_practice:
             festivals = Festival.objects.filter(is_casual_bucket=False)
             matches = Match.objects.filter(category__module__festival__is_casual_bucket=False)
         else:
+            # Their matches are on the Control page.
             roles = RoleAssignment.objects.filter(
                 member=profile,
                 role__in=[
-                    RoleAssignment.Role.ADMIN,
-                    RoleAssignment.Role.ORGANIZER,
-                    RoleAssignment.Role.JUDGE,
-                    # The same for these two: their matches are on the Control page.
                     RoleAssignment.Role.EVENT_ADMIN,
                     RoleAssignment.Role.MATCH_STARTER,
                     RoleAssignment.Role.MATCH_SCORER,
@@ -2128,65 +2115,14 @@ class WorkAssignmentsView(APIView):
                     RoleAssignment.Role.STAGE,
                 ],
             )
-            runs_every_event = roles.filter(
-                role__in=[
-                    RoleAssignment.Role.ADMIN,
-                    RoleAssignment.Role.ORGANIZER,
-                ],
-                scope_festival_id__isnull=True,
-                scope_module_id__isnull=True,
-            ).exists()
-            has_global_judge = roles.filter(
-                role=RoleAssignment.Role.JUDGE,
-                scope_festival_id__isnull=True,
-                scope_module_id__isnull=True,
-            ).exists()
-            hide_practice = runs_every_event or has_global_judge
-            if hide_practice:
-                festivals = Festival.objects.filter(is_casual_bucket=False)
-                matches = (
-                    Match.objects.filter(category__module__festival__is_casual_bucket=False)
-                    if runs_every_event
-                    else Match.objects.none()
-                )
-            else:
-                fest_ids = list(
-                    roles.filter(scope_festival_id__isnull=False).values_list(
-                        "scope_festival_id", flat=True
-                    )
-                )
-                mod_ids = list(
-                    roles.filter(scope_module_id__isnull=False).values_list(
-                        "scope_module_id", flat=True
-                    )
-                )
-                festivals = (
-                    Festival.objects.filter(is_casual_bucket=False)
-                    .filter(Q(id__in=fest_ids) | Q(modules__id__in=mod_ids))
-                    .distinct()
-                )
-                manager_roles = roles.filter(
-                    role__in=[
-                        RoleAssignment.Role.ADMIN,
-                        RoleAssignment.Role.ORGANIZER,
-                    ]
-                )
-                manager_fest_ids = list(
-                    manager_roles.filter(scope_festival_id__isnull=False).values_list(
-                        "scope_festival_id", flat=True
-                    )
-                )
-                manager_mod_ids = list(
-                    manager_roles.filter(scope_module_id__isnull=False).values_list(
-                        "scope_module_id", flat=True
-                    )
-                )
-                matches = Match.objects.filter(
-                    category__module__festival__is_casual_bucket=False
-                ).filter(
-                    Q(category__module__festival_id__in=manager_fest_ids)
-                    | Q(category__module_id__in=manager_mod_ids)
-                )
+            events = roles.filter(scope_festival_id__isnull=False).values("scope_festival_id")
+            games = roles.filter(scope_module_id__isnull=False).values("scope_module_id")
+            festivals = (
+                Festival.objects.filter(is_casual_bucket=False)
+                .filter(Q(id__in=events) | Q(modules__id__in=games))
+                .distinct()
+            )
+            matches = Match.objects.none()
 
         if hide_practice:
             matches = matches.filter(category__module__festival__is_practice=False)
@@ -2230,7 +2166,7 @@ class WorkAssignmentsView(APIView):
         may_judge: dict[Any, bool] = {}
         for cat in cultural_categories:
             if cat.module_id not in may_judge:
-                may_judge[cat.module_id] = can_judge_module(profile, cat.module)
+                may_judge[cat.module_id] = can_enter_marks(profile, cat.module)
             if not may_judge[cat.module_id]:
                 continue
             assigned_cultural.append(
@@ -2694,7 +2630,7 @@ class CategoryJudgeSheetView(APIView):
             pk=category_id,
         )
         profile = _request_profile(request)
-        if not can_judge_module(profile, category.module):
+        if not can_enter_marks(profile, category.module):
             return Response(
                 {"detail": "You are not assigned as a Judge for this module."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -2753,7 +2689,7 @@ class PerformanceJudgeScoreUpsertView(APIView):
         assert profile is not None
         module = entry.category.module
 
-        if not can_judge_module(profile, module):
+        if not can_enter_marks(profile, module):
             return Response(
                 {"detail": "You are not assigned as a Judge for this module."},
                 status=status.HTTP_403_FORBIDDEN,

@@ -58,7 +58,7 @@ def _imported_team(group: EventCategory, name: str, players: list[str]) -> Event
 
 def _organizer(fest: Festival):  # noqa: ANN202
     client, profile = _person("org@samaj.test", "Org")
-    RoleAssignment.objects.create(member=profile, role="ORGANIZER", scope_festival_id=fest.id)
+    RoleAssignment.objects.create(member=profile, role="ADMIN")
     return client, profile
 
 

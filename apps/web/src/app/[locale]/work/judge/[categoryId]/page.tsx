@@ -1,6 +1,5 @@
 "use client";
 
-import type { AuthSession } from "@moc-community/api-client";
 import { Lock, ShieldAlert } from "lucide-react";
 import { use, useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
@@ -9,6 +8,7 @@ import { useAuth } from "@/components/domain/auth-provider";
 import { JudgeRubricSheet } from "@/components/domain/JudgeRubricSheet";
 import { useSync } from "@/components/domain/sync-provider";
 import { Link } from "@/i18n/routing";
+import { leadsEvent } from "@/lib/leads";
 import { plainError } from "@/lib/connection";
 import { fetchCategoryJudgeSheet } from "@/lib/events/api";
 import { parseRubricConfig } from "@/lib/events/templates";
@@ -23,17 +23,6 @@ import { pickField } from "@/lib/pick";
 
 interface PageProps {
   params: Promise<{ categoryId: string; locale: string }>;
-}
-
-function canOverrideNotLive(session: AuthSession, festivalId?: string | null): boolean {
-  if (session.is_global_admin) return true;
-  const roles = session.profile?.roles ?? [];
-  return roles.some(
-    (r) =>
-      r.role === "ADMIN" ||
-      (r.role === "ORGANIZER" &&
-        (!r.scope_festival_id || !festivalId || String(r.scope_festival_id) === String(festivalId))),
-  );
 }
 
 export default function JudgeCategoryPage({ params }: PageProps) {
@@ -403,7 +392,7 @@ export default function JudgeCategoryPage({ params }: PageProps) {
     );
   }
 
-  const canOverride = canOverrideNotLive(session, festivalId);
+  const canOverride = leadsEvent(session, festivalId);
   const nonLive = !isCasual && Boolean(moduleLiveStatus && moduleLiveStatus !== "LIVE");
   const lockedForUser = (nonLive && !canOverride) || Boolean(runtimeLockNotice);
 

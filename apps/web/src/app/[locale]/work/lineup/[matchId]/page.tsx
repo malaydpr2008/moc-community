@@ -1,6 +1,5 @@
 "use client";
 
-import type { AuthSession } from "@moc-community/api-client";
 import { ArrowDown, ArrowLeft, ArrowUp, CloudOff, Lock, ShieldAlert } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -11,6 +10,7 @@ import { useSync } from "@/components/domain/sync-provider";
 import { useBackOnline } from "@/hooks/use-back-online";
 import { btn, primary } from "@/components/domain/teams/team-bits";
 import { useRouter } from "@/i18n/routing";
+import { leadsEvent } from "@/lib/leads";
 import { NOT_REACHED, SIGN_IN_AGAIN } from "@/lib/direct-save";
 import { orOffline } from "@/lib/connection";
 import { sideName } from "@/lib/draw";
@@ -40,17 +40,6 @@ import { LoadingBox } from "@/components/ui/loading-box";
 
 type Side = "A" | "B";
 type EntriesOpen = { groupOpen: boolean; closesAt: string | null };
-
-function canOverrideNotLive(session: AuthSession, festivalId?: string | null): boolean {
-  if (session.is_global_admin) return true;
-  const roles = session.profile?.roles ?? [];
-  return roles.some(
-    (r) =>
-      r.role === "ADMIN" ||
-      (r.role === "ORGANIZER" &&
-        (!r.scope_festival_id || !festivalId || String(r.scope_festival_id) === String(festivalId))),
-  );
-}
 
 /** Spec 017 Part C: the playing XI of each side; works offline and syncs later. */
 export default function LineupPage() {
@@ -164,7 +153,7 @@ export default function LineupPage() {
   if (isLoading || !session.authenticated) return null;
   if (!loaded) return <LoadingBox className="mx-auto h-96 max-w-xl rounded-xl bg-secondary" />;
 
-  const canOverride = canOverrideNotLive(session, match?.festival_id);
+  const canOverride = leadsEvent(session, match?.festival_id);
   const nonLive = !isCasual && Boolean(moduleLiveStatus && moduleLiveStatus !== "LIVE");
   const lockedForUser = nonLive && !canOverride;
   const nonLiveMessage =

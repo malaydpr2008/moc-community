@@ -42,11 +42,6 @@ export function switchControls(slug: string, body: SwitchControls) {
   });
 }
 
-/** The task ends now; the person stays in the team. */
-export function takeVolunteerTask(slug: string, taskId: string) {
-  return apiFetch<VolunteerList>(`${event(slug)}/volunteers/given-tasks/${taskId}/`, { method: "DELETE" });
-}
-
 export function setVolunteerTasksOff(slug: string, tasksOff: VolunteerTask[]) {
   return apiFetch<VolunteerList>(`${event(slug)}/volunteers/tasks/`, {
     method: "PUT",

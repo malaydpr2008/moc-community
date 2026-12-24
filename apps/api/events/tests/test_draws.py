@@ -225,7 +225,7 @@ def test_third_place_match_gets_semi_losers_and_gives_third_place():
 def test_api_rights_draft_is_private_quick_and_judged_activities():
     fest, group, regs = _group(6)
     org, org_profile = _person("org@samaj.test", "Org")
-    assign_role(org_profile, RoleAssignment.Role.ORGANIZER, scope_festival_id=fest.id)
+    assign_role(org_profile, RoleAssignment.Role.ADMIN)
     base = f"/api/v1/categories/{group.id}/draw/"
 
     assert APIClient().get(base).status_code == 403

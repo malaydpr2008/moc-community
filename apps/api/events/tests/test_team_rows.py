@@ -38,7 +38,7 @@ def _setup() -> dict[str, Any]:
         TeamMember.objects.create(team=team, member=p)
     reg = EventRegistration.objects.create(category=group, team=team)
     org = MemberProfile.objects.create(full_name="Org Person")
-    RoleAssignment.objects.create(member=org, role="ORGANIZER", scope_festival_id=fest.id)
+    RoleAssignment.objects.create(member=org, role="ADMIN")
     return {
         "fest": fest,
         "game": game,

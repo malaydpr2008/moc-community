@@ -206,10 +206,8 @@ from events.views_teams import (
 from events.views_volunteer_work import VolunteerRecordSheetView, VolunteerRecordView
 from events.views_volunteers import (
     DecideVolunteersView,
-    GiveTaskView,
     MyVolunteeringView,
     SwitchControlsView,
-    TakeTaskView,
     VolunteerGroupView,
     VolunteerListView,
     VolunteerTasksView,
@@ -900,16 +898,6 @@ urlpatterns = [
         "festivals/<slug:slug>/volunteers/controls/",
         SwitchControlsView.as_view(),
         name="festival-volunteer-controls",
-    ),
-    path(
-        "festivals/<slug:slug>/volunteers/give-task/",
-        GiveTaskView.as_view(),
-        name="festival-volunteer-give-task",
-    ),
-    path(
-        "festivals/<slug:slug>/volunteers/given-tasks/<uuid:task_id>/",
-        TakeTaskView.as_view(),
-        name="festival-volunteer-take-task",
     ),
     path("festivals/<slug:slug>/control/", ControlBoardView.as_view(), name="festival-control"),
     path(

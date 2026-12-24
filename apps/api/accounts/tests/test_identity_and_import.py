@@ -40,8 +40,8 @@ def _client_with_role(email: str, role: str):
 
 
 def test_identity_fields_visibility_scorer_guard_and_admin_search():
-    mm, _ = _client_with_role("mm2@test.com", RoleAssignment.Role.MEMBER_MANAGER)
-    scorer, _ = _client_with_role("sc2@test.com", RoleAssignment.Role.ORGANIZER)
+    mm, _ = _client_with_role("mm2@test.com", RoleAssignment.Role.ADMIN)
+    scorer, _ = _client_with_role("sc2@test.com", RoleAssignment.Role.ADMIN)
     m = MemberProfile.objects.create(
         full_name="Anil Sharma",
         father_or_spouse_name="Raghav Sharma",
@@ -96,7 +96,7 @@ def test_approx_age_eligibility_and_guest_merge_preserves_identity_fields():
 
 
 def test_import_new_columns_ignores_aadhaar_flags_phone_conflict_and_looking_for_partner():
-    mm, _ = _client_with_role("mm3@test.com", RoleAssignment.Role.MEMBER_MANAGER)
+    mm, _ = _client_with_role("mm3@test.com", RoleAssignment.Role.ADMIN)
     fest = Festival.objects.create(
         title="Meet", slug="meet-imp", start_date=date(2027, 1, 2), is_published=True
     )
@@ -208,7 +208,7 @@ def test_import_new_columns_ignores_aadhaar_flags_phone_conflict_and_looking_for
 
 
 def test_convergence_email_match_phone_conflict_and_self_approx_age_bounds():
-    mm, _ = _client_with_role("mm_c@test.com", RoleAssignment.Role.MEMBER_MANAGER)
+    mm, _ = _client_with_role("mm_c@test.com", RoleAssignment.Role.ADMIN)
     user = User.objects.create_user(email="u_age@test.com", password="pw")
     member, _ = MemberProfile.objects.get_or_create(
         user=user,
@@ -263,7 +263,7 @@ def test_phase11_import_already_paired_phone_conflict_same_member_check_and_dire
 
     from events.models import Team
 
-    mm, _ = _client_with_role("mm_p11@test.com", RoleAssignment.Role.MEMBER_MANAGER)
+    mm, _ = _client_with_role("mm_p11@test.com", RoleAssignment.Role.ADMIN)
     plain_user = User.objects.create_user(email="plain_p11@test.com", password="pw")
     plain_member, _ = MemberProfile.objects.get_or_create(
         user=plain_user, defaults={"full_name": "Plain Reader"}

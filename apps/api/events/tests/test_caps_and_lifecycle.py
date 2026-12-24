@@ -468,9 +468,7 @@ def test_namesake_isolation_does_not_falsely_trigger_cap_block():
 def test_member_self_join_and_staff_manual_pair_bulk_caps_with_override_audit():
     env = _setup_multi_activity_event()
     fest = env["festival"]
-    org_client, org_profile = _user_client(
-        "org@samaj.test", "Organizer", RoleAssignment.Role.ORGANIZER, scope_festival_id=fest.id
-    )
+    org_client, org_profile = _user_client("org@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     mem_client, mem_profile = _user_client(
         "member@samaj.test", "Player One", RoleAssignment.Role.MEMBER
     )
@@ -626,10 +624,7 @@ def test_staff_review_approve_merge_and_correction_cap_override_audit():
     env = _setup_multi_activity_event()
     fest = env["festival"]
     org_client, org_profile = _user_client(
-        "review-org@samaj.test",
-        "Review Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
+        "review-org@samaj.test", "Review Org", RoleAssignment.Role.ADMIN
     )
 
     # 1. approve_request: request carrying 3 sports -> 409 without override_cap, 200 with override.
@@ -755,9 +750,7 @@ def test_staff_review_approve_merge_and_correction_cap_override_audit():
 def test_custom_and_unlimited_caps_via_patch():
     env = _setup_multi_activity_event(max_sports=2, max_cultural=1)
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "cap-org@samaj.test", "Cap Org", RoleAssignment.Role.ORGANIZER, scope_festival_id=fest.id
-    )
+    org_client, _ = _user_client("cap-org@samaj.test", "Cap Org", RoleAssignment.Role.ADMIN)
     anon = IntakeClient()
 
     # Raise caps to 3 sports / 2 cultural.
@@ -835,9 +828,7 @@ def test_custom_and_unlimited_caps_via_patch():
 def test_bulk_excel_import_flags_entry_limit_exceeded_warning():
     env = _setup_multi_activity_event(max_sports=2, max_cultural=1)
     fest = env["festival"]
-    mm_client, _ = _user_client(
-        "mm-cap@samaj.test", "Member Manager", RoleAssignment.Role.MEMBER_MANAGER
-    )
+    mm_client, _ = _user_client("mm-cap@samaj.test", "Member Manager", RoleAssignment.Role.ADMIN)
 
     existing = MemberProfile.objects.create(
         full_name="Sheet Existing",
@@ -899,23 +890,15 @@ def test_registration_state_lifecycle_rbac_audit_and_festival_sync():
     other_fest = Festival.objects.create(title="Other Meet", slug="other-meet", is_published=True)
 
     org_client, org_profile = _user_client(
-        "life-org@samaj.test",
-        "Lifecycle Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
+        "life-org@samaj.test", "Lifecycle Org", RoleAssignment.Role.ADMIN
     )
     cross_org_client, _ = _user_client(
         "cross-org@samaj.test",
         "Cross Org",
-        RoleAssignment.Role.ORGANIZER,
+        RoleAssignment.Role.EVENT_ADMIN,
         scope_festival_id=other_fest.id,
     )
-    scorer_client, _ = _user_client(
-        "life-scorer@samaj.test",
-        "Scorer",
-        RoleAssignment.Role.JUDGE,
-        scope_festival_id=fest.id,
-    )
+    scorer_client, _ = _user_client("life-scorer@samaj.test", "Scorer", RoleAssignment.Role.MEMBER)
     member_client, _ = _user_client("life-member@samaj.test", "Member", RoleAssignment.Role.MEMBER)
 
     # Seed waiting request and unpaired doubles entry.
@@ -1054,27 +1037,18 @@ def test_registrations_excel_export_privacy_staff_columns_and_rbac():
     fest = env["festival"]
     other_fest = Festival.objects.create(title="Other Exp", slug="other-exp", is_published=True)
 
-    org_client, _ = _user_client(
-        "exp-org@samaj.test",
-        "Export Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
-    mm_client, _ = _user_client(
-        "exp-mm@samaj.test", "Global MM", RoleAssignment.Role.MEMBER_MANAGER
-    )
+    org_client, _ = _user_client("exp-org@samaj.test", "Export Org", RoleAssignment.Role.ADMIN)
+    mm_client, _ = _user_client("exp-mm@samaj.test", "Global MM", RoleAssignment.Role.ADMIN)
     scorer_client, _ = _user_client(
-        "exp-sc@samaj.test", "Scorer", RoleAssignment.Role.JUDGE, scope_festival_id=fest.id
+        "exp-sc@samaj.test", "Scorer", RoleAssignment.Role.EVENT_ADMIN, scope_festival_id=fest.id
     )
-    judge_client, _ = _user_client(
-        "exp-jg@samaj.test", "Judge", RoleAssignment.Role.JUDGE, scope_festival_id=fest.id
-    )
+    judge_client, _ = _user_client("exp-jg@samaj.test", "Judge", RoleAssignment.Role.MEMBER)
     writer_client, _ = _user_client("exp-ed@samaj.test", "Writer", RoleAssignment.Role.JOURNALIST)
     member_client, _ = _user_client("exp-mb@samaj.test", "Member", RoleAssignment.Role.MEMBER)
     cross_org_client, _ = _user_client(
         "exp-co@samaj.test",
         "Cross Org",
-        RoleAssignment.Role.ORGANIZER,
+        RoleAssignment.Role.EVENT_ADMIN,
         scope_festival_id=other_fest.id,
     )
 
@@ -1129,7 +1103,7 @@ def test_registrations_excel_export_privacy_staff_columns_and_rbac():
         assert denied.get(url).status_code == 403
         assert denied.get(f"{url}?mode=staff").status_code == 403
 
-    # Global MEMBER_MANAGER is permitted.
+    # A second site admin may too.
     assert mm_client.get(f"{url}?mode=public").status_code == 200
     assert org_client.get(f"{url}?mode=bogus").status_code == 400
 
@@ -1223,20 +1197,14 @@ def test_registrations_excel_export_privacy_staff_columns_and_rbac():
 def test_t050_and_t052_reactivation_cap_and_override_cap_rbac():
     env = _setup_multi_activity_event(slug="t050-meet", max_sports=2, max_cultural=1)
     fest = env["festival"]
-    org_client, org_profile = _user_client(
-        "t050-org@samaj.test",
-        "Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, org_profile = _user_client("t050-org@samaj.test", "Org", RoleAssignment.Role.ADMIN)
     scorer_client, _ = _user_client(
         "t050-sc@samaj.test",
-        "Second Member Mgr",
-        RoleAssignment.Role.MEMBER_MANAGER,
+        "Event Admin",
+        RoleAssignment.Role.EVENT_ADMIN,
+        scope_festival_id=fest.id,
     )
-    mm_client, _ = _user_client(
-        "t050-mm@samaj.test", "Member Mgr", RoleAssignment.Role.MEMBER_MANAGER
-    )
+    mm_client, _ = _user_client("t050-mm@samaj.test", "Member Mgr", RoleAssignment.Role.MEMBER)
     player = MemberProfile.objects.create(full_name="Cap Player")
     EventRegistration.objects.create(category=env["sport_a_singles"], member=player)
     EventRegistration.objects.create(category=env["sport_b_singles"], member=player)
@@ -1246,21 +1214,12 @@ def test_t050_and_t052_reactivation_cap_and_override_cap_rbac():
         status=EventRegistration.Status.WITHDRAWN,
     )
 
-    # T052: a MEMBER_MANAGER cannot pass override_cap=True on manual/pair/bulk/update.
+    # T052: an event admin or a member enters nobody, by hand, as a pair, in bulk or by an update.
     sport_d_dbl = EventCategory.objects.create(
         module=env["sport_d"], name="Pair", entry_type=EventCategory.EntryType.DOUBLES
     )
     partner = MemberProfile.objects.create(full_name="Partner Two")
-    for client, expected_manual_status in ((scorer_client, 403), (mm_client, 403)):
-        r_manual = client.post(
-            f"/api/v1/categories/{env['sport_d_singles'].id}/registrations/",
-            {"member_id": str(player.id), "override_cap": True},
-            format="json",
-        )
-        assert r_manual.status_code == expected_manual_status
-        if expected_manual_status == 403:
-            assert r_manual.json()["code"] == "override_cap_forbidden"
-
+    for client in (scorer_client, mm_client):
         r_pair = client.post(
             f"/api/v1/categories/{sport_d_dbl.id}/pairs/",
             {
@@ -1271,7 +1230,6 @@ def test_t050_and_t052_reactivation_cap_and_override_cap_rbac():
             format="json",
         )
         assert r_pair.status_code == 403
-        assert r_pair.json()["code"] == "override_cap_forbidden"
 
         r_bulk = client.post(
             f"/api/v1/categories/{env['sport_e_singles'].id}/registrations/bulk/",
@@ -1279,16 +1237,14 @@ def test_t050_and_t052_reactivation_cap_and_override_cap_rbac():
             format="json",
         )
         assert r_bulk.status_code == 403
-        assert r_bulk.json()["code"] == "override_cap_forbidden"
 
-    # A member manager also cannot override on reactivation PATCH or sync push.
+    # An event admin cannot do it on reactivation PATCH or sync push.
     r_patch_sc = scorer_client.patch(
         f"/api/v1/registrations/{withdrawn_reg.id}/",
         {"status": EventRegistration.Status.REGISTERED, "override_cap": True},
         format="json",
     )
     assert r_patch_sc.status_code == 403
-    assert r_patch_sc.json()["code"] == "override_cap_forbidden"
 
     r_sync_sc = scorer_client.post(
         "/api/v1/sync/push/",
@@ -1308,7 +1264,6 @@ def test_t050_and_t052_reactivation_cap_and_override_cap_rbac():
         format="json",
     )
     assert r_sync_sc.data["results"][0]["status"] == "REJECTED_FORBIDDEN"
-    assert r_sync_sc.data["results"][0]["error_code"] == "override_cap_forbidden"
 
     # T050: Reactivation blocked with 409 entry_limit_exceeded without override_cap.
     r_react_409 = org_client.patch(
@@ -1383,9 +1338,7 @@ def test_t050_and_t052_reactivation_cap_and_override_cap_rbac():
 def test_t051_member_import_multirow_accumulation_and_waiting_check():
     env = _setup_multi_activity_event(slug="t051-meet", max_sports=2, max_cultural=1)
     fest = env["festival"]
-    mm_client, _ = _user_client(
-        "t051-mm@samaj.test", "Member Manager", RoleAssignment.Role.MEMBER_MANAGER
-    )
+    mm_client, _ = _user_client("t051-mm@samaj.test", "Member Manager", RoleAssignment.Role.ADMIN)
 
     # Pending WAITING request fills 2 sports for unmatched participant "Waiting Sheet User".
     RegistrationRequest.objects.create(
@@ -1459,12 +1412,7 @@ def test_t060_and_t063_festival_patch_and_sync_lifecycle_alignment():
         status=Festival.Status.OPEN_FOR_REGISTRATION,
     )
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "t060-org@samaj.test",
-        "Life Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t060-org@samaj.test", "Life Org", RoleAssignment.Role.ADMIN)
 
     # T060: is_published=False closes intake and reverts OPEN -> DRAFT.
     unpub = org_client.patch(
@@ -1546,7 +1494,7 @@ def test_t060_and_t063_festival_patch_and_sync_lifecycle_alignment():
         title="Casual Bucket", slug="t063-casual", is_casual_bucket=True, is_published=True
     )
     global_org_client, _ = _user_client(
-        "t063-gorg@samaj.test", "Global Org", RoleAssignment.Role.ORGANIZER
+        "t063-gorg@samaj.test", "Global Org", RoleAssignment.Role.ADMIN
     )
     cas_patch = global_org_client.patch(
         f"/api/v1/festivals/{casual_fest.slug}/", {"public_intake_open": True}, format="json"
@@ -1581,13 +1529,7 @@ def test_t061_enter_team_and_change_entry_squad_per_member_caps():
     from events.services.teams import TeamError
 
     env = _setup_multi_activity_event(slug="t061-meet", max_sports=2, max_cultural=1)
-    fest = env["festival"]
-    _, org_profile = _user_client(
-        "t061-org@samaj.test",
-        "Team Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    _, org_profile = _user_client("t061-org@samaj.test", "Team Org", RoleAssignment.Role.ADMIN)
     _, manager = _user_client("t061-mgr@samaj.test", "Team Mgr", RoleAssignment.Role.MEMBER)
     p1 = MemberProfile.objects.create(full_name="Squad One")
     p2 = MemberProfile.objects.create(full_name="Squad Two")
@@ -1664,26 +1606,19 @@ def test_t061_enter_team_and_change_entry_squad_per_member_caps():
     casual_cat = EventCategory.objects.create(
         module=casual_mod, name="Open Team", entry_type=EventCategory.EntryType.TEAM, squad_min=1
     )
-    _, global_org = _user_client(
-        "t061-gorg@samaj.test", "Global Org", RoleAssignment.Role.ORGANIZER
-    )
+    _, global_org = _user_client("t061-gorg@samaj.test", "Global Org", RoleAssignment.Role.ADMIN)
     cas_reg = enter_team(global_org, casual_cat, lasting, [p3.id])
     assert cas_reg.team.members.filter(member=p3).exists()
 
 
-def test_t091_member_manager_override_cap_forbidden_http_sync_and_service():
+def test_t091_event_admin_never_goes_over_the_limit_http_sync_and_service():
     from events.services import intake as intake_svc
 
     env = _setup_multi_activity_event(slug="t091-meet", max_sports=2, max_cultural=1)
     fest = env["festival"]
-    org_client, org_profile = _user_client(
-        "t091-org@samaj.test",
-        "Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, org_profile = _user_client("t091-org@samaj.test", "Org", RoleAssignment.Role.ADMIN)
     mm_client, mm_profile = _user_client(
-        "t091-mm@samaj.test", "Member Mgr", RoleAssignment.Role.MEMBER_MANAGER
+        "t091-mm@samaj.test", "Member Mgr", RoleAssignment.Role.EVENT_ADMIN
     )
 
     capped = MemberProfile.objects.create(full_name="Capped Target")
@@ -1719,12 +1654,11 @@ def test_t091_member_manager_override_cap_forbidden_http_sync_and_service():
         items=[{"category_id": str(env["sport_c_singles"].id)}],
     )
 
-    # HTTP endpoints reject MEMBER_MANAGER override_cap=True with 403 override_cap_forbidden.
+    # The addresses refuse an event admin.
     r_app = mm_client.post(
         f"/api/v1/requests/{req_approve.id}/approve/", {"override_cap": True}, format="json"
     )
     assert r_app.status_code == 403
-    assert r_app.json()["code"] == "override_cap_forbidden"
 
     r_mrg = mm_client.post(
         f"/api/v1/requests/{req_merge.id}/merge/",
@@ -1732,7 +1666,6 @@ def test_t091_member_manager_override_cap_forbidden_http_sync_and_service():
         format="json",
     )
     assert r_mrg.status_code == 403
-    assert r_mrg.json()["code"] == "override_cap_forbidden"
 
     r_cor = mm_client.post(
         f"/api/v1/requests/{req_corr.id}/apply-correction/",
@@ -1744,9 +1677,8 @@ def test_t091_member_manager_override_cap_forbidden_http_sync_and_service():
         format="json",
     )
     assert r_cor.status_code == 403
-    assert r_cor.json()["code"] == "override_cap_forbidden"
 
-    # Sync push rejects MEMBER_MANAGER override_cap=True with REJECTED_FORBIDDEN.
+    # So does the old way of saving.
     for req_obj, payload in (
         (req_approve, {"action": "approve", "override_cap": True}),
         (
@@ -1787,7 +1719,6 @@ def test_t091_member_manager_override_cap_forbidden_http_sync_and_service():
         )
         res_item = sync_res.data["results"][0]
         assert res_item["status"] == "REJECTED_FORBIDDEN", payload["action"]
-        assert res_item["error_code"] == "override_cap_forbidden", payload["action"]
 
     # Service-layer calls enforce the same rule.
     with pytest.raises(intake_svc.IntakeError) as exc_app:
@@ -1890,16 +1821,12 @@ def test_t095_non_staff_doubles_team_self_join_caps_directory_teammates():
 def test_t096_registration_update_patch_teammates_caps_newly_added_members():
     env = _setup_multi_activity_event(slug="t096-meet", max_sports=2, max_cultural=1)
     fest = env["festival"]
-    org_client, org_profile = _user_client(
-        "t096-org@samaj.test",
-        "Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, org_profile = _user_client("t096-org@samaj.test", "Org", RoleAssignment.Role.ADMIN)
     scorer_client, _ = _user_client(
         "t096-sc@samaj.test",
-        "Second Member Mgr",
-        RoleAssignment.Role.MEMBER_MANAGER,
+        "Event Admin",
+        RoleAssignment.Role.EVENT_ADMIN,
+        scope_festival_id=fest.id,
     )
     p1 = MemberProfile.objects.create(full_name="Mate One")
     p2 = MemberProfile.objects.create(full_name="Mate Two")
@@ -1925,7 +1852,7 @@ def test_t096_registration_update_patch_teammates_caps_newly_added_members():
     assert blocked.json()["code"] == "entry_limit_exceeded"
     assert blocked.json()["member_id"] == str(capped_p3.id)
 
-    # A member manager cannot override.
+    # An event admin cannot change the team.
     sc_denied = scorer_client.patch(
         f"/api/v1/registrations/{reg.id}/",
         {
@@ -1935,7 +1862,6 @@ def test_t096_registration_update_patch_teammates_caps_newly_added_members():
         format="json",
     )
     assert sc_denied.status_code == 403
-    assert sc_denied.json()["code"] == "override_cap_forbidden"
 
     # Organizer override succeeds and writes HistoryEntry.
     ok_res = org_client.patch(
@@ -1971,9 +1897,7 @@ def test_t097_matched_member_unlinked_waiting_requests_checked_in_member_import_
 
     env = _setup_multi_activity_event(slug="t097-meet", max_sports=2, max_cultural=1)
     fest = env["festival"]
-    mm_client, _ = _user_client(
-        "t097-mm@samaj.test", "Member Manager", RoleAssignment.Role.MEMBER_MANAGER
-    )
+    mm_client, _ = _user_client("t097-mm@samaj.test", "Member Manager", RoleAssignment.Role.ADMIN)
 
     existing = MemberProfile.objects.create(
         full_name="Matched Waiter",
@@ -2076,16 +2000,10 @@ def test_t099_team_entry_and_squad_http_409_and_organizer_only_override_cap():
     env = _setup_multi_activity_event(slug="t099-meet", max_sports=2, max_cultural=1)
     fest = env["festival"]
     org_client, org_profile = _user_client(
-        "t099-org@samaj.test",
-        "Team Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
+        "t099-org@samaj.test", "Team Org", RoleAssignment.Role.ADMIN
     )
     scorer_client, _ = _user_client(
-        "t099-sc@samaj.test",
-        "Scorer",
-        RoleAssignment.Role.JUDGE,
-        scope_festival_id=fest.id,
+        "t099-sc@samaj.test", "Scorer", RoleAssignment.Role.EVENT_ADMIN, scope_festival_id=fest.id
     )
     mgr_client, manager = _user_client(
         "t099-mgr@samaj.test", "Team Mgr", RoleAssignment.Role.MEMBER
@@ -2186,12 +2104,7 @@ def test_t099_team_entry_and_squad_http_409_and_organizer_only_override_cap():
 def test_t100_completed_archived_blocks_public_intake_open_regardless_of_next_status():
     env = _setup_multi_activity_event(slug="t100-meet", is_published=True, intake_open=False)
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "t100-org@samaj.test",
-        "Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t100-org@samaj.test", "Org", RoleAssignment.Role.ADMIN)
 
     for prev_status in (Festival.Status.COMPLETED, Festival.Status.ARCHIVED):
         for next_status in (

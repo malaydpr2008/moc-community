@@ -189,18 +189,8 @@ def _setup_live_event(
 def test_schedule_bootstrap_multiday_and_privacy():
     env = _setup_live_event()
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "sch-org@samaj.test",
-        "Schedule Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
-    scorer_client, _ = _user_client(
-        "sch-sc@samaj.test",
-        "Scorer",
-        RoleAssignment.Role.JUDGE,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("sch-org@samaj.test", "Schedule Org", RoleAssignment.Role.ADMIN)
+    scorer_client, _ = _user_client("sch-sc@samaj.test", "Scorer", RoleAssignment.Role.EVENT_ADMIN)
 
     # RBAC: non-organizer cannot bootstrap or trigger actions
     assert (
@@ -314,12 +304,7 @@ def test_draft_schedule_hidden_from_public_and_sync_pull_c4():
     ScheduleTrack.objects.create(festival=fest, activity_module=env["sport_a"], title="Secret Lane")
     ScheduleBreak.objects.create(festival=fest, title="Secret Break")
 
-    org_client, _ = _user_client(
-        "c4-org@samaj.test",
-        "Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("c4-org@samaj.test", "Org", RoleAssignment.Role.ADMIN)
     member_client, _ = _user_client("c4-mem@samaj.test", "Member", RoleAssignment.Role.MEMBER)
 
     assert APIClient().get(f"/api/v1/festivals/{fest.slug}/schedule/").status_code == 404
@@ -342,10 +327,7 @@ def test_mark_live_parallel_promotion_live_feed_and_q3a_edit_guards():
     env = _setup_live_event()
     fest = env["festival"]
     org_client, org_profile = _user_client(
-        "ml-org@samaj.test",
-        "Live Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
+        "ml-org@samaj.test", "Live Org", RoleAssignment.Role.ADMIN
     )
     scorer_client, scorer_profile = _user_client(
         "ml-sc@samaj.test",
@@ -358,12 +340,7 @@ def test_mark_live_parallel_promotion_live_feed_and_q3a_edit_guards():
             scope_festival_id=fest.id,
             scope_item_id=match.pk,
         )
-    judge_client, _ = _user_client(
-        "ml-jg@samaj.test",
-        "Judge",
-        RoleAssignment.Role.JUDGE,
-        scope_festival_id=fest.id,
-    )
+    judge_client, _ = _user_client("ml-jg@samaj.test", "Typist", RoleAssignment.Role.ADMIN)
 
     # RBAC: Scorer cannot toggle Mark Live
     assert (
@@ -440,7 +417,7 @@ def test_mark_live_parallel_promotion_live_feed_and_q3a_edit_guards():
         actor=org_profile, action="module.not_live_override"
     ).exists()
 
-    # Cultural Judge works while Stage One is LIVE, blocked after COMPLETED
+    # Marks go in while Stage One is LIVE; afterwards only with a confirmation.
     jg_ok = judge_client.put(
         f"/api/v1/performances/{env['perf_1'].id}/judge-score/",
         {"criterion_scores": {"delivery": 8}},
@@ -454,14 +431,15 @@ def test_mark_live_parallel_promotion_live_feed_and_q3a_edit_guards():
         format="json",
     )
     assert end_c.status_code == 200
-    jg_blocked = judge_client.put(
-        f"/api/v1/performances/{env['perf_1'].id}/judge-score/",
-        {"criterion_scores": {"delivery": 9}},
-        format="json",
-    )
-    assert jg_blocked.status_code == 409
-    assert jg_blocked.json()["code"] == "activity_not_live"
-    assert jg_blocked.json()["live_status"] == "COMPLETED"
+    late = f"/api/v1/performances/{env['perf_1'].id}/judge-score/"
+    nine = {"criterion_scores": {"delivery": 9}}
+    asked = judge_client.put(late, nine, format="json")
+    assert asked.status_code == 409
+    assert asked.json()["code"] == "activity_not_live_confirm_override"
+    assert asked.json()["live_status"] == "COMPLETED"
+    # Marks from paper are often typed in later: whoever leads the event may confirm it.
+    confirmed = judge_client.put(late, {**nine, "override_not_live": True}, format="json")
+    assert confirmed.status_code == 200, confirmed.content
 
     # Casual-bucket exemption (I3): casual matches stay editable regardless of live_status
     from events.services.live_guard import assert_activity_editable
@@ -487,12 +465,7 @@ def test_mark_live_parallel_promotion_live_feed_and_q3a_edit_guards():
 def test_offline_sync_live_guard_module_and_schedule_entities():
     env = _setup_live_event()
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "sy-org@samaj.test",
-        "Sync Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("sy-org@samaj.test", "Sync Org", RoleAssignment.Role.ADMIN)
     scorer_client, scorer_profile = _user_client(
         "sy-sc@samaj.test",
         "Scorer",
@@ -728,38 +701,32 @@ def test_t049_and_t070_scoped_org_pull_isolation_and_schedule_id_snapshots():
     block_b = ScheduleBlock.objects.create(track=track_b, title="B Block")
     break_b = ScheduleBreak.objects.create(festival=fest_b, title="B Break")
 
-    org_a_client, _ = _user_client(
-        "t049-orga@samaj.test",
-        "Org A",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest_a.id,
-    )
+    org_a_client, _ = _user_client("t049-orga@samaj.test", "Org A", RoleAssignment.Role.EVENT_ADMIN)
     global_org_client, _ = _user_client(
         "t049-global@samaj.test",
         "Global Org",
-        RoleAssignment.Role.ORGANIZER,
+        RoleAssignment.Role.ADMIN,
     )
 
-    # T049: Scoped Festival A organizer sees ONLY Festival A draft schedule, never Festival B.
+    # T049: a draft schedule reaches nobody but site admins, not even an event admin.
     pull_a = org_a_client.get("/api/v1/sync/pull/")
     assert pull_a.status_code == 200
-    assert {t["id"] for t in pull_a.data["schedule_tracks"]} == {str(track_a.id)}
-    assert {b["id"] for b in pull_a.data["schedule_blocks"]} == {str(block_a.id)}
-    assert {b["id"] for b in pull_a.data["schedule_breaks"]} == {str(break_a.id)}
+    for kind in ("tracks", "blocks", "breaks"):
+        assert pull_a.data[f"schedule_{kind}"] == []
     assert str(track_b.id) not in pull_a.data["schedule_track_ids"]
     assert str(block_b.id) not in pull_a.data["schedule_block_ids"]
     assert str(break_b.id) not in pull_a.data["schedule_break_ids"]
 
     # T070: Future `since` yields empty delta rows, while schedule_*_ids keep full active snapshot.
     future_since = "2099-01-01T00:00:00Z"
-    delta_a = org_a_client.get(f"/api/v1/sync/pull/?since={future_since}")
+    delta_a = global_org_client.get(f"/api/v1/sync/pull/?since={future_since}")
     assert delta_a.status_code == 200
     assert delta_a.data["schedule_tracks"] == []
     assert delta_a.data["schedule_blocks"] == []
     assert delta_a.data["schedule_breaks"] == []
-    assert delta_a.data["schedule_track_ids"] == [str(track_a.id)]
-    assert delta_a.data["schedule_block_ids"] == [str(block_a.id)]
-    assert delta_a.data["schedule_break_ids"] == [str(break_a.id)]
+    assert str(track_a.id) in delta_a.data["schedule_track_ids"]
+    assert str(block_a.id) in delta_a.data["schedule_block_ids"]
+    assert str(break_a.id) in delta_a.data["schedule_break_ids"]
 
     # Global organizer sees both Festival A and Festival B draft schedules.
     pull_g = global_org_client.get("/api/v1/sync/pull/")
@@ -770,12 +737,7 @@ def test_t049_and_t070_scoped_org_pull_isolation_and_schedule_id_snapshots():
 def test_t056_schedule_break_sync_pauses_and_resumes_same_day_tracks():
     env = _setup_live_event()
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "t056-org@samaj.test",
-        "Break Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t056-org@samaj.test", "Break Org", RoleAssignment.Role.ADMIN)
     track_d1 = ScheduleTrack.objects.create(
         festival=fest,
         activity_module=env["sport_a"],
@@ -974,12 +936,7 @@ def test_t058_and_t082_block_sync_rejects_cross_festival_fks_and_resets_offset()
     perf_b = PerformanceEntry.objects.create(category=cat_b, registration=reg_b1, order_number=1)
     break_b = ScheduleBreak.objects.create(festival=fest_b, title="Other Break")
 
-    org_a_client, _ = _user_client(
-        "t058-orga@samaj.test",
-        "Org A",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest_a.id,
-    )
+    org_a_client, _ = _user_client("t058-orga@samaj.test", "Org A", RoleAssignment.Role.ADMIN)
     track_a = ScheduleTrack.objects.create(
         festival=fest_a,
         activity_module=env_a["sport_a"],
@@ -1121,17 +1078,9 @@ def test_t072_manual_create_match_lineup_and_cultural_q3a_guards():
 
     env = _setup_live_event()
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "t072-org@samaj.test",
-        "Guard Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t072-org@samaj.test", "Guard Org", RoleAssignment.Role.ADMIN)
     scorer_client, scorer_profile = _user_client(
-        "t072-sc@samaj.test",
-        "Guard Scorer",
-        RoleAssignment.Role.JUDGE,
-        scope_festival_id=fest.id,
+        "t072-sc@samaj.test", "Guard Scorer", RoleAssignment.Role.MEMBER
     )
     extra_member = MemberProfile.objects.create(full_name="Extra Reg")
     reg_a_extra = EventRegistration.objects.create(category=env["cat_a"], member=extra_member)
@@ -1333,10 +1282,7 @@ def test_t092_live_status_http_and_sync_invalidate_live_feed_cache():
     env = _setup_live_event()
     fest = env["festival"]
     org_client, org_profile = _user_client(
-        "t092-org@samaj.test",
-        "Cache Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
+        "t092-org@samaj.test", "Cache Org", RoleAssignment.Role.ADMIN
     )
     innings_mod = ActivityModule.objects.create(
         festival=fest,
@@ -1426,12 +1372,7 @@ def test_t092_live_status_http_and_sync_invalidate_live_feed_cache():
 def test_t093_multiday_bootstrap_and_action_return_all_days():
     env = _setup_live_event()
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "t093-org@samaj.test",
-        "Multiday Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t093-org@samaj.test", "Multiday Org", RoleAssignment.Role.ADMIN)
 
     b1 = org_client.post(
         f"/api/v1/festivals/{fest.slug}/schedule/bootstrap/",
@@ -1473,12 +1414,7 @@ def test_t093_multiday_bootstrap_and_action_return_all_days():
 def test_t106_http_break_post_and_patch_sync_tracks():
     env = _setup_live_event()
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "t106-org@samaj.test",
-        "Break HTTP Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t106-org@samaj.test", "Break HTTP Org", RoleAssignment.Role.ADMIN)
     base_anchor = timezone.now() - timedelta(minutes=5)
     track_d1 = ScheduleTrack.objects.create(
         festival=fest,

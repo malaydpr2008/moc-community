@@ -245,10 +245,6 @@ class GuardianLink(models.Model):
 class RoleAssignment(models.Model):
     class Role(models.TextChoices):
         ADMIN = "ADMIN", "Admin"
-        ORGANIZER = "ORGANIZER", "Organizer"
-        JUDGE = "JUDGE", "Judge"
-        # Spec 010: adds, edits and imports member cards; sees their private details.
-        MEMBER_MANAGER = "MEMBER_MANAGER", "Member manager"
         # Spec 017: runs one team (scope_team_id): its squad, entries and playing lineups.
         TEAM_MANAGER = "TEAM_MANAGER", "Team manager"
         # ADR 0016: runs one event for its days. Every right is opened one by one, never by default.

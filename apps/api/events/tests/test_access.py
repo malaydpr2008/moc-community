@@ -15,10 +15,9 @@ from accounts.models import MemberProfile, RoleAssignment
 from accounts.tests.test_member_register import _person
 from core.models import HistoryEntry
 from events import models as m
-from events.permissions import can_judge_module
 from events.services.access import FOR_VOLUNTEERS, RIGHTS
 from events.services.event_days import event_days
-from events.tests.control_client import make_admin, make_event, make_game
+from events.tests.control_client import make_admin, make_event
 
 pytestmark = pytest.mark.django_db
 Role = RoleAssignment.Role
@@ -44,28 +43,23 @@ def rights(res: Any) -> list[str]:
     return [r["right"] for r in res.json()["rights"]]
 
 
-def judged(event: m.Festival, name: str = "Songs") -> m.ActivityModule:
-    return make_game(event, name, template_type="JUDGE_RUBRIC")
-
-
 def codes(res: Any) -> tuple[int, str]:
     return res.status_code, res.json().get("code", "")
 
 
-def test_event_admins_and_organizers_give_only_what_volunteers_need(event, owner) -> None:  # noqa: ANN001
+def test_event_admins_give_only_what_volunteers_need(event, owner) -> None:  # noqa: ANN001
     boss = make_admin(event)
-    organizer = _person("o@example.test", "Organizer", Role.ORGANIZER)
+    client, me = boss
     _, person = _person("p@example.test", "Person")
-    for client, me in (boss, organizer):
-        assert client.get(URL).json()["may_give"] == list(FOR_VOLUNTEERS)
-        for right, _ in RIGHTS:
-            if right in FOR_VOLUNTEERS:
-                assert right in rights(switch(client, person, right))
-                assert right not in rights(switch(client, person, right, on=False))
-                assert codes(switch(client, me, right)) == (403, "not_yourself")
-            else:
-                assert codes(switch(client, person, right)) == (403, "only_owner")
-                assert codes(switch(client, person, right, on=False)) == (403, "only_owner")
+    assert client.get(URL).json()["may_give"] == list(FOR_VOLUNTEERS)
+    for right, _ in RIGHTS:
+        if right in FOR_VOLUNTEERS:
+            assert right in rights(switch(client, person, right))
+            assert right not in rights(switch(client, person, right, on=False))
+            assert codes(switch(client, me, right)) == (403, "not_yourself")
+        else:
+            assert codes(switch(client, person, right)) == (403, "only_owner")
+            assert codes(switch(client, person, right, on=False)) == (403, "only_owner")
     assert not RoleAssignment.everything.filter(member=person).exists()
     # They do not see who runs the site.
     names = [p["name"] for p in boss[0].get(URL).json()["people"]]
@@ -85,32 +79,6 @@ def test_nobody_else_sees_or_gives_anything(event, owner) -> None:  # noqa: ANN0
     assert not RoleAssignment.everything.filter(member=person).exists()
 
 
-def test_a_judge_of_some_games_or_of_all_until_the_event_ends(event, owner) -> None:  # noqa: ANN001
-    boss, _ = make_admin(event)
-    songs, dance = judged(event), judged(event, "Dance")
-    sport = make_game(event)
-    _, person = _person("p@example.test", "Person")
-
-    def games_of(res: Any) -> list[str]:
-        return next(r["games"] for r in res.json()["rights"] if r["right"] == "JUDGE")
-
-    assert [g["name"] for g in boss.get(URL).json()["games"]] == ["Dance", "Songs"]
-    assert games_of(switch(boss, person, "JUDGE", games=[str(songs.pk)])) == [str(songs.pk)]
-    assert can_judge_module(person, songs) and not can_judge_module(person, dance)
-    # Marks are waited for from every judge of a game, so an old game must not stay.
-    assert games_of(switch(boss, person, "JUDGE", games=[str(dance.pk)])) == [str(dance.pk)]
-    assert not can_judge_module(person, songs)
-    assert games_of(switch(boss, person, "JUDGE")) == []
-    row = RoleAssignment.everything.get(member=person)
-    assert (row.scope_festival_id, row.half_day) == (event.pk, "ALL") and row.ends_at is not None
-    assert codes(switch(boss, person, "JUDGE", games=[str(sport.pk)]))[1] == "bad_task"
-    # What a site admin gave without an end is theirs to take away.
-    RoleAssignment.everything.filter(pk=row.pk).update(ends_at=None, half_day="")
-    assert codes(switch(boss, person, "JUDGE", on=False)) == (403, "only_owner")
-    assert "JUDGE" not in rights(switch(owner[0], person, "JUDGE", on=False))
-    assert HistoryEntry.objects.filter(action="task.give", target_id=str(person.pk)).count() == 3
-
-
 def test_an_editor_of_before_is_written_down_and_loses_only_the_role(event) -> None:  # noqa: ANN001
     _, person = _person("p@example.test", "Person")
     RoleAssignment.everything.create(member=person, role="EDITOR", scope_festival_id=event.pk)
@@ -119,6 +87,33 @@ def test_an_editor_of_before_is_written_down_and_loses_only_the_role(event) -> N
     entry = HistoryEntry.objects.get(action="role.remove", target_id=str(person.pk))
     assert entry.changes == {"role": "EDITOR", "event": str(event.pk)}
     assert MemberProfile.objects.filter(pk=person.pk, deleted_at=None).exists()
+
+
+def test_the_roles_of_before_are_written_down_and_nothing_else_is_lost(event, owner) -> None:  # noqa: ANN001
+    _, person = _person("p@example.test", "Person")
+    gone = ("ORGANIZER", "JUDGE", "MEMBER_MANAGER")
+    for role in gone:
+        RoleAssignment.everything.create(member=person, role=role, scope_festival_id=event.pk)
+    switch(owner[0], person, "STAGE")
+    import_module("accounts.migrations.0019_fewer_roles").remove(apps, None)
+    assert [r.role for r in RoleAssignment.everything.filter(member=person)] == ["STAGE"]
+    assert RoleAssignment.objects.filter(member=owner[1], role=Role.ADMIN).exists()
+    kept = HistoryEntry.objects.filter(action="role.remove", target_id=str(person.pk))
+    assert {e.changes["role"] for e in kept} == set(gone)
+    assert MemberProfile.objects.filter(pk=person.pk, deleted_at=None).exists()
+
+
+def test_the_roles_of_before_cannot_be_given(event, owner) -> None:  # noqa: ANN001
+    client, person = _person("p@example.test", "Person")
+    for role in ("ORGANIZER", "JUDGE", "MEMBER_MANAGER", "EDITOR"):
+        assert switch(owner[0], person, role).status_code == 400
+        body = {"member_id": str(person.pk), "role": role}
+        assert owner[0].post("/api/v1/admin/roles/", body, format="json").status_code == 400
+        # A row that is left over opens nothing.
+        RoleAssignment.everything.create(member=person, role=role, scope_festival_id=event.pk)
+    assert client.get(URL).status_code == 403
+    assert client.get("/api/v1/admin/members/").status_code == 403
+    assert client.get("/api/v1/festivals/fair/control/").status_code == 403
 
 
 def test_every_right_goes_on_and_off_and_is_written_down(event, owner) -> None:  # noqa: ANN001
@@ -134,17 +129,17 @@ def test_every_right_goes_on_and_off_and_is_written_down(event, owner) -> None: 
     assert HistoryEntry.objects.filter(target_id=str(person.pk)).count() >= 2 * len(RIGHTS)
 
 
-def test_an_organizer_is_named_but_not_given_here(event, owner) -> None:  # noqa: ANN001
-    _, person = _person("p@example.test", "Person", Role.ORGANIZER)
-    assert switch(owner[0], person, "ORGANIZER").status_code == 400
+def test_a_team_manager_is_named_but_not_given_here(event, owner) -> None:  # noqa: ANN001
+    _, person = _person("p@example.test", "Person", Role.TEAM_MANAGER)
+    assert switch(owner[0], person, "TEAM_MANAGER").status_code == 400
     listed = owner[0].get(URL).json()["people"]
-    assert next(p["others"] for p in listed if p["name"] == "Person") == ["ORGANIZER"]
+    assert next(p["others"] for p in listed if p["name"] == "Person") == ["TEAM_MANAGER"]
 
 
 def test_event_admin_with_an_area_and_at_most_so_many(event, owner) -> None:  # noqa: ANN001
     _, person = _person("p@example.test", "Person")
     first = switch(owner[0], person, "EVENT_ADMIN", area="STAGE").json()["rights"]
-    held = {"right": "EVENT_ADMIN", "lasting": False, "area": "STAGE", "games": []}
+    held = {"right": "EVENT_ADMIN", "lasting": False, "area": "STAGE"}
     assert first == [{**held, "begins_at": None}]
     again = switch(owner[0], person, "EVENT_ADMIN", area="PEOPLE").json()["rights"]
     assert again[0]["area"] == "PEOPLE"
@@ -152,12 +147,9 @@ def test_event_admin_with_an_area_and_at_most_so_many(event, owner) -> None:  # 
 
 def test_a_role_given_early_says_when_it_begins(owner) -> None:  # noqa: ANN001
     event = make_event(20)
-    judged(event)
     client, person = _person("p@example.test", "Person")
-    for right in ("EVENT_ADMIN", "JUDGE"):
-        held = switch(owner[0], person, right).json()["rights"]
-        begins = next(r["begins_at"] for r in held if r["right"] == right)
-        assert datetime.fromisoformat(begins) == event_days(event).prepare_from
+    held = switch(owner[0], person, "EVENT_ADMIN").json()["rights"]
+    assert datetime.fromisoformat(held[0]["begins_at"]) == event_days(event).prepare_from
     # What a site admin gives for every event is there at once.
     held = switch(owner[0], person, "STAGE").json()["rights"]
     assert next(r["begins_at"] for r in held if r["right"] == "STAGE") is None

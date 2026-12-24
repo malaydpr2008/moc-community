@@ -84,7 +84,7 @@ def seed_env() -> dict[str, Any]:
 
     org_user, org = _make_member("s27-org@samaj.test", "Fest Organizer", phone="+919100000002")
     mm_user, mm = _make_member("s27-mm@samaj.test", "Member Manager", phone="+919100000003")
-    assign_role(mm, RoleAssignment.Role.MEMBER_MANAGER)
+    assign_role(mm, RoleAssignment.Role.JOURNALIST)
     scorer_user, scorer = _make_member(
         "s27-scorer@samaj.test", "Fest Scorer", phone="+919100000004"
     )
@@ -96,8 +96,8 @@ def seed_env() -> dict[str, Any]:
         public_intake_open=True,
         status=Festival.Status.OPEN_FOR_REGISTRATION,
     )
-    assign_role(org, RoleAssignment.Role.ORGANIZER, scope_festival_id=fest.id)
-    assign_role(scorer, RoleAssignment.Role.ORGANIZER, scope_festival_id=fest.id)
+    assign_role(org, RoleAssignment.Role.ADMIN)
+    assign_role(scorer, RoleAssignment.Role.EVENT_ADMIN, scope_festival_id=fest.id)
 
     mod_badm = ActivityModule.objects.create(
         festival=fest, name="Badminton", name_hi="बैडमिंटन", slug="badminton"
@@ -298,8 +298,6 @@ def test_site_admin_direct_edit_rbac_locks_and_audit(seed_env: dict[str, Any]) -
     anon = APIClient()
     mem_c = APIClient()
     mem_c.force_authenticate(user=member_user)
-    org_c = APIClient()
-    org_c.force_authenticate(user=seed_env["org_user"])
     mm_c = APIClient()
     mm_c.force_authenticate(user=seed_env["mm_user"])
     scorer_c = APIClient()
@@ -309,10 +307,10 @@ def test_site_admin_direct_edit_rbac_locks_and_audit(seed_env: dict[str, Any]) -
 
     # Strict RBAC: ONLY global Admin gets can_direct_edit=True and 200 on PATCH
     assert anon.get(sheet_url).data["can_direct_edit"] is False
-    assert org_c.get(sheet_url).data["can_direct_edit"] is False
+    assert scorer_c.get(sheet_url).data["can_direct_edit"] is False
     assert admin_c.get(sheet_url).data["can_direct_edit"] is True
 
-    for client in (anon, mem_c, scorer_c, mm_c, org_c):
+    for client in (anon, mem_c, scorer_c, mm_c):
         assert client.patch(edit_url, {"notes": "Denied"}, format="json").status_code == 403
 
     # Instant bilingual + private save with ZERO pending suggestions
@@ -372,7 +370,7 @@ def test_site_admin_direct_edit_rbac_locks_and_audit(seed_env: dict[str, Any]) -
     assert reg.status == EventRegistration.Status.WITHDRAWN
 
     # include_withdrawn=1 ignored for non-Admin, honored for global Admin (enabling restore)
-    assert org_c.get(sheet_url, {"include_withdrawn": "1"}).data["counts"]["total_rows"] == 0
+    assert scorer_c.get(sheet_url, {"include_withdrawn": "1"}).data["counts"]["total_rows"] == 0
     assert admin_c.get(sheet_url, {"include_withdrawn": "1"}).data["counts"]["total_rows"] == 1
     restore = admin_c.patch(
         edit_url,

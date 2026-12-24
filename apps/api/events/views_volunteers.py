@@ -19,7 +19,6 @@ from events.models import Festival
 from events.permissions import can_decide_volunteers, can_manage_festival, can_view_festival
 from events.serializers_volunteers import (
     DecideVolunteersSerializer,
-    GiveTaskSerializer,
     MyVolunteeringSerializer,
     OfferHelpSerializer,
     SwitchControlsSerializer,
@@ -134,31 +133,6 @@ class DecideVolunteersView(_TeamView):
         return self.listed(festival, profile)
 
 
-class GiveTaskView(_TeamView):
-    @extend_schema(
-        operation_id="giveVolunteerTask",
-        summary="Approve a volunteer and give them a task with an end, in one step",
-        tags=["Volunteers"],
-        request=GiveTaskSerializer,
-        responses={200: VolunteerListSerializer},
-    )
-    def post(self, request: Request, slug: str) -> Response:
-        found = self.allowed(request, slug)
-        if found is None:
-            return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
-        body = GiveTaskSerializer(data=request.data)
-        body.is_valid(raise_exception=True)
-        festival, profile = found
-        data = body.validated_data
-        try:
-            event_admins.give_task(
-                festival, data["id"], data["role"], data["module_id"], data["half_day"], profile
-            )
-        except event_admins.EventAdminError as exc:
-            return Response({"code": exc.code, "detail": exc.code}, status=exc.http_status)
-        return self.listed(festival, profile)
-
-
 class SwitchControlsView(_TeamView):
     @extend_schema(
         operation_id="switchVolunteerControls",
@@ -180,21 +154,6 @@ class SwitchControlsView(_TeamView):
         except event_admins.EventAdminError as exc:
             return Response({"code": exc.code, "detail": exc.code}, status=exc.http_status)
         return self.listed(festival, profile)
-
-
-class TakeTaskView(_TeamView):
-    @extend_schema(
-        operation_id="takeVolunteerTask",
-        summary="Take a task back; the person stays in the team",
-        tags=["Volunteers"],
-        responses={200: VolunteerListSerializer},
-    )
-    def delete(self, request: Request, slug: str, task_id: str) -> Response:
-        found = self.allowed(request, slug)
-        if found is None:
-            return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
-        event_admins.take_task(found[0], task_id, found[1])  # type: ignore[arg-type]
-        return self.listed(*found)
 
 
 class VolunteerTasksView(_OrganizerView):

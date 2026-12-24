@@ -20,7 +20,6 @@ from events.models import EventCategory, Festival, RegistrationImport
 from events.permissions import (
     can_enter_people,
     can_manage_festival,
-    is_global_admin,
 )
 from events.serializers import EventRegistrationWithWarningsSerializer
 from events.serializers_people import (
@@ -198,7 +197,6 @@ class FestivalPeopleView(APIView):
                     actor=profile,
                     a=d["a"],
                     b=d["b"],
-                    actor_is_admin=is_global_admin(profile),
                 )
             else:
                 people_svc.say_different(festival, actor=profile, a=d["a"], b=d["b"])

@@ -42,7 +42,7 @@ def _clean_cache():  # noqa: ANN202
 
 @pytest.fixture
 def boss():  # noqa: ANN201
-    return _person("org@example.test", "Org", Role.ORGANIZER)[0]
+    return _person("org@example.test", "Org", Role.ADMIN)[0]
 
 
 @pytest.fixture
@@ -216,7 +216,7 @@ def test_the_same_tap_twice_counts_once(event, games, boss) -> None:  # noqa: AN
     push_one(boss, entity, payload)
     assert m.ControlAction.objects.count() == 1
     # Two people start the same match: the second one changes nothing, and neither does its Undo.
-    other = _person("org2@example.test", "Org Two", Role.ORGANIZER)[0]
+    other = _person("org2@example.test", "Org Two", Role.ADMIN)[0]
     second = act(other, "START", games["one"])
     assert second["status"] == "APPLIED"
     undo(other, second)
@@ -481,7 +481,7 @@ def test_the_alert_goes_first_to_one_then_to_all_then_to_the_owner(
     # Two phones sent different results.
     match = games["one"]
     act(boss, "RESULT", match, winner="A", open=True)
-    second = _person("org2@example.test", "Org Two", Role.ORGANIZER)[0]
+    second = _person("org2@example.test", "Org Two", Role.ADMIN)[0]
     late = act(second, "RESULT", match, winner="B", open=True)
     assert code_of(late) == "other_result"
     start = m.OtherResult.objects.get().came_at

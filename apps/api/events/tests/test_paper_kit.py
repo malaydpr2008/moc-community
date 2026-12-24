@@ -72,7 +72,7 @@ def _side(cat: EventCategory, name: str) -> EventRegistration:
 
 
 def test_team_and_set_sheets_carry_only_their_games(fest: Festival) -> None:
-    staff, _ = _client("Desk Person", RoleAssignment.Role.ORGANIZER)
+    staff, _ = _client("Desk Person", RoleAssignment.Role.ADMIN)
     net = _game(fest, "Net", types=(TEAM, SOLO), template=SETS)
     _game(fest, "Board", types=(SOLO,))
     _side(net[TEAM], "Red")
@@ -87,7 +87,7 @@ def test_team_and_set_sheets_carry_only_their_games(fest: Festival) -> None:
 
 
 def test_the_schedule_has_every_match_once_with_its_place_and_time(fest: Festival) -> None:
-    staff, _ = _client("Desk Person", RoleAssignment.Role.ORGANIZER)
+    staff, _ = _client("Desk Person", RoleAssignment.Role.ADMIN)
     net = _game(fest, "Net", types=(TEAM,), template=SETS)[TEAM]
     red, blue = _side(net, "Red"), _side(net, "Blue")
     at = datetime(2027, 1, 2, 4, 30, tzinfo=UTC)
@@ -123,17 +123,9 @@ def test_the_schedule_has_every_match_once_with_its_place_and_time(fest: Festiva
     assert {r["match_number"] for r in matches} == {1, 2, 3} - byes
     assert [r["title"] for r in rows if r["kind"] == "SESSION"] == ["Opening"]
 
-    # A scorer of one game gets that game only, not the event's own lines.
-    scorer, member = _client("Score Person")
-    RoleAssignment.objects.create(
-        member=member, role="JUDGE", scope_festival_id=fest.id, scope_module_id=net.module_id
-    )
-    rows = _pack(scorer, fest, "schedule")["schedule"]
-    assert {r["kind"] for r in rows} == {"MATCH"}
-
 
 def test_the_winners_sheet_fills_in_only_published_places(fest: Festival) -> None:
-    staff, _ = _client("Desk Person", RoleAssignment.Role.ORGANIZER)
+    staff, _ = _client("Desk Person", RoleAssignment.Role.ADMIN)
     cat = _game(fest, "Run")[SOLO]
     _enter(cat, "Asha")
     reg = EventRegistration.objects.get(category=cat)
@@ -148,7 +140,7 @@ def test_the_winners_sheet_fills_in_only_published_places(fest: Festival) -> Non
 
 
 def test_hidden_groups_nobody_joined_are_not_printed(fest: Festival) -> None:
-    staff, _ = _client("Desk Person", RoleAssignment.Role.ORGANIZER)
+    staff, _ = _client("Desk Person", RoleAssignment.Role.ADMIN)
     game = _game(fest, "Net", types=(SOLO, PAIR))
     EventCategory.objects.filter(pk=game[PAIR].pk).update(registration_open=False)
     assert set(_groups(_pack(staff, fest, "winners"))) == {"Net SOLO"}
@@ -156,7 +148,7 @@ def test_hidden_groups_nobody_joined_are_not_printed(fest: Festival) -> None:
 
 @pytest.mark.parametrize("doc_type", VALID_DOC_TYPES)
 def test_no_ground_paper_shows_private_details(fest: Festival, doc_type: str) -> None:
-    staff, _ = _client("Desk Person", RoleAssignment.Role.ORGANIZER)
+    staff, _ = _client("Desk Person", RoleAssignment.Role.ADMIN)
     net = _game(fest, "Net", types=(TEAM,), template=SETS)[TEAM]
     red, blue = _side(net, "Red"), _side(net, "Blue")
     Match.objects.create(

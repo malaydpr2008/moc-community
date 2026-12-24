@@ -14,7 +14,7 @@ from accounts.services.roles import assign_role
 def test_sync_push_idempotency_rbac_and_offline_guest() -> None:
     scorer_user = User.objects.create_user(email="scorer@example.com")
     scorer_profile = ensure_member_profile_for_user(scorer_user, display_name="Scorer")
-    assign_role(scorer_profile, RoleAssignment.Role.ORGANIZER)
+    assign_role(scorer_profile, RoleAssignment.Role.ADMIN)
 
     other_user = User.objects.create_user(email="other@example.com")
     other_profile = ensure_member_profile_for_user(other_user, display_name="Other Member")
@@ -186,7 +186,7 @@ def test_sync_pull_scoped_organizer_isolated_from_other_draft_festivals_and_glob
     scoped_u = User.objects.create_user(email="scoped-org-a@example.com")
     scoped_p = ensure_member_profile_for_user(scoped_u, display_name="Scoped Org A")
     RoleAssignment.objects.create(
-        member=scoped_p, role=RoleAssignment.Role.ORGANIZER, scope_festival_id=fest_a.id
+        member=scoped_p, role=RoleAssignment.Role.EVENT_ADMIN, scope_festival_id=fest_a.id
     )
 
     admin_u = User.objects.create_user(email="global-admin-b12@example.com")
@@ -203,8 +203,7 @@ def test_sync_pull_scoped_organizer_isolated_from_other_draft_festivals_and_glob
     pulled_score_ids = {s["id"] for s in scoped_data["judge_scores"]}
     assert str(fest_a.id) in pulled_fest_ids
     assert str(fest_b.id) not in pulled_fest_ids
-    assert str(score_a.id) in pulled_score_ids
-    assert str(score_b.id) not in pulled_score_ids
+    assert not pulled_score_ids  # Marks of others stay on the server.
     assert scoped_data["open_conflicts_count"] == 0
 
     client.force_authenticate(user=admin_u)
@@ -265,7 +264,7 @@ def test_sync_conflicts_isolated_from_festival_scoped_admins_and_organizers() ->
 
     org_b_u = User.objects.create_user(email="org-b@example.com")
     org_b_p = ensure_member_profile_for_user(org_b_u, display_name="Org B")
-    assign_role(org_b_p, RoleAssignment.Role.ORGANIZER, scope_festival_id=fest_b.id)
+    assign_role(org_b_p, RoleAssignment.Role.EVENT_ADMIN, scope_festival_id=fest_b.id)
 
     admin_b_u = User.objects.create_user(email="admin-b@example.com")
     admin_b_p = ensure_member_profile_for_user(admin_b_u, display_name="Admin B")
@@ -273,11 +272,11 @@ def test_sync_conflicts_isolated_from_festival_scoped_admins_and_organizers() ->
 
     org_a_u = User.objects.create_user(email="org-a@example.com")
     org_a_p = ensure_member_profile_for_user(org_a_u, display_name="Org A")
-    assign_role(org_a_p, RoleAssignment.Role.ORGANIZER, scope_festival_id=fest_a.id)
+    assign_role(org_a_p, RoleAssignment.Role.EVENT_ADMIN, scope_festival_id=fest_a.id)
 
     global_org_u = User.objects.create_user(email="global-org@example.com")
     global_org_p = ensure_member_profile_for_user(global_org_u, display_name="Global Org")
-    assign_role(global_org_p, RoleAssignment.Role.ORGANIZER)
+    assign_role(global_org_p, RoleAssignment.Role.ADMIN)
 
     client = APIClient()
     for user in (org_b_u, admin_b_u, org_a_u):
@@ -332,7 +331,7 @@ def test_event_registration_sync_validates_notes_type_and_length() -> None:
 
     staff_u = User.objects.create_user(email="notes-staff@example.com")
     staff_p = ensure_member_profile_for_user(staff_u, display_name="Staff")
-    assign_role(staff_p, RoleAssignment.Role.ORGANIZER)
+    assign_role(staff_p, RoleAssignment.Role.ADMIN)
 
     player_u = User.objects.create_user(email="notes-player@example.com")
     player_p = ensure_member_profile_for_user(player_u, display_name="Player")
@@ -411,11 +410,11 @@ def test_scoped_member_manager_does_not_receive_global_notes_or_intake() -> None
 
     scoped_mm_u = User.objects.create_user(email="scoped-mm@example.com")
     scoped_mm_p = ensure_member_profile_for_user(scoped_mm_u, display_name="Scoped MM")
-    assign_role(scoped_mm_p, RoleAssignment.Role.MEMBER_MANAGER, scope_festival_id=fest_a.id)
+    assign_role(scoped_mm_p, RoleAssignment.Role.EVENT_ADMIN, scope_festival_id=fest_a.id)
 
     global_mm_u = User.objects.create_user(email="global-mm@example.com")
     global_mm_p = ensure_member_profile_for_user(global_mm_u, display_name="Global MM")
-    assign_role(global_mm_p, RoleAssignment.Role.MEMBER_MANAGER)
+    assign_role(global_mm_p, RoleAssignment.Role.ADMIN)
 
     assert can_enter_people(scoped_mm_p, mod_b) is False
     assert can_enter_people(global_mm_p, mod_b) is True

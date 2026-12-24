@@ -4,7 +4,6 @@ import { useParams, useSearchParams } from "next/navigation";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { StageCallingQueuePanel } from "@/components/domain/events/stage-calling-queue-panel";
-import { manageScope } from "@/lib/roles";
 
 export default function StageCallingQueuePage() {
   const params = useParams<{ categoryId: string }>();
@@ -18,16 +17,13 @@ export default function StageCallingQueuePage() {
       : rawMode === "backstage"
         ? "backstage"
         : "auto";
-  const scope = manageScope(session.profile?.roles);
-  const canManage =
-    session.is_global_admin || scope.all || scope.eventIds.length > 0;
 
   return (
     <div className="mx-auto w-full max-w-4xl min-w-0 py-2">
       <StageCallingQueuePanel
         categoryId={categoryId}
         mode={mode}
-        canManage={canManage}
+        canManage={Boolean(session.is_global_admin)}
         canOrder={(session.profile?.roles ?? []).some((r) => r.role === "STAGE" || r.role === "EVENT_ADMIN")}
       />
     </div>

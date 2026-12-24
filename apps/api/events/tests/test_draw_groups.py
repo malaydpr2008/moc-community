@@ -132,7 +132,7 @@ def test_groups_fit_uneven_numbers_and_refuse_small_groups():
 def test_advance_api_and_group_tables_on_the_public_page():
     fest, group, _, draw, _ = _locked_groups()
     org, org_profile = _person("org@samaj.test", "Org")
-    assign_role(org_profile, RoleAssignment.Role.ORGANIZER, scope_festival_id=fest.id)
+    assign_role(org_profile, RoleAssignment.Role.ADMIN)
     base = f"/api/v1/categories/{group.id}/draw/"
     state = org.get(base).json()
     assert state["group_size"] == 4 and state["groups_done"] is False

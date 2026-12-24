@@ -30,7 +30,6 @@ class DidSerializer(serializers.Serializer):
     about = serializers.CharField(allow_blank=True)
     detail = serializers.DictField()
     undo_control = serializers.UUIDField(allow_null=True, help_text="Quick control: undo this.")
-    undo_task = serializers.UUIDField(allow_null=True, help_text="A task that can be taken back.")
 
 
 class EventAdminTeamSerializer(serializers.Serializer):

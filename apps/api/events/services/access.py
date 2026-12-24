@@ -21,11 +21,10 @@ from django.utils import timezone
 from accounts.models import MemberProfile, RoleAssignment
 from accounts.services.roles import assign_role, revoke_role
 from core.history import record
-from events.models import ActivityModule, Festival, VolunteerRequest
+from events.models import Festival, VolunteerRequest
 from events.permissions import is_global_admin
 from events.services import event_admins, volunteer_controls
 from events.services.event_admins import EventAdminError
-from events.services.event_days import WHOLE_EVENT
 from events.services.find_people import find
 from events.services.volunteers import _young
 
@@ -37,16 +36,14 @@ RIGHTS = [
     ("TRUSTED_WRITER", "Trusted journalist"),
     ("MATCH_STARTER", "Match starter"),
     ("STAGE", "Stage list"),
-    ("JUDGE", "Judge"),
     ("EVENT_ADMIN", "Event admin"),
-    ("MEMBER_MANAGER", "Member manager"),
     ("ADMIN", "Site admin"),
 ]
-SITE_WIDE = (Role.MEMBER_MANAGER, Role.ADMIN)
+SITE_WIDE = (Role.ADMIN,)
 # Given elsewhere. They are named, so that nobody thinks the list is complete without them.
-OTHERS = (Role.ORGANIZER, Role.TEAM_MANAGER)
-# What event admins and Organizers may give and take. The rest is for site admins.
-FOR_VOLUNTEERS = (Role.JOURNALIST, Role.MATCH_STARTER, Role.STAGE, Role.JUDGE)
+OTHERS = (Role.TEAM_MANAGER,)
+# What event admins may give and take. The rest is for site admins.
+FOR_VOLUNTEERS = (Role.JOURNALIST, Role.MATCH_STARTER, Role.STAGE)
 
 
 def _roles(festival: Festival) -> Any:
@@ -63,7 +60,7 @@ def listed(festival: Festival, text: str, viewer: MemberProfile) -> dict[str, An
     """Without a search: who waits for an answer, and everybody who helps or has a right now."""
     if text.strip():
         found = _people(festival, find(text, signed_in=True), viewer)
-        return {"waiting": [], "people": found, **_may(festival, viewer)}
+        return {"waiting": [], "people": found, **_may(viewer)}
     has = _roles(festival).filter(role__in=[r for r, _ in RIGHTS] + list(OTHERS))
     if not is_global_admin(viewer):
         has = has.exclude(role__in=SITE_WIDE)
@@ -84,23 +81,15 @@ def listed(festival: Festival, text: str, viewer: MemberProfile) -> dict[str, An
     return {
         "waiting": _people(festival, asking, viewer),
         "people": _people(festival, list(team), viewer),
-        **_may(festival, viewer),
+        **_may(viewer),
     }
 
 
-def _may(festival: Festival, viewer: MemberProfile) -> dict[str, Any]:
+def _may(viewer: MemberProfile) -> dict[str, Any]:
     owner = is_global_admin(viewer)
     return {
         "may_give": [r for r, _ in RIGHTS if owner or r in FOR_VOLUNTEERS],
-        "games": [
-            {"id": g.pk, "name": g.name, "name_hi": g.name_hi} for g in judged_games(festival)
-        ],
     }
-
-
-def judged_games(festival: Festival) -> Any:
-    kind = ActivityModule.TemplateType.JUDGE_RUBRIC
-    return festival.modules.filter(template_type=kind).order_by("display_order", "name")
 
 
 def _wants(row: VolunteerRequest) -> list[str]:
@@ -139,29 +128,16 @@ def _people(
     out = []
     for person in people:
         rights = [
-            {"right": c["control"], "lasting": c["lasting"], "area": "", "games": []}
+            {"right": c["control"], "lasting": c["lasting"], "area": ""}
             for c in controls.get(person.pk, [])
         ]
-        judge = [r for r in roles[person.pk] if r.role == Role.JUDGE]
-        if judge:
-            games = {r.scope_module_id for r in judge}
-            rights.append(
-                {
-                    "right": Role.JUDGE,
-                    "lasting": any(_everywhere(r) for r in judge),
-                    "area": "",
-                    "games": [] if None in games else sorted(games, key=str),
-                }
-            )
         for right in (Role.EVENT_ADMIN, *(SITE_WIDE if owner else ())):
             rows = [r for r in roles[person.pk] if r.role == right]
             if right in SITE_WIDE:
                 rows = [r for r in rows if r.scope_festival_id is None]
             if rows:
                 lasting = any(r.scope_festival_id is None for r in rows)
-                rights.append(
-                    {"right": right, "lasting": lasting, "area": rows[0].area, "games": []}
-                )
+                rights.append({"right": right, "lasting": lasting, "area": rows[0].area})
         for held in rights:
             held["begins_at"] = _begins(r for r in roles[person.pk] if r.role == held["right"])
         request = asked.get(person.pk)
@@ -202,7 +178,6 @@ def switch(
     on: bool,
     area: str,
     actor: MemberProfile,
-    games: Iterable[UUID] = (),
 ) -> None:
     """Two admins, or two quick taps, wait for each other at the card of the person."""
     if right not in FOR_VOLUNTEERS and not is_global_admin(actor):
@@ -213,8 +188,6 @@ def switch(
     if right in volunteer_controls.CONTROLS:
         give, take = ([right], []) if on else ([], [right])
         volunteer_controls.switch_member(festival, member, give, take, actor)
-    elif right == Role.JUDGE:
-        _judge(festival, member, set(games) if on else None, actor)
     elif right == Role.EVENT_ADMIN:
         if on:
             event_admins.choose(festival, member.pk, area or "GAMES", actor)
@@ -222,55 +195,6 @@ def switch(
             event_admins.remove(festival, row.pk, actor)
     else:
         _site_role(member, right, on, actor)
-
-
-def _everywhere(row: RoleAssignment) -> bool:
-    return row.scope_festival_id is None and row.scope_module_id is None
-
-
-def _judge(
-    festival: Festival, member: MemberProfile, games: set[UUID] | None, actor: MemberProfile
-) -> None:
-    """Judge of exactly these games until the event ends; no game named is the whole event, and
-    None takes it away. The marks of all judges of a game are waited for, so the games matter."""
-    if member.pk == actor.pk:
-        raise EventAdminError("not_yourself", 403)
-    rows = list(_roles(festival).filter(member=member, role=Role.JUDGE))
-    if any(_everywhere(r) for r in rows) and games is not None:
-        return  # Judge of every event already.
-    modules = {g.pk: g for g in judged_games(festival)}
-    if games is not None and games - modules.keys():
-        raise EventAdminError("bad_task")
-    wanted: set[UUID | None] = set() if games is None else set(games or {None})
-    keep = [
-        r
-        for r in rows
-        if r.scope_module_id in wanted and (r.ends_at is None or r.half_day == WHOLE_EVENT)
-    ]
-    gone = [r for r in rows if r not in keep]
-    # One without an end came from a site admin (as in `event_admins.give_task`).
-    if any(r.ends_at is None for r in gone) and not is_global_admin(actor):
-        raise EventAdminError("only_owner", 403)
-    for row in gone:
-        revoke_role(row)
-        _note(actor, "task.take", member, {"role": Role.JUDGE, "half_day": row.half_day})
-    days = event_admins._days_of(festival)
-    for pk in sorted(wanted - {r.scope_module_id for r in keep}, key=str):
-        module = modules.get(pk) if pk else None
-        task = RoleAssignment.everything.create(
-            member=member,
-            role=Role.JUDGE,
-            scope_festival_id=None if module else festival.pk,
-            scope_module_id=pk,
-            half_day=WHOLE_EVENT,
-            starts_at=days.prepare_from,
-            ends_at=days.ends_at,
-            given_by=actor,
-        )
-        place = (module.name or module.name_hi) if module else event_admins._title(festival)
-        given = {"role": Role.JUDGE, "place": place, "half_day": WHOLE_EVENT, "task": str(task.pk)}
-        _note(actor, "task.give", member, given)
-        event_admins._tell_task(festival, member, task, module)
 
 
 def _note(actor: MemberProfile, action: str, member: MemberProfile, about: dict[str, Any]) -> None:

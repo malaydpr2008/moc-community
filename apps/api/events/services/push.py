@@ -361,10 +361,10 @@ def time_to_tell(kind: str, festival: Festival, every: int) -> bool:
 
 
 def staff_phones(festival: Festival) -> list[PushSubscription]:
-    """Phones of the people who run this event."""
-    managers = Q(scope_festival_id__isnull=True) | Q(scope_festival_id=festival.pk)
-    who = managers & Q(role__in=[RoleAssignment.Role.ADMIN, RoleAssignment.Role.ORGANIZER])
-    roles = RoleAssignment.objects.filter(who, scope_module_id__isnull=True)
+    """Phones of the site admins."""
+    roles = RoleAssignment.objects.filter(
+        role=RoleAssignment.Role.ADMIN, scope_festival_id__isnull=True, scope_module_id__isnull=True
+    )
     return list(
         PushSubscription.objects.filter(festival=festival, member_id__in=roles.values("member_id"))
     )

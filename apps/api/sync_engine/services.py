@@ -18,7 +18,7 @@ from accounts.serializers import (
     DirectoryMemberSerializer,
     SelfMemberProfileSerializer,
 )
-from accounts.services.roles import member_has_any_role, member_is_member_staff
+from accounts.services.roles import member_is_global_admin
 from sync_engine.handlers import (
     ForbiddenSyncError,
     InvalidSyncPayloadError,
@@ -459,16 +459,7 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
 
     next_cursor = datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
-    from events.permissions import is_global_admin_or_organizer
-
-    is_global_admin_org = is_global_admin_or_organizer(actor)
-    runs_an_event = member_has_any_role(
-        actor,
-        {
-            RoleAssignment.Role.ADMIN,
-            RoleAssignment.Role.ORGANIZER,
-        },
-    )
+    is_global_admin_org = member_is_global_admin(actor)
 
     # Privacy-enforced delta records
     self_profile = SelfMemberProfileSerializer(actor).data
@@ -481,7 +472,7 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
     directory_records = DirectoryMemberSerializer(dir_qs, many=True).data
 
     guests_records: list[dict[str, Any]] = []
-    if member_is_member_staff(actor):
+    if is_global_admin_org:
         # Deleted cards are sent too (with deleted_at) so phones drop them from their lists.
         g_qs = MemberProfile.objects.filter(is_guest_profile=True)
         if since_dt is not None:
@@ -581,24 +572,10 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
         .prefetch_related("judge_scores")
     )
 
-    # Strict Judge isolation: Judges receive ONLY their own JudgeScores;
-    # Festival Organizers/Admins receive scores for festivals they manage + their own.
-    managed_fest_ids = list(
-        RoleAssignment.objects.filter(
-            member=actor,
-            role__in=[RoleAssignment.Role.ADMIN, RoleAssignment.Role.ORGANIZER],
-            scope_festival_id__isnull=False,
-            scope_module_id__isnull=True,
-        ).values_list("scope_festival_id", flat=True)
-    )
+    # Everybody else receives only the marks they typed in themselves.
     if is_global_admin_org:
         judge_score_qs = JudgeScore.objects.filter(
             entry__category__module__festival_id__in=visible_fest_ids
-        ).select_related("entry")
-    elif managed_fest_ids:
-        judge_score_qs = JudgeScore.objects.filter(
-            Q(entry__category__module__festival_id__in=managed_fest_ids)
-            | Q(judge_member=actor, entry__category__module__festival_id__in=visible_fest_ids)
         ).select_related("entry")
     else:
         judge_score_qs = JudgeScore.objects.filter(
@@ -606,29 +583,15 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
             entry__category__module__festival_id__in=visible_fest_ids,
         ).select_related("entry")
 
-    lineup_qs = visible_lineups(actor, visible_fest_ids, runs_an_event)
+    lineup_qs = visible_lineups(actor, visible_fest_ids, is_global_admin_org)
 
-    # Spec 023: pull RegistrationRequest only for global Admins/Organizers,
-    # unscoped Member managers, or Organizers scoped to those specific festivals.
+    # Spec 023: pull RegistrationRequest only for site admins.
     from events.models import RegistrationRequest
     from events.serializers_intake import RegistrationRequestStaffSerializer
 
-    has_global_intake = (
-        is_global_admin_org
-        or RoleAssignment.objects.filter(
-            member=actor,
-            role=RoleAssignment.Role.MEMBER_MANAGER,
-            scope_festival_id__isnull=True,
-            scope_module_id__isnull=True,
-        ).exists()
-    )
-    if has_global_intake:
+    if is_global_admin_org:
         intake_qs = RegistrationRequest.objects.filter(
             festival__is_casual_bucket=False
-        ).select_related("matched_member", "reviewed_by")
-    elif managed_fest_ids:
-        intake_qs = RegistrationRequest.objects.filter(
-            festival_id__in=managed_fest_ids
         ).select_related("matched_member", "reviewed_by")
     else:
         intake_qs = RegistrationRequest.objects.none()
@@ -639,9 +602,7 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
         schedule_fest_ids = list(Festival.objects.values_list("id", flat=True))
     else:
         schedule_fest_ids = list(
-            Festival.objects.filter(Q(is_published=True) | Q(id__in=managed_fest_ids)).values_list(
-                "id", flat=True
-            )
+            Festival.objects.filter(is_published=True).values_list("id", flat=True)
         )
     track_qs = ScheduleTrack.objects.filter(festival_id__in=schedule_fest_ids)
     block_qs = ScheduleBlock.objects.filter(track__festival_id__in=schedule_fest_ids)
@@ -654,23 +615,7 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
 
     # Spec 030 (C1 privacy gate): podium_heats (with staff notes) and unpublished
     # category_podiums are emitted strictly for modules where caller satisfies can_score_module.
-    staff_scorable_fest_ids = set(
-        RoleAssignment.objects.filter(
-            member=actor,
-            role__in=[
-                RoleAssignment.Role.ADMIN,
-                RoleAssignment.Role.ORGANIZER,
-            ],
-            scope_festival_id__isnull=False,
-            scope_module_id__isnull=True,
-        ).values_list("scope_festival_id", flat=True)
-    )
-    if is_global_admin_org:
-        scorable_mod_ids = set(mod_qs.values_list("id", flat=True))
-    else:
-        scorable_mod_ids = set(
-            mod_qs.filter(festival_id__in=staff_scorable_fest_ids).values_list("id", flat=True)
-        )
+    scorable_mod_ids = set(mod_qs.values_list("id", flat=True)) if is_global_admin_org else set()
     # A race that is this person's job (ADR 0021): its heats, and its places before they are posted.
     own_race_ids = set(
         RoleAssignment.objects.filter(
@@ -733,20 +678,10 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
 
     # Spec 025: emit staff-only EventRegistration.notes strictly for actors with
     # can_enter_people access on the registration's festival/module.
-    is_member_manager = RoleAssignment.objects.filter(
-        member=actor,
-        role=RoleAssignment.Role.MEMBER_MANAGER,
-        scope_festival_id__isnull=True,
-        scope_module_id__isnull=True,
-    ).exists()
-    notes_all_visible = is_global_admin_org or is_member_manager
-    staff_notes_fest_ids = staff_scorable_fest_ids
     reg_list = list(reg_qs)
     reg_payload = EventRegistrationPublicSerializer(reg_list, many=True).data
     serialized_registrations = [
-        {**item, "notes": reg.notes}
-        if notes_all_visible or reg.category.module.festival_id in staff_notes_fest_ids
-        else dict(item)
+        {**item, "notes": reg.notes} if is_global_admin_org else dict(item)
         for item, reg in zip(reg_payload, reg_list, strict=True)
     ]
 

@@ -210,8 +210,8 @@ def test_member_team_self_registration_blocks_non_opted_in_teammate():
 
 
 @pytest.mark.django_db
-def test_scoped_member_manager_isolated_from_other_festival_intake_endpoints():
-    """T073: Only global unscoped MEMBER_MANAGER may review intake or view summary."""
+def test_only_site_admins_look_at_the_waiting_entries():
+    """T073: Only site admins may review intake or view summary."""
     from events.models import RegistrationRequest
 
     fest_a = Festival.objects.create(title="Intake Fest A", is_published=True)
@@ -230,20 +230,20 @@ def test_scoped_member_manager_isolated_from_other_festival_intake_endpoints():
 
     scoped_other_u = User.objects.create_user(email="mm-scoped-a@samaj.test")
     scoped_other_p = MemberProfile.objects.create(user=scoped_other_u, full_name="Scoped MM A")
-    assign_role(scoped_other_p, RoleAssignment.Role.MEMBER_MANAGER, scope_festival_id=fest_a.id)
+    assign_role(scoped_other_p, RoleAssignment.Role.EVENT_ADMIN, scope_festival_id=fest_a.id)
 
     scoped_mod_u = User.objects.create_user(email="mm-scoped-mod@samaj.test")
     scoped_mod_p = MemberProfile.objects.create(user=scoped_mod_u, full_name="Scoped MM Mod B")
     assign_role(
         scoped_mod_p,
-        RoleAssignment.Role.MEMBER_MANAGER,
+        RoleAssignment.Role.MATCH_STARTER,
         scope_festival_id=fest_b.id,
         scope_module_id=mod_b.id,
     )
 
     global_u = User.objects.create_user(email="mm-global-t073@samaj.test")
     global_p = MemberProfile.objects.create(user=global_u, full_name="Global MM")
-    assign_role(global_p, RoleAssignment.Role.MEMBER_MANAGER)
+    assign_role(global_p, RoleAssignment.Role.ADMIN)
 
     client = APIClient()
     for denied_user in (scoped_other_u, scoped_mod_u):
@@ -278,8 +278,8 @@ def test_scoped_member_manager_isolated_from_other_festival_intake_endpoints():
 
 
 @pytest.mark.django_db
-def test_global_member_manager_can_edit_notes_and_add_walkin_while_scoped_denied():
-    """T076: HTTP POST/PATCH and sync/push align to can_enter_people; override_cap stays gated."""
+def test_site_admin_edits_notes_and_adds_a_walkin_while_an_event_admin_is_refused():
+    """T076: HTTP POST/PATCH and sync/push align to can_enter_people."""
     import uuid
 
     fest_a = Festival.objects.create(title="Walkin Fest A", is_published=True)
@@ -299,15 +299,15 @@ def test_global_member_manager_can_edit_notes_and_add_walkin_while_scoped_denied
 
     global_u = User.objects.create_user(email="mm-global-t076@samaj.test")
     global_p = MemberProfile.objects.create(user=global_u, full_name="Global MM")
-    assign_role(global_p, RoleAssignment.Role.MEMBER_MANAGER)
+    assign_role(global_p, RoleAssignment.Role.ADMIN)
 
     scoped_u = User.objects.create_user(email="mm-scoped-t076@samaj.test")
     scoped_p = MemberProfile.objects.create(user=scoped_u, full_name="Scoped MM A")
-    assign_role(scoped_p, RoleAssignment.Role.MEMBER_MANAGER, scope_festival_id=fest_a.id)
+    assign_role(scoped_p, RoleAssignment.Role.EVENT_ADMIN, scope_festival_id=fest_a.id)
 
     client = APIClient()
 
-    # Global MEMBER_MANAGER succeeds via HTTP POST (walk-in with notes) and PATCH (edit notes).
+    # A site admin succeeds via HTTP POST (walk-in with notes) and PATCH (edit notes).
     client.force_authenticate(user=global_u)
     post_ok = client.post(
         f"/api/v1/categories/{cat_b.id}/registrations/",
@@ -325,7 +325,7 @@ def test_global_member_manager_can_edit_notes_and_add_walkin_while_scoped_denied
     assert patch_ok.status_code == 200, patch_ok.content
     assert patch_ok.data["notes"] == "Updated via HTTP"
 
-    # Global MEMBER_MANAGER succeeds via sync/push for both walk-in create and notes update.
+    # A site admin succeeds via sync/push for both walk-in create and notes update.
     sync_reg_id = str(uuid.uuid4())
     sync_ok = client.post(
         "/api/v1/sync/push/",
@@ -367,28 +367,7 @@ def test_global_member_manager_can_edit_notes_and_add_walkin_while_scoped_denied
     existing_reg.refresh_from_db()
     assert existing_reg.notes == "Updated via sync"
 
-    # override_cap stays strictly forbidden for global MEMBER_MANAGER via sync/push too.
-    override_denied = client.post(
-        "/api/v1/sync/push/",
-        {
-            "mutations": [
-                {
-                    "mutation_id": str(uuid.uuid4()),
-                    "entity_type": "EventRegistration",
-                    "entity_id": str(existing_reg.id),
-                    "operation": "UPSERT",
-                    "base_version": existing_reg.version,
-                    "payload": {"notes": "Try override", "override_cap": True},
-                    "field_timestamps": {"notes": "2026-12-21T10:02:00Z"},
-                }
-            ]
-        },
-        format="json",
-    )
-    assert override_denied.json()["results"][0]["status"] == "REJECTED_FORBIDDEN"
-    assert override_denied.json()["results"][0]["error_code"] == "override_cap_forbidden"
-
-    # Festival-A-scoped MEMBER_MANAGER is denied on Festival B across HTTP and sync/push.
+    # An event admin is refused across HTTP and sync/push.
     fest_b.who_can_join = Festival.WhoCanJoin.MEMBERS
     fest_b.save(update_fields=["who_can_join"])
     cat_b.registration_open = True

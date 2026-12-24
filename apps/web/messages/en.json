@@ -424,12 +424,11 @@
     "statusPerforming": "On Stage",
     "statusCompleted": "Done",
     "statusAbsent": "Absent",
-    "judgeWorkspaceTitle": "Judging",
-    "openJudgeSheet": "Open the judge sheet",
+    "judgeWorkspaceTitle": "Marks of the judges",
+    "openJudgeSheet": "Write the marks",
     "scoredProgress": "{scored} of {total} done",
-    "judgeIsolationNotice": "Only you see and change your marks.",
     "notJudgeRubricNotice": "Nobody gives marks in this group.",
-    "judgeAccessDenied": "You are not a judge of this game.",
+    "judgeAccessDenied": "Only site admins and event admins type in the marks. For event admins this begins on the first day of the event.",
     "winnersLockedBanner": "Winners have been published for this group. Judging is locked — ask an Organizer to re-open judging if changes are needed.",
     "absentPerformerNotice": "Marked Absent by Organizer — excluded from winner rankings.",
     "totalScoreLabel": "Total",
@@ -446,7 +445,8 @@
     "tabLineup": "Order on stage",
     "publicBreakdownTitle": "Anonymized Judge Breakdown",
     "myCulturalHistoryTitle": "Cultural Performances & Awards",
-    "rankBadge": "Rank #{rank}"
+    "rankBadge": "Rank #{rank}",
+    "paperMarks": "The judges write on paper, and you copy the marks here. Several judges? Write their average. If two of you mark the same performer, the website takes your average."
   },
   "footer": {
     "whatsapp": "WhatsApp",
@@ -810,10 +810,10 @@
     "activityNotLive": "Waiting for the organizer to mark this activity Live.",
     "activityEnded": "This activity has ended. Ask an organizer if a change is needed.",
     "overrideConfirmTitle": "This activity is not Live",
-    "overrideConfirmBody": "Only organizers can change scores or lineups while an activity is Upcoming or Completed. Save this change anyway? It will be recorded in the event history.",
+    "overrideConfirmBody": "This game is not Live now. Save this change anyway? It is written into the history of the event.",
     "overrideConfirmAction": "Save anyway",
     "overrideCancel": "Cancel",
-    "overrideBadge": "Organizer change"
+    "overrideBadge": "Not Live now"
   },
   "register": {
     "backToList": "Back to participants and members",
@@ -954,21 +954,15 @@
   },
   "people": {
     "title": "People and roles",
-    "cardDesc": "Give people the right job: add participants, post notices, run an event, score or judge.",
+    "cardDesc": "Make somebody a site admin, or see who has a role.",
     "open": "Open people and roles",
-    "intro": "Find a person and tap a role card to give it. Each card says what the role allows.",
-    "introViewOnly": "See who helps with what. Only Admins can change roles.",
+    "intro": "Here you make site admins. Find a person and open the name.",
     "search": "Search by name, email or phone",
     "onlySignedIn": "Only people who have signed in once can get a role.",
     "noRoles": "Member",
     "change": "Change",
-    "view": "View",
     "allPeople": "All people",
-    "everywhere": "All events",
     "oneEvent": "one event",
-    "allEvents": "All events",
-    "onlyEvent": "Only {name}",
-    "whichEvents": "Which events",
     "give": "Give this role",
     "remove": "Remove",
     "removeLabel": "Remove {role}",
@@ -976,18 +970,6 @@
     "editDetails": "Edit this person's details",
     "changeRoles": "Change roles",
     "roles": {
-      "MEMBER_MANAGER": {
-        "name": "Participant manager",
-        "what": "Adds and imports participants, edits member details and sees phones and addresses. Cannot give roles."
-      },
-      "ORGANIZER": {
-        "name": "Organizer",
-        "what": "Runs events: games, groups, draws, matches, results and notices. Can be limited to one event."
-      },
-      "JUDGE": {
-        "name": "Judge",
-        "what": "Gives marks for performances on the judge sheet. Can be limited to one event."
-      },
       "ADMIN": {
         "name": "Admin",
         "what": "Everything, including roles and site settings. Give it to very few people."
@@ -998,7 +980,7 @@
       },
       "EVENT_ADMIN": {
         "name": "Event admin",
-        "what": "Runs one event on its days. Chosen by the owner on the page of the event."
+        "what": "Runs one event on its days, and types in the judges’ marks. Chosen on the page of the event."
       },
       "MATCH_STARTER": {
         "name": "Match starter",
@@ -1019,9 +1001,14 @@
       "STAGE": {
         "name": "Stage list",
         "what": "Keeps the order on stage and who is on now. Switched on with the volunteers."
+      },
+      "TEAM_MANAGER": {
+        "name": "Team manager",
+        "what": "Looks after one team: its players and its entries. Chosen on the page of the team."
       }
     },
-    "wholeSite": "Whole site"
+    "otherRoles": "Other roles",
+    "eventRolesHint": "Event admins and helpers get their role on the page of the event, under “Roles”."
   },
   "enterMany": {
     "title": "Enter many people",
@@ -1044,7 +1031,7 @@
     "back": "Back to events",
     "title": "Make the draw",
     "entries": "{count, plural, one {# entry} other {# entries}}",
-    "forbidden": "Only the event's Organizers can make the draw.",
+    "forbidden": "Only site admins can make the draw.",
     "noBracket": "This activity is judged or for taking part, so it has a performance order instead of a draw.",
     "chooseTitle": "Choose the shape",
     "chooseHint": "Only shapes that fit this group's number of entries can be chosen.",
@@ -1120,7 +1107,7 @@
       "no_bracket": "This activity has no draw.",
       "no_draw": "Choose a shape first.",
       "coming_soon": "This shape is coming soon.",
-      "forbidden": "Only the event's Organizers can make the draw.",
+      "forbidden": "Only site admins can make the draw.",
       "other": "Could not save. Please try again.",
       "groups_not_done": "Some group matches are not finished yet.",
       "group_too_small": "Each group needs enough players to send some through."
@@ -1788,7 +1775,7 @@
     "back": "Back",
     "needName": "Write the event name in English or Hindi.",
     "endBeforeStart": "The last day cannot be before the first day.",
-    "noRights": "Only Admins and Organizers can make events.",
+    "noRights": "Only site admins can make events.",
     "saveFailed": "Could not save. Please try again.",
     "notFound": "Event not found.",
     "kept": "These already have people in them, so they were kept: {names}. Untick them again only after moving those people.",
@@ -1808,22 +1795,6 @@
     "noDashboard": "You cannot run this event, or it was not found.",
     "continueSetup": "Continue setup (step {step})",
     "changeSetup": "Change setup",
-    "job": {
-      "entries": "Entries",
-      "draws": "Draws",
-      "schedule": "Schedule",
-      "staff": "Scorers and judges",
-      "results": "Results",
-      "winners": "Winners"
-    },
-    "jobState": {
-      "entries": "{count, plural, =0 {No entries yet} one {# entry} other {# entries}} in {total, plural, one {# group} other {# groups}}",
-      "draws": "{count} of {total} groups drawn",
-      "schedule": "{count} of {total} matches have a time",
-      "staff": "{count, plural, =0 {Nobody given scoring or judging yet} one {# person scores or judges} other {# people score or judge}}",
-      "results": "{count} results in, of {total} matches",
-      "winners": "{count} of {total} groups have winners"
-    },
     "groupsTitle": "Groups",
     "groupEntries": "{count, plural, =0 {No entries} one {# entry} other {# entries}}",
     "drawn": "drawn",
@@ -2262,8 +2233,7 @@
     "scoreboard": "Scoreboard",
     "enterResult": "Result",
     "printPaperworkPack": "Print papers",
-    "paperworkSectionTitle": "Offline Paperwork Pack",
-    "paperworkSectionDesc": "Print brackets, scorecards, judge sheets, heat sheets, and stage calling lists for your assigned events."
+    "paperworkSectionTitle": "Offline Paperwork Pack"
   },
   "newEventSimple": {
     "title": "New event",
@@ -3785,7 +3755,6 @@
     "title": "Print papers",
     "subtitle": "Everything needed to run the event with pen and paper. Choose a paper, or print everything.",
     "backToEventManager": "Back to event manager",
-    "backToWorkspace": "Back to workspace",
     "backToEvent": "Back to event",
     "printButton": "Print / Save as PDF",
     "refreshButton": "Refresh",
@@ -3794,10 +3763,7 @@
     "offlineTitle": "You are offline",
     "offlineBody": "Connect to the internet once to load the latest paperwork pack for printing. Once loaded on this screen, you can print without internet.",
     "accessDeniedTitle": "Staff access required",
-    "accessDeniedBody": "Only event organizers, site admins, member managers, and assigned scorers or judges can open printable paperwork packs.",
-    "scopeFullFestival": "Full event access",
-    "scopeAssignedActivities": "Assigned activities only",
-    "scopeAssignedHint": "You can print paperwork only for the activities assigned to you.",
+    "accessDeniedBody": "Only site admins can open the papers.",
     "docTypeLabel": "Which paper?",
     "languageLabel": "Print language",
     "langEn": "EN",
@@ -4401,7 +4367,7 @@
     "overLimit": "Over the limit",
     "empty": "Nobody found.",
     "noPairs": "Nobody seems to be on the list twice.",
-    "denied": "Only organizers and member managers can see this list.",
+    "denied": "Only site admins can see this list.",
     "loadFailed": "Could not load the list. It needs internet.",
     "tryAgain": "Try again",
     "error": {
@@ -4410,7 +4376,6 @@
       "failed": "Not saved. Please try again.",
       "person_not_found": "This person is no longer in the event. Open the page again.",
       "both_have_accounts": "Both have their own sign-in, so they cannot be joined here. Remove the extra entries instead.",
-      "card_has_role": "One of them has a staff role. Only an administrator can join them.",
       "in_same_team": "They play together in one team, so they are two people. If not, correct the team first.",
       "play_each_other": "They play against each other in the draw. Correct the draw first.",
       "two_teams_in_group": "They are in two teams of the same group. Remove one entry first.",
@@ -4773,15 +4738,13 @@
       "JOURNALIST": "Write news",
       "TRUSTED_WRITER": "Post news at once",
       "MATCH_STARTER": "Start matches",
-      "STAGE": "Stage list",
-      "JUDGE": "Judge"
+      "STAGE": "Stage list"
     },
     "controlAbout": {
       "JOURNALIST": "An admin reads it before it is posted.",
       "TRUSTED_WRITER": "Their own news waits for nobody.",
       "MATCH_STARTER": "Taps when a match starts. Enters no results.",
-      "STAGE": "The order, and who is on stage now.",
-      "JUDGE": "Gives marks to the performances. Tap the games."
+      "STAGE": "The order, and who is on stage now."
     }
   },
   "channel": {
@@ -4893,7 +4856,7 @@
     "notReady": "The result was changed or removed, so this line does not fit now.",
     "trouble": {
       "offline": "No internet. Please open this page again when it is back.",
-      "denied": "Your account may not send news of this event. The organizer can give you the role “Editor”.",
+      "denied": "Your account may not send news of this event. The organizer can give you the role “Journalist”.",
       "failed": "This could not be loaded. Please try again."
     },
     "refused": {
@@ -5368,7 +5331,8 @@
         "failed": "That did not work. Please try again.",
         "empty": "Please write something first."
       }
-    }
+    },
+    "writeMarks": "Write the marks"
   },
   "eventAdmins": {
     "title": "Event admins",
@@ -5591,18 +5555,15 @@
       },
       "about": {
         "EVENT_ADMIN": "Runs the event on its days: volunteers, start, results and news.",
-        "MEMBER_MANAGER": "Adds people and sees phone numbers and addresses.",
         "ADMIN": "Everything, also these rights and the settings."
       },
       "sure": {
-        "MEMBER_MANAGER": "{name} can then see phone numbers and addresses. Give this right?",
         "ADMIN": "{name} can then do everything you can, also take rights away. Give this right?"
       },
       "allEvents": "In every event",
       "begins": "Begins {time}",
       "firstFor": "Gets the alerts first for:",
       "also": "Also has: {what}",
-      "more": "More roles and limits",
       "problem": {
         "offline": "No internet right now. Nothing was changed.",
         "failed": "That did not work. Please try again.",
@@ -6188,7 +6149,7 @@
       "marks": "Marks from the judges",
       "marksFilled": "All marks are in. The first three are filled in below: look at them, then publish.",
       "marksEqual": "Some have equal marks and share a place below. Keep it so, or change it, then publish.",
-      "marksMissing": "{n, plural, one {Marks are missing for # performer.} other {Marks are missing for # performers.}} The names are filled in when every judge has finished.",
+      "marksMissing": "{n, plural, one {Marks are missing for # performer.} other {Marks are missing for # performers.}} The names are filled in when everybody has marks.",
       "awards": "Awards",
       "write": "Write news",
       "publicWinners": "The page with all winners"
@@ -6215,7 +6176,7 @@
         "finished": "Finished ({count})"
       },
       "stage": "Order and stage",
-      "judge": "Open the judge sheet",
+      "judge": "Write the marks",
       "control": "Open Control",
       "podiumHint": "This group has no matches. You write down who came first, second and third.",
       "podium": "Enter the places",

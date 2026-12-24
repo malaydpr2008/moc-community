@@ -94,9 +94,7 @@ class AccessPersonView(_AccessView):
         body.is_valid(raise_exception=True)
         data = body.validated_data
         try:
-            access.switch(
-                festival, member_id, data["right"], data["on"], data["area"], actor, data["games"]
-            )
+            access.switch(festival, member_id, data["right"], data["on"], data["area"], actor)
             payload: Any = access.one(festival, member_id, actor)
         except EventAdminError as exc:
             return _refused(exc)

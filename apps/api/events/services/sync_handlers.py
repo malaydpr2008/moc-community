@@ -28,9 +28,9 @@ from events.models import (
 )
 from events.permissions import (
     can_edit_match,
+    can_enter_marks,
     can_enter_people,
     can_enter_places,
-    can_judge_module,
     can_keep_stage,
     can_manage_festival,
     can_score_module,
@@ -933,7 +933,7 @@ class JudgeScoreSyncHandler:
             )
             if entry is None:
                 return  # Caught as invalid in create_instance
-            if not can_judge_module(actor, entry.category.module):
+            if not can_enter_marks(actor, entry.category.module):
                 raise ForbiddenSyncError("You are not assigned as a Judge for this module.")
             try:
                 assert_activity_editable(
@@ -948,7 +948,7 @@ class JudgeScoreSyncHandler:
 
         if instance.judge_member_id != actor.id:
             raise ForbiddenSyncError("Judges can only view and edit their own JudgeScore entries.")
-        if not can_judge_module(actor, instance.entry.category.module):
+        if not can_enter_marks(actor, instance.entry.category.module):
             raise ForbiddenSyncError("You are not assigned as a Judge for this module.")
         try:
             assert_activity_editable(
@@ -1093,21 +1093,12 @@ class RegistrationRequestSyncHandler:
         instance: Any | None,
         payload: dict[str, Any],
     ) -> None:
-        from accounts.models import RoleAssignment
         from events.permissions import can_manage_festival
 
         if instance is None:
             raise ForbiddenSyncError("RegistrationRequest cannot be created through staff sync.")
-        is_global_mm = RoleAssignment.objects.filter(
-            member=actor,
-            role=RoleAssignment.Role.MEMBER_MANAGER,
-            scope_festival_id__isnull=True,
-            scope_module_id__isnull=True,
-        ).exists()
-        if not (can_manage_festival(actor, instance.festival_id) or is_global_mm):
-            raise ForbiddenSyncError(
-                "Only Admins, event Organizers, or Member managers can review requests."
-            )
+        if not can_manage_festival(actor, instance.festival_id):
+            raise ForbiddenSyncError("Only site admins can review requests.")
         if str(payload.get("action") or "").strip().lower() != "reject" and is_locked_for(
             actor, instance.festival
         ):

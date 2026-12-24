@@ -23,7 +23,7 @@ import { fetchFestivalEditSuggestions, fetchFestivalIdentityClaims } from "@/lib
 import { fetchVolunteers } from "@/lib/events/volunteer-api";
 import { localDb } from "@/lib/offline/db";
 import { getMeta } from "@/lib/offline/sync-client";
-import { isMemberStaff, manageScope, onlyScoresMatches } from "@/lib/roles";
+import { onlyScoresMatches } from "@/lib/roles";
 
 type Counts = { pending: number; approved: number; rejected: number };
 
@@ -46,7 +46,7 @@ export interface EventDesk {
   volunteers: number | null;
   news: number | null;
   /** `results`: more than the single matches somebody scores. The server decides again by itself. */
-  may: { manage: boolean; review: boolean; own: boolean; control: boolean; results: boolean };
+  may: { manage: boolean; own: boolean; control: boolean; results: boolean };
   setWaitingEntries: (n: number) => void;
   onEditCounts: (c: Counts) => void;
   onClaimCounts: (c: Counts) => void;
@@ -417,7 +417,7 @@ export function EventDeskProvider({ slug, children }: { slug: string; children: 
   }, [isOnline, slug]);
 
   // Only those who check entries get these numbers: nobody else needs to ask for them.
-  const asks = Boolean(session.is_global_admin) || isMemberStaff(session.profile?.roles);
+  const asks = Boolean(session.is_global_admin);
   const loadFestival = useCallback(async () => {
     if (isOnline) {
       const res = await fetchFestivalDetail(slug).catch(() => null);
@@ -457,14 +457,7 @@ export function EventDeskProvider({ slug, children }: { slug: string; children: 
     void loadFestival();
   }, [loadFestival]);
 
-  const mayManage = useMemo(() => {
-    if (session.is_global_admin) return true;
-    const scope = manageScope(session.profile?.roles);
-    return scope.all || (festival ? scope.eventIds.includes(festival.id) : false);
-  }, [session.is_global_admin, session.profile?.roles, festival]);
-  const mayReview =
-    mayManage ||
-    (session.profile?.roles ?? []).some((r) => r.role === "MEMBER_MANAGER" && !r.scope_festival_id && !r.scope_module_id);
+  const mayManage = Boolean(session.is_global_admin);
   const works = useWorksHere(festival?.id);
   const oneMatch = !session.is_global_admin && onlyScoresMatches(session.profile?.roles);
   const control = works && !oneMatch;
@@ -549,7 +542,7 @@ export function EventDeskProvider({ slug, children }: { slug: string; children: 
     unpaired: unpairedCount,
     volunteers,
     news,
-    may: { manage: mayManage, review: mayReview, own: Boolean(session.is_global_admin), control, results: works && !oneMatch },
+    may: { manage: mayManage, own: Boolean(session.is_global_admin), control, results: works && !oneMatch },
     setWaitingEntries: setWaitingCount,
     onEditCounts,
     onClaimCounts,

@@ -104,7 +104,7 @@ def test_a_sure_match_goes_to_the_person_without_staff(fest: Festival) -> None: 
     assert HistoryEntry.objects.get(action="intake.auto_added").changes["known_person"] is True
 
     # Taking it back leaves the person and the earlier entry.
-    org, _ = _client("Olga Org", "ORGANIZER")
+    org, _ = _client("Olga Org", "ADMIN")
     assert org.post(f"/api/v1/requests/{req.pk}/undo/", {}, format="json").status_code == 200
     asha.refresh_from_db()
     assert asha.deleted_at is None and asha.claim_code == _claim(asha)
@@ -118,7 +118,7 @@ def _claim(member: MemberProfile) -> str | None:
 def test_undo_keeps_a_known_person_who_has_no_other_entry(fest: Festival) -> None:  # noqa: F811
     asha = _known()
     _signed(fest, _game(fest, "Alpha")[SOLO])
-    org, _ = _client("Olga Org", "ORGANIZER")
+    org, _ = _client("Olga Org", "ADMIN")
     req = RegistrationRequest.objects.get()
     assert org.post(f"/api/v1/requests/{req.pk}/undo/", {}, format="json").status_code == 200
     asha.refresh_from_db()

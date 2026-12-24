@@ -158,7 +158,7 @@ def test_awards_suggested_chosen_and_published():
     fest, (ravi, _), a, b = _three_matches()
     url = f"/api/v1/festivals/{fest.slug}/awards/"
     org, org_p = _person("org@samaj.test", "Organizer")
-    RoleAssignment.objects.create(member=org_p, role="ORGANIZER", scope_festival_id=fest.id)
+    RoleAssignment.objects.create(member=org_p, role="ADMIN")
 
     page = org.get(url).json()
     assert page["can_edit"] is True

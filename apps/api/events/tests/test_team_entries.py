@@ -122,7 +122,7 @@ def test_rights_entries_closed_and_the_organizer_steps_in():
     assert res.json()["code"] == "entries_closed"
 
     org, org_p = _person("org@samaj.test", "Org")
-    RoleAssignment.objects.create(member=org_p, role="ORGANIZER", scope_festival_id=fest.id)
+    RoleAssignment.objects.create(member=org_p, role="ADMIN")
     res = org.post(_url(group), {"team_id": str(mine.id)}, format="json")
     assert res.status_code == 201
     reg = res.json()["registration_id"]
@@ -179,7 +179,7 @@ def test_a_team_manager_stops_at_the_closing_time_but_an_organizer_does_not(leve
     assert EventRegistration.objects.filter(category=group).count() == 1
 
     org, org_p = _person("org@samaj.test", "Org")
-    RoleAssignment.objects.create(member=org_p, role="ORGANIZER", scope_festival_id=fest.id)
+    RoleAssignment.objects.create(member=org_p, role="ADMIN")
     assert org.put(f"/api/v1/registrations/{reg}/squad/", body, format="json").status_code == 200
     res = org.post(_url(group), {"team_id": str(late.id)}, format="json")
     assert res.status_code == 201
@@ -255,7 +255,7 @@ def test_an_organizer_can_enter_a_team_without_the_answers():
     fest, game, group = _event()
     _with_questions(game)
     org, org_p = _person("org@samaj.test", "Org")
-    RoleAssignment.objects.create(member=org_p, role="ORGANIZER", scope_festival_id=fest.id)
+    RoleAssignment.objects.create(member=org_p, role="ADMIN")
     res = org.post(_url(group), {"team_id": str(team.id)}, format="json")
     assert res.status_code == 201
     entry = EventRegistration.objects.get(category=group)

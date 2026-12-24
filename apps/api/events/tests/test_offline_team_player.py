@@ -43,7 +43,7 @@ def _push(client: Any, *mutations: dict) -> list[dict]:
 
 def _organizer(fest: Any) -> Any:
     client, profile = _person("org-ground@samaj.test", "Org")
-    RoleAssignment.objects.create(member=profile, role="ORGANIZER", scope_festival_id=fest.id)
+    RoleAssignment.objects.create(member=profile, role="ADMIN")
     return client
 
 
@@ -81,7 +81,7 @@ def test_a_player_added_offline_gets_a_card_and_is_in_the_xi_sent_with_it():
 def test_only_organizers_and_the_teams_manager_can_add_offline():
     fest, match, (ravi, _), (sita, _), _, _ = _setup()
     scorer, profile = _person("scorer-ground@samaj.test", "Scorer")
-    RoleAssignment.objects.create(member=profile, role="JUDGE", scope_festival_id=fest.id)
+    RoleAssignment.objects.create(member=profile, role="MATCH_STARTER")
     for client in (scorer, sita):  # A Scorer, and the other team's manager.
         res = _push(client, _add(match, str(uuid.uuid4())))[0]
         assert (res["status"], res["detail"]) == ("REJECTED_FORBIDDEN", "forbidden")

@@ -30,7 +30,7 @@ def _organizer():
     profile, _ = MemberProfile.objects.get_or_create(
         user=user, defaults={"full_name": "Organizer B"}
     )
-    RoleAssignment.objects.create(member=profile, role=RoleAssignment.Role.ORGANIZER)
+    RoleAssignment.objects.create(member=profile, role=RoleAssignment.Role.ADMIN)
     client = APIClient()
     client.force_authenticate(user=user)
     return client, profile

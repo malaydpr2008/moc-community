@@ -101,7 +101,7 @@ export function JudgeRubricSheet({
 
   const setCriterionValue = (key: string, maxScore: number, rawVal: number) => {
     if (!activePerf || isLocked) return;
-    const clamped = Math.min(Math.max(Math.round(rawVal * 2) / 2, 0), maxScore);
+    const clamped = Math.min(Math.max(Math.round(rawVal * 100) / 100, 0), maxScore);
     setErrorMsg(null);
     setLocalDrafts((prev) => ({
       ...prev,
@@ -285,7 +285,7 @@ export function JudgeRubricSheet({
             )}
           </div>
         </div>
-        <p className="mt-2 text-base opacity-80">{t("judgeIsolationNotice")}</p>
+        <p className="mt-2 text-base opacity-80">{t("paperMarks")}</p>
       </div>
 
       {winnersPublished && (
@@ -415,7 +415,7 @@ export function JudgeRubricSheet({
                       key={crit.key}
                       className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5 dark:border-stone-800 dark:bg-stone-950/40"
                     >
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <p className="text-base font-bold text-stone-900 dark:text-stone-100">
                             {crit.label}
@@ -439,7 +439,9 @@ export function JudgeRubricSheet({
                           </button>
                           <input
                             type="number"
-                            step="0.5"
+                            step="0.01"
+                            inputMode="decimal"
+                            aria-label={crit.label}
                             min={0}
                             max={crit.max_score}
                             disabled={isLocked}

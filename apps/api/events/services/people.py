@@ -10,7 +10,7 @@ from uuid import UUID
 from django.db import transaction
 from django.db.models import Q
 
-from accounts.models import MemberProfile, RoleAssignment
+from accounts.models import MemberProfile
 from accounts.services.guests import merge_guest_into_profile
 from accounts.services.name_match import Lookalikes, card_of, surely_same
 from accounts.services.person_numbers import person_number
@@ -258,9 +258,7 @@ def refuse_clashes(keep: MemberProfile, other: MemberProfile) -> None:
 
 
 @transaction.atomic
-def join_people(
-    festival: Festival, *, actor: MemberProfile, a: UUID, b: UUID, actor_is_admin: bool
-) -> MemberProfile:
+def join_people(festival: Festival, *, actor: MemberProfile, a: UUID, b: UUID) -> MemberProfile:
     """Two cards of one person become one. The card with an account stays, else the fuller one."""
     if a == b:
         raise PeopleError("same_card", 400)
@@ -279,9 +277,6 @@ def join_people(
         keep, other = other, keep
     if not other.is_guest_profile or other.user_id is not None:
         raise PeopleError("both_have_accounts")
-    if not actor_is_admin and RoleAssignment.objects.filter(member=other).exists():
-        # Joining moves roles, and only an Admin gives roles.
-        raise PeopleError("card_has_role")
     refuse_clashes(keep, other)
     moved = sorted(str(pk) for pk in _active_entries(other))
     names = [first.full_name, second.full_name]

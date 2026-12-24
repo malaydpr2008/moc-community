@@ -37,7 +37,7 @@ export function FindBox({ focus = false, onDone }: { focus?: boolean; onDone?: (
 
   // The list of people is only asked for when somebody looks for one, and never kept on the phone.
   const load = () => {
-    if (asked.current || !may.review) return;
+    if (asked.current || !may.manage) return;
     asked.current = true;
     void orOffline(fetchPeople(slug)).then((res) => {
       if (!res.ok || !res.data) {
@@ -90,7 +90,7 @@ export function FindBox({ focus = false, onDone }: { focus?: boolean; onDone?: (
         onSubmit={(e) => {
           e.preventDefault();
           if (games[0]?.slug) go(gameHref(slug, games[0].slug));
-          else if (may.review && text.trim()) toPerson(text.trim());
+          else if (may.manage && text.trim()) toPerson(text.trim());
         }}
       >
         <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
@@ -106,8 +106,8 @@ export function FindBox({ focus = false, onDone }: { focus?: boolean; onDone?: (
             setText(e.target.value);
             setOpen(true);
           }}
-          aria-label={t(may.review ? "label" : "gameLabel")}
-          placeholder={t(may.review ? "label" : "gameLabel")}
+          aria-label={t(may.manage ? "label" : "gameLabel")}
+          placeholder={t(may.manage ? "label" : "gameLabel")}
           className={cn(INPUT, "min-h-12 pl-11")}
         />
       </form>
@@ -127,7 +127,7 @@ export function FindBox({ focus = false, onDone }: { focus?: boolean; onDone?: (
           ))}
           {games.length === 0 && found.length === 0 && (
             <p role="status" className="px-3.5 py-3 text-muted-foreground">
-              {t(may.review && people === null ? "looking" : "none")}
+              {t(may.manage && people === null ? "looking" : "none")}
             </p>
           )}
         </div>

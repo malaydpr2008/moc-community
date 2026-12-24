@@ -62,7 +62,7 @@ def env() -> dict[str, Any]:
 
 
 def _boss() -> APIClient:
-    return _person("boss@example.test", "Boss", Role.ORGANIZER)[0]
+    return _person("boss@example.test", "Boss", Role.ADMIN)[0]
 
 
 def _writer(fair: m.Festival, email: str = "writer@example.test") -> APIClient:
@@ -212,7 +212,7 @@ def test_who_may_send(env) -> None:  # noqa: ANN001
             assert client.get(f"{URL}{page}/").status_code in (401, 403)
     assert not m.NewsPost.objects.exists()
     scorer, card = _person("scorer@example.test", "Scorer")
-    assign_role(card, Role.JUDGE, scope_module_id=env["game"].pk)
+    assign_role(card, Role.JOURNALIST)
     assert _send(scorer, env["final"]).status_code == 201
     post = m.NewsPost.objects.get()
     assert _decide(scorer, post, "POST").status_code == 403
@@ -425,11 +425,11 @@ def test_list_can_show_one_kind(env) -> None:  # noqa: ANN001
 
 def test_alert_when_news_waits(env, django_capture_on_commit_callbacks) -> None:  # noqa: ANN001
     fair, final = env["fair"], env["final"]
-    boss, boss_card = _person("boss@example.test", "Boss", Role.ORGANIZER)
-    _, organizer = _person("site@example.test", "Site", Role.ORGANIZER)
+    boss, boss_card = _person("boss@example.test", "Boss", Role.ADMIN)
+    _, organizer = _person("site@example.test", "Site", Role.ADMIN)
     _, other = _person("other@example.test", "Other")
     elsewhere = m.Festival.objects.create(title="Other", slug="other", is_published=True)
-    assign_role(other, Role.ORGANIZER, scope_festival_id=elsewhere.pk)
+    assign_role(other, Role.EVENT_ADMIN, scope_festival_id=elsewhere.pk)
     writer = _writer(fair)
     writer_card = MemberProfile.objects.get(full_name="Writer")
     _phone(fair, boss_card, "hi")

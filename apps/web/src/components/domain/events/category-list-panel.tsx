@@ -1,7 +1,6 @@
 "use client";
 
 import type {
-  AuthSession,
   CategoryDetail,
   EventCategory,
   EventRegistrationPublic,
@@ -57,27 +56,6 @@ const FIRST = 20;
 
 type StaffRegistrationRecord = LocalRegistrationRecord & { notes?: string };
 
-function canManageNotesForSession(
-  session: AuthSession,
-  festivalId: string | undefined,
-): boolean {
-  if (session.is_global_admin) return true;
-  const roles = session.profile?.roles ?? [];
-  return roles.some((r) => {
-    const isGlobal = !r.scope_festival_id && !r.scope_module_id;
-    const isFest = Boolean(
-      festivalId && r.scope_festival_id === festivalId && !r.scope_module_id,
-    );
-    if (r.role === "ADMIN" || r.role === "ORGANIZER") {
-      return isGlobal || isFest;
-    }
-    if (r.role === "MEMBER_MANAGER") {
-      return isGlobal;
-    }
-    return false;
-  });
-}
-
 function hasMixedDoublesSameGenderWarning(data: unknown): boolean {
   if (!data || typeof data !== "object") return false;
   const warnings = (data as { warnings?: unknown }).warnings;
@@ -93,7 +71,6 @@ function hasMixedDoublesSameGenderWarning(data: unknown): boolean {
 /** Spec 022 US2: who is entered in one group, and every way to add, change or take out an entry. */
 export function CategoryListPanel({
   eventSlug,
-  festivalId,
   category,
   people,
   eventStartDate,
@@ -106,7 +83,6 @@ export function CategoryListPanel({
   onChanged,
 }: {
   eventSlug: string;
-  festivalId?: string;
   category: EventCategory;
   people: EntryPerson[];
   eventStartDate: string | null;
@@ -135,9 +111,9 @@ export function CategoryListPanel({
   const saveProblem = useSaveProblem();
   const newGuest = useRef<{ name: string; member: string; entry: string } | null>(null);
   const canManageNotes =
-    showStaffNotes && canManageNotesForSession(session, festivalId);
+    showStaffNotes && Boolean(session.is_global_admin);
   // The same people may enter others (can_enter_people in the API); the rest only read the list.
-  const frozen = listsFrozen || !canManageNotesForSession(session, festivalId);
+  const frozen = listsFrozen || !session.is_global_admin;
 
   const [detail, setDetail] = useState<CategoryDetail | null>(null);
   const [localRegs, setLocalRegs] = useState<StaffRegistrationRecord[]>([]);

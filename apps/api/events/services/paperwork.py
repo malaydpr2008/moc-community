@@ -23,7 +23,7 @@ from events.models import (
     PerformanceEntry,
     TeamMember,
 )
-from events.permissions import _has_full_festival_paperwork_access, get_printable_module_ids
+from events.permissions import can_print_paperwork
 from events.services.paper_schedule import paper_schedule
 from events.services.winners import category_podium
 
@@ -53,11 +53,6 @@ PAPERWORK_DOC_TYPE_CHOICES = [
     ("team_sheets", "Team sheets"),
     ("schedule", "Day schedule"),
     ("winners", "Winners sheet"),
-]
-
-PAPERWORK_SCOPE_CHOICES = [
-    ("FULL_FESTIVAL", "Full Festival"),
-    ("ASSIGNED_ACTIVITIES", "Assigned Activities"),
 ]
 
 MATCH_TEMPLATE_TYPES = frozenset(
@@ -329,54 +324,25 @@ def build_festival_paperwork_pack(
             http_status=400,
         )
 
-    if actor is None:
+    if not can_print_paperwork(actor):
         raise PaperworkError(
             "paperwork_forbidden",
             "You do not have permission to print paperwork for this festival.",
             http_status=403,
         )
 
-    permitted_module_ids = get_printable_module_ids(actor, festival)
-    if not permitted_module_ids:
-        raise PaperworkError(
-            "paperwork_forbidden",
-            "You do not have permission to print paperwork for this festival.",
-            http_status=403,
-        )
-
-    scope = (
-        "FULL_FESTIVAL"
-        if _has_full_festival_paperwork_access(actor, festival.id)
-        else "ASSIGNED_ACTIVITIES"
-    )
-
+    all_module_ids = set(festival.modules.values_list("id", flat=True))
     requested_module_ids = set(module_ids or ())
     if requested_module_ids:
-        festival_module_ids = set(
-            ActivityModule.objects.filter(
-                festival=festival, id__in=requested_module_ids
-            ).values_list("id", flat=True)
-        )
-        missing_modules = requested_module_ids - festival_module_ids
-        if missing_modules:
+        if requested_module_ids - all_module_ids:
             raise PaperworkError(
                 "module_not_found",
                 "One or more requested activities do not belong to this festival.",
                 http_status=404,
             )
-        forbidden_modules = requested_module_ids - permitted_module_ids
-        if forbidden_modules:
-            raise PaperworkError(
-                "paperwork_module_forbidden",
-                (
-                    "You do not have permission to print paperwork for one or more "
-                    "requested activities."
-                ),
-                http_status=403,
-            )
         target_module_ids = requested_module_ids
     else:
-        target_module_ids = permitted_module_ids
+        target_module_ids = all_module_ids
 
     requested_category_ids = set(category_ids or ())
     if requested_category_ids:
@@ -391,18 +357,6 @@ def build_festival_paperwork_pack(
                 "category_not_found",
                 "One or more requested categories do not belong to this festival.",
                 http_status=404,
-            )
-        forbidden_categories = {
-            cid for cid, mid in category_module_map.items() if mid not in permitted_module_ids
-        }
-        if forbidden_categories:
-            raise PaperworkError(
-                "paperwork_module_forbidden",
-                (
-                    "You do not have permission to print paperwork for one or more "
-                    "requested categories."
-                ),
-                http_status=403,
             )
         if requested_module_ids:
             category_module_set = set(category_module_map.values())
@@ -709,9 +663,7 @@ def build_festival_paperwork_pack(
             festival,
             module_ids=target_module_ids,
             category_ids=requested_category_ids,
-            whole_event=scope == "FULL_FESTIVAL"
-            and not requested_module_ids
-            and not requested_category_ids,
+            whole_event=not requested_module_ids and not requested_category_ids,
         )
 
     return {
@@ -726,7 +678,6 @@ def build_festival_paperwork_pack(
             "venue_hi": festival.venue_hi or "",
         },
         "generated_at": datetime.now(UTC),
-        "scope": scope,
         "doc_type": normalized_doc_type,
         "blank_count": blank_count,
         "judge_copies": judge_copies,

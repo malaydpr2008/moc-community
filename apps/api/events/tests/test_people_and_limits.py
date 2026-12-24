@@ -385,27 +385,11 @@ def test_only_organizers_join_and_strangers_see_nothing(event: Festival) -> None
     assert APIClient().get(url).status_code in (401, 403)
     assert member.get(url).status_code == 403
     manager, card = _person("mm33@x.test", "Manager")
-    RoleAssignment.objects.create(member=card, role="MEMBER_MANAGER")
-    assert manager.get(url).status_code == 200
-    assert manager.get(url)["Cache-Control"] == "private, no-store"
+    RoleAssignment.objects.create(member=card, role="EVENT_ADMIN", scope_festival_id=event.pk)
+    assert manager.get(url).status_code == 403
     body = {"a": str(a.pk), "b": str(card.pk), "decision": "SAME"}
     assert manager.post(url, body, format="json").status_code == 403
     assert manager.post(url + "cards/").status_code == 403
-
-
-def test_an_organizer_cannot_move_roles_by_joining(event: Festival) -> None:
-    organizer, me = _person("org33@x.test", "Organizer")
-    RoleAssignment.objects.create(member=me, role="ORGANIZER", scope_festival_id=event.pk)
-    a, b = _card("Asha Devi", phone="+919800000001", village_unit="N"), _card("Asha Devi")
-    RoleAssignment.objects.create(member=b, role="ADMIN")
-    _enter(event, a, "Art 1")
-    _enter(event, b, "Art 2")
-    reply = organizer.post(
-        f"/api/v1/festivals/{event.slug}/people/",
-        {"a": str(a.pk), "b": str(b.pk), "decision": "SAME"},
-        format="json",
-    )
-    assert reply.data["code"] == "card_has_role"
 
 
 def test_typed_only_partners_are_listed_and_get_cards(

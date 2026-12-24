@@ -9,7 +9,6 @@ import { useAuth } from "@/components/domain/auth-provider";
 import { Link } from "@/i18n/routing";
 import { fetchFestivals } from "@/lib/events/api";
 import { pickField } from "@/lib/pick";
-import { manageScope } from "@/lib/roles";
 import { LoadingBox } from "@/components/ui/loading-box";
 
 /** Spec 011 Part D: the events I run; drafts open the helper at their step, others the dashboard. */
@@ -19,20 +18,16 @@ export default function WorkEventsPage() {
   const locale = useLocale();
   const { session, isLoading } = useAuth();
   const [events, setEvents] = useState<FestivalList[] | null>(null);
-  const scope = manageScope(session.profile?.roles);
+  const mine = Boolean(session.is_global_admin);
 
   useEffect(() => {
     if (!session.authenticated) return;
     void fetchFestivals(true).then((res) => {
       if (!res.ok || !res.data) return; // "No events" would be wrong; the grey box says it takes long.
       const all = res.data;
-      setEvents(
-        all.filter((f) => !f.is_casual_bucket && !f.is_practice && (scope.all || scope.eventIds.includes(f.id))),
-      );
+      setEvents(all.filter((f) => !f.is_casual_bucket && !f.is_practice && mine));
     });
-    // scope comes from the session's roles, which the session already covers.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session.authenticated]);
+  }, [session.authenticated, mine]);
 
   if (isLoading || !session.authenticated) return null;
 
@@ -47,7 +42,7 @@ export default function WorkEventsPage() {
           <h1 className="text-2xl font-extrabold tracking-tight">{t("eventsTitle")}</h1>
           <p className="text-sm text-muted-foreground">{t("eventsSubtitle")}</p>
         </div>
-        {scope.all && (
+        {mine && (
           <Link
             href="/work/events/new"
             className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-primary px-5 font-semibold text-primary-foreground"

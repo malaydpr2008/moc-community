@@ -20,6 +20,7 @@ from events.models import (
     PerformanceEntry,
 )
 from events.services.cultural import WINNERS_PUBLISHED_LOCK_MESSAGE
+from events.services.current import today
 from sync_engine.models import SyncConflict
 
 User = get_user_model()
@@ -141,7 +142,9 @@ def test_strict_judge_isolation_aggregation_ties_publish_lock_and_privacy():
     _, p2 = _make_member("perf2@example.com", "Kavya", phone="+919999000002")
     _, p3 = _make_member("perf3@example.com", "Dev", phone="+919999000003")
 
-    fest = Festival.objects.create(title="Samaj Utsav 2026", is_published=True, status="LIVE")
+    fest = Festival.objects.create(
+        title="Samaj Utsav 2026", is_published=True, status="LIVE", start_date=today()
+    )
     mod = ActivityModule.objects.create(
         festival=fest,
         name="Singing",
@@ -159,10 +162,10 @@ def test_strict_judge_isolation_aggregation_ties_publish_lock_and_privacy():
     cat = EventCategory.objects.create(module=mod, name="Solo", entry_type="SOLO", format="MANUAL")
 
     RoleAssignment.objects.create(
-        member=j1_profile, role=RoleAssignment.Role.JUDGE, scope_module_id=mod.id
+        member=j1_profile, role=RoleAssignment.Role.EVENT_ADMIN, scope_festival_id=fest.id
     )
     RoleAssignment.objects.create(
-        member=j2_profile, role=RoleAssignment.Role.JUDGE, scope_module_id=mod.id
+        member=j2_profile, role=RoleAssignment.Role.EVENT_ADMIN, scope_festival_id=fest.id
     )
     RoleAssignment.objects.create(
         member=scorer_profile, role=RoleAssignment.Role.STAGE, scope_festival_id=fest.id
@@ -193,7 +196,7 @@ def test_strict_judge_isolation_aggregation_ties_publish_lock_and_privacy():
     j1_client = _client_for(j1_user)
     bad_step = j1_client.put(
         f"/api/v1/performances/{e1.id}/judge-score/",
-        {"criterion_scores": {"sur": 8.3, "taal": 9}, "is_submitted": True},
+        {"criterion_scores": {"sur": 8.333, "taal": 9}, "is_submitted": True},
         format="json",
     )
     assert bad_step.status_code == 400
@@ -389,7 +392,9 @@ def test_cultural_sync_conflicts_and_guest_profile_merge_continuity():
     guest = create_guest_profile(full_name="Walkin Poet")
     _, claimed_member = _make_member("poet-real@example.com", "Walkin Poet Real")
 
-    fest = Festival.objects.create(title="Poetry Meet", is_published=True, status="LIVE")
+    fest = Festival.objects.create(
+        title="Poetry Meet", is_published=True, status="LIVE", start_date=today()
+    )
     mod = ActivityModule.objects.create(
         festival=fest,
         name="Poetry",
@@ -402,7 +407,7 @@ def test_cultural_sync_conflicts_and_guest_profile_merge_continuity():
         live_status=ActivityModule.LiveStatus.LIVE,
     )
     RoleAssignment.objects.create(
-        member=j_profile, role=RoleAssignment.Role.JUDGE, scope_module_id=mod.id
+        member=j_profile, role=RoleAssignment.Role.EVENT_ADMIN, scope_festival_id=fest.id
     )
     cat = EventCategory.objects.create(module=mod, name="Open", entry_type="SOLO", format="MANUAL")
     reg = EventRegistration.objects.create(category=cat, member=guest)

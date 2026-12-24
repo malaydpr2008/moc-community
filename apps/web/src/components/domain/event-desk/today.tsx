@@ -173,7 +173,7 @@ export function TodayPage() {
   const kinds = (["entries", "edits", "claims", "nominations"] as const).filter((k) => waiting[k] > 0);
   const jobs: Job[] = [
     ...items.filter((i) => i.level === "BLOCK").map(readyJob),
-    ...(may.review && waiting.all > 0
+    ...(may.manage && waiting.all > 0
       ? [
           {
             key: "requests",
@@ -271,7 +271,7 @@ export function TodayPage() {
           <section className="space-y-2.5">
             <h2 className={PART}>{t("quick")}</h2>
             <div className="grid grid-cols-2 gap-2">
-              {may.review && (
+              {may.manage && (
                 <>
                   <Go href={deskHref(slug, "games", { show: "add" })} icon={Plus}>
                     {t("addEntry")}

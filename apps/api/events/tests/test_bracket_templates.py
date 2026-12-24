@@ -28,7 +28,7 @@ def test_crossover_keeps_group_mates_apart():
 
 @pytest.mark.django_db
 def test_only_admins_and_starters_are_only_copyable():
-    org, _ = _person("org@samaj.test", "Org", RoleAssignment.Role.ORGANIZER)
+    org, _ = _person("org@samaj.test", "Org", RoleAssignment.Role.STAGE)
     assert APIClient().get(URL).status_code == 403
     assert org.get(URL).status_code == 403
     admin, _ = _person("admin@samaj.test", "Admin", RoleAssignment.Role.ADMIN)

@@ -20,7 +20,7 @@ Pages used:
 2. **Players added later.** On the team entry, use "Add player" and type the name. A name always becomes a guest card,
    so the player can be picked in the XI and counted in the stats.
 3. **Matches.** Make the draw or the fixtures. Set the overs per side on the game (and on a match if it is shortened).
-4. **Roles.** Give each Scorer the Scorer role for this game. Only Organizers can decide a tied or unfinished knockout.
+4. **Roles.** An admin gives each scorer their match, one at a time. Only Organizers can decide a tied or unfinished knockout.
 5. **Paper.** Print the paper set: fixtures, a team sheet per side, a score sheet per innings, and a few super over
    sheets. For one match only, choose it under "Which match?" on the innings sheets. This is the backup if a phone or
    the server fails.

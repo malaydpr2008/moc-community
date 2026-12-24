@@ -12,7 +12,7 @@ from accounts.services.roles import assign_role
 def test_organizer_creates_guest_and_member_claims_atomically() -> None:
     scorer_user = User.objects.create_user(email="scorer@example.com")
     scorer_profile = ensure_member_profile_for_user(scorer_user, display_name="Court Organizer")
-    assign_role(scorer_profile, RoleAssignment.Role.ORGANIZER)
+    assign_role(scorer_profile, RoleAssignment.Role.ADMIN)
 
     scorer_client = APIClient()
     scorer_client.force_authenticate(user=scorer_user)

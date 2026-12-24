@@ -1,6 +1,5 @@
 "use client";
 
-import type { AuthSession } from "@moc-community/api-client";
 import { CheckCircle2, Clock, Flag, Lock, MapPin, RotateCcw, ShieldAlert, Trophy } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
@@ -15,6 +14,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { leadsEvent } from "@/lib/leads";
 import { sideName } from "@/lib/draw";
 import { toLocalInput } from "@/lib/entries";
 import { fetchFestivalDetail } from "@/lib/events/api";
@@ -31,17 +31,6 @@ import { usesRally } from "@/lib/rally";
 import { CHANGED_MEANWHILE } from "@/lib/seen";
 
 type QuickOutcome = "A" | "B" | "DRAW" | "WALKOVER_A" | "WALKOVER_B" | "SCHEDULED";
-
-function canOverrideNotLive(session: AuthSession, festivalId?: string | null): boolean {
-  if (session.is_global_admin) return true;
-  const roles = session.profile?.roles ?? [];
-  return roles.some(
-    (r) =>
-      r.role === "ADMIN" ||
-      (r.role === "ORGANIZER" &&
-        (!r.scope_festival_id || !festivalId || String(r.scope_festival_id) === String(festivalId))),
-  );
-}
 
 /**
  * Spec 022 US3 / FR-005: offline-first inline Win / Lose / Draw quick-result sheet
@@ -148,7 +137,7 @@ export function QuickResultSheet({
   const sideA = sideName(match.side_a_name, locale);
   const sideB = sideName(match.side_b_name, locale);
   const isAlreadyDecided = match.status === "COMPLETED" || match.status === "WALKOVER";
-  const canOverride = canOverrideNotLive(session, match.festival_id);
+  const canOverride = leadsEvent(session, match.festival_id);
   const nonLive = !isCasual && Boolean(moduleLiveStatus && moduleLiveStatus !== "LIVE");
   const lockedForUser = nonLive && !canOverride;
   const nonLiveMessage =

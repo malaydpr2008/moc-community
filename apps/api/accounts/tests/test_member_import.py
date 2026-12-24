@@ -47,7 +47,7 @@ def test_headers_in_english_or_hindi():
 
 @pytest.mark.django_db
 def test_preview_then_import_then_same_sheet_again():
-    manager, _ = _person("mm@samaj.test", "Manager", RoleAssignment.Role.MEMBER_MANAGER)
+    manager, _ = _person("mm@samaj.test", "Manager", RoleAssignment.Role.ADMIN)
     rows = [["नाम", "Mobile", "Gender", "DOB", "Village"]]
     for i in range(48):
         rows.append([f"सदस्य {i}", f"98765{i:05d}", "पुरुष" if i % 2 else "Female", "15-08-1985", "X"])
@@ -102,7 +102,7 @@ def test_preview_then_import_then_same_sheet_again():
 
 @pytest.mark.django_db
 def test_existing_members_update_or_skip_and_sheet_repeats():
-    manager, _ = _person("mm@samaj.test", "Manager", RoleAssignment.Role.MEMBER_MANAGER)
+    manager, _ = _person("mm@samaj.test", "Manager", RoleAssignment.Role.ADMIN)
     card = MemberProfile.objects.create(
         full_name="Ram", phone="+919876543210", address="Old", is_guest_profile=True
     )
@@ -132,7 +132,7 @@ def test_existing_members_update_or_skip_and_sheet_repeats():
 
 @pytest.mark.django_db
 def test_shared_family_phone_imports_cleanly_and_namesakes_warn():
-    manager, _ = _person("mm@samaj.test", "Manager", RoleAssignment.Role.MEMBER_MANAGER)
+    manager, _ = _person("mm@samaj.test", "Manager", RoleAssignment.Role.ADMIN)
     existing_father = MemberProfile.objects.create(
         full_name="Ramesh Patel",
         father_or_spouse_name="Mohan Patel",
@@ -209,7 +209,7 @@ def test_shared_family_phone_imports_cleanly_and_namesakes_warn():
 def test_shared_family_phone_cap_isolation():
     from events.models import ActivityModule, EventCategory, Festival
 
-    manager, _ = _person("mm-cap@samaj.test", "Manager", RoleAssignment.Role.MEMBER_MANAGER)
+    manager, _ = _person("mm-cap@samaj.test", "Manager", RoleAssignment.Role.ADMIN)
     fest = Festival.objects.create(
         title="Family Meet", slug="family-meet", max_sports_per_person=2, is_published=True
     )
@@ -245,7 +245,7 @@ def test_shared_family_phone_cap_isolation():
 
 @pytest.mark.django_db
 def test_file_problems_and_rights_and_sample():
-    manager, _ = _person("mm@samaj.test", "Manager", RoleAssignment.Role.MEMBER_MANAGER)
+    manager, _ = _person("mm@samaj.test", "Manager", RoleAssignment.Role.ADMIN)
     writer, _ = _person("ed@samaj.test", "Writer", RoleAssignment.Role.JOURNALIST)
     assert _upload(manager, b"hello", name="notes.txt").json()["code"] == "file_type"
     assert _upload(manager, _xlsx([["Phone"], ["9876543210"]])).json()["code"] == "no_name_column"
@@ -264,7 +264,7 @@ def test_file_problems_and_rights_and_sample():
 
 @pytest.mark.django_db
 def test_sensitive_hindi_and_english_headers_are_ignored():
-    manager, _ = _person("mm-sens@samaj.test", "Manager", RoleAssignment.Role.MEMBER_MANAGER)
+    manager, _ = _person("mm-sens@samaj.test", "Manager", RoleAssignment.Role.ADMIN)
     sensitive_headers = [
         "पैन",
         "पैन नंबर",
@@ -334,7 +334,7 @@ def test_same_village_different_father_namesakes_do_not_pool_waiting_caps():
         is False
     )
 
-    manager, _ = _person("mm-ns@samaj.test", "Manager", RoleAssignment.Role.MEMBER_MANAGER)
+    manager, _ = _person("mm-ns@samaj.test", "Manager", RoleAssignment.Role.ADMIN)
     fest = Festival.objects.create(
         title="Namesake Meet", slug="namesake-meet", max_sports_per_person=1, is_published=True
     )
@@ -383,8 +383,8 @@ def test_same_village_different_father_namesakes_do_not_pool_waiting_caps():
 
 
 @pytest.mark.django_db
-def test_scoped_member_manager_cannot_import_entries_into_other_festival():
-    """T077: Festival-A-scoped MEMBER_MANAGER cannot import entries into Festival B."""
+def test_an_event_admin_imports_nobody():
+    """T077: Only site admins bring in a list of people."""
     from rest_framework.test import APIClient
 
     from accounts.models import User
@@ -401,7 +401,7 @@ def test_scoped_member_manager_cannot_import_entries_into_other_festival():
     scoped_p = MemberProfile.objects.create(user=scoped_u, full_name="Scoped MM")
     RoleAssignment.objects.create(
         member=scoped_p,
-        role=RoleAssignment.Role.MEMBER_MANAGER,
+        role=RoleAssignment.Role.EVENT_ADMIN,
         scope_festival_id=fest_a.id,
     )
     scoped_client = APIClient()
@@ -417,14 +417,12 @@ def test_scoped_member_manager_cannot_import_entries_into_other_festival():
         },
         format="multipart",
     )
-    assert scoped_res.status_code == 200, scoped_res.content
-    scoped_data = scoped_res.json()
-    assert scoped_data["counts"]["entries_new"] == 0
-    assert scoped_data["rows"][0]["entries"][0]["status"] == "not_allowed"
+    assert scoped_res.status_code == 403, scoped_res.content
+    assert not MemberProfile.objects.filter(full_name="Scoped Target").exists()
     assert EventRegistration.objects.filter(category__module__festival=fest_b).count() == 0
 
     global_manager, _ = _person(
-        "global-mm-import@samaj.test", "Global MM", RoleAssignment.Role.MEMBER_MANAGER
+        "global-mm-import@samaj.test", "Global MM", RoleAssignment.Role.ADMIN
     )
     global_res = global_manager.post(
         "/api/v1/admin/members/import/",

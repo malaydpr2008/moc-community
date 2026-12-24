@@ -19,7 +19,6 @@ import { orOffline, plainError } from "@/lib/connection";
 import { fetchFestivals } from "@/lib/events/api";
 import { localDb } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
-import { isMemberStaff } from "@/lib/roles";
 import { enqueueMemberMutation, generateUuidV4, saveAnswer } from "@/lib/offline/sync-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -232,7 +231,7 @@ export default function WorkMembersPage() {
     await loadData();
   };
 
-  const memberStaff = isMemberStaff(session.profile?.roles);
+  const memberStaff = Boolean(session.is_global_admin);
 
   const handleMergeGuest = async (guestId: string) => {
     const targetMemberId = mergeTargets[guestId];

@@ -16,6 +16,8 @@ from accounts.tests.test_member_register import _person
 from core.models import HistoryEntry
 from events import models as m
 from events.services import clean_up
+from events.services.current import today
+from events.tests.control_client import make_admin
 from sync_engine.services import build_pull_delta
 
 pytestmark = pytest.mark.django_db
@@ -95,11 +97,11 @@ def test_a_wrong_name_or_an_old_list_deletes_nothing(admin) -> None:  # noqa: AN
 
 
 def test_only_admins_may_look_or_delete() -> None:
-    event, _ = _event("trial")
+    event, _ = _event("trial", start_date=today())
     urls = ("/api/v1/festivals/trial/delete/", "/api/v1/admin/fresh-start/?keep=trial")
-    organizer, _ = _person("org@example.test", "Organizer", Role.ORGANIZER)
+    helper, _ = make_admin(event)
     plain, _ = _person("plain@example.test", "Plain")
-    for client in (organizer, plain):
+    for client in (helper, plain):
         for url in urls:
             assert client.get(url).status_code == 403
             body = {"keep": "trial", "confirm": event.title, "seen": "x"}
@@ -120,7 +122,7 @@ def busy_site(admin) -> dict[str, Any]:  # noqa: ANN001
     main, group = _event("main", entries_close_at=None)
     other, other_group = _event("other")
     m.EventInfo.objects.create(festival=main)
-    _, helper = _person("helper@example.test", "Helper", Role.MEMBER_MANAGER)
+    _, helper = _person("helper@example.test", "Helper", Role.ADMIN)
     _, visitor = _person("visitor@example.test", "Visitor")
     GuardianLink.objects.create(guardian=visitor, child=_guest("Child"))
     guest = _guest("Guest")
@@ -172,7 +174,7 @@ def test_a_fresh_start_never_deletes_who_signed_up_even_when_asked(
 ) -> None:
     _, scorer = _person("scorer@example.test", "Scorer")
     RoleAssignment.objects.create(
-        member=scorer, role=Role.JUDGE, scope_module_id=busy_site["main"].modules.get().pk
+        member=scorer, role=Role.ADMIN, scope_module_id=busy_site["main"].modules.get().pk
     )
     before = set(User.objects.values_list("email", flat=True))
     # An old page may still send the choice that existed before ADR 0018.

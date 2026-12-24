@@ -160,7 +160,7 @@ def seed_festival() -> dict[str, Any]:
     assign_role(other_org, RoleAssignment.Role.ORGANIZER, scope_festival_id=other_fest.id)
     assign_role(admin, RoleAssignment.Role.ADMIN)
     assign_role(mm, RoleAssignment.Role.MEMBER_MANAGER)
-    assign_role(scorer, RoleAssignment.Role.SCORER, scope_festival_id=fest.id)
+    assign_role(scorer, RoleAssignment.Role.JUDGE, scope_festival_id=fest.id)
 
     mod_badminton = ActivityModule.objects.create(
         festival=fest,
@@ -171,7 +171,7 @@ def seed_festival() -> dict[str, Any]:
     )
     assign_role(
         mod_scorer,
-        RoleAssignment.Role.SCORER,
+        RoleAssignment.Role.JUDGE,
         scope_festival_id=fest.id,
         scope_module_id=mod_badminton.id,
     )
@@ -336,16 +336,16 @@ def test_participant_sheet_privacy_rbac_and_filters(seed_festival: dict[str, Any
     assert c_res.data["is_staff_view"] is False
     _assert_keys_absent(c_res.data["rows"], FORBIDDEN_PUBLIC_ROW_KEYS)
 
-    # Module-scoped scorer: no PII festival-wide, staff view ONLY when filtered to own module
+    # Judges: no PII, neither for the event nor for their own game
     ms_client = APIClient()
     ms_client.force_authenticate(user=seed_festival["mod_scorer_user"])
-    assert ms_client.get(url).data["is_staff_view"] is False
-    ms_mod_res = ms_client.get(url, {"module": "badminton"})
-    assert ms_mod_res.data["is_staff_view"] is True
-    assert "staff_fields" in ms_mod_res.data["rows"][0]
+    for query in ({}, {"module": "badminton"}):
+        ms_res = ms_client.get(url, query)
+        assert ms_res.data["is_staff_view"] is False
+        _assert_keys_absent(ms_res.data["rows"], FORBIDDEN_PUBLIC_ROW_KEYS)
 
-    # Authorized festival organizer, global admin, member manager, festival scorer see 17 fields
-    for key in ("org_user", "admin_user", "mm_user", "scorer_user"):
+    # Authorized festival organizer, global admin and member manager see 17 fields
+    for key in ("org_user", "admin_user", "mm_user"):
         sc = APIClient()
         sc.force_authenticate(user=seed_festival[key])
         s_res = sc.get(url)

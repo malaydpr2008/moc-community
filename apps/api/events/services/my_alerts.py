@@ -36,7 +36,7 @@ KINDS = [
     ("PLAY_NEXT", "My own match begins soon"),
     ("WATCH_NOW", "A match I wait for is live"),
     ("NEEDS", "Things in Control that need me"),
-    ("SCORERS", "People who want to score"),
+    ("SCORERS", "People who want to score, for each match they asked for"),
     ("IN_TEAM", "I am in the team of volunteers"),
     ("CONTROLS", "I may do more now"),
     ("NEWS_POSTED", "My news is on the site"),
@@ -65,9 +65,7 @@ def alerts_for(member: MemberProfile, *, needs: int = 0) -> dict[str, Any]:
             items.append(_line("NEEDS", "", festival, _control(festival), count=needs))
         if can_decide_volunteers(member, festival.pk):
             waits = True
-            if asking := scoring_jobs.waiting_people(festival)["waiting"]:
-                url = f"{_control(festival)}#scorers"
-                items.append(_line("SCORERS", "", festival, url, count=asking))
+            items += _wants_to_score(festival)
         answers, open_offer = _answers(member, festival)
         # Whoever has a match to score knows that they are in the team for scoring.
         items += [a for a in answers if not (jobs and a["words"] == [Task.SCORER])]
@@ -112,9 +110,13 @@ def _match_line(
     url: str,
     *,
     mine: bool = False,
+    count: int = 0,
+    new: str = "",
 ) -> dict[str, Any]:
-    # Announced for another time is something new to say.
-    again = f":{item['soon_at']:%H%M}" if kind == "STARTS_SOON" else ""
+    # Announced for another time is something new to say. So is a new request (`new`), also when
+    # somebody else asked for this match before and left it.
+    again = f":{item['soon_at']:%H%M}" if kind == "STARTS_SOON" else new and f":{new}"
+    round_too = kind in ("STARTS_SOON", "SCORERS")
     return _line(
         kind,
         f"{item['id']}{again}",
@@ -122,14 +124,15 @@ def _match_line(
         url,
         at=item["soon_at"] or item["planned_at"],
         mine=mine,
+        count=count,
         game=place["module_name"],
         game_hi=place["module_name_hi"],
-        text=_and(item["group_name"], item["round_label"]) if kind == "STARTS_SOON" else "",
+        text=_and(item["group_name"], item["round_label"]) if round_too else "",
         text_hi=_and(
             item["group_name_hi"] or item["group_name"],
             item["round_label_hi"] or item["round_label"],
         )
-        if kind == "STARTS_SOON"
+        if round_too
         else "",
         place=place["name"],
         place_hi=place["name_hi"],
@@ -177,6 +180,32 @@ def _to_score(member: MemberProfile) -> list[dict[str, Any]]:
             kind = "SCORE_NOW" if live else "SCORE_SOON" if item["ready_at"] else "SCORE_NEXT"
             out.append(_match_line(kind, festival, place, item, url))
     return _sorted(out, "SCORE_NOW", "SCORE_SOON")
+
+
+def _wants_to_score(festival: Festival) -> list[dict[str, Any]]:
+    """For the admins: one line for each match somebody asked for, so that they read which one it is
+    and answer with one tap. Who it is stands behind that tap. The rest is one number."""
+    wanted = scoring_jobs.asked(festival)
+    lines = _sorted(
+        [
+            _match_line(
+                "SCORERS",
+                festival,
+                place,
+                item,
+                scoring_jobs.scorer_page(festival, item["id"]),
+                count=len(wanted[item["id"]]),
+                new=f"{max(r.asked_at for r in wanted[item['id']]).timestamp():.0f}",
+            )
+            for place, item in _open_items(festival, set(wanted))
+        ]
+    )
+    shown = {i["item_id"] for i in lines}
+    more = sum(len(rows) for key, rows in wanted.items() if key not in shown)
+    if more := more + scoring_jobs.waiting_people(festival)["no_match"]:
+        url = scoring_jobs.admin_page(festival)
+        lines.append(_line("SCORERS", "", festival, url, count=more))
+    return lines
 
 
 def _needs_scorer(member: MemberProfile) -> list[dict[str, Any]]:

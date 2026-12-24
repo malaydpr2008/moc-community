@@ -100,6 +100,7 @@ class ControlItemSerializer(serializers.Serializer):
     scorer = ControlScorerSerializer(allow_null=True, help_text="Only shown to the admins.")
     asked = serializers.IntegerField(help_text="Volunteers who want to score it; for the admins.")
     may_count = serializers.BooleanField(help_text="This person may count its points live.")
+    may_finish = serializers.BooleanField(help_text="This person may enter its result.")
     last = ControlLastStepSerializer(
         allow_null=True, help_text="Who moved the match last; only for the admins."
     )

@@ -71,7 +71,7 @@ Sync runs automatically whenever:
 ### `POST /api/v1/sync/push`
 Accepts a batch of outbox mutations (up to 50 per request) in chronological order.
 - **Idempotency:** Checks `SyncMutationLog` for `mutation_id`. Already-applied mutations return `status: "ALREADY_APPLIED"` without re-running.
-- **Permission Check:** Verifies the authenticated user has permission to mutate `entity_type` / `entity_id` (e.g., assigned Scorer for that module, or Member editing their own profile). Unauthorized mutations return `status: "REJECTED_FORBIDDEN"` so the client surfaces a clear notice rather than retrying forever.
+- **Permission Check:** Verifies the authenticated user has permission to mutate `entity_type` / `entity_id` (e.g., the scorer of that match, or Member editing their own profile). Unauthorized mutations return `status: "REJECTED_FORBIDDEN"` so the client surfaces a clear notice rather than retrying forever.
 - **Conflict Resolution (Field-Level Last-Write-Wins + Conflict Log):**
   - If `base_version == server.version` (normal case): apply all fields, increment `server.version`.
   - If `base_version < server.version` (concurrent offline edit by another user):

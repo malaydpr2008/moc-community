@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import type { MatchScorecard } from "@moc-community/api-client";
 
-import { StaffMatchButton } from "@/components/domain/control/staff-bar";
+import { MatchScorerButton, StaffMatchButton } from "@/components/domain/control/staff-bar";
 import { ShareButton } from "@/components/domain/ShareButton";
 import { MatchAlertButton } from "@/components/domain/live/match-bell";
 import { MatchLivePanel } from "@/components/domain/events/match-live-panel";
@@ -139,7 +139,10 @@ export default async function MatchScorecardPage({ params }: { params: Params })
         {potm && <p className="text-base">{tp("potm", { name: potm })}</p>}
         {m.status === "SCHEDULED" && <MatchAlertButton slug={slug} matchId={m.id} />}
         <ShareButton title={title} text={[line, data.festival_title].filter(Boolean).join(" · ")} path={`/events/${slug}/matches/${m.id}`} />
-        <StaffMatchButton slug={slug} matchId={m.id} status={m.status ?? ""} />
+        <StaffMatchButton slug={slug} matchId={m.id} status={m.status ?? ""} festivalId={m.festival_id} />
+        {(m.side_a_registration_id || m.side_b_registration_id) && (
+          <MatchScorerButton slug={slug} matchId={m.id} status={m.status ?? ""} festivalId={m.festival_id} />
+        )}
       </header>
 
       {keepPolling(m.status, false) && (

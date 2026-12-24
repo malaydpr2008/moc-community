@@ -115,7 +115,7 @@ def _can_export_festival_brackets(profile: MemberProfile | None, festival: Festi
     return (
         RoleAssignment.objects.filter(
             member=profile,
-            role__in=[RoleAssignment.Role.MEMBER_MANAGER, RoleAssignment.Role.SCORER],
+            role=RoleAssignment.Role.MEMBER_MANAGER,
             scope_module_id__isnull=True,
         )
         .filter(Q(scope_festival_id__isnull=True) | Q(scope_festival_id=festival.id))

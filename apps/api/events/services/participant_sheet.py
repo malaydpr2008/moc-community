@@ -179,34 +179,18 @@ def _is_category_locked_for_sheet(category: EventCategory) -> bool:
     return Draw.objects.filter(category=category, state=Draw.State.LOCKED).exists()
 
 
-def _is_staff_viewer(
-    actor: MemberProfile | None,
-    festival: Festival,
-    scoped_module: ActivityModule | None = None,
-) -> bool:
-    """True for staff authorized to inspect the 17-column sheet without leaking across modules."""
+def _is_staff_viewer(actor: MemberProfile | None, festival: Festival) -> bool:
+    """True for staff authorized to inspect the 17-column sheet."""
     if actor is None:
         return False
     if can_manage_festival(actor, festival.id):
         return True
-    q = Q(
+    return RoleAssignment.objects.filter(
         member=actor,
-        role__in=(RoleAssignment.Role.MEMBER_MANAGER, RoleAssignment.Role.SCORER),
+        role=RoleAssignment.Role.MEMBER_MANAGER,
         scope_festival_id__isnull=True,
         scope_module_id__isnull=True,
-    ) | Q(
-        member=actor,
-        role=RoleAssignment.Role.SCORER,
-        scope_festival_id=festival.id,
-        scope_module_id__isnull=True,
-    )
-    if scoped_module is not None:
-        q |= Q(
-            member=actor,
-            role=RoleAssignment.Role.SCORER,
-            scope_module_id=scoped_module.id,
-        )
-    return RoleAssignment.objects.filter(q).exists()
+    ).exists()
 
 
 def project_custom_intake_responses(
@@ -413,7 +397,7 @@ def build_festival_participant_sheet(
     cat_filter_invalid = bool(category_id and str(category_id).strip() and parsed_cat_id is None)
 
     can_direct_edit = is_global_admin(actor)
-    is_staff_view = _is_staff_viewer(actor, festival, scoped_module=scoped_module)
+    is_staff_view = _is_staff_viewer(actor, festival)
     locked_cat_ids = locked_category_ids_for_sheet(festival)
 
     allowed_statuses: tuple[str, ...] = ACTIVE_STATUSES

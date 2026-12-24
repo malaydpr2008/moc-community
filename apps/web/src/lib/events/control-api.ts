@@ -13,6 +13,7 @@ import {
   type MatchPlayer,
   type MatchScorers,
   type MyScoring,
+  type OpenScoring,
 } from "@moc-community/api-client";
 
 const event = (slug: string) => `/api/v1/festivals/${encodeURIComponent(slug)}`;
@@ -75,6 +76,9 @@ export const giveMatch = (slug: string, itemId: string, body: GiveMatch) =>
 export const takeMatchBack = (slug: string, itemId: string, memberId: string) =>
   apiFetch<null>(`${event(slug)}/scoring/${itemId}/take-back/`, send("POST", { member_id: memberId }));
 
+/** For the admins, beside the schedule: who scores each open match, and how many want to. */
+export const fetchOpenScoring = (slug: string) => apiFetch<OpenScoring>(`${event(slug)}/scoring/open/`, fresh);
+
 /** For a volunteer: my matches, and those without a scorer. */
 export const fetchMyScoring = (slug: string) => apiFetch<MyScoring>(`${event(slug)}/scoring/`, fresh);
 
@@ -87,4 +91,6 @@ export const giveUpMatch = (slug: string, itemId: string) =>
 /** The match behind a scanned code. Visitors may read it, members may ask for it. */
 export const fetchByCode = (itemId: string) => apiFetch<MatchByCode>(`/api/v1/scoring/${itemId}/`, fresh);
 
-export const askByCode = (itemId: string) => apiFetch<MatchByCode>(`/api/v1/scoring/${itemId}/`, send("POST"));
+/** `instead`: this match, and not the one I asked for before. */
+export const askByCode = (itemId: string, instead = false) =>
+  apiFetch<MatchByCode>(`/api/v1/scoring/${itemId}/`, send("POST", { instead }));

@@ -112,10 +112,32 @@ def test_admins_read_numbers_and_no_names(event, games, boss) -> None:  # noqa: 
     res = boss[0].get(URL)
     rows = {i["kind"]: i for i in res.json()["items"]}
     assert rows["SCORERS"]["count"] == 1
-    assert rows["SCORERS"]["url"] == "/work/events/fair/control#scorers"
+    assert rows["SCORERS"]["url"] == "/events/fair/schedule?scorer=asked"
     assert "Newcomer" not in res.content.decode()
     waiting, _ = _person("x@example.test", "X")
     assert "SCORERS" not in lines(waiting)
+
+
+def test_admins_read_which_match_somebody_wants_to_score(event, games, boss) -> None:  # noqa: ANN001
+    one, two = games["one"], games["two"]
+    for name, match in (("Asha", one), ("Bina", one), ("Chetan", two)):
+        phone, _ = volunteer(event, name)
+        phone.post(f"/api/v1/scoring/{match.pk}/", {}, format="json")
+    m.VolunteerRequest.objects.create(
+        festival=event,
+        member=_person("n@example.test", "Newcomer")[1],
+        tasks=["SCORER"],
+        asked_at=timezone.now(),
+    )
+    forget(event.pk)
+    res = boss[0].get(URL)
+    rows = {i["item_id"]: i for i in res.json()["items"] if i["kind"] == "SCORERS"}
+    assert {k: r["count"] for k, r in rows.items()} == {str(one.pk): 2, str(two.pk): 1, None: 1}
+    line = rows[str(one.pk)]
+    assert (line["side_a"], line["side_b"]) == (one.side_a_name, one.side_b_name)
+    assert line["game"] and line["url"].endswith(f"/control#scorer/{one.pk}")
+    for name in ("Asha", "Bina", "Chetan", "Newcomer"):
+        assert name not in res.content.decode()
 
 
 def test_answers_are_news_for_three_days(event, boss) -> None:  # noqa: ANN001

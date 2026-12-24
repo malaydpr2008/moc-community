@@ -122,7 +122,7 @@ def test_group_link_only_for_approved_adults(event, boss) -> None:  # noqa: ANN0
         people[name] = (client, profile)
         if name not in ("member", "scorer"):
             _offer(client, "HELP")
-    assign_role(people["scorer"][1], Role.SCORER)
+    assign_role(people["scorer"][1], Role.ORGANIZER)
     ids = {r.member.full_name: r.pk for r in m.VolunteerRequest.objects.select_related("member")}
     yes = [ids[n] for n in ("approved", "unknown", "removed", "child")]
     _decide(boss[0], "APPROVE", *yes)

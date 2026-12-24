@@ -206,8 +206,9 @@ def test_a_tied_knockout_needs_a_winner_and_only_an_organizer_decides_it() -> No
     scorer, profile = _person("scorer-031@samaj.test", "Scorer")
     RoleAssignment.objects.create(
         member=profile,
-        role=RoleAssignment.Role.SCORER,
+        role=RoleAssignment.Role.MATCH_SCORER,
         scope_festival_id=match.category.module.festival_id,
+        scope_item_id=match.pk,
     )
     assert _patch(scorer, match, _tie(), status="COMPLETED").status_code == 400
 
@@ -223,9 +224,9 @@ def test_a_tied_knockout_needs_a_winner_and_only_an_organizer_decides_it() -> No
     assert saved.score_payload["decided_by"] == "BOWL_OUT"
     assert "bowl-out" in saved.score_payload["result_text"]
 
-    # The Scorer may keep saving as long as the decision stays as it is.
+    # The result ended the job of the scorer (ADR 0021).
     kept = {**decided, "result_text": ""}
-    assert _patch(scorer, match, kept, status="COMPLETED").status_code == 200
+    assert _patch(scorer, match, kept, status="COMPLETED").status_code == 403
 
 
 @pytest.mark.django_db

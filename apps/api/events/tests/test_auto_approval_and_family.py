@@ -140,7 +140,7 @@ def test_a_childs_card_is_never_joined_to_the_parent(fest: Festival) -> None:  #
 def test_a_card_with_a_staff_role_waits(fest: Festival) -> None:  # noqa: F811
     client, me = _parent()
     card = _card(fest, "Asha Rao")
-    RoleAssignment.objects.create(member=card, role=RoleAssignment.Role.SCORER)
+    RoleAssignment.objects.create(member=card, role=RoleAssignment.Role.ORGANIZER)
     assert _ask(client, fest, card).json()["status"] == "PENDING"
     assert not RoleAssignment.objects.filter(member=me).exists()
 

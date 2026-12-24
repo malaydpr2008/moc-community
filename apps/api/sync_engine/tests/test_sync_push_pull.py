@@ -14,7 +14,7 @@ from accounts.services.roles import assign_role
 def test_sync_push_idempotency_rbac_and_offline_guest() -> None:
     scorer_user = User.objects.create_user(email="scorer@example.com")
     scorer_profile = ensure_member_profile_for_user(scorer_user, display_name="Scorer")
-    assign_role(scorer_profile, RoleAssignment.Role.SCORER)
+    assign_role(scorer_profile, RoleAssignment.Role.ORGANIZER)
 
     other_user = User.objects.create_user(email="other@example.com")
     other_profile = ensure_member_profile_for_user(other_user, display_name="Other Member")
@@ -58,7 +58,7 @@ def test_sync_push_idempotency_rbac_and_offline_guest() -> None:
             {
                 "mutation_id": mut_forbidden_id,
                 "entity_type": "MemberProfile",
-                "entity_id": str(other_profile.id),
+                "entity_id": str(scorer_profile.id),
                 "operation": "UPSERT",
                 "base_version": 1,
                 "payload": {"work_occupation": "Hacked"},
@@ -67,12 +67,21 @@ def test_sync_push_idempotency_rbac_and_offline_guest() -> None:
         ]
     }
 
+    forbidden = batch["mutations"].pop()
+    # Whoever scores one match edits no card but their own, and makes none (ADR 0021).
+    RoleAssignment.objects.create(member=other_profile, role=RoleAssignment.Role.MATCH_SCORER)
+    other = APIClient()
+    other.force_authenticate(user=other_user)
+    own_guest = {**batch["mutations"][1], "mutation_id": str(uuid.uuid4())}
+    refused = other.post("/api/v1/sync/push/", {"mutations": [forbidden, own_guest]}, format="json")
+    assert [r["status"] for r in refused.json()["results"]] == ["REJECTED_FORBIDDEN"] * 2
+    assert other.get("/api/v1/sync/pull/").json()["guests"] == []
+
     res = client.post("/api/v1/sync/push/", batch, format="json")
     assert res.status_code == 200
     results = {r["mutation_id"]: r for r in res.json()["results"]}
     assert results[mut_self_id]["status"] == "APPLIED"
     assert results[mut_guest_id]["status"] == "APPLIED"
-    assert results[mut_forbidden_id]["status"] == "REJECTED_FORBIDDEN"
 
     # Verify offline guest preserved client-generated MOC-7722 code
     guest = MemberProfile.objects.get(pk=guest_uuid)

@@ -16,7 +16,7 @@ from django.db import models, transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from accounts.models import MemberProfile
+from accounts.models import MemberProfile, RoleAssignment
 from accounts.role_time import acting_time
 from core.history import record
 from events.models import (
@@ -127,6 +127,8 @@ TIMES = (Kind.SHIFT, Kind.BREAK, Kind.GO_ON)
 # After the last evening only results can still be put right.
 # What the scorer of one match may do with it (spec 055).
 OF_ONE_MATCH = (Kind.START, Kind.RESULT, Kind.NOT_HERE, Kind.BACK, Kind.CALL_BOTH, Kind.PODIUM)
+# Whoever only starts matches does none of these (ADR 0021).
+RESULTS = (Kind.RESULT, Kind.PODIUM)
 CORRECTIONS = (Kind.RESULT, Kind.REOPEN, Kind.NOT_HERE, Kind.PODIUM, Kind.PUBLISH)
 
 
@@ -1000,6 +1002,30 @@ def _find(model: type[models.Model], pk: Any, *related: str) -> Any:
         return None
 
 
+def gives_result(action: ControlAction) -> bool:
+    """It says who won. "Not here" gives the match to the other side, unless both are missing."""
+    if action.kind == Kind.NOT_HERE:
+        return action.match_id is not None and (action.data or {}).get("side") != "BOTH"
+    return action.kind in RESULTS
+
+
+def _job(actor: MemberProfile, action: ControlAction) -> UUID | None:
+    """The match or race a tap is about. A race starts with its game, so the tap names the game."""
+    if action.kind == Kind.START and action.module_id:
+        return (
+            RoleAssignment.objects.filter(
+                member=actor,
+                role=RoleAssignment.Role.MATCH_SCORER,
+                scope_item_id__in=EventCategory.objects.filter(
+                    module_id=action.module_id, format=EventCategory.Format.DIRECT_PODIUM
+                ).values("pk"),
+            )
+            .values_list("scope_item_id", flat=True)
+            .first()
+        )
+    return action.match_id or action.category_id
+
+
 class ControlActionSyncHandler:
     entity_type = "ControlAction"
 
@@ -1071,8 +1097,9 @@ class ControlActionSyncHandler:
         if module is None:
             raise ForbiddenSyncError("forbidden")
         stage = action.performance is not None and can_keep_stage(actor, module)
-        if not (phase or stage or can_start_module(actor, module)):
-            item = action.match_id or action.category_id
+        starts = not gives_result(action) and can_start_module(actor, module)
+        if not (phase or stage or starts):
+            item = _job(actor, action)
             if action.kind not in OF_ONE_MATCH or not scores_item(actor, item):
                 # They may still have this match, and only not this right. Nobody else has it then.
                 had = not scores_item(actor, item) and scoring_jobs.had(actor, item)

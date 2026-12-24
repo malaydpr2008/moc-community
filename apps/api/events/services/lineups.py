@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from accounts.models import MemberProfile
+from accounts.models import MemberProfile, RoleAssignment
 from core.history import record
 from events.models import Match, MatchLineup, TeamMember
 from events.permissions import can_edit_match
@@ -221,8 +221,8 @@ class MatchLineupSyncHandler:
 
 
 def visible_lineups(actor: MemberProfile, festival_ids: list[Any], staff: bool) -> Any:
-    """Lineups for the pull: Scorers and above see all; others once the match has started,
-    and team managers their own sides."""
+    """Lineups for the pull: Organizers see all; others once the match has started, whoever scores
+    a match also before that, and team managers their own sides."""
     from django.db.models import Q
 
     from events.services.teams import managed_team_ids
@@ -231,8 +231,12 @@ def visible_lineups(actor: MemberProfile, festival_ids: list[Any], staff: bool) 
     if staff:
         return qs
     mine = managed_team_ids(actor)
+    to_score = RoleAssignment.objects.filter(
+        member=actor, role=RoleAssignment.Role.MATCH_SCORER
+    ).values("scope_item_id")
     return qs.filter(
         ~Q(match__status=Match.Status.SCHEDULED)
+        | Q(match_id__in=to_score)
         | Q(side="A", match__side_a_registration__team__lasting_team_id__in=mine)
         | Q(side="B", match__side_b_registration__team__lasting_team_id__in=mine)
     )

@@ -1104,7 +1104,7 @@ def test_privacy_notes_sync_pull_and_rbac():
     scorer_client, _ = _user_client(
         "pn-scorer@samaj.test",
         "Scorer",
-        RoleAssignment.Role.SCORER,
+        RoleAssignment.Role.JUDGE,
         scope_festival_id=fest.id,
     )
     member_client, _ = _user_client("pn-mem@samaj.test", "Member", RoleAssignment.Role.MEMBER)

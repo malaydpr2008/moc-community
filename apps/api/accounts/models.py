@@ -246,7 +246,6 @@ class RoleAssignment(models.Model):
     class Role(models.TextChoices):
         ADMIN = "ADMIN", "Admin"
         ORGANIZER = "ORGANIZER", "Organizer"
-        SCORER = "SCORER", "Scorer"
         JUDGE = "JUDGE", "Judge"
         # Spec 019: posts live notices on any event (later also news, spec 013).
         EDITOR = "EDITOR", "Editor"

@@ -154,7 +154,7 @@ def dashboard(festival: Festival) -> dict[str, Any]:
     ).count()
     staff = RoleAssignment.objects.filter(
         scope_festival_id=festival.pk,
-        role__in=[RoleAssignment.Role.SCORER, RoleAssignment.Role.JUDGE],
+        role=RoleAssignment.Role.JUDGE,
     ).count()
 
     groups = []

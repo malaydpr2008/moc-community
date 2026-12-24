@@ -9,18 +9,26 @@ from accounts.services.roles import assign_role
 
 
 @pytest.mark.django_db
-def test_scorer_creates_guest_and_member_claims_atomically() -> None:
+def test_organizer_creates_guest_and_member_claims_atomically() -> None:
     scorer_user = User.objects.create_user(email="scorer@example.com")
-    scorer_profile = ensure_member_profile_for_user(scorer_user, display_name="Court Scorer")
-    assign_role(scorer_profile, RoleAssignment.Role.SCORER)
+    scorer_profile = ensure_member_profile_for_user(scorer_user, display_name="Court Organizer")
+    assign_role(scorer_profile, RoleAssignment.Role.ORGANIZER)
 
     scorer_client = APIClient()
     scorer_client.force_authenticate(user=scorer_user)
 
-    # Scorer cannot view Admin member PII list
-    assert scorer_client.get("/api/v1/admin/members/").status_code == 403
+    # Somebody who scores one match reads and makes no cards (ADR 0021).
+    match_user = User.objects.create_user(email="match@example.com")
+    match_profile = ensure_member_profile_for_user(match_user, display_name="Match Scorer")
+    RoleAssignment.objects.create(member=match_profile, role=RoleAssignment.Role.MATCH_SCORER)
+    match_client = APIClient()
+    match_client.force_authenticate(user=match_user)
+    assert match_client.get("/api/v1/admin/members/").status_code == 403
+    assert match_client.get("/api/v1/guests/").status_code == 403
+    walk_in = {"full_name": "Rohan Junior", "age_group": "UNDER_12", "gender": "MALE"}
+    assert match_client.post("/api/v1/guests/", walk_in, format="json").status_code == 403
 
-    # Scorer creates walk-in Guest profile
+    # An organizer creates walk-in Guest profile
     res_create = scorer_client.post(
         "/api/v1/guests/",
         {"full_name": "Rohan Junior", "age_group": "UNDER_12", "gender": "MALE"},

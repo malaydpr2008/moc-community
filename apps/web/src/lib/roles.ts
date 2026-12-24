@@ -1,8 +1,8 @@
 /** Which events a member may run, from their role list (spec 019 Part D). Pure helpers. */
 
-export type RoleLike = { role: string; scope_festival_id?: string | null; scope_module_id?: string | null };
+export type RoleLike = { role: string; scope_festival_id?: string | null; scope_module_id?: string | null; scope_item_id?: string | null };
 
-export const EVENT_SCOPED_ROLES = ["ORGANIZER", "SCORER", "JUDGE", "EDITOR"] as const;
+export const EVENT_SCOPED_ROLES = ["ORGANIZER", "JUDGE", "EDITOR"] as const;
 
 const MANAGERS = new Set(["ADMIN", "ORGANIZER"]);
 
@@ -13,7 +13,7 @@ export function manageScope(roles: readonly RoleLike[] | null | undefined): { al
   return { all: false, eventIds: Array.from(new Set(list.map((r) => r.scope_festival_id as string))) };
 }
 
-const RUNS_GAMES = new Set(["EVENT_ADMIN", "MATCH_STARTER", "MATCH_SCORER", "SCORER", "STAGE"]);
+const RUNS_GAMES = new Set(["EVENT_ADMIN", "MATCH_STARTER", "MATCH_SCORER", "STAGE"]);
 
 /**
  * Whether this person has work in Control of this event (spec 046). Only for showing the way there:
@@ -41,12 +41,32 @@ export function onlyScoresMatches(roles: readonly RoleLike[] | null | undefined)
   return work.length > 0 && work.every((r) => r.role === "MATCH_SCORER");
 }
 
+/** Whether an admin gave this person this one match or race (ADR 0021). */
+export function scoresThis(roles: readonly RoleLike[] | null | undefined, itemId: string): boolean {
+  return (roles ?? []).some((r) => r.role === "MATCH_SCORER" && r.scope_item_id === itemId);
+}
+
+/**
+ * The words on the staff button of one match, or nothing. Whoever only starts matches is not offered
+ * a result, and the scorer of one match gets no button at the others.
+ */
+export function matchButton(
+  roles: readonly RoleLike[] | null | undefined,
+  leads: boolean,
+  matchId: string,
+  status: string,
+): "startOrResult" | "result" | "start" | null {
+  if (status !== "SCHEDULED" && status !== "IN_PROGRESS") return null;
+  if (leads || scoresThis(roles, matchId)) return status === "IN_PROGRESS" ? "result" : "startOrResult";
+  return status === "SCHEDULED" && (roles ?? []).some((r) => r.role === "MATCH_STARTER") ? "start" : null;
+}
+
 /**
  * Whether this person may say "Starts soon". The scorer of one match starts, scores and finishes it,
  * and the server refuses more. `leads`: an organizer or event admin of this event.
  */
 export function mayAnnounce(roles: readonly RoleLike[] | null | undefined, leads: boolean): boolean {
-  return leads || (roles ?? []).some((r) => r.role === "SCORER" || r.role === "MATCH_STARTER");
+  return leads || (roles ?? []).some((r) => r.role === "MATCH_STARTER");
 }
 
 export function canBeLimitedToEvent(role: string): boolean {

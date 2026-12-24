@@ -1,14 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { ControlItem, ControlPlace, MatchToScore } from "@moc-community/api-client";
+import type { MatchToScore } from "@moc-community/api-client";
 
-import { askedFor, canHaveScorer, findToScore, forScorers, giveAnswer, hasNextHere, withoutScorer } from "./scoring.ts";
+import { askedFor, fitsScorer, giveAnswer, scoringOfAdmin, scoringOfVolunteer } from "./scoring.ts";
 
 const ravi = { id: "r", name: "Ravi", name_hi: "" };
-const item = (id: string, more: Partial<ControlItem> = {}) =>
-  ({ id, kind: "MATCH", sides_known: true, scorer: null, asked: 0, ...more }) as ControlItem;
-const place = (...items: ControlItem[]) => ({ key: "c1", items }) as unknown as ControlPlace;
 
 test("the second admin is told who has the match, never only an error", () => {
   const body = { code: "already_given", holder: ravi, given_by: null, given_at: "2027-01-02T04:00:00Z", next_item: "m2" };
@@ -23,7 +20,10 @@ test("the second admin is told who has the match, never only an error", () => {
 });
 
 test("other answers have a way on too", () => {
-  assert.deepEqual(giveAnswer(409, { code: "busy_then" }), { kind: "sure", why: "busy_then" });
+  assert.deepEqual(giveAnswer(409, { code: "plays_then" }), { kind: "sure", why: "plays_then" });
+  assert.deepEqual(giveAnswer(409, { code: "request_gone" }), { kind: "left" });
+  // One match at a time: there is no "all the same", only the way to the other match.
+  assert.deepEqual(giveAnswer(409, { code: "scores_other", other_id: "m1", other: null }), { kind: "busy", otherId: "m1", other: null });
   assert.deepEqual(giveAnswer(409, { code: "already_done" }), { kind: "gone" });
   assert.deepEqual(giveAnswer(0, null), { kind: "problem", code: "offline" });
   assert.deepEqual(giveAnswer(403, { code: "forbidden" }), { kind: "problem", code: "denied" });
@@ -31,31 +31,32 @@ test("other answers have a way on too", () => {
   assert.deepEqual(giveAnswer(409, { code: "changed" }), { kind: "problem", code: "failed" });
 });
 
-test("only matches and races with known sides need a scorer", () => {
-  assert.equal(canHaveScorer(item("a", { sides_known: false })), false);
-  assert.equal(canHaveScorer(item("a", { kind: "PERFORMANCE" })), false);
-  assert.equal(canHaveScorer(item("a", { kind: "RACE" })), true);
-  const places = [place(item("a", { scorer: ravi }), item("b")), place(item("c", { sides_known: false }))];
-  assert.equal(withoutScorer(places), 1);
-  assert.equal(askedFor(places), 0);
-  assert.equal(askedFor([place(item("a", { asked: 2 }), item("b", { asked: 1, scorer: ravi }), item("c"))]), 1);
-  assert.deepEqual(forScorers(places, "all").map((p) => p.items.length), [2]);
+test("the filters of the schedule show what an admin has to answer", () => {
+  const news = scoringOfAdmin({
+    items: [
+      { id: "has", scorer: ravi, asked: 0 },
+      { id: "wanted", scorer: null, asked: 2 },
+      { id: "free", scorer: null, asked: 0 },
+      { id: "late", scorer: ravi, asked: 1 },
+    ],
+    no_match: 3,
+  });
+  const fit = (by: "" | "asked" | "free") => ["has", "wanted", "free", "late", "over"].filter((id) => fitsScorer(news, id, by));
+  assert.deepEqual(fit("asked"), ["wanted"]);
+  assert.deepEqual(fit("free"), ["wanted", "free"]);
+  assert.equal(fit("").length, 5);
+  assert.equal(askedFor(news), 1);
+  assert.equal(news.noMatch, 3);
+  // Before the server has answered, or for visitors, the filter hides nothing.
+  assert.equal(fitsScorer(null, "over", "free"), true);
+  assert.equal(askedFor(null), 0);
 });
 
-test("the next matches here are offered only when there is a free one", () => {
-  assert.equal(hasNextHere(place(item("a"), item("b")), "a"), true);
-  assert.equal(hasNextHere(place(item("a"), item("b", { scorer: ravi })), "a"), false);
-  assert.equal(hasNextHere(place(item("a"), item("b")), "b"), false);
-});
-
-test("a volunteer finds a match by a name, a game or a place", () => {
-  const match = (id: string, more: Partial<MatchToScore>) =>
-    ({ id, game: "Net game", game_hi: "नेट खेल", place: "Court 1", place_hi: "", side_a: "Asha", side_b: "Ravi", ...more }) as MatchToScore;
-  const all = [match("a", {}), match("b", { side_b: "Sita", place: "Court 2" })];
-  const ids = (text: string) => findToScore(all, text).map((m) => m.id);
-  assert.deepEqual(ids("  "), ["a", "b"]);
-  assert.deepEqual(ids("sita"), ["b"]);
-  assert.deepEqual(ids("COURT 1 asha"), ["a"]);
-  assert.deepEqual(ids("नेट"), ["a", "b"]);
-  assert.deepEqual(ids("nobody"), []);
+test("a volunteer sees what is free and what they asked for, without names", () => {
+  const match = (id: string, asked_by_me: boolean, asked_by_others: boolean) => ({ id, asked_by_me, asked_by_others }) as MatchToScore;
+  const news = scoringOfVolunteer({ practice: false, approved: true, may_ask: false, mine: [], free: [match("a", true, true), match("b", false, false)], somebody_else: false });
+  assert.deepEqual(news.items.get("a"), { scorer: null, asked: 2, mine: true });
+  assert.equal(news.mayAsk, false);
+  assert.equal(fitsScorer(news, "b", "free"), true);
+  assert.equal(fitsScorer(news, "taken", "free"), false);
 });

@@ -393,7 +393,7 @@ def test_nobody_calls_players_before_the_event_or_without_the_right() -> None:
     matches = make_knockout(make_game(event))
     client, _ = make_admin(event)
     helper, person = _person("scorer@example.test", "Scorer")
-    assign_role(person, Role.SCORER, scope_festival_id=event.pk)
+    assign_role(person, Role.JUDGE, scope_festival_id=event.pk)
     body = {
         "match_id": str(matches["one"].pk),
         "member_id": str(matches["one"].side_a_registration.member_id),

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { findRows, fromQuery, inSections, matchRows, NO_FILTER, toQuery, whatHelps, type RowSource } from "./find-match.ts";
+import type { ScoringNews } from "./scoring.ts";
 import type { ProjectedScheduleTrack } from "./schedule";
 
 const D1 = "2027-01-02";
@@ -122,7 +123,7 @@ test("an empty list says which filter to take away", () => {
 });
 
 test("the address keeps the filters and forgets what it does not know", () => {
-  const by = { text: "आशा r", state: "live" as const, day: D1, game: "game-one", group: "men", mine: true };
+  const by = { text: "आशा r", state: "live" as const, day: D1, game: "game-one", group: "men", mine: true, scorer: "free" as const };
   assert.deepEqual(fromQuery(toQuery(by)), by);
   assert.equal(toQuery(NO_FILTER), "");
   assert.deepEqual(fromQuery("?show=soon"), NO_FILTER);
@@ -151,4 +152,20 @@ test("a result entered before its planned time shows when it was entered, and a 
   const list = matchRows(more, [], { locale: "en", dayOf: (iso) => iso.slice(0, 10), dateOfDay: () => D1, entries });
   assert.equal(list.find((r) => r.id === "early")?.time, at("05:00"));
   assert.ok(!list.some((r) => r.id === "empty"));
+});
+
+test("the filter of the scorers finds matches and planned races, and stands in the address", () => {
+  const open = { scorer: null, asked: 1, mine: false };
+  const free = { ...open, asked: 0 };
+  const news: ScoringNews = { items: new Map<string, { scorer: { id: string; name: string; name_hi: string } | null; asked: number; mine: boolean }>([["next", open], ["kids", free], ["live", { ...open, scorer: { id: "r", name: "Ravi", name_hi: "" } }]]), noMatch: 0, mayAsk: false };
+  const with_ = (scorer: "asked" | "free") => findRows(rows, { ...NO_FILTER, scorer }, NONE, news).map((r) => r.itemId).sort();
+  assert.deepEqual(with_("asked"), ["next"]);
+  assert.deepEqual(with_("free"), ["kids", "next"]);
+  // A race of the plan is a row of its own, but its scorer belongs to the group.
+  const planned = matchRows(source, [track("t9", 1, "Track", [block("run", { category_id: "kids" })], "ru")], { locale: "en", dayOf: (iso) => iso.slice(0, 10), dateOfDay: () => D1, entries });
+  assert.equal(planned.find((r) => r.id === "run")?.itemId, "kids");
+  assert.equal(toQuery({ ...NO_FILTER, scorer: "asked" }), "?scorer=asked");
+  assert.equal(fromQuery("?scorer=asked").scorer, "asked");
+  assert.equal(fromQuery("?scorer=x").scorer, "");
+  assert.deepEqual(whatHelps(rows, { ...NO_FILTER, scorer: "asked", game: "game-two" }, NONE, news).map((x) => x.filter), ["scorer", "game"]);
 });

@@ -16,7 +16,6 @@ from accounts.role_time import acting_at
 from accounts.serializers import (
     AdminMemberProfileSerializer,
     DirectoryMemberSerializer,
-    ScorerGuestSerializer,
     SelfMemberProfileSerializer,
 )
 from accounts.services.roles import member_has_any_role, member_is_member_staff
@@ -418,12 +417,11 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
     from events.permissions import is_global_admin_or_organizer
 
     is_global_admin_org = is_global_admin_or_organizer(actor)
-    is_scorer_or_above = member_has_any_role(
+    runs_an_event = member_has_any_role(
         actor,
         {
             RoleAssignment.Role.ADMIN,
             RoleAssignment.Role.ORGANIZER,
-            RoleAssignment.Role.SCORER,
         },
     )
 
@@ -446,13 +444,6 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
         guests_records = AdminMemberProfileSerializer(
             g_qs.prefetch_related("role_assignments"), many=True
         ).data
-    elif is_scorer_or_above:
-        g_qs = MemberProfile.objects.filter(
-            is_guest_profile=True, user__isnull=True, deleted_at__isnull=True
-        )
-        if since_dt is not None:
-            g_qs = g_qs.filter(updated_at__gte=since_dt)
-        guests_records = ScorerGuestSerializer(g_qs, many=True).data
 
     open_conflicts_count = (
         SyncConflict.objects.filter(resolution_status=SyncConflict.ResolutionStatus.OPEN).count()
@@ -570,7 +561,7 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
             entry__category__module__festival_id__in=visible_fest_ids,
         ).select_related("entry")
 
-    lineup_qs = visible_lineups(actor, visible_fest_ids, is_scorer_or_above)
+    lineup_qs = visible_lineups(actor, visible_fest_ids, runs_an_event)
 
     # Spec 023: pull RegistrationRequest only for global Admins/Organizers,
     # unscoped Member managers, or Organizers scoped to those specific festivals.
@@ -618,44 +609,38 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
 
     # Spec 030 (C1 privacy gate): podium_heats (with staff notes) and unpublished
     # category_podiums are emitted strictly for modules where caller satisfies can_score_module.
-    is_global_scorer = RoleAssignment.objects.filter(
-        member=actor,
-        role=RoleAssignment.Role.SCORER,
-        scope_festival_id__isnull=True,
-        scope_module_id__isnull=True,
-    ).exists()
     staff_scorable_fest_ids = set(
         RoleAssignment.objects.filter(
             member=actor,
             role__in=[
                 RoleAssignment.Role.ADMIN,
                 RoleAssignment.Role.ORGANIZER,
-                RoleAssignment.Role.SCORER,
             ],
             scope_festival_id__isnull=False,
             scope_module_id__isnull=True,
         ).values_list("scope_festival_id", flat=True)
     )
-    staff_scorable_mod_ids = set(
-        RoleAssignment.objects.filter(
-            member=actor,
-            role=RoleAssignment.Role.SCORER,
-            scope_module_id__isnull=False,
-        ).values_list("scope_module_id", flat=True)
-    )
-    if is_global_admin_org or is_global_scorer:
+    if is_global_admin_org:
         scorable_mod_ids = set(mod_qs.values_list("id", flat=True))
     else:
         scorable_mod_ids = set(
-            mod_qs.filter(
-                Q(festival_id__in=staff_scorable_fest_ids) | Q(id__in=staff_scorable_mod_ids)
-            ).values_list("id", flat=True)
+            mod_qs.filter(festival_id__in=staff_scorable_fest_ids).values_list("id", flat=True)
         )
+    # A race that is this person's job (ADR 0021): its heats, and its places before they are posted.
+    own_race_ids = set(
+        RoleAssignment.objects.filter(
+            member=actor, role=RoleAssignment.Role.MATCH_SCORER
+        ).values_list("scope_item_id", flat=True)
+    )
 
-    podium_heat_qs = DirectPodiumHeat.objects.filter(category__module_id__in=scorable_mod_ids)
+    podium_heat_qs = DirectPodiumHeat.objects.filter(
+        Q(category__module_id__in=scorable_mod_ids) | Q(category_id__in=own_race_ids)
+    )
     category_podium_qs = (
         EventCategory.objects.filter(module__festival_id__in=visible_fest_ids)
-        .filter(Q(winners_published=True) | Q(module_id__in=scorable_mod_ids))
+        .filter(
+            Q(winners_published=True) | Q(module_id__in=scorable_mod_ids) | Q(pk__in=own_race_ids)
+        )
         .prefetch_related(
             "manual_podium__registration__member", "manual_podium__registration__team"
         )
@@ -709,18 +694,13 @@ def build_pull_delta(actor: MemberProfile, since_raw: str | None) -> dict[str, A
         scope_festival_id__isnull=True,
         scope_module_id__isnull=True,
     ).exists()
-    notes_all_visible = is_global_admin_org or is_member_manager or is_global_scorer
+    notes_all_visible = is_global_admin_org or is_member_manager
     staff_notes_fest_ids = staff_scorable_fest_ids
-    staff_notes_mod_ids = staff_scorable_mod_ids
     reg_list = list(reg_qs)
     reg_payload = EventRegistrationPublicSerializer(reg_list, many=True).data
     serialized_registrations = [
         {**item, "notes": reg.notes}
-        if (
-            notes_all_visible
-            or reg.category.module.festival_id in staff_notes_fest_ids
-            or reg.category.module_id in staff_notes_mod_ids
-        )
+        if notes_all_visible or reg.category.module.festival_id in staff_notes_fest_ids
         else dict(item)
         for item, reg in zip(reg_payload, reg_list, strict=True)
     ]

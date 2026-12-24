@@ -1,6 +1,6 @@
 "use client";
 
-import type { MatchByCode } from "@moc-community/api-client";
+import type { MatchByCode, WhichMatch } from "@moc-community/api-client";
 import { Check, Pencil } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
@@ -68,11 +68,14 @@ export function MatchCodePage({ itemId }: { itemId: string }) {
 
   const load = React.useCallback(async () => read(await orOffline(fetchByCode(itemId))), [itemId, read]);
 
-  const ask = React.useCallback(async () => {
-    setBusy(true);
-    read(await orOffline(askByCode(itemId)));
-    setBusy(false);
-  }, [itemId, read]);
+  const ask = React.useCallback(
+    async (instead = false) => {
+      setBusy(true);
+      read(await orOffline(askByCode(itemId, instead)));
+      setBusy(false);
+    },
+    [itemId, read],
+  );
 
   React.useEffect(() => {
     if (isLoading) return;
@@ -124,11 +127,12 @@ export function MatchCodePage({ itemId }: { itemId: string }) {
     setBusy(false);
   };
 
-  const what = data
-    ? data.side_a || data.side_b
-      ? tv("scoring.versus", { a: sideName(data.side_a, locale), b: sideName(data.side_b, locale) })
-      : pickField(locale, data, "game")
-    : "";
+  const nameOf = (m: MatchByCode | WhichMatch) =>
+    m.side_a || m.side_b
+      ? tv("scoring.versus", { a: sideName(m.side_a, locale), b: sideName(m.side_b, locale) })
+      : pickField(locale, m, "game");
+  const what = data ? nameOf(data) : "";
+  const other = data?.other ?? null;
 
   return (
     <div className="mx-auto max-w-xl space-y-5">
@@ -186,7 +190,43 @@ export function MatchCodePage({ itemId }: { itemId: string }) {
           </section>
         )}
 
-        {state === "FREE" && profile && problem !== "declined" && (
+        {/* One match at a time: change the request, or finish the match first. */}
+        {state === "FREE" && profile && other && problem !== "declined" && (
+          <section className="space-y-3 rounded-[14px] border-2 border-foreground bg-card p-4">
+            <h2 className="font-heading text-xl font-bold leading-7">{t(other.scores ? "youScore" : "youAsked")}</h2>
+            {other.item && (
+              <p className="break-words rounded-lg bg-secondary p-3">
+                <strong className="block text-[17px] leading-6">{nameOf(other.item)}</strong>
+                <span className="text-muted-foreground">
+                  {[
+                    pickField(locale, other.item, "game"),
+                    pickField(locale, other.item, "group"),
+                    other.item.planned_at ? timeInWords(locale, other.item.planned_at) : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </p>
+            )}
+            <p>{t(other.scores ? "finishFirst" : "oneAtATime")}</p>
+            {other.scores ? (
+              <Link href={`/score/${other.id}`} className={cn(BUTTON, MAIN, "w-full")}>
+                {tv("scoring.open")}
+              </Link>
+            ) : (
+              <>
+                <button type="button" disabled={busy} onClick={() => void ask(true)} className={cn(BUTTON, MAIN, "w-full")}>
+                  {t("instead")}
+                </button>
+                <Link href={`/score/${other.id}`} className={cn(BUTTON, LINE, "w-full")}>
+                  {t("keepOther")}
+                </Link>
+              </>
+            )}
+          </section>
+        )}
+
+        {state === "FREE" && profile && !other && problem !== "declined" && (
           <section className="space-y-3">
             <button type="button" disabled={busy} onClick={want} className={cn(BUTTON, MAIN, "min-h-15 w-full text-lg")}>
               <Pencil className="h-5 w-5 shrink-0" aria-hidden="true" />

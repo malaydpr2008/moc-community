@@ -30,7 +30,7 @@ Role = RoleAssignment.Role
 # A volunteer's task is one of these roles, always with an end. Only judges still get one:
 # scoring goes match by match (scoring_jobs.py), all else is a control (volunteer_controls.py). The
 # others are listed until their half day is over.
-TASK_ROLES = (Role.SCORER, Role.JUDGE, Role.JOURNALIST, Role.MATCH_STARTER)
+TASK_ROLES = (Role.JUDGE, Role.JOURNALIST, Role.MATCH_STARTER)
 GIVEN = (Role.JUDGE,)
 
 TEXTS = {

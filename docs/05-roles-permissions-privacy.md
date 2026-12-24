@@ -8,9 +8,9 @@ Roles are stored in `RoleAssignment` (never set Django `is_staff`/`is_superuser`
 |---|---|---|
 | **Public Visitor** | Unauthenticated | View published festivals, schedules, brackets, points tables, leaderboards, and winners at `community.malayonlineclasses.in`. Cannot view private member data or edit anything. |
 | **Member** | Authenticated | Manage own profile & privacy toggle, register self/team for open categories, view own match/event history, log casual matches in the Casual bucket, browse opt-in Community Directory. |
-| **Scorer** | Per Festival or Game Module | All Member rights + create/update matches, enter game scores, check in participants, and create Guest/Offline member profiles for walk-ins (works offline). |
+| **Scorer of one match** | One match or race | Start it, score it and enter its result (works offline). An admin gives it, and it ends with the result ([0021](adr/0021-scoring-is-a-right-for-one-match.md)). No entries, walk-ins or private details. |
 | **Judge** | Per Cultural Module | All Member rights + view performance order and submit/edit their own `JudgeScore` rubric sheets (works offline). Cannot edit other judges' scores. |
-| **Organizer / Admin** | Per Festival or Global | Create/publish festivals, add/configure game & cultural modules, generate Knockout/Round-Robin brackets, assign Scorers & Judges, manage all member/guest profiles, review `SyncConflict` logs, publish final cultural rankings. |
+| **Organizer / Admin** | Per Festival or Global | Create/publish festivals, add/configure game & cultural modules, generate Knockout/Round-Robin brackets, give matches to scorers, assign Judges, manage all member/guest profiles, review `SyncConflict` logs, publish final cultural rankings. |
 
 ---
 
@@ -60,7 +60,7 @@ Reuses the exact `django-allauth` authentication flow from `malay-online-classes
 ## 4. Guest / Offline Member Profiles & Claim Flow
 
 To support kids, elders, and walk-in participants who do not have a phone or account:
-1. An Organizer or Scorer taps **Add Guest Participant** (works offline), entering at minimum **Full Name** plus optional **Phone**, **Age Group**, and **Gender**.
+1. An Organizer taps **Add Guest Participant** (works offline), entering at minimum **Full Name** plus optional **Phone**, **Age Group**, and **Gender**.
 2. A `MemberProfile` is created with `is_guest_profile = true` and a short unique `claim_code` (e.g., `MOC-4829`).
 3. The guest can immediately be registered in Carrom, Chess, Cricket, Singing, etc., and appears on brackets and leaderboards.
 4. **Claiming later:** If that person (or their parent) signs up later:

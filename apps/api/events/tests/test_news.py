@@ -212,7 +212,7 @@ def test_who_may_send(env) -> None:  # noqa: ANN001
             assert client.get(f"{URL}{page}/").status_code in (401, 403)
     assert not m.NewsPost.objects.exists()
     scorer, card = _person("scorer@example.test", "Scorer")
-    assign_role(card, Role.SCORER, scope_module_id=env["game"].pk)
+    assign_role(card, Role.JUDGE, scope_module_id=env["game"].pk)
     assert _send(scorer, env["final"]).status_code == 201
     post = m.NewsPost.objects.get()
     assert _decide(scorer, post, "POST").status_code == 403

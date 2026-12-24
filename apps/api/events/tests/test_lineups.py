@@ -84,7 +84,7 @@ def test_rights_only_own_side_and_scorers():
     res = _push(sita, {"match_id": str(match.id), "side": "B", "players": ids_a[:2]})
     assert res["status"] == "REJECTED_INVALID"
     scorer, scorer_p = _person("scorer@samaj.test", "Scorer")
-    RoleAssignment.objects.create(member=scorer_p, role="SCORER", scope_festival_id=fest.id)
+    RoleAssignment.objects.create(member=scorer_p, role="ORGANIZER", scope_festival_id=fest.id)
     res = _push(scorer, {"match_id": str(match.id), "side": "B", "players": ids_b[:11]})
     assert res["status"] == "APPLIED"
     # Once the match is over the manager can't change it; the Scorer still can.
@@ -100,7 +100,7 @@ def test_offline_edits_from_two_phones_land_on_one_row_exactly():
     """SC-003: an XI picked offline syncs exactly; two phones that both started it share one row."""
     fest, match, (ravi, _), _, ids_a, _ = _setup()
     scorer, scorer_p = _person("scorer@samaj.test", "Scorer")
-    RoleAssignment.objects.create(member=scorer_p, role="SCORER", scope_festival_id=fest.id)
+    RoleAssignment.objects.create(member=scorer_p, role="ORGANIZER", scope_festival_id=fest.id)
     order = list(reversed(ids_a[:11]))
     first = _push(
         ravi,

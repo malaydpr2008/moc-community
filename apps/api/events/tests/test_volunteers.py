@@ -109,7 +109,7 @@ def test_offer_change_and_take_back(event) -> None:  # noqa: ANN001
 def test_only_organizers_see_and_decide(event, boss) -> None:  # noqa: ANN001
     asha, _ = _person("a@example.test", "Asha")
     _offer(asha, "SCORER")
-    scorer, _ = _person("s@example.test", "Scorer", Role.SCORER)
+    scorer, _ = _person("s@example.test", "Scorer", Role.JUDGE)
     other_event = m.Festival.objects.create(title="Other", slug="other")
     elsewhere, person = _person("e@example.test", "Elsewhere")
     assign_role(person, Role.ORGANIZER, scope_festival_id=other_event.pk)
@@ -297,7 +297,7 @@ def test_alerts(event, boss, django_capture_on_commit_callbacks) -> None:  # noq
         with run():
             _offer(asha, "SCORER")
         # Who only wants to score is found on the page of the scorers.
-        scorers = "/work/events/fair/control#scorers"
+        scorers = "/events/fair/schedule?scorer=asked"
         assert _sent(sender) == [("Boss", "Asha wants to help", scorers)]
         with run():  # Two more within 15 minutes: no alert each.
             _offer(ravi, "HELP")

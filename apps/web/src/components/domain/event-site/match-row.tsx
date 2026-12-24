@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronRight, Pencil } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
@@ -8,9 +9,17 @@ import { Link } from "@/i18n/routing";
 import { timeInWords } from "@/lib/events/event-home";
 import type { MatchRow } from "@/lib/events/find-match";
 import { dayLabel } from "@/lib/live";
+import { cn } from "@/lib/utils";
 
 /** "21-15" must not break between its two numbers. */
 const together = (score: string) => score.replace(/(\d)\s?[-–]\s?(\d)/g, "$1\u2060–\u2060$2");
+
+/** What an admin or a volunteer can do about its scorer (spec 058). */
+export interface RowJob {
+  href: string;
+  text: string;
+  strong: boolean;
+}
 
 /** One match, race or performance of the schedule: when, who, what, where and how it ended (spec 057). */
 export const Row = React.memo(function Row({
@@ -18,12 +27,15 @@ export const Row = React.memo(function Row({
   slug,
   today,
   alerts,
+  href: jobHref,
+  text: jobText,
+  strong,
 }: {
   row: MatchRow;
   slug: string;
   today: string;
   alerts: ReturnType<typeof useMatchAlerts>;
-}) {
+} & Partial<RowJob>) {
   const t = useTranslations("findMatch");
   const locale = useLocale();
   const upcoming = row.state === "upcoming";
@@ -62,7 +74,7 @@ export const Row = React.memo(function Row({
   );
   const shape = "group grid min-h-12 min-w-0 flex-1 grid-cols-[5.25rem_minmax(0,1fr)] gap-2.5 rounded-md lg:grid-cols-[8rem_minmax(0,1fr)] lg:gap-5";
   return (
-    <li className="flex items-start gap-2 border-t border-border py-3">
+    <li className="flex flex-wrap items-start gap-2 border-t border-border py-3">
       {href ? (
         <Link href={href} className={`${shape} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}>
           {body}
@@ -75,6 +87,20 @@ export const Row = React.memo(function Row({
       )}
       {upcoming && row.kind === "match" && !nobody && (
         <MatchBell alerts={alerts} id={row.id} name={[...names, ...what].join(", ")} />
+      )}
+      {jobHref && (
+        <Link
+          href={jobHref}
+          aria-label={`${jobText}: ${[...title, ...what].join(", ")}`}
+          className={cn(
+            "flex min-h-12 w-full items-center gap-2 rounded-lg px-3 font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            strong ? "bg-amber-100 text-amber-950 dark:bg-amber-950/60 dark:text-amber-100" : "bg-secondary",
+          )}
+        >
+          <Pencil className="h-5 w-5 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 flex-1 break-words">{jobText}</span>
+          <ChevronRight className="h-5 w-5 shrink-0" aria-hidden="true" />
+        </Link>
       )}
     </li>
   );

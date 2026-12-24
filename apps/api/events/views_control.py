@@ -171,6 +171,8 @@ def _with_scorers(
                     "last": match_steps.last_of(steps.get(UUID(i["id"]), [])),
                     "may_count": i["kind"] == "MATCH"
                     and (p["module_id"] in counts or i["id"] in jobs),
+                    # A volunteer who starts matches enters no results (ADR 0021).
+                    "may_finish": i["kind"] not in ("MATCH", "RACE") or leads or i["id"] in jobs,
                 }
                 for i in p["items"]
             ],

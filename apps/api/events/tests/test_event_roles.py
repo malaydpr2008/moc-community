@@ -24,7 +24,7 @@ def test_editor_and_event_organizer_edit_info_but_not_other_events():
     editor_user, _ = _member("editor@samaj.test", "Editor", RoleAssignment.Role.EDITOR)
     org_user, org = _member("org@samaj.test", "Event Organizer")
     assign_role(org, RoleAssignment.Role.ORGANIZER, scope_festival_id=one.id)
-    scorer_user, _ = _member("scorer@samaj.test", "Scorer", RoleAssignment.Role.SCORER)
+    scorer_user, _ = _member("scorer@samaj.test", "Scorer", RoleAssignment.Role.JUDGE)
 
     url = f"/api/v1/festivals/{one.slug}/info/"
     assert _client(editor_user).get(url).data["can_edit"] is True
@@ -60,7 +60,7 @@ def test_admin_limits_roles_to_one_event():
     assert assign("EDITOR", str(one.id)).status_code == 201  # sends news only (spec 013)
     assert assign("ADMIN", str(one.id)).status_code == 400
     assert assign("JUDGE", "00000000-0000-0000-0000-000000000000").status_code == 400
-    assert assign("SCORER", str(one.id)).status_code == 201
+    assert assign("JUDGE", str(one.id)).status_code == 201
     # The member page shows the scope on each role.
     member = next(m for m in client.get("/api/v1/admin/members/").data if m["id"] == str(helper.id))
     assert {r["scope_festival_id"] for r in member["roles"]} == {str(one.id)}

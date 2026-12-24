@@ -172,7 +172,7 @@ def test_a_fresh_start_never_deletes_who_signed_up_even_when_asked(
 ) -> None:
     _, scorer = _person("scorer@example.test", "Scorer")
     RoleAssignment.objects.create(
-        member=scorer, role=Role.SCORER, scope_module_id=busy_site["main"].modules.get().pk
+        member=scorer, role=Role.JUDGE, scope_module_id=busy_site["main"].modules.get().pk
     )
     before = set(User.objects.values_list("email", flat=True))
     # An old page may still send the choice that existed before ADR 0018.

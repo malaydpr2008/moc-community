@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { canBeLimitedToEvent, manageScope, mayAnnounce, onlyScoresMatches, worksInControl } from "./roles.ts";
+import { canBeLimitedToEvent, manageScope, matchButton, mayAnnounce, onlyScoresMatches, worksInControl } from "./roles.ts";
 
 test("site-wide managers run every event", () => {
   assert.deepEqual(manageScope([{ role: "ORGANIZER" }]), { all: true, eventIds: [] });
@@ -17,7 +17,7 @@ test("event-only organizers run their events", () => {
       { role: "ORGANIZER", scope_festival_id: "e1" },
       { role: "ORGANIZER", scope_festival_id: "e1" },
       { role: "ORGANIZER", scope_festival_id: "e2", scope_module_id: "m1" },
-      { role: "SCORER" },
+      { role: "JUDGE" },
       { role: "EDITOR" },
     ]),
     { all: false, eventIds: ["e1"] },
@@ -30,6 +30,19 @@ test("only some roles can be limited to one event", () => {
   assert.equal(canBeLimitedToEvent("EDITOR"), true);
   assert.equal(canBeLimitedToEvent("MEMBER_MANAGER"), false);
   assert.equal(canBeLimitedToEvent("ADMIN"), false);
+});
+
+test("the button of a match offers only what this person may do", () => {
+  const scorer = [{ role: "MATCH_SCORER", scope_item_id: "m1" }];
+  const starter = [{ role: "MATCH_STARTER", scope_festival_id: "e1" }];
+  assert.equal(matchButton([], true, "m1", "SCHEDULED"), "startOrResult");
+  assert.equal(matchButton(scorer, false, "m1", "SCHEDULED"), "startOrResult");
+  assert.equal(matchButton(scorer, false, "m1", "IN_PROGRESS"), "result");
+  assert.equal(matchButton(scorer, false, "m2", "SCHEDULED"), null);
+  assert.equal(matchButton(starter, false, "m1", "SCHEDULED"), "start");
+  assert.equal(matchButton(starter, false, "m1", "IN_PROGRESS"), null);
+  assert.equal(matchButton([{ role: "STAGE" }], false, "m1", "SCHEDULED"), null);
+  assert.equal(matchButton([], true, "m1", "COMPLETED"), null);
 });
 
 test("who gets the way to Control", () => {
@@ -58,7 +71,6 @@ test("the scorer of one match does not announce it", () => {
   const match = { role: "MATCH_SCORER", scope_festival_id: "e1" };
   assert.equal(mayAnnounce([match, { role: "JOURNALIST" }], false), false);
   assert.equal(mayAnnounce([match, { role: "MATCH_STARTER" }], false), true);
-  assert.equal(mayAnnounce([{ role: "SCORER" }], false), true);
   assert.equal(mayAnnounce([], true), true);
   assert.equal(mayAnnounce(undefined, false), false);
 });

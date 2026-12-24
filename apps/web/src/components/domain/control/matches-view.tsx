@@ -6,6 +6,7 @@ import * as React from "react";
 import { AlsoPlaying, CARD, Choice, Head, ReadyPart, SOFT, useNames, type ItemDo } from "@/components/domain/control/bits";
 import { SearchBox } from "@/components/domain/search-box";
 import { MatchButtons } from "@/components/domain/control/match-buttons";
+import { ScorerLine } from "@/components/domain/control/scorer-line";
 import { MatchSteps } from "@/components/domain/control/match-steps";
 import type { Control } from "@/components/domain/control/use-control";
 import { BUTTON, INPUT, LINE } from "@/components/domain/news/bits";
@@ -67,6 +68,10 @@ export function MatchCard({ match, games, slug, act }: { match: ShownMatch; game
         <p className="break-words font-bold text-emerald-800 dark:text-emerald-300">{result}</p>
       ))}
       {!over && <ReadyPart item={match} place={place} act={act} />}
+      {/* An announced match has this line already. */}
+      {!over && !match.ready_at && match.sides_known && act.myself && (match.scorer || match.asked > 0) && (
+        <ScorerLine item={match} about={about} onOpen={() => act.open(`scorer/${match.id}`)} />
+      )}
       {!over && <AlsoPlaying item={match} />}
       <MatchButtons item={match} place={place} act={act} match={match} />
       <MatchSteps slug={slug} about={about} last={match.last} steps={match.steps} waiting={match.waiting} />
@@ -107,6 +112,7 @@ export function MatchesView({
     [data, typed, game],
   );
   const shown = fits.filter((m) => inTab(m, tab));
+  const asked = data?.matches.filter((m) => inTab(m, "asked")).length ?? 0;
   const missing = data?.matches.filter((m) => m.missing).length ?? 0;
   const look = (change: () => void) => {
     change();
@@ -143,6 +149,16 @@ export function MatchesView({
               className={cn(BUTTON, tab === "missing" ? "border border-foreground bg-foreground text-background" : LINE, "w-full")}
             >
               {t("missing", { count: missing })}
+            </button>
+          )}
+          {(asked > 0 || tab === "asked") && (
+            <button
+              type="button"
+              aria-pressed={tab === "asked"}
+              onClick={() => look(() => setTab(tab === "asked" ? "all" : "asked"))}
+              className={cn(BUTTON, tab === "asked" ? "border border-foreground bg-foreground text-background" : LINE, "w-full")}
+            >
+              {t("asked", { count: asked })}
             </button>
           )}
           {data.games.length > 1 && (

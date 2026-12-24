@@ -6,7 +6,7 @@ import { hasWords, searchText, wordsOf } from "./find-words.ts";
 /** Spec 057: every match for the event admins, its state, its steps, and what still waits on this phone. */
 
 export type ShownMatch = ControlMatch & { waiting?: boolean };
-export type MatchTab = "all" | "live" | "upcoming" | "finished" | "missing";
+export type MatchTab = "all" | "live" | "upcoming" | "finished" | "missing" | "asked";
 
 const MATCH_TAPS = new Set(["START", "READY", "RESULT", "NOT_HERE", "BACK", "REOPEN"]);
 
@@ -91,14 +91,15 @@ export function inOrder<T extends ControlMatch>(matches: readonly T[]): T[] {
   return [...live, ...known, ...coming.filter((m) => !m.sides_known).sort(byPlan), ...over];
 }
 
-const TAB_STATUS: Record<Exclude<MatchTab, "all" | "missing">, readonly ControlMatch["status"][]> = {
+const TAB_STATUS: Record<Exclude<MatchTab, "all" | "missing" | "asked">, readonly ControlMatch["status"][]> = {
   live: ["LIVE"],
   upcoming: ["READY", "ASIDE"],
   finished: ["DONE"],
 };
 
 export const inTab = (m: ControlMatch, tab: MatchTab): boolean =>
-  tab === "all" || (tab === "missing" ? m.missing : TAB_STATUS[tab].includes(m.status));
+  tab === "all" ||
+  (tab === "missing" ? m.missing : tab === "asked" ? m.asked > 0 && !m.scorer : TAB_STATUS[tab].includes(m.status));
 
 export function findMatches<T extends ControlMatch>(
   matches: readonly T[],

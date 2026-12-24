@@ -19,12 +19,14 @@ from accounts.permissions import IsAuthenticatedMember
 from events.models import Festival
 from events.permissions import can_decide_volunteers, can_view_festival
 from events.serializers_scoring import (
+    AskByCodeSerializer,
     AskForMatchSerializer,
     GiveMatchSerializer,
     MatchByCodeSerializer,
     MatchGivenSerializer,
     MatchScorersSerializer,
     MyScoringSerializer,
+    OpenScoringSerializer,
     TakeMatchBackSerializer,
 )
 from events.services import scoring_jobs
@@ -84,18 +86,34 @@ class MatchScorerView(_AdminView):
         festival, actor = found
         data = body.validated_data
         try:
-            given = scoring_jobs.give(
+            scoring_jobs.give(
                 festival,
                 item_id,
                 data.get("member_id") or actor.pk,
                 actor,
                 instead_of=data.get("instead_of"),
                 sure=data["sure"],
-                also_next=data["also_next"],
+                asked_for=data["asked_for"],
             )
         except scoring_jobs.JobError as exc:
             return _refused(exc)
-        return _private(MatchGivenSerializer({"item_ids": given}).data)
+        return _private(MatchGivenSerializer({"item_ids": [item_id]}).data)
+
+
+class OpenScoringView(_AdminView):
+    """Beside the schedule, for the admins only. The public schedule never names a scorer."""
+
+    @extend_schema(
+        operation_id="listOpenScoring",
+        summary="Who scores each open match, and how many asked for it (event admins)",
+        tags=["Scoring"],
+        responses={200: OpenScoringSerializer},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        found = self.allowed(request, slug)
+        if found is None:
+            return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
+        return _private(OpenScoringSerializer(scoring_jobs.overview(found[0])).data)
 
 
 class TakeMatchBackView(_AdminView):
@@ -216,18 +234,21 @@ class MatchByCodeView(APIView):
         operation_id="askByCode",
         summary="I want to score this match: volunteers for scoring and asks for it",
         tags=["Scoring"],
-        request=None,
+        request=AskByCodeSerializer,
         responses={200: MatchByCodeSerializer},
     )
     def post(self, request: Request, item_id: UUID) -> Response:
         festival, profile = self.event(request, item_id), _request_profile(request)
         if festival is None or profile is None:
             return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        body = AskByCodeSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        instead = body.validated_data["instead"]
         try:
-            scoring_jobs.ask_by_code(festival, item_id, profile)
+            scoring_jobs.ask_by_code(festival, item_id, profile, instead=instead)
         except scoring_jobs.JobError as exc:
-            # Taken or over: the page says so itself, without a name.
-            if exc.code not in ("already_given", "already_done"):
+            # Taken, over, or one match already: the page says so itself, without a name.
+            if exc.code not in ("already_given", "already_done", "scores_other", "asked_other"):
                 return Response({"code": exc.code, "detail": exc.code}, status=exc.http_status)
         return self.answer(request, festival, item_id)
 

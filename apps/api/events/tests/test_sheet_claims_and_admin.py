@@ -97,7 +97,7 @@ def seed_env() -> dict[str, Any]:
         status=Festival.Status.OPEN_FOR_REGISTRATION,
     )
     assign_role(org, RoleAssignment.Role.ORGANIZER, scope_festival_id=fest.id)
-    assign_role(scorer, RoleAssignment.Role.SCORER, scope_festival_id=fest.id)
+    assign_role(scorer, RoleAssignment.Role.ORGANIZER, scope_festival_id=fest.id)
 
     mod_badm = ActivityModule.objects.create(
         festival=fest, name="Badminton", name_hi="बैडमिंटन", slug="badminton"

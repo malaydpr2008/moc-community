@@ -118,7 +118,7 @@ def test_a_scorer_of_another_game_cannot_print_the_innings_sheets() -> None:
     client, scorer = _person("scorer-31@samaj.test", "Scorer")
     RoleAssignment.objects.create(
         member=scorer,
-        role=RoleAssignment.Role.SCORER,
+        role=RoleAssignment.Role.ORGANIZER,
         scope_festival_id=env["fest"].id,
         scope_module_id=env["other"].id,
     )

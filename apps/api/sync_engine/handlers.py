@@ -9,9 +9,9 @@ from uuid import UUID
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 
-from accounts.models import MemberProfile, RoleAssignment, derive_age_group, validate_e164_phone
+from accounts.models import MemberProfile, derive_age_group, validate_e164_phone
 from accounts.services.guests import generate_claim_code
-from accounts.services.roles import member_has_any_role, member_is_member_staff
+from accounts.services.roles import member_is_member_staff
 from core.history import diff, record
 
 PROFILE_SYNC_FIELDS = {
@@ -95,16 +95,13 @@ class MemberProfileSyncHandler:
     ) -> None:
         # Spec 010: Member managers add and edit member cards like Organizers.
         is_member_staff = member_is_member_staff(actor)
-        is_scorer_or_above = is_member_staff or member_has_any_role(
-            actor, {RoleAssignment.Role.SCORER}
-        )
 
         if instance is None:
             # Creating a new record offline is only allowed for cards not linked to an account.
-            if payload.get("is_guest_profile") is True and is_scorer_or_above:
+            if payload.get("is_guest_profile") is True and is_member_staff:
                 return
             raise ForbiddenSyncError(
-                "Only Member managers, Scorers, Organizers, or Admins can add member cards."
+                "Only Member managers, Organizers, or Admins can add member cards."
             )
 
         if instance.deleted_at is not None:
@@ -112,8 +109,6 @@ class MemberProfileSyncHandler:
         if instance.pk == actor.pk:
             return
         if is_member_staff:
-            return
-        if instance.is_guest_profile and is_scorer_or_above:
             return
         raise ForbiddenSyncError("You do not have permission to edit this profile.")
 

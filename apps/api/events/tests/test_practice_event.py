@@ -177,9 +177,7 @@ def test_starting_over_keeps_the_team_and_its_alerts(boss, real) -> None:  # noq
         festival=event, member=admin, endpoint="https://push.example.test/1", p256dh="a", auth="b"
     )
     player = m.EventRegistration.objects.filter(category__module__festival=event, team=None)[0]
-    RoleAssignment.objects.create(
-        member=player.member, role=Role.SCORER, scope_festival_id=event.pk
-    )
+    RoleAssignment.objects.create(member=player.member, role=Role.STAGE, scope_festival_id=event.pk)
     # A real person who tried it stays a member.
     m.EventRegistration.objects.create(category=player.category, member=admin)
     old = set(m.Match.objects.values_list("pk", flat=True))
@@ -190,7 +188,7 @@ def test_starting_over_keeps_the_team_and_its_alerts(boss, real) -> None:  # noq
     assert m.PushSubscription.objects.filter(festival=event, member=admin).exists()
     assert client.get(f"/api/v1/festivals/{event.slug}/control/").status_code == 200
     assert not MemberProfile.objects.filter(pk=made_up).exists()
-    assert not RoleAssignment.everything.filter(role=Role.SCORER).exists()
+    assert not RoleAssignment.everything.filter(role=Role.STAGE).exists()
     assert set(m.Match.objects.values_list("pk", flat=True)) & old == set(
         m.Match.objects.filter(category__module__festival=real).values_list("pk", flat=True)
     )
@@ -234,5 +232,5 @@ def test_practice_matches_do_not_stand_among_the_real_work(boss, real) -> None: 
     assert len(shown) == 4  # three matches and the stage program of the real event
     # Somebody with a task in the practice event has to find it.
     client, person = _person("score@example.test", "Scorer")
-    RoleAssignment.objects.create(member=person, role=Role.SCORER, scope_festival_id=event.pk)
+    RoleAssignment.objects.create(member=person, role=Role.ORGANIZER, scope_festival_id=event.pk)
     assert len(client.get("/api/v1/work/assignments/").json()["matches"]) == 42

@@ -3,12 +3,15 @@ import { sideName } from "../draw.ts";
 import { hasWords, searchText, wordsOf } from "../find-words.ts";
 import { pick, pickField } from "../pick.ts";
 import type { ProjectedScheduleTrack } from "./schedule";
+import { fitsScorer, type ScorerFilter, type ScoringNews } from "./scoring.ts";
 
 export type RowState = "live" | "upcoming" | "finished";
 export const ROW_STATES: readonly RowState[] = ["live", "upcoming", "finished"];
 
 export interface MatchRow {
   id: string;
+  /** The match, or the group of a race: what a scorer is given (spec 058). "" for anything else. */
+  itemId: string;
   kind: "match" | "performance" | "race" | "program";
   state: RowState;
   /** The local date it belongs to; "" when nobody knows yet. */
@@ -166,6 +169,7 @@ export function matchRows(source: RowSource, tracks: readonly ProjectedScheduleT
       programs.push({
         ...what,
         id: block.id,
+        itemId: race ? (block.category_id ?? "") : "",
         kind: race ? "race" : "program",
         state,
         day: spot.day,
@@ -197,6 +201,7 @@ export function matchRows(source: RowSource, tracks: readonly ProjectedScheduleT
       {
         ...what,
         id: m.id,
+        itemId: m.id,
         kind: "match",
         state,
         day: time ? dayOf(time) : (spot?.day ?? ""),
@@ -232,6 +237,7 @@ export function matchRows(source: RowSource, tracks: readonly ProjectedScheduleT
       {
         ...what,
         id: p.id,
+        itemId: "",
         kind: "performance",
         state,
         day: spot?.day ?? "",
@@ -260,6 +266,7 @@ export function matchRows(source: RowSource, tracks: readonly ProjectedScheduleT
       return {
         ...what,
         id: c.id,
+        itemId: c.id,
         kind: "race",
         state: c.winners_published || live === "COMPLETED" ? "finished" : live === "LIVE" ? "live" : "upcoming",
         day: "",
@@ -286,18 +293,21 @@ export interface RowFilter {
   game: string;
   group: string;
   mine: boolean;
+  /** For the admins and the volunteers who score. */
+  scorer: ScorerFilter;
 }
 
-export const NO_FILTER: RowFilter = { text: "", state: "", day: "", game: "", group: "", mine: false };
+export const NO_FILTER: RowFilter = { text: "", state: "", day: "", game: "", group: "", mine: false, scorer: "" };
 
 /** What the state buttons count too, so it leaves the state itself out. */
-export function findRows(rows: readonly MatchRow[], by: Omit<RowFilter, "state">, own: ReadonlySet<string>): MatchRow[] {
+export function findRows(rows: readonly MatchRow[], by: Omit<RowFilter, "state">, own: ReadonlySet<string>, scoring: ScoringNews | null = null): MatchRow[] {
   const words = wordsOf(by.text);
   return rows.filter(
     (r) =>
       (!by.day || r.day === by.day) &&
       (!by.game || r.gameSlug === by.game) &&
       (!by.group || r.groupKey === by.group) &&
+      fitsScorer(scoring, r.itemId, by.scorer) &&
       (!by.mine || r.entryIds.some((id) => own.has(id))) &&
       hasWords(r.words, words),
   );
@@ -319,9 +329,9 @@ export function inSections(rows: readonly MatchRow[]): { state: RowState; rows: 
 }
 
 /** For an empty list: how many there would be without this filter, only where it helps. */
-export function whatHelps(rows: readonly MatchRow[], by: RowFilter, own: ReadonlySet<string>): { filter: keyof RowFilter; count: number }[] {
-  const count = (f: RowFilter) => findRows(rows, f, own).filter((r) => !f.state || r.state === f.state).length;
-  return (["mine", "group", "game", "day", "state", "text"] as const)
+export function whatHelps(rows: readonly MatchRow[], by: RowFilter, own: ReadonlySet<string>, scoring: ScoringNews | null = null): { filter: keyof RowFilter; count: number }[] {
+  const count = (f: RowFilter) => findRows(rows, f, own, scoring).filter((r) => !f.state || r.state === f.state).length;
+  return (["scorer", "mine", "group", "game", "day", "state", "text"] as const)
     .filter((key) => by[key])
     .map((key) => ({ filter: key, count: count({ ...by, [key]: NO_FILTER[key] }) }))
     .filter((x) => x.count > 0);
@@ -337,6 +347,7 @@ export function toQuery(filter: RowFilter): string {
     if (value) query.set(NAMES[key], value);
   }
   if (filter.mine) query.set("mine", "1");
+  if (filter.scorer) query.set("scorer", filter.scorer);
   const text = query.toString();
   return text ? `?${text}` : "";
 }
@@ -344,6 +355,7 @@ export function toQuery(filter: RowFilter): string {
 export function fromQuery(search: string): RowFilter {
   const query = new URLSearchParams(search);
   const state = query.get(NAMES.state) as RowState;
+  const scorer = query.get("scorer");
   return {
     text: query.get(NAMES.text) ?? "",
     state: ROW_STATES.includes(state) ? state : "",
@@ -351,5 +363,6 @@ export function fromQuery(search: string): RowFilter {
     game: query.get(NAMES.game) ?? "",
     group: query.get(NAMES.group) ?? "",
     mine: query.get("mine") === "1",
+    scorer: scorer === "asked" || scorer === "free" ? scorer : "",
   };
 }

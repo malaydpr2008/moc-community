@@ -1,21 +1,20 @@
 "use client";
 
-import type { ControlItem, ControlPlace, MatchScorers, Scorer, ScorerChoice } from "@moc-community/api-client";
-import { Printer, QrCode } from "lucide-react";
+import type { ControlItem, ControlPlace, MatchScorers, Scorer, ScorerChoice, WhichMatch } from "@moc-community/api-client";
+import { QrCode } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
 import { MatchCode } from "@/components/domain/control/match-code";
-import { ScorerLine } from "@/components/domain/control/scorer-line";
-import { CARD, Choice, H2, Head, MAIN, Said, SOFT, useNames } from "@/components/domain/control/bits";
+import { CARD, H2, Head, MAIN, SOFT, useNames } from "@/components/domain/control/bits";
 import { BUTTON, DARK, LINE, PROBLEM } from "@/components/domain/news/bits";
 import { ShareButton } from "@/components/domain/ShareButton";
-import { Switch } from "@/components/ui/switch";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
+import { sideName } from "@/lib/draw";
 import { fetchMatchScorers, giveMatch, takeMatchBack } from "@/lib/events/control-api";
 import { timeInWords } from "@/lib/events/event-home";
-import { askedFor, forScorers, giveAnswer, hasNextHere, withoutScorer, type GiveAnswer } from "@/lib/events/scoring";
+import { giveAnswer, type GiveAnswer } from "@/lib/events/scoring";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
@@ -24,81 +23,6 @@ import { LoadingBox } from "@/components/ui/loading-box";
 const AGAIN_MS = 10_000;
 /** Somebody stands here with the phone in the hand. */
 const CODE_AGAIN_MS = 3_000;
-
-/** All matches that are not over, to give them away before the day begins. */
-export function ScorersView({
-  slug,
-  places,
-  noMatch,
-  said,
-  onBack,
-  onPick,
-}: {
-  slug: string;
-  places: ControlPlace[];
-  /** People who want to score and chose no match yet. */
-  noMatch: number;
-  /** What was done last on the page of a match. */
-  said: string;
-  onBack: () => void;
-  onPick: (id: string) => void;
-}) {
-  const t = useTranslations("control.scorer");
-  const names = useNames();
-  const free = withoutScorer(places);
-  const asked = askedFor(places);
-  const [picked, setShow] = React.useState<"asked" | "free" | "all" | null>(null);
-  const show = picked ?? (asked ? "asked" : "free");
-  const list = forScorers(places, show);
-  return (
-    <div className="space-y-4">
-      <Head title={t("title")} onBack={onBack} />
-      {said && <Said text={said} />}
-      <Choice
-        label={t("title")}
-        columns={3}
-        value={show}
-        onPick={setShow}
-        options={[
-          { value: "asked", text: t("askedTab", { count: asked }) },
-          { value: "free", text: t("free", { count: free }) },
-          { value: "all", text: t("all") },
-        ]}
-      />
-      {noMatch > 0 && (
-        <div className={cn(SOFT, "space-y-2")}>
-          <p>{t("noMatchYet", { count: noMatch })}</p>
-          <Link href={`/work/events/${slug}/volunteers`} className={cn(BUTTON, LINE, "min-h-12 w-full")}>
-            {t("seeThem")}
-          </Link>
-        </div>
-      )}
-      {list.length === 0 && <p className={SOFT}>{t(show === "asked" ? "noneAsked" : show === "free" ? "noneFree" : "noMatches")}</p>}
-      {list.map(({ place, items }) => (
-        <section key={place.key} className="space-y-2">
-          <h2 className={H2}>{names.place(place)}</h2>
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {items.map((i) => (
-              <li key={i.id} className={cn(CARD, "space-y-2")}>
-                <p>
-                  <strong className="block break-words text-[17px] leading-6">{names.item(i, place)}</strong>
-                  <span className="text-muted-foreground">
-                    {[names.group(i), i.planned_at ? names.time(i.planned_at) : ""].filter(Boolean).join(" · ")}
-                  </span>
-                </p>
-                <ScorerLine item={i} about={names.item(i, place)} onOpen={() => onPick(i.id)} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-      <Link href={`/work/events/${slug}/print-match-codes`} className={cn(BUTTON, LINE, "w-full")}>
-        <Printer className="h-5 w-5 shrink-0" aria-hidden="true" />
-        {t("printCodes")}
-      </Link>
-    </div>
-  );
-}
 
 type Tried = { person: ScorerChoice | null; instead: string | null };
 
@@ -113,6 +37,7 @@ export function ScorerView({
   onBack,
   onOther,
   onSaid,
+  children,
 }: {
   slug: string;
   item: ControlItem;
@@ -124,6 +49,8 @@ export function ScorerView({
   onBack: () => void;
   onOther: (id: string) => void;
   onSaid: (text: string) => void;
+  /** What was done last here, and the way back to the schedule. */
+  children?: React.ReactNode;
 }) {
   const t = useTranslations("control.scorer");
   const tc = useTranslations("control");
@@ -131,10 +58,21 @@ export function ScorerView({
   const names = useNames();
   const [data, setData] = React.useState<MatchScorers | null>(null);
   const [answer, setAnswer] = React.useState<(GiveAnswer & { tried: Tried }) | null>(null);
-  const [next, setNext] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const box = React.useRef<HTMLDivElement>(null);
   const id = item.id;
+  /** Which match it is, in one line: the admin must never have to guess (ADR 0021). */
+  const which = (m: WhichMatch | null | undefined) =>
+    m
+      ? [
+          m.side_a || m.side_b ? tc("versus", { a: sideName(m.side_a, locale), b: sideName(m.side_b, locale) }) : "",
+          pickField(locale, m, "game"),
+          pickField(locale, m, "group"),
+          m.planned_at ? names.time(m.planned_at) : "",
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : t("anotherMatch");
   const nameOf = (p: Scorer) => pickField(locale, p, "name");
 
   const load = React.useCallback(async () => {
@@ -162,7 +100,7 @@ export function ScorerView({
   const give = async (person: ScorerChoice | null, instead: string | null, sure = false) => {
     setBusy(true);
     const res = await orOffline(
-      giveMatch(slug, id, { member_id: person?.id ?? null, instead_of: instead, sure, also_next: next }),
+      giveMatch(slug, id, { member_id: person?.id ?? null, instead_of: instead, sure, asked_for: person?.asked ?? false }),
     );
     setBusy(false);
     if (!res.ok || !res.data) {
@@ -170,15 +108,19 @@ export function ScorerView({
       void load();
       return;
     }
-    const count = res.data.item_ids.length;
-    onSaid(person ? t("given", { name: nameOf(person), count }) : t("givenMe", { count }));
+    setAnswer(null);
+    void load();
+    onSaid(person ? t("given", { name: nameOf(person) }) : t("givenMe"));
   };
 
   const takeBack = async (holder: Scorer) => {
     setBusy(true);
     const res = await orOffline(takeMatchBack(slug, id, holder.id));
     setBusy(false);
-    if (res.ok) return onSaid(t("tookBack", { name: nameOf(holder) }));
+    if (res.ok) {
+      void load();
+      return onSaid(t("tookBack", { name: nameOf(holder) }));
+    }
     setAnswer({ ...giveAnswer(res.status, res.errorBody), tried: { person: null, instead: null } });
     void load();
   };
@@ -199,6 +141,7 @@ export function ScorerView({
   return (
     <div className="flex flex-col gap-4">
       <Head title={t(code ? "codeTitle" : "who")} sub={names.place(place)} onBack={onBack} />
+      {children}
       <p>
         <strong className="block break-words font-heading text-[22px] leading-7">{names.item(item, place)}</strong>
         <span className="text-muted-foreground">
@@ -241,6 +184,20 @@ export function ScorerView({
             </div>
           </div>
         )}
+        {answer?.kind === "busy" && (
+          <div className="space-y-3 rounded-[14px] border-2 border-foreground bg-card p-3.5">
+            <p>
+              <strong className="block break-words text-lg leading-6">{t("scoresNow", { name: triedName })}</strong>
+              <span className="block break-words">{which(answer.other)}</span>
+              <span className="mt-1 block text-muted-foreground">{t("oneAtATime")}</span>
+            </p>
+            <div className="grid gap-2">
+              {button(t("somebodyElse"), () => setAnswer(null), DARK)}
+              {answer.otherId && button(t("showThat"), () => onOther(answer.otherId), LINE)}
+            </div>
+          </div>
+        )}
+        {answer?.kind === "left" && <p className={SOFT}>{t("requestLeft", { name: triedName })}</p>}
         {answer?.kind === "gone" && <p className={SOFT}>{tc("alreadyDone")}</p>}
         {answer?.kind === "problem" && <p className={PROBLEM}>{t(`problem.${answer.code}`)}</p>}
       </div>
@@ -295,37 +252,42 @@ export function ScorerView({
                 </Link>
               </div>
             )}
-            {!code && people.length > 0 && hasNextHere(place, id) && (
-              <label className="flex min-h-13 items-center gap-3 rounded-xl bg-secondary p-3.5">
-                <span className="min-w-0 flex-1">
-                  <strong className="block">{t("alsoNext")}</strong>
-                  <span className="text-muted-foreground">{t("alsoNextHint")}</span>
-                </span>
-                <Switch checked={next} onCheckedChange={setNext} aria-label={t("alsoNext")} />
-              </label>
-            )}
+            {!code && !holder && people.length > 0 && !people.some((p) => p.asked) && <p className={SOFT}>{t("nobodyAsks")}</p>}
             <ul className="grid gap-2">
               {people.map((p) => (
                 <li key={p.id} className="flex items-center gap-3 rounded-[14px] border border-border bg-card p-3">
                   <span className="min-w-0 flex-1 break-words">
                     <strong className="block text-[17px] leading-6">{nameOf(p)}</strong>
                     <span className="block text-muted-foreground">
-                      {[pickField(locale, p, "village_unit"), p.has ? t("hasMatches", { count: p.has }) : ""]
-                        .filter(Boolean)
-                        .join(" · ")}
+                      {pickField(locale, p, "village_unit")}
                     </span>
-                    {p.asked && <span className="block font-semibold text-emerald-800 dark:text-emerald-300">{t("wants")}</span>}
-                    {p.under_18 && <span className="block font-semibold text-amber-900 dark:text-amber-200">{t("under18")}</span>}
-                    {(p.plays_then || p.scores_then) && (
-                      <span className="block font-semibold text-amber-900 dark:text-amber-200">
-                        {t(p.plays_then ? "playsThen" : "scoresThen")}
+                    {p.asked && (
+                      <span className="block font-semibold text-emerald-800 dark:text-emerald-300">
+                        {t("wants", { what: names.item(item, place) })}
                       </span>
                     )}
+                    {p.asked && (
+                      <span className="block text-base leading-5 text-muted-foreground">
+                        {[pickField(locale, place, "module_name"), names.group(item), item.planned_at ? names.time(item.planned_at) : ""]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    )}
+                    {p.wants_other && <span className="block text-muted-foreground">{t("wantsOther", { what: which(p.wants_other) })}</span>}
+                    {p.scores && (
+                      <span className="block font-semibold text-amber-900 dark:text-amber-200">
+                        {t("scoresOther", { what: which(p.scores_what) })}
+                      </span>
+                    )}
+                    {p.under_18 && <span className="block font-semibold text-amber-900 dark:text-amber-200">{t("under18")}</span>}
+                    {p.plays_then && (
+                      <span className="block font-semibold text-amber-900 dark:text-amber-200">{t("playsThen")}</span>
+                    )}
                   </span>
-                  {button(
+                  {!p.scores && button(
                     t(p.asked ? "approve" : "give"),
                     () => void give(p, holder?.id ?? null),
-                    cn(p.asked && !p.plays_then && !p.scores_then ? DARK : LINE, "shrink-0"),
+                    cn(p.asked && !p.plays_then ? DARK : LINE, "shrink-0"),
                     `${t(p.asked ? "approve" : "give")}: ${nameOf(p)}`,
                   )}
                 </li>

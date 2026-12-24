@@ -37,7 +37,7 @@ score and the winner, and the scorer says "Yes, time is up".
 
 1. The owner enters courts, minutes and hours in "Plan the days" and accepts a plan. It is an order, not a promise.
 2. The owner names the event admins and decides who looks after which games in which half day.
-3. Scorers are approved for their matches.
+3. Volunteers ask for matches on the schedule or by the code of a match. Event admins approve them there, with the filter "Needs approval".
 
 ## A normal match
 

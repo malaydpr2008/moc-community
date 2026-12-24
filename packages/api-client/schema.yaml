@@ -1712,7 +1712,7 @@ paths:
   /api/v1/categories/{category_id}/matches/:
     post:
       operationId: createManualMatch
-      summary: Create a manual match in a category (Scoped Organizer or Scorer)
+      summary: Create a manual match in a category (Organizer or event admin)
       parameters:
       - in: path
         name: category_id
@@ -5202,6 +5202,29 @@ paths:
       responses:
         '204':
           description: No response body
+  /api/v1/festivals/{slug}/scoring/open/:
+    get:
+      operationId: listOpenScoring
+      description: Beside the schedule, for the admins only. The public schedule never
+        names a scorer.
+      summary: Who scores each open match, and how many asked for it (event admins)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Scoring
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenScoring'
+          description: ''
   /api/v1/festivals/{slug}/sections/:
     get:
       operationId: getFestivalSections
@@ -5674,7 +5697,7 @@ paths:
   /api/v1/guests/:
     get:
       operationId: listWalkInGuests
-      summary: List unclaimed Guest profiles (Admin, Organizer, or Scorer)
+      summary: List unclaimed Guest profiles (Admin or Organizer)
       tags:
       - Guests
       security:
@@ -7739,6 +7762,17 @@ paths:
         required: true
       tags:
       - Scoring
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AskByCode'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/AskByCode'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/AskByCode'
       security:
       - cookieAuth: []
       responses:
@@ -9105,6 +9139,13 @@ components:
           type: boolean
           default: false
           description: Add the person although the draw is made.
+    AskByCode:
+      type: object
+      properties:
+        instead:
+          type: boolean
+          default: false
+          description: This match, and not the one I asked for before.
     AskForMatch:
       type: object
       properties:
@@ -10449,6 +10490,9 @@ components:
         may_count:
           type: boolean
           description: This person may count its points live.
+        may_finish:
+          type: boolean
+          description: This person may enter its result.
         last:
           allOf:
           - $ref: '#/components/schemas/ControlLastStep'
@@ -10469,6 +10513,7 @@ components:
       - live_points
       - long_after
       - may_count
+      - may_finish
       - needs_winner
       - planned_at
       - ready_at
@@ -10653,6 +10698,9 @@ components:
         may_count:
           type: boolean
           description: This person may count its points live.
+        may_finish:
+          type: boolean
+          description: This person may enter its result.
         last:
           allOf:
           - $ref: '#/components/schemas/ControlLastStep'
@@ -10718,6 +10766,7 @@ components:
       - live_points
       - long_after
       - may_count
+      - may_finish
       - missing
       - module_id
       - needs_winner
@@ -13991,10 +14040,10 @@ components:
         sure:
           type: boolean
           default: false
-        also_next:
+        asked_for:
           type: boolean
           default: false
-          description: The next free matches at this place too, five at most.
+          description: The page showed their request; refused when it is gone.
     GiveTask:
       type: object
       properties:
@@ -16093,12 +16142,18 @@ components:
           type: boolean
         state:
           $ref: '#/components/schemas/MatchByCodeStateEnum'
+        other:
+          allOf:
+          - $ref: '#/components/schemas/OtherMatch'
+          nullable: true
+          description: 'Why I cannot ask for this one: one match at a time.'
       required:
       - event
       - game
       - game_hi
       - is_match
       - live
+      - other
       - place
       - place_hi
       - planned_at
@@ -16128,6 +16183,7 @@ components:
           items:
             type: string
             format: uuid
+          description: One match; pages opened earlier count them.
       required:
       - item_ids
     MatchLive:
@@ -16948,7 +17004,7 @@ components:
         * `PLAY_NEXT` - My own match begins soon
         * `WATCH_NOW` - A match I wait for is live
         * `NEEDS` - Things in Control that need me
-        * `SCORERS` - People who want to score
+        * `SCORERS` - People who want to score, for each match they asked for
         * `IN_TEAM` - I am in the team of volunteers
         * `CONTROLS` - I may do more now
         * `NEWS_POSTED` - My news is on the site
@@ -17066,9 +17122,16 @@ components:
     MyScoring:
       type: object
       properties:
+        practice:
+          type: boolean
+          description: The hidden practice event has no schedule page.
         approved:
           type: boolean
           description: Volunteered for scoring, and not told no.
+        may_ask:
+          type: boolean
+          description: 'False while I score a match or wait for an answer: one at
+            a time.'
         mine:
           type: array
           items:
@@ -17083,7 +17146,9 @@ components:
       required:
       - approved
       - free
+      - may_ask
       - mine
+      - practice
       - somebody_else
     MySheetClaim:
       type: object
@@ -17786,6 +17851,37 @@ components:
       - entry_type
       - name
       - name_hi
+    OpenScoring:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OpenScoringItem'
+        no_match:
+          type: integer
+          description: Who wants to score and chose no match yet.
+      required:
+      - items
+      - no_match
+    OpenScoringItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: A match, or the group of a race.
+        scorer:
+          allOf:
+          - $ref: '#/components/schemas/Scorer'
+          nullable: true
+        asked:
+          type: integer
+          description: Volunteers who want to score it.
+      required:
+      - asked
+      - id
+      - scorer
     OperationEnum:
       enum:
       - UPSERT
@@ -17834,6 +17930,23 @@ components:
       - judge_name
       - total_score
       - updated_at
+    OtherMatch:
+      type: object
+      properties:
+        scores:
+          type: boolean
+          description: 'True: I score it. False: I asked for it.'
+        id:
+          type: string
+          format: uuid
+        item:
+          allOf:
+          - $ref: '#/components/schemas/WhichMatch'
+          nullable: true
+      required:
+      - id
+      - item
+      - scores
     PairCombine:
       type: object
       properties:
@@ -22078,6 +22191,11 @@ components:
           type: string
           format: uuid
           nullable: true
+        scope_item_id:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
         area:
           allOf:
           - $ref: '#/components/schemas/EventAdminAreaEnum'
@@ -22102,12 +22220,12 @@ components:
       - ends_at
       - id
       - role
+      - scope_item_id
       - starts_at
     RoleEnum:
       enum:
       - ADMIN
       - ORGANIZER
-      - SCORER
       - JUDGE
       - EDITOR
       - MEMBER_MANAGER
@@ -22123,7 +22241,6 @@ components:
       description: |-
         * `ADMIN` - Admin
         * `ORGANIZER` - Organizer
-        * `SCORER` - Scorer
         * `JUDGE` - Judge
         * `EDITOR` - Editor
         * `MEMBER_MANAGER` - Member manager
@@ -22570,28 +22687,35 @@ components:
         asked:
           type: boolean
           description: Wants to score this match.
-        scores_then:
-          type: boolean
-          description: Scores another match at that time.
         plays_then:
           type: boolean
           description: Plays at that time.
-        has:
-          type: integer
-          description: How many open matches this person has.
+        scores:
+          type: boolean
+          description: Scores another match, so this one cannot be given to them yet.
+        scores_what:
+          allOf:
+          - $ref: '#/components/schemas/WhichMatch'
+          nullable: true
+        wants_other:
+          allOf:
+          - $ref: '#/components/schemas/WhichMatch'
+          nullable: true
+          description: Asked for this match instead.
         under_18:
           type: boolean
       required:
       - asked
-      - has
       - id
       - name
       - name_hi
       - plays_then
-      - scores_then
+      - scores
+      - scores_what
       - under_18
       - village_unit
       - village_unit_hi
+      - wants_other
     ScorerGuest:
       type: object
       description: Walk-in Guest serializer for Scorers — never exposes address or
@@ -24489,6 +24613,38 @@ components:
       - done_at
       - id
       - work
+    WhichMatch:
+      type: object
+      description: Enough to say which match or race it is.
+      properties:
+        id:
+          type: string
+          format: uuid
+        game:
+          type: string
+        game_hi:
+          type: string
+        group:
+          type: string
+        group_hi:
+          type: string
+        side_a:
+          type: string
+        side_b:
+          type: string
+        planned_at:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - game
+      - game_hi
+      - group
+      - group_hi
+      - id
+      - planned_at
+      - side_a
+      - side_b
     WhoCanJoinEnum:
       enum:
       - MEMBERS

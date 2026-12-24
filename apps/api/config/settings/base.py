@@ -208,6 +208,8 @@ REST_FRAMEWORK = {
         "claim_code": "15/hour",
         "talent_nominations": "10/hour",
         "news_send": "60/hour",  # Per person; a phone that was offline sends several at once.
+        "photo_add": "200/hour",  # Per person: at most 10 for each entry anyway.
+        "photo_report": "30/hour",  # Also without signing in; each hides a photo.
         "control_people": "120/min",  # Per person: search as you type on match day.
         "control_call": "60/hour",  # Per person: each call shows one phone number to one phone.
         "volunteer": "60/hour",  # Per person: each tap on a task is one call.
@@ -232,6 +234,8 @@ SPECTACULAR_SETTINGS = {
             ("NAMED", "I have a partner"),
             ("LOOKING", "Looking for a partner"),
         ],
+        "PhotoDecisionEnum": [(d, d) for d in ("SHOW", "HIDE", "MOVE")],
+        "PhotoStopKindEnum": [(k, k) for k in ("EVENT", "PROGRAMME", "ENTRY", "PERSON")],
         "MatchStatusEnum": "events.models.Match.Status",
         "MatchSideEnum": "events.models.Match.Side",
         "BracketKindEnum": "events.models.BracketTemplate.Kind",

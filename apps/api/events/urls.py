@@ -145,6 +145,16 @@ from events.views_people import (
     MyChildView,
     MyFamilyView,
 )
+from events.views_photos import (
+    EntryPhotoAddView,
+    EntryPhotoDecideView,
+    EntryPhotoReportView,
+    EntryPhotoView,
+    PersonPhotosView,
+    PhotoChoicesView,
+    PhotoDeskView,
+    PhotoStopView,
+)
 from events.views_plan import DayPlanView
 from events.views_scoring import (
     AskForMatchView,
@@ -833,6 +843,26 @@ urlpatterns = [
     path("news/<uuid:post_id>/", NewsPostView.as_view(), name="news-post"),
     path("news/<uuid:post_id>/decide/", NewsDecideView.as_view(), name="news-decide"),
     path("news/<uuid:post_id>/photo/", NewsPhotoView.as_view(), name="news-photo"),
+    path(
+        "festivals/<slug:slug>/people/<str:number>/photos/",
+        PersonPhotosView.as_view(),
+        name="person-photos",
+    ),
+    path("festivals/<slug:slug>/photos/", EntryPhotoAddView.as_view(), name="entry-photo-add"),
+    path("festivals/<slug:slug>/photos/desk/", PhotoDeskView.as_view(), name="photo-desk"),
+    path("festivals/<slug:slug>/photos/stops/", PhotoStopView.as_view(), name="photo-stops"),
+    path("festivals/<slug:slug>/photos/choices/", PhotoChoicesView.as_view(), name="photo-choices"),
+    path("entry-photos/<uuid:photo_id>/", EntryPhotoView.as_view(), name="entry-photo"),
+    path(
+        "entry-photos/<uuid:photo_id>/report/",
+        EntryPhotoReportView.as_view(),
+        name="entry-photo-report",
+    ),
+    path(
+        "entry-photos/<uuid:photo_id>/decide/",
+        EntryPhotoDecideView.as_view(),
+        name="entry-photo-decide",
+    ),
     path("news-lines/", PunchLinesView.as_view(), name="news-lines"),
     path("news-lines/<uuid:line_id>/", PunchLineView.as_view(), name="news-line"),
     path(

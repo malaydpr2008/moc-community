@@ -22,7 +22,7 @@ from events.models import (
     PushSubscription,
     VolunteerRequest,
 )
-from events.services import other_results, push
+from events.services import entry_photos, other_results, push
 from events.services.current import phase_of
 
 Area = RoleAssignment.Area
@@ -38,6 +38,7 @@ AREAS = {
     "GROUPS": Area.GAMES,
     "RESULTS": Area.GAMES,
     "NEWS": Area.STAGE,
+    "PHOTOS": Area.STAGE,
 }
 
 TEXTS: dict[str, dict[str, str]] = {
@@ -45,6 +46,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "GROUPS": "All group matches are done: {what}",
         "RESULTS": "Two different results: {what}",
         "NEWS": "News waits for an OK",
+        "PHOTOS": "Somebody reported a photo",
         "VOLUNTEERS": "People want to help",
         "many": "{count} things need you",
         "body": "Tap to open Control.",
@@ -53,6 +55,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "GROUPS": "ग्रुप के सभी मैच हो गए: {what}",
         "RESULTS": "दो अलग परिणाम: {what}",
         "NEWS": "समाचार मंज़ूरी के इंतज़ार में है",
+        "PHOTOS": "किसी ने एक फ़ोटो की शिकायत की है",
         "VOLUNTEERS": "लोग सेवा देना चाहते हैं",
         "many": "{count} काम आपका इंतज़ार कर रहे हैं",
         "body": "कंट्रोल खोलने के लिए दबाएँ।",
@@ -98,6 +101,10 @@ def needs_of(festival: Festival, now: datetime | None = None) -> list[dict[str, 
     if count := news.count():
         since = news.aggregate(first=Min("created_at"))["first"]
         out.append(_need("NEWS", since.isoformat(), since, count=count))
+    reported = entry_photos.reported(festival)
+    if count := reported.count():
+        since = reported.aggregate(first=Min("reported_at"))["first"]
+        out.append(_need("PHOTOS", since.isoformat(), since, count=count))
     out += _results(festival)
     if phase_of(festival) != "during":
         return out

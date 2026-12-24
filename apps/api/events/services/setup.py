@@ -31,6 +31,7 @@ DRAWN_FORMATS = (
     EventCategory.Format.ROUND_ROBIN,
     EventCategory.Format.GROUPS_KNOCKOUT,
 )
+OPEN_GROUP = "Open to all"
 STAGE_STYLES = (
     ActivityModule.TemplateType.JUDGE_RUBRIC,
     ActivityModule.TemplateType.PARTICIPATION,
@@ -67,7 +68,7 @@ def set_activities(festival: Festival, activity_ids: list[Any]) -> dict[str, Any
                 display_order=activity.display_order,
                 **values,
             )
-            ensure_fun_group(module)
+            ensure_open_group(module, new=True)
             added += 1
         for activity_id, module in have.items():
             if activity_id in wanted_ids:
@@ -88,16 +89,21 @@ def _entry_type(module: ActivityModule) -> str:
     }.get(kind, EventCategory.EntryType.SOLO)
 
 
-def ensure_fun_group(module: ActivityModule) -> EventCategory | None:
-    """Spec 032 FR-011: a fun game starts with one group that is open to everyone."""
-    if not is_fun_module(module) or module.categories.exists():
+def _is_stage(module: ActivityModule) -> bool:
+    return module.template_type in STAGE_STYLES and not is_fun_module(module)
+
+
+def ensure_open_group(module: ActivityModule, *, new: bool = False) -> EventCategory | None:
+    """A fun game starts with one group that is open to everyone (spec 032 FR-011). So does a stage
+    programme when it is added: it has one common list (spec 064). Later nothing is added to it."""
+    if not (is_fun_module(module) or (new and _is_stage(module))) or module.categories.exists():
         return None
     return EventCategory.objects.create(
         module=module,
-        name="Open to all",
+        name=OPEN_GROUP,
         name_hi="सबके लिए खुला",
         entry_type=_entry_type(module),
-        format=EventCategory.Format.DIRECT_PODIUM,
+        format=default_bracket_format(module),
     )
 
 
@@ -108,6 +114,11 @@ def set_groups(module: ActivityModule, division_ids: list[Any]) -> dict[str, Any
     have = {c.division_id: c for c in module.categories.filter(division__isnull=False)}
     added, removed, kept = 0, 0, []
     with transaction.atomic():
+        if wanted and _is_stage(module):
+            # Somebody wants groups after all: the common list goes while nobody is on it.
+            for common in module.categories.filter(division__isnull=True, name=OPEN_GROUP):
+                if _group_is_empty(common):
+                    common.delete()
         for division in wanted:
             if division.pk in have:
                 continue
@@ -158,7 +169,7 @@ def dashboard(festival: Festival) -> dict[str, Any]:
 
     groups = []
     for c in categories:
-        stage = c.module.template_type in STAGE_STYLES and not is_fun_module(c.module)
+        stage = _is_stage(c.module)
         groups.append(
             {
                 "id": c.pk,

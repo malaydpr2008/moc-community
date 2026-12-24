@@ -7,21 +7,18 @@ waits its words follow the result, and once it is posted they stay.
 
 from __future__ import annotations
 
-import io
 import re
 import time
 from typing import Any
 from uuid import UUID
 
-from django.core.files.base import ContentFile
 from django.db import transaction
 from django.db.models import Max, QuerySet
 from django.utils import timezone
-from PIL import Image
 
 from accounts.models import MemberProfile, RoleAssignment
 from core.history import diff, record
-from core.private_images import PrivateImageError, sanitize_private_image
+from core.private_images import PrivateImageError, sanitize_private_image, small_copy
 from events.models import (
     ActivityModule,
     EventCategory,
@@ -42,7 +39,6 @@ PLACES = ("winner", "champion", "name", "village", "game", "group", "score")
 PLACE = re.compile(r"\{([^{}]*)\}")
 SUBJECTS = 40
 TELL_EVERY = 10 * 60
-SMALL_SIDE = 640
 PAGE = 20
 # What each kind of news is about.
 ABOUT: dict[str, tuple[str, ...]] = {
@@ -334,16 +330,6 @@ def _refresh_words(post: NewsPost) -> bool:
     return True
 
 
-def _small(photo: ContentFile) -> ContentFile:
-    photo.seek(0)
-    with Image.open(io.BytesIO(photo.read())) as img:
-        img.thumbnail((SMALL_SIDE, SMALL_SIDE), Image.Resampling.LANCZOS)
-        out = io.BytesIO()
-        img.save(out, format="JPEG", quality=80, optimize=True)
-    photo.seek(0)
-    return ContentFile(out.getvalue(), name="small.jpg")
-
-
 def send(
     festival: Festival, author: MemberProfile, data: dict[str, Any], photo: Any
 ) -> tuple[NewsPost, bool]:
@@ -392,7 +378,7 @@ def send(
             clean = sanitize_private_image(photo)
         except PrivateImageError as exc:
             raise NewsError(exc.code, exc.http_status) from exc
-        post.photo_small.save("small.jpg", _small(clean), save=False)
+        post.photo_small.save("small.jpg", small_copy(clean), save=False)
         post.photo.save("photo.jpg", clean, save=False)
     try:
         with transaction.atomic():

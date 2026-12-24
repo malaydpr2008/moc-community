@@ -33,7 +33,9 @@ to the member themselves and Admins. Authorization MUST be driven exclusively by
 synchronization. Marks of judges MUST NOT be taken or shown. Admin-defined member details MUST each carry a visibility (public, members, staff), and
 phone, email, address and date of birth MUST stay never public whatever the settings. Uploaded
 photos MUST have their location data removed; albums and news MUST be members-only unless an
-Admin makes them public, and members-only photos MUST be served only after a permission check.
+Admin makes them public, and members-only photos MUST be served only after a permission check. Photos of
+the participants of stage programmes MAY be public at once (ADR 0026); each MUST have a signed-in person
+behind it, be hidden by the first report until an admin decides, and be deletable by the participant.
 
 *Rationale:* Community events celebrate public results while protecting families', children's,
 and elders' personal contact information by default.
@@ -194,4 +196,8 @@ feature plan.
   stage programme. Migration: accounts 0020 writes each such role into the change history and removes it; accounts, points
   of volunteers and all other roles stay. Stored marks stay in the database until after the event of January 2027.
 
-**Version**: 3.3.0 | **Ratified**: 2026-12-18 | **Last Amended**: 2026-12-24
+- **Amendments:** 3.4.0 (2026-12-24, spec 064, ADR 0026; owner's decision 2026-12-24): II lets everybody see
+  the photos of participants of stage programmes, and signed-in people add them without an approval. News and
+  albums stay members-only unless an Admin opens them. Migration: none; there were no such photos.
+
+**Version**: 3.4.0 | **Ratified**: 2026-12-18 | **Last Amended**: 2026-12-24

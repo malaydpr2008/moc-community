@@ -441,6 +441,7 @@ export function NeedCard({
       </strong>
       {need.kind === "VOLUNTEERS" && link(`${base}/roles`, t("need.VOLUNTEERS.go"))}
       {need.kind === "NEWS" && link(`${base}/news`, t("need.NEWS.go"))}
+      {need.kind === "PHOTOS" && link(`${base}/photos`, t("need.PHOTOS.go"))}
       {need.kind === "RESULTS" && may && <TwoResults results={need.results} onChoose={(r) => act.settle(need, r)} />}
       {need.kind === "GROUPS" && may && need.item_id && (
         <button type="button" onClick={() => act.groups(String(need.item_id))} className={cn(BUTTON, MAIN, "w-full")}>

@@ -4366,7 +4366,8 @@
     "info": "Rules, contacts and venue",
     "allEvents": "All events",
     "organizedBy": "Organized by {name}",
-    "purpose": "We digitize event records for simulation."
+    "purpose": "We digitize event records for simulation.",
+    "photos": "Photos of participants: see or add"
   },
   "people038": {
     "title": "Participants",
@@ -4411,7 +4412,8 @@
     "reportMistake": "Report a mistake",
     "whichGame": "In which game is the mistake?",
     "locked": "The draw is ready, so changes are closed. Please speak to the organizer.",
-    "editStaff": "Edit the entries (staff)"
+    "editStaff": "Edit the entries (staff)",
+    "wholeEvent": "See the whole event"
   },
   "notFound": {
     "title": "This page does not exist",
@@ -4758,6 +4760,7 @@
       "subject_missing": "This match or performance is no longer there.",
       "result_missing": "The result was changed or removed. Please choose again.",
       "invalid_image": "This photo cannot be used. Please take a JPG or PNG picture.",
+      "photo_gone": "The photo could not be loaded. Choose it again, or take another one.",
       "file_too_large": "This photo is too large. Please take another one.",
       "changed": "Somebody else has just changed this news. Please look at it again.",
       "both_languages": "Please write the line in English and in Hindi.",
@@ -4886,6 +4889,11 @@
       "RESULTS": {
         "where": "Results",
         "title": "Two different results: {what}"
+      },
+      "PHOTOS": {
+        "where": "Photos",
+        "title": "{count, plural, one {# photo was reported} other {# photos were reported}}",
+        "go": "Look at them"
       }
     },
     "allFine": "All fine",
@@ -5237,7 +5245,8 @@
       }
     },
     "openStage": "Who is on stage",
-    "nobodyOnStage": "Nobody on stage right now"
+    "nobodyOnStage": "Nobody on stage right now",
+    "photos": "Photos"
   },
   "eventAdmins": {
     "title": "Event admins",
@@ -6210,5 +6219,95 @@
       "failed": "That did not work. Please try again."
     },
     "namesOptional": "One after the other? Choose who comes now, in any order. Does everybody work at the same time? Then tap only Start and End."
+  },
+  "photos": {
+    "title": "Photos of participants",
+    "chooseHint": "Choose a participant to see their photos, or to add photos you take.",
+    "search": "Find a name or number",
+    "programme": "Programme",
+    "allProgrammes": "All",
+    "nobodyYet": "No participants are on the list yet.",
+    "nobodyFound": "Nobody found. Try only the first name.",
+    "showMore": "Show more",
+    "wholeEvent": "See the whole event",
+    "count": "{count, plural, =0 {no photos} one {# photo} other {# photos}}",
+    "none": "No photos yet.",
+    "loadError": "The photos could not be loaded. Please check your internet.",
+    "tryAgain": "Try again",
+    "take": "Take photo",
+    "takeAnother": "Take another",
+    "choose": "Gallery",
+    "ofProgramme": "Photos: {programme}",
+    "everybodySees": "Everybody can see your photos here at once.",
+    "sending": "{count, plural, one {Sending # photo} other {Sending # photos}}. Keep this page open.",
+    "saved": "{count, plural, one {# photo is saved.} other {# photos are saved.}}",
+    "beingSent": "Photo that is being sent",
+    "notSaved": "Photo that is not saved",
+    "notSavedCount": "{count, plural, one {# photo is not saved.} other {# photos are not saved.}}",
+    "drop": "Do not send this photo",
+    "sendAgain": "Send again",
+    "signInFirst": "To add photos, please sign in once.",
+    "signIn": "Continue with Google",
+    "byEmail": "Use my email instead",
+    "alt": "Photo {number} of {name}",
+    "altOne": "Photo of {name}",
+    "numberOf": "{number} of {count}",
+    "before": "Photo before",
+    "after": "Next photo",
+    "addedBy": "Added by {name}",
+    "report": "Report this photo",
+    "confirmReport": "Is something wrong with this photo? It is hidden at once, and an admin looks at it.",
+    "remove": "Delete",
+    "confirmRemove": "Delete this photo for good?",
+    "useInNews": "Use in news",
+    "wrongPerson": "Wrong participant",
+    "rightPerson": "Whose photo is it? Name or number",
+    "stopPerson": "Stop this person",
+    "confirmStopPerson": "{name} can then add no more photos, and all their photos are hidden. Go on?",
+    "stopEntry": "No photos of this participant",
+    "confirmStopEntry": "Hide all photos of this participant, and let nobody add new ones?",
+    "allowEntry": "Allow photos of this participant again",
+    "toControl": "Control",
+    "printCode": "Print the QR code",
+    "openPublic": "Open the page behind the code",
+    "reported": "Reported photos: {count}",
+    "nothingReported": "Nobody has reported a photo.",
+    "hiddenNow": "Hidden until you decide.",
+    "stillShown": "Still shown: an admin has allowed it before.",
+    "isFine": "It is fine",
+    "hide": "Hide it",
+    "showAgain": "Show again",
+    "mayAdd": "People may add photos",
+    "wholeEventSwitch": "In the whole event",
+    "stoppedPeople": "People who may add none",
+    "stoppedEntries": "Participants without photos",
+    "allow": "Allow again",
+    "hiddenPhotos": "Hidden photos",
+    "problem": {
+      "not_sent": "No internet, or the site did not answer. Please try again.",
+      "too_many": "That was a lot at once. Please try again in a while.",
+      "signed_out": "You are signed out. Please sign in again.",
+      "not_yet": "Photos can be added from the first day of the event.",
+      "event_over": "The event is finished, so no more photos can be added.",
+      "no_photos_here": "No photos can be added here now.",
+      "you_are_stopped": "You cannot add photos now. Please speak to an admin.",
+      "your_limit": "You have added 10 photos here. That is the most for one person.",
+      "entry_full": "There are 30 photos here already. That is the most.",
+      "entry_gone": "This participant is no longer on the list.",
+      "invalid_image": "This file is not a photo the site can read. Take the photo again, or choose a JPEG.",
+      "file_too_large": "This photo is too large. Please choose another one.",
+      "forbidden": "Your account may not do this.",
+      "not_found": "This is no longer there. Please open the page again."
+    },
+    "poster": {
+      "title": "QR code of the event",
+      "hint": "One code for the whole event. Print it as often as you like and hang it up where people pass. For a sheet in Hindi, change the language of the site first.",
+      "print": "Print",
+      "back": "Back",
+      "scan": "Scan. See photos. Add your own.",
+      "one": "Point the camera of your phone at the code.",
+      "two": "Choose a participant.",
+      "three": "See their photos, or take one."
+    }
   }
 }

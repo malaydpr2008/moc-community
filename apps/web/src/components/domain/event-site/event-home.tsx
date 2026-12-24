@@ -351,6 +351,11 @@ export function EventHome({
       <TextLink href={`${base}/participants`}>
         {sections?.people_count ? t("allPeople", { count: sections.people_count }) : t("allPeopleNoCount")}
       </TextLink>
+      {plan.phase !== "before" && cultural.length > 0 && (
+        <TextLink href={`${base}/photos`} className="flex">
+          {t("photos")}
+        </TextLink>
+      )}
     </section>
   );
 

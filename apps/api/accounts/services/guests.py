@@ -211,6 +211,7 @@ def merge_guest_into_profile(
         Team,
         TeamMember,
     )
+    from events.services import entry_photos
     from events.services.pairing import answer_text
     from events.services.volunteer_work import move as move_work
 
@@ -310,6 +311,7 @@ def merge_guest_into_profile(
                 fol.save(update_fields=["registration"])
             else:
                 fol.delete()
+        entry_photos.move_all(removed, kept)
         RegistrationEditSuggestion.objects.filter(registration=removed).update(registration=kept)
         # The kept entry's own answers win; the removed entry only fills what is empty.
         is_team_kept = kept.team_id is not None

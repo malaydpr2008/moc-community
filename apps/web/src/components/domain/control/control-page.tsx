@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Check, ChevronDown, ChevronRight, Clock, ListChecks, Megaphone, Newspaper, Pencil, Play, UserCog, UsersRound } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, ChevronRight, Clock, Images, ListChecks, Megaphone, Newspaper, Pencil, Play, UserCog, UsersRound } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
@@ -433,6 +433,7 @@ export function ControlPage({ slug }: { slug: string }) {
         {rights.news && link("message", t("message.title"), <Megaphone className={icon} aria-hidden="true" />)}
         {rights.people && !before && page_(`/work/events/${slug}/roles`, t("giveRole"), <UserCog className={icon} aria-hidden="true" />)}
         {rights.news && board.needs.some((n) => n.kind === "NEWS") && page_(`/work/events/${slug}/news`, t("news"), <Newspaper className={icon} aria-hidden="true" />)}
+        {rights.news && page_(`/work/events/${slug}/photos`, t("photos"), <Images className={icon} aria-hidden="true" />)}
         {/* The public pages of the hidden practice event do not open. */}
         {!board.practice && page_(`/events/${slug}/schedule`, t("schedule"), <CalendarDays className={icon} aria-hidden="true" />)}
       </nav>

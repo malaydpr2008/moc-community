@@ -8,6 +8,7 @@ import { useAuth } from "@/components/domain/auth-provider";
 import { useEventSchedule } from "@/components/domain/event-site/use-event-schedule";
 import { useFestivalBundle } from "@/components/domain/event-site/use-festival-bundle";
 import { useParticipantList } from "@/components/domain/event-site/use-participant-list";
+import { PersonPhotosPart, usePersonPhotos } from "@/components/domain/photos/person-photos";
 import { IdentityClaimSheet } from "@/components/domain/events/identity-claim-sheet";
 import { SuggestEditSheet } from "@/components/domain/events/suggest-edit-sheet";
 import { ShareButton } from "@/components/domain/ShareButton";
@@ -38,7 +39,11 @@ export function PersonPage({ slug, number }: { slug: string; number: string }) {
   const [editing, setEditing] = React.useState<ParticipantSheetRow | null>(null);
   const [choosing, setChoosing] = React.useState(false);
 
-  const person = people.find((p) => p.number.toLowerCase() === number.toLowerCase());
+  const photos = usePersonPhotos(slug, number);
+  // After two cards were joined, the old number still leads to the person.
+  const person = [number, photos.data?.number ?? ""]
+    .map((n) => people.find((p) => p.number && p.number.toLowerCase() === n.toLowerCase()))
+    .find(Boolean);
   const items: DayItem[] = React.useMemo(
     () => (schedule && bundle ? dayItems(locale, schedule.tracks, bundle) : []),
     [schedule, bundle, locale],
@@ -117,6 +122,8 @@ export function PersonPage({ slug, number }: { slug: string; number: string }) {
         </p>
       )}
 
+      <PersonPhotosPart slug={slug} name={name} photos={photos} />
+
       <section>
         <h2 className="font-heading text-[19px] font-bold">{t("playsIn")}</h2>
         <PlainList>
@@ -147,6 +154,7 @@ export function PersonPage({ slug, number }: { slug: string; number: string }) {
           text={gameNames(person, locale).join(", ")}
           path={`/events/${slug}/people/${encodeURIComponent(person.number)}`}
         />
+        <TextLink href={`/events/${slug}`}>{t("wholeEvent")}</TextLink>
       </div>
 
       <div className="flex flex-col items-start border-t border-border pt-2">

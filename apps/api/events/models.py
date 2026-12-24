@@ -2241,6 +2241,79 @@ class NewsPost(models.Model):
         return self.heading or self.line
 
 
+def entry_photo_upload_to(instance: EntryPhoto, filename: str) -> str:
+    return f"private/entries/{uuid.uuid4().hex}.jpg"
+
+
+class EntryPhoto(models.Model):
+    """Spec 064: a photo of an entry of a stage programme. Everybody may see it, but only
+    `EntryPhotoView` gives it out, so that a hidden one is gone at once."""
+
+    class State(models.TextChoices):
+        SHOWN = "SHOWN", "Shown"
+        HIDDEN = "HIDDEN", "Hidden"
+
+    # The phone makes the id, so that sending twice cannot make two photos.
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    registration = models.ForeignKey(
+        EventRegistration, on_delete=models.CASCADE, related_name="photos"
+    )
+    photo = models.FileField(upload_to=entry_photo_upload_to)
+    photo_small = models.FileField(upload_to=entry_photo_upload_to)
+    # Admins see who added it; visitors do not.
+    added_by = models.ForeignKey(
+        "accounts.MemberProfile", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    state = models.CharField(max_length=6, choices=State.choices, default=State.SHOWN)
+    # A report that no admin has answered. The first one hides the photo.
+    reported_at = models.DateTimeField(null=True, blank=True)
+    # An admin has shown it again: a later report only asks.
+    checked = models.BooleanField(default=False)
+    decided_by = models.ForeignKey(
+        "accounts.MemberProfile", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    def __str__(self) -> str:
+        return f"Photo of {self.registration.display_name}"
+
+
+class PhotoStop(models.Model):
+    """Spec 064 FR-010: nobody adds photos to the event, a programme or an entry, or one person adds
+    none. While an entry or a person is stopped, their photos are hidden too."""
+
+    festival = models.ForeignKey(Festival, on_delete=models.CASCADE, related_name="photo_stops")
+    # One of these three; none of them means the whole event.
+    category = models.ForeignKey(EventCategory, on_delete=models.CASCADE, null=True, blank=True)
+    registration = models.ForeignKey(
+        EventRegistration, on_delete=models.CASCADE, null=True, blank=True
+    )
+    member = models.ForeignKey(
+        "accounts.MemberProfile", on_delete=models.CASCADE, null=True, blank=True, related_name="+"
+    )
+    stopped_by = models.ForeignKey(
+        "accounts.MemberProfile", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["festival", "category", "registration", "member"],
+                nulls_distinct=False,
+                name="one_photo_stop_for_each",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"No photos: {self.registration or self.category or self.member or self.festival}"
+
+
 class ControlAction(models.Model):
     """Spec 046: one tap of quick control. It keeps what it changed, so that Undo takes exactly that
     back. A phone makes it, also without internet, and sends it through the sync queue."""

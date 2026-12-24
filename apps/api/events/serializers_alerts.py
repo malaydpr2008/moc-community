@@ -7,6 +7,7 @@ from rest_framework import serializers
 from accounts.models import RoleAssignment
 from events.models import VolunteerRequest
 from events.serializers_admins import FoundPersonSerializer
+from events.serializers_scoring import MatchForPersonSerializer, WhichMatchSerializer
 from events.services.access import RIGHTS
 from events.services.my_alerts import KINDS
 
@@ -60,6 +61,12 @@ class PersonAccessSerializer(FoundPersonSerializer):
     )
     in_team = serializers.BooleanField(help_text="An approved volunteer of this event.")
     request_id = serializers.UUIDField(allow_null=True)
+    scores = WhichMatchSerializer(allow_null=True, help_text="What this person scores now.")
+
+
+class PersonScoringSerializer(serializers.Serializer):
+    person = PersonAccessSerializer()
+    free = MatchForPersonSerializer(many=True, help_text="Still without a scorer.")
 
 
 class AccessListSerializer(serializers.Serializer):

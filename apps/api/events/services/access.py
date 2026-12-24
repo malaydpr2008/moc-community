@@ -23,7 +23,7 @@ from accounts.services.roles import assign_role, revoke_role
 from core.history import record
 from events.models import Festival, VolunteerRequest
 from events.permissions import is_global_admin
-from events.services import event_admins, volunteer_controls
+from events.services import event_admins, scoring_jobs, volunteer_controls
 from events.services.event_admins import EventAdminError
 from events.services.find_people import find
 from events.services.volunteers import _young
@@ -102,6 +102,16 @@ def one(festival: Festival, member_id: UUID, viewer: MemberProfile) -> dict[str,
     return _people(festival, [_member(member_id)], viewer)[0]
 
 
+def scoring(festival: Festival, member_id: UUID, viewer: MemberProfile) -> dict[str, Any]:
+    """Before a match is given to this person, and after it (spec 067). Giving and taking back is
+    the work of `scoring_jobs`, as on every other page."""
+    member = _member(member_id)
+    return {
+        "person": _people(festival, [member], viewer)[0],
+        "free": scoring_jobs.free_for(festival, member),
+    }
+
+
 def _member(member_id: UUID, *, lock: bool = False) -> MemberProfile:
     people = MemberProfile.objects.filter(deleted_at__isnull=True)
     if lock:
@@ -123,6 +133,7 @@ def _people(
     asked = {
         r.member_id: r for r in VolunteerRequest.objects.filter(festival=festival, member__in=ids)
     }
+    scores = scoring_jobs.scores_now(festival, ids)
     out = []
     for person in people:
         rights = [
@@ -154,6 +165,7 @@ def _people(
                 "wants": wants,
                 "in_team": bool(request and request.approved_tasks),
                 "request_id": request.pk if request else None,
+                "scores": scores.get(person.pk),
             }
         )
     return out

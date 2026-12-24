@@ -57,7 +57,7 @@ from events.views import (
     WinnersListView,
     WorkAssignmentsView,
 )
-from events.views_alerts import AccessListView, AccessPersonView, MyAlertsView
+from events.views_alerts import AccessListView, AccessPersonView, AccessScoringView, MyAlertsView
 from events.views_brackets import BracketTemplateDetailView, BracketTemplateListView
 from events.views_clean_up import EventDeleteView, FreshStartView, PracticeEventView
 from events.views_control import (
@@ -917,6 +917,11 @@ urlpatterns = [
         "festivals/<slug:slug>/access/<uuid:member_id>/",
         AccessPersonView.as_view(),
         name="festival-access-person",
+    ),
+    path(
+        "festivals/<slug:slug>/access/<uuid:member_id>/scoring/",
+        AccessScoringView.as_view(),
+        name="festival-access-scoring",
     ),
     path("festivals/<slug:slug>/event-admins/", EventAdminsView.as_view(), name="festival-admins"),
     path(

@@ -1228,6 +1228,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/access/{member_id}/scoring/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What this person scores now, and every match without a scorer
+         * @description Site admins give everything, Organizers and event admins what volunteers need (spec 060).
+         */
+        get: operations["getPersonScoring"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/awards/": {
         parameters: {
             query?: never;
@@ -6253,6 +6273,11 @@ export interface components {
              * @default false
              */
             asked_for: boolean;
+            /**
+             * @description The admin chose this person by name, also without an offer to score.
+             * @default false
+             */
+            appoint: boolean;
         };
         GroupStandings: {
             /** @description The group's letter: A, B, ... */
@@ -6897,6 +6922,13 @@ export interface components {
          */
         Kind3fdEnum: "SOON" | "START" | "SCORER" | "SCORED" | "FINISH" | "RESULT" | "CORRECT" | "ASIDE" | "BACK" | "REOPEN" | "UNDO";
         /**
+         * @description * `MATCH` - MATCH
+         *     * `RACE` - RACE
+         *     * `PROGRAMME` - PROGRAMME
+         * @enum {string}
+         */
+        Kind5b9Enum: "MATCH" | "RACE" | "PROGRAMME";
+        /**
          * @description * `en` - en
          *     * `hi` - hi
          * @enum {string}
@@ -7136,6 +7168,26 @@ export interface components {
          * @enum {string}
          */
         MatchByCodeStateEnum: "FREE" | "ASKED" | "YOURS" | "TAKEN" | "OVER";
+        MatchForPerson: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["Kind5b9Enum"];
+            game: string;
+            game_hi: string;
+            group: string;
+            group_hi: string;
+            place: string;
+            place_hi: string;
+            side_a: string;
+            side_b: string;
+            /** Format: date-time */
+            planned_at: string | null;
+            live: boolean;
+            /** @description This person asked for it. */
+            asked: boolean;
+            /** @description This person plays at that time. */
+            plays_then: boolean;
+        };
         MatchGiven: {
             /** @description One match; pages opened earlier count them. */
             item_ids: string[];
@@ -7321,9 +7373,11 @@ export interface components {
         MatchToScore: {
             /** Format: uuid */
             id: string;
-            kind: components["schemas"]["MatchToScoreKindEnum"];
+            kind: components["schemas"]["Kind5b9Enum"];
             game: string;
             game_hi: string;
+            group: string;
+            group_hi: string;
             place: string;
             place_hi: string;
             side_a: string;
@@ -7334,13 +7388,6 @@ export interface components {
             asked_by_me: boolean;
             asked_by_others: boolean;
         };
-        /**
-         * @description * `MATCH` - MATCH
-         *     * `RACE` - RACE
-         *     * `PROGRAMME` - PROGRAMME
-         * @enum {string}
-         */
-        MatchToScoreKindEnum: "MATCH" | "RACE" | "PROGRAMME";
         MaybeSamePair: {
             one: components["schemas"]["EventPerson"];
             two: components["schemas"]["EventPerson"];
@@ -8743,6 +8790,8 @@ export interface components {
             in_team: boolean;
             /** Format: uuid */
             request_id: string | null;
+            /** @description What this person scores now. */
+            scores: components["schemas"]["WhichMatch"] | null;
         };
         PersonGame: {
             name: string;
@@ -8775,6 +8824,11 @@ export interface components {
          * @enum {string}
          */
         PersonRightEnum: "JOURNALIST" | "TRUSTED_WRITER" | "EVENT_ADMIN" | "ADMIN";
+        PersonScoring: {
+            person: components["schemas"]["PersonAccess"];
+            /** @description Still without a scorer. */
+            free: components["schemas"]["MatchForPerson"][];
+        };
         /**
          * @description * `PREPARE` - Prepare
          *     * `LIVE` - Event days
@@ -12955,6 +13009,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PersonAccess"];
+                };
+            };
+        };
+    };
+    getPersonScoring: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                member_id: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonScoring"];
                 };
             };
         };

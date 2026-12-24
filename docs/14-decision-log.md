@@ -16,6 +16,11 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 3 | One tap makes one common list for a game that has none | Poetry, drawing, rangoli and the like still need one (94 of 2026-12-24) | Our choice | [066](../specs/066-one-way-to-make-lists/spec.md) |
 | 4 | Lists that exist are not deleted by the update. The admin removes them | A list may be in use, and only the owner knows which | Our choice | [066](../specs/066-one-way-to-make-lists/spec.md) |
 | 5 | The demo entries can also be put in by a script on the home server. It stops if the event is not empty | Owner asked for it | Ready; tried on a copy, not on the server | This log |
+| 6 | Admins can also make somebody a scorer in "Give a role" | Owner: "useful too sometimes" | Built 2026-12-25 | [067](../specs/067-scorer-from-give-a-role/spec.md) |
+| 7 | There too it is one match, chosen by the admin, and the right ends with it. There is no switch "Scorer" that stays on | 8 and 16 of 2026-12-24 stay as they are | Our choice, told to the owner | [067](../specs/067-scorer-from-give-a-role/spec.md) |
+| 8 | An admin may choose somebody who never offered to score. That person joins the team of volunteers | The admin speaks with them anyway | Our choice, told to the owner | [067](../specs/067-scorer-from-give-a-role/spec.md) |
+| 9 | Event admins may do it too, not only site admins | They give matches already | Our choice | [067](../specs/067-scorer-from-give-a-role/spec.md) |
+| 10 | The cricket game was started by mistake on the live site and cannot be set back | Owner: "we'll solve that later. no hurry" | Open | This log |
 
 ## 2026-12-24
 

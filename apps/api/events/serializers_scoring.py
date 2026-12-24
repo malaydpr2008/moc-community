@@ -57,6 +57,10 @@ class GiveMatchSerializer(serializers.Serializer):
     asked_for = serializers.BooleanField(
         default=False, help_text="The page showed their request; refused when it is gone."
     )
+    appoint = serializers.BooleanField(
+        default=False,
+        help_text="The admin chose this person by name, also without an offer to score.",
+    )
 
 
 class MatchGivenSerializer(serializers.Serializer):
@@ -119,17 +123,27 @@ class MatchByCodeSerializer(serializers.Serializer):
     )
 
 
-class MatchToScoreSerializer(serializers.Serializer):
+class OpenMatchSerializer(serializers.Serializer):
     id = serializers.UUIDField()
     kind = serializers.ChoiceField(choices=[(k, k) for k in SCORED])
     game = serializers.CharField(allow_blank=True)
     game_hi = serializers.CharField(allow_blank=True)
+    group = serializers.CharField(allow_blank=True)
+    group_hi = serializers.CharField(allow_blank=True)
     place = serializers.CharField(allow_blank=True)
     place_hi = serializers.CharField(allow_blank=True)
     side_a = serializers.CharField(allow_blank=True)
     side_b = serializers.CharField(allow_blank=True)
     planned_at = serializers.DateTimeField(allow_null=True)
     live = serializers.BooleanField()
+
+
+class MatchForPersonSerializer(OpenMatchSerializer):
+    asked = serializers.BooleanField(help_text="This person asked for it.")
+    plays_then = serializers.BooleanField(help_text="This person plays at that time.")
+
+
+class MatchToScoreSerializer(OpenMatchSerializer):
     asked_by_me = serializers.BooleanField()
     asked_by_others = serializers.BooleanField()
 

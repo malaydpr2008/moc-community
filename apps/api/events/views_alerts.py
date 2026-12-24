@@ -21,6 +21,7 @@ from events.serializers_alerts import (
     AccessListSerializer,
     MyAlertsSerializer,
     PersonAccessSerializer,
+    PersonScoringSerializer,
     SwitchRightSerializer,
 )
 from events.services import access, my_alerts
@@ -99,3 +100,19 @@ class AccessPersonView(_AccessView):
         except EventAdminError as exc:
             return _refused(exc)
         return _private(PersonAccessSerializer(payload).data)
+
+
+class AccessScoringView(_AccessView):
+    @extend_schema(
+        operation_id="getPersonScoring",
+        summary="What this person scores now, and every match without a scorer",
+        tags=["Alerts"],
+        responses={200: PersonScoringSerializer},
+    )
+    def get(self, request: Request, slug: str, member_id: UUID) -> Response:
+        festival, viewer = self.allowed(request, slug)
+        try:
+            payload: Any = access.scoring(festival, member_id, viewer)
+        except EventAdminError as exc:
+            return _refused(exc)
+        return _private(PersonScoringSerializer(payload).data)

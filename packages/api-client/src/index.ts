@@ -377,6 +377,8 @@ export type MyAlert = components["schemas"]["MyAlert"];
 export type MyAlerts = components["schemas"]["MyAlerts"];
 export type AccessList = components["schemas"]["AccessList"];
 export type PersonAccess = components["schemas"]["PersonAccess"];
+export type PersonScoring = components["schemas"]["PersonScoring"];
+export type MatchForPerson = components["schemas"]["MatchForPerson"];
 export type PersonRight = components["schemas"]["PersonRightEnum"];
 export type SwitchRight = components["schemas"]["SwitchRight"];
 

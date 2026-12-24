@@ -46,6 +46,9 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 33 | A save also says what the person saw. If somebody changed that meanwhile, nothing is saved and the page shows what counts now. The clock of the phone decides nothing | Until now an old copy could overwrite a newer score, and a phone with a slow clock was told "saved" when it was not | Decided: approved by the owner, built | [0022](adr/0022-online-only.md) |
 | 34 | A score with its state and winner counts as one thing. Time and place of the match are another | One person may move a match while another scores it, but nobody finishes it with a score they have not seen | Our choice | [059](../specs/059-online-only/spec.md) |
 | 35 | Forms with their own address (event settings, notices, plan of the days) get the rule of 33 after the event | They are used by one or two organizers, not by many scorers | Our choice, told to the owner | [059 tasks](../specs/059-online-only/tasks.md) |
+| 36 | A tap in Control (also its undo) and a score of the same match go one after the other | Tapped in the same moment, points that the scorer had seen as saved were lost | Decided, built | [0022](adr/0022-online-only.md) |
+| 37 | The old address to change a match (`PATCH /matches/<id>/`) is gone. A match changes only by a score (`sync/push`) and in Control | No page used it, and it had neither the lock nor the check of 33. "Move match" on a page still open since before 2026-12-23 gives an error until it is opened again | Decided, built | [0022](adr/0022-online-only.md) |
+| 38 | No large rebuild of the code before the event. After it, in small steps: one place that writes a result, the old offline parts go, one shared way to save and show the answer | It would change the scoring days before it is needed | Our advice; the owner asked for 36 and 37 only | This log |
 
 ## 2026-12-23
 

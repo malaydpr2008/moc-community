@@ -8,6 +8,7 @@ from rest_framework.test import APIClient
 from accounts.models import MemberProfile, RoleAssignment, User
 from accounts.services.roles import assign_role
 from events.models import ActivityModule, EventCategory, EventRegistration, Festival, Match
+from events.tests.match_saving import save_match
 
 
 def _make_member(email: str, name: str, role: str | None = None) -> tuple[User, MemberProfile]:
@@ -114,13 +115,13 @@ def test_knockout_five_participants_byes_auto_advance_and_regeneration_guard():
 
     # Score and complete the real R1 match -> winner auto-advances into linked SF match
     r1 = real_r1[0]
-    score_res = client.patch(
-        f"/api/v1/matches/{r1['id']}/",
+    score_res = save_match(
+        client,
+        r1["id"],
         {
             "status": "COMPLETED",
             "score_payload": {"sets": [{"a": 21, "b": 15}, {"a": 21, "b": 17}]},
         },
-        format="json",
     )
     assert score_res.status_code == 200
     assert score_res.data["winner_side"] == "A"
@@ -188,21 +189,21 @@ def test_round_robin_schedule_and_standings_across_chess_and_cricket():
     m0 = rr_res.data[0]
     m1 = rr_res.data[1]
     assert (
-        client.patch(
-            f"/api/v1/matches/{m0['id']}/",
+        save_match(
+            client,
+            m0["id"],
             {"status": "COMPLETED", "score_payload": {"result": "1-0", "termination": "Checkmate"}},
-            format="json",
         ).status_code
         == 200
     )
     assert (
-        client.patch(
-            f"/api/v1/matches/{m1['id']}/",
+        save_match(
+            client,
+            m1["id"],
             {
                 "status": "COMPLETED",
                 "score_payload": {"result": "0.5-0.5", "termination": "Stalemate"},
             },
-            format="json",
         ).status_code
         == 200
     )

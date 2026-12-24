@@ -21,6 +21,7 @@ from events.tests.control_client import (
     make_game,
     won,
 )
+from events.tests.match_saving import save_match
 from events.tests.test_scoring_jobs import (  # noqa: F401
     BASE,
     boss,
@@ -72,9 +73,8 @@ def test_start_matches_enters_no_result(games, starter, boss) -> None:  # noqa: 
     assert code_of(act(phone, "NOT_HERE", games["two"], side="BOTH")) == "APPLIED"
     assert code_of(act(phone, "BACK", games["two"])) == "APPLIED"
     # The points are not theirs either, by the page or from a phone without internet.
-    url = f"/api/v1/matches/{one.pk}/"
     done = {"status": "COMPLETED", "winner_side": "A"}
-    assert phone.patch(url, done, format="json").status_code == 403
+    assert save_match(phone, one.pk, done).status_code == 403
     assert _items(boss[0])[str(one.pk)]["may_finish"] is True
     # With the match as their job they enter its result, and no other.
     assert give(boss[0], one, instead_of=None).status_code == 200
@@ -196,3 +196,13 @@ def test_nobody_gives_the_wide_role_any_more() -> None:
     _, ravi = _person("ravi@example.test", "Ravi")
     body = {"member_id": str(ravi.pk), "role": "SCORER"}
     assert boss.post("/api/v1/admin/roles/", body, format="json").status_code == 400
+
+
+@pytest.mark.parametrize("address", ["matches", "casual/matches"])
+def test_the_old_address_to_change_a_match_is_gone(games: Any, boss: Any, address: str) -> None:  # noqa: F811
+    """It knew nothing of the lock and of what somebody else changed meanwhile."""
+    match = games["one"]
+    res = boss[0].patch(f"/api/v1/{address}/{match.pk}/", {"status": "COMPLETED"}, format="json")
+    assert res.status_code == 405
+    match.refresh_from_db()
+    assert match.status == "SCHEDULED"

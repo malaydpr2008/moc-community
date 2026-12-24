@@ -185,7 +185,7 @@ Built on **Tailwind CSS + `shadcn/ui` + `lucide-react`** (zero runtime lock-in, 
 | App Shell, Health, Locale | `GET /api/v1/health/`, `manifest.webmanifest` | Slice 00 |
 | Login, `/me`, `/directory`, Guest Claim | `/accounts/*` (`django-allauth`), `GET/PATCH /api/v1/me/`, `GET /api/v1/directory/`, `POST /api/v1/guests/`, `POST /api/v1/me/claim-profile/` | Slice 01 |
 | Sync Pill, Sync Drawer, `/work/conflicts` | `POST /api/v1/sync/push`, `GET /api/v1/sync/pull`, `GET /api/v1/conflicts/`, `POST /api/v1/conflicts/{id}/resolve/` | Slice 02 |
-| Festivals, Modules, Brackets, Touch Scorer, Casual | `GET/POST /api/v1/festivals/`, `GET/POST /api/v1/modules/`, `POST /api/v1/categories/{id}/generate-bracket/`, `GET/PATCH /api/v1/matches/{id}/` | Slice 03 |
+| Festivals, Modules, Brackets, Touch Scorer, Casual | `GET/POST /api/v1/festivals/`, `GET/POST /api/v1/modules/`, `POST /api/v1/categories/{id}/generate-bracket/`, `GET /api/v1/matches/{id}/` | Slice 03 |
 | Cultural Lineup, Judge Rubric Sheet, Winners | `GET/POST /api/v1/performances/`, `PUT /api/v1/performances/{id}/judge-score/`, `POST /api/v1/categories/{id}/publish-winners/` | Slice 04 |
 | Public Showcase & OG Sharing | Public read-only endpoints for published festivals, brackets, leaderboards, and OG metadata | Slice 05 |
 

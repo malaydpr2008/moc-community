@@ -787,39 +787,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/MatchPublic'
           description: ''
-    patch:
-      operationId: updateCasualMatch
-      summary: Update or cancel a casual match (Creator or Admin/Organizer)
-      parameters:
-      - in: path
-        name: match_id
-        schema:
-          type: string
-          format: uuid
-        required: true
-      tags:
-      - Casual
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PatchedMatchUpdate'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/PatchedMatchUpdate'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/PatchedMatchUpdate'
-      security:
-      - cookieAuth: []
-      - {}
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MatchPublic'
-          description: ''
   /api/v1/categories/{category_id}/:
     get:
       operationId: getEventCategoryDetail
@@ -6116,39 +6083,6 @@ paths:
         required: true
       tags:
       - Events
-      security:
-      - cookieAuth: []
-      - {}
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MatchPublic'
-          description: ''
-    patch:
-      operationId: updateMatchScore
-      summary: Update match scores, status, or metadata (with Knockout winner auto-advance)
-      parameters:
-      - in: path
-        name: match_id
-        schema:
-          type: string
-          format: uuid
-        required: true
-      tags:
-      - Events
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PatchedMatchUpdate'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/PatchedMatchUpdate'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/PatchedMatchUpdate'
       security:
       - cookieAuth: []
       - {}
@@ -19867,33 +19801,6 @@ components:
       - $ref: '#/components/schemas/PatchedDivision'
       - $ref: '#/components/schemas/PatchedEventType'
       - $ref: '#/components/schemas/PatchedCategoryModule'
-    PatchedMatchUpdate:
-      type: object
-      properties:
-        score_payload: {}
-        status:
-          $ref: '#/components/schemas/MatchStatusEnum'
-        winner_side:
-          oneOf:
-          - $ref: '#/components/schemas/MatchSideEnum'
-          - $ref: '#/components/schemas/BlankEnum'
-        is_draw:
-          type: boolean
-        court_or_table:
-          type: string
-          maxLength: 64
-        round_label:
-          type: string
-          maxLength: 64
-        scheduled_at:
-          type: string
-          format: date-time
-          nullable: true
-        notes:
-          type: string
-        override_not_live:
-          type: boolean
-          default: false
     PatchedNewsChange:
       type: object
       properties:

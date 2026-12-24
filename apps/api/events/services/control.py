@@ -81,6 +81,7 @@ from events.services.winners import (
     save_quick_podium,
 )
 from sync_engine.handlers import ForbiddenSyncError, InvalidSyncPayloadError
+from sync_engine.meanwhile import lock_row
 
 Kind = ControlAction.Kind
 FINISHED = (Match.Status.COMPLETED, Match.Status.WALKOVER)
@@ -917,6 +918,13 @@ def _current(change: dict[str, Any]) -> tuple[models.Model | None, bool]:
     return row, same
 
 
+def _lock_rows(action: ControlAction) -> None:
+    """A tap never works beside a score: what it reads is still true when it writes."""
+    for name in ("match", "performance", "category"):
+        if row := getattr(action, name):
+            lock_row(row)
+
+
 def _put_back(row: models.Model, change: dict[str, Any], when: datetime) -> None:
     for name, (before, _) in change["fields"].items():
         field = row._meta.get_field(name)
@@ -1154,7 +1162,9 @@ class ControlActionSyncHandler:
         try:
             with transaction.atomic():
                 # One tap after the other: two phones never work on the same match at once.
-                Festival.objects.select_for_update().get(pk=action.festival_id)
+                # `no_key`: a score that adds a line to this event does not wait for the event.
+                Festival.objects.select_for_update(no_key=True).get(pk=action.festival_id)
+                _lock_rows(action)
                 fresh = self._build(payload)
                 for name in ("match", "performance", "category", "module"):
                     setattr(action, name, getattr(fresh, name))
@@ -1211,7 +1221,8 @@ class ControlActionSyncHandler:
             if payload.get("undone") is not True:
                 raise ControlError("bad_action")
             with transaction.atomic():
-                Festival.objects.select_for_update().get(pk=instance.festival_id)
+                Festival.objects.select_for_update(no_key=True).get(pk=instance.festival_id)
+                _lock_rows(instance)
                 action = ControlAction.objects.select_for_update().get(pk=instance.pk)
                 if action.undone_at is None:
                     now = timezone.now()

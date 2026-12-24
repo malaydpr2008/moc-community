@@ -19,6 +19,7 @@ from events.models import (
     Match,
 )
 from events.services import draws
+from events.tests.match_saving import save_match
 
 pytestmark = pytest.mark.django_db
 User = get_user_model()
@@ -68,26 +69,23 @@ def test_quick_result_knockout_advance_clear_guard_and_live_rejected_on_non_inni
     m1, m2 = r1[0], r1[1]
 
     # Non-innings match cannot be set IN_PROGRESS -> 400 live_innings_only
-    live_try = client.patch(
-        f"/api/v1/matches/{m1.id}/",
-        {"status": "IN_PROGRESS", "score_payload": {"quick": True}},
-        format="json",
+    live_try = save_match(
+        client, m1.id, {"status": "IN_PROGRESS", "score_payload": {"quick": True}}
     )
     assert live_try.status_code == 400
     assert live_try.json()["code"] == "live_innings_only"
 
     # Knockout match cannot end in a Draw -> 400 draw_not_allowed
-    draw_try = client.patch(
-        f"/api/v1/matches/{m1.id}/",
-        {"status": "COMPLETED", "is_draw": True, "score_payload": {"quick": True}},
-        format="json",
+    draw_try = save_match(
+        client, m1.id, {"status": "COMPLETED", "is_draw": True, "score_payload": {"quick": True}}
     )
     assert draw_try.status_code == 400
     assert draw_try.json()["code"] == "draw_not_allowed"
 
     # Record Side A Won with optional score note + court
-    win1 = client.patch(
-        f"/api/v1/matches/{m1.id}/",
+    win1 = save_match(
+        client,
+        m1.id,
         {
             "status": "COMPLETED",
             "winner_side": "A",
@@ -95,22 +93,21 @@ def test_quick_result_knockout_advance_clear_guard_and_live_rejected_on_non_inni
             "court_or_table": "Court 2",
             "score_payload": {"quick": True, "summary": "21-18, 21-15"},
         },
-        format="json",
     )
     assert win1.status_code == 200
     final.refresh_from_db()
     assert final.side_a_registration_id == m1.side_a_registration_id
 
     # Clearing m1 while Final is still SCHEDULED succeeds and clears Final slot
-    clr = client.patch(
-        f"/api/v1/matches/{m1.id}/",
+    clr = save_match(
+        client,
+        m1.id,
         {
             "status": "SCHEDULED",
             "winner_side": "",
             "is_draw": False,
             "score_payload": {"quick": True},
         },
-        format="json",
     )
     assert clr.status_code == 200
     final.refresh_from_db()
@@ -162,20 +159,18 @@ def test_quick_result_knockout_advance_clear_guard_and_live_rejected_on_non_inni
     assert final.side_a_registration_id == m1.side_a_registration_id
     assert final.side_b_registration_id == m2.side_b_registration_id
 
-    # Finish Final -> clearing m1 is now blocked with 409 next_match_decided
-    fin_res = client.patch(
-        f"/api/v1/matches/{final.id}/",
+    # Finish Final -> clearing m1 is now blocked with next_match_decided
+    fin_res = save_match(
+        client,
+        final.id,
         {"status": "COMPLETED", "winner_side": "A", "score_payload": {"quick": True}},
-        format="json",
     )
     assert fin_res.status_code == 200
 
-    blocked = client.patch(
-        f"/api/v1/matches/{m1.id}/",
-        {"status": "SCHEDULED", "winner_side": "", "score_payload": {"quick": True}},
-        format="json",
+    blocked = save_match(
+        client, m1.id, {"status": "SCHEDULED", "winner_side": "", "score_payload": {"quick": True}}
     )
-    assert blocked.status_code == 409
+    assert blocked.status_code == 400
     assert blocked.json()["code"] == "next_match_decided"
 
 
@@ -219,14 +214,14 @@ def test_league_quick_draw_and_quick_podium_with_member_medals():
         side_b_registration=r3,
     )
     # Draw allowed on Round-Robin
-    draw_res = client.patch(
-        f"/api/v1/matches/{match.id}/",
+    draw_res = save_match(
+        client,
+        match.id,
         {
             "status": "COMPLETED",
             "is_draw": True,
             "score_payload": {"quick": True, "summary": "Draw"},
         },
-        format="json",
     )
     assert draw_res.status_code == 200
     assert draw_res.json()["is_draw"] is True

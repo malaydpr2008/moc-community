@@ -14,7 +14,7 @@ from accounts.models import RoleAssignment
 from accounts.tests.test_member_register import _person
 from events.models import EventCategory, Match
 from events.services.balls import clean_balls, clean_setup, replay
-from events.tests.test_scorecards import _admin, _patch, _with_lineups
+from events.tests.test_scorecards import _admin, _patch, _problems, _with_lineups
 
 SCRIPTS = json.loads(
     (Path(__file__).parent / "fixtures" / "cricket_scripts.json").read_text(encoding="utf-8")
@@ -134,7 +134,8 @@ def test_balls_saved_on_the_match_make_the_scorecard_and_the_result() -> None:
     stranger = {**payload["balls"][0], "id": "x99", "striker": bowl[3], "inn": 1}
     bad = _patch(admin, match, {**payload, "balls": [stranger]}, status="IN_PROGRESS")
     assert bad.status_code == 400
-    assert any(p["code"] == "not_in_lineup" for p in bad.json()["problems"])
+    problems = _problems(match, {**payload, "balls": [stranger]})
+    assert any(p["code"] == "not_in_lineup" for p in problems)
 
     # Undo is the same list without the last ball.
     undone = _patch(admin, match, {**payload, "balls": payload["balls"][:-1]}, status="IN_PROGRESS")

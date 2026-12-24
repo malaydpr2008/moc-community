@@ -19,6 +19,7 @@ from events.models import (
     Team,
     TeamMember,
 )
+from events.tests.match_saving import save_match
 
 
 @pytest.mark.django_db
@@ -66,21 +67,17 @@ def test_casual_bucket_isolation_and_creator_only_edit():
     # Another regular member cannot edit/cancel someone else's casual match
     c2 = APIClient()
     c2.force_authenticate(user=u2)
-    denied = c2.patch(f"/api/v1/casual/matches/{match_id}/", {"notes": "Hacked"}, format="json")
+    denied = save_match(c2, match_id, {"notes": "Hacked"})
     assert denied.status_code == 403
 
     # Creator can edit
-    ok_creator = c1.patch(
-        f"/api/v1/casual/matches/{match_id}/", {"notes": "Great board!"}, format="json"
-    )
+    ok_creator = save_match(c1, match_id, {"notes": "Great board!"})
     assert ok_creator.status_code == 200
 
     # Admin can also edit/cancel
     c_admin = APIClient()
     c_admin.force_authenticate(user=admin_user)
-    ok_admin = c_admin.patch(
-        f"/api/v1/casual/matches/{match_id}/", {"status": "CANCELLED"}, format="json"
-    )
+    ok_admin = save_match(c_admin, match_id, {"status": "CANCELLED"})
     assert ok_admin.status_code == 200
 
     # Offline casual creation via sync/push with casual_preset works on a fresh device

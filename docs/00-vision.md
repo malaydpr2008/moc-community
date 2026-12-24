@@ -1,5 +1,8 @@
 # 00 — Vision & Scope
 
+> **Changed on 2026-12-24:** the site works online only ([ADR 0022](adr/0022-online-only.md)). Where this page says that something is saved
+> on the phone first, works offline or is sent later, that is no longer so.
+
 ## Purpose
 
 Communities run regular sports tournaments, casual games, and cultural programs (Carrom, Chess, Badminton, Table Tennis, Cricket, Singing, Poetry, Speech, etc.), yet records usually end up scattered across paper registers, WhatsApp messages, and spreadsheets. Scores get lost, venue internet is unreliable, and members have no single place to see schedules, leaderboards, or past winners.

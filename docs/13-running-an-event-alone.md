@@ -29,7 +29,7 @@ If 6 of the 8 places have a helper, the organizer has 4 actions in 25 minutes in
 | A helper is found on the spot | Search, open the person, give a role for a whole game, with no end | Tap the name and Allow, or let them scan. One place, until the evening | 047 |
 | A helper leaves or their phone dies | The match is stuck | The place goes back to the organizer. Someone else continues where they stopped | 047 |
 | Nobody can count points | The screen looks unfinished | Only the winner is entered. Everything else is optional | 046, 047 |
-| The internet is gone | Mostly works | Starts and results always work. Alerts say clearly that they need internet | 046, 048 |
+| The internet or the home server is gone | Nothing can be saved | Pages say so at once. Go on with the [paper lists](runbooks/event-on-paper.md) and type the results in afterwards | [0022](adr/0022-online-only.md) |
 | People do not know that it started | WhatsApp messages by hand | "Start the event" sends one alert, with a WhatsApp text ready | 048 |
 | News is written days later | No news | The result writes the first draft. Helpers send photos | 013 |
 

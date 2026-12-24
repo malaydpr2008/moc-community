@@ -12,14 +12,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { missingFields, safePath, type JoinField } from "@/lib/join";
 import { normalizePhone } from "@/lib/members";
-import { enqueueMemberMutation } from "@/lib/offline/sync-client";
+import { enqueueMemberMutation, saveAnswer } from "@/lib/offline/sync-client";
 import { LoadingBox } from "@/components/ui/loading-box";
 
 export function WelcomeForm() {
   const t = useTranslations("join");
   const locale = useLocale();
   const { session, isLoading, refreshSession } = useAuth();
-  const { isOnline, syncNow, refreshLocalState } = useSync();
+  const { syncNow, refreshLocalState } = useSync();
   const next = safePath(useSearchParams().get("next"), locale === "hi" ? "/hi" : "/");
   // What was missing when the page opened: saving must not make a field disappear while it is on the screen.
   const [ask, setAsk] = React.useState<JoinField[] | null>(null);
@@ -56,18 +56,21 @@ export function WelcomeForm() {
       ...(ask.includes("phone") ? { phone: number ?? "" } : {}),
     };
     try {
-      await enqueueMemberMutation({
+      const item = await enqueueMemberMutation({
         entityId: profile.id,
+        shown: profile,
         baseVersion: profile.version ?? 1,
         payload,
         localRecord: { ...profile, ...payload, id: profile.id, scope: "self" },
         summary: `${name.trim() || profile.full_name} (Profile)`,
       });
       await refreshLocalState();
-      if (isOnline) {
-        await syncNow();
-        await refreshSession();
+      await syncNow();
+      if (await saveAnswer(item.mutation_id)) {
+        await refreshSession(); // The card may have changed meanwhile.
+        throw new Error("not saved");
       }
+      await refreshSession();
       window.location.assign(next);
     } catch {
       setProblem("save");

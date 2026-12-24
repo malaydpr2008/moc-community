@@ -38,7 +38,6 @@ import {
   type PlayerLinks,
 } from "@/lib/events/intake-api";
 import { localDb, type LocalRegistrationRequestRecord } from "@/lib/offline/db";
-import { enqueueRequestAction } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
@@ -369,7 +368,7 @@ export function IntakeRequestsTab({
   const tPrint = useTranslations("participantPrint");
   const tWork = useTranslations("work");
   const locale = useLocale();
-  const { isOnline, refreshLocalState } = useSync();
+  const { isOnline } = useSync();
 
   const tDesk = useTranslations("desk.requests");
   const [kind, setKind] = useState<Kind>("ALL");
@@ -985,35 +984,6 @@ export function IntakeRequestsTab({
     setBusyId(req.id);
     setError(null);
     setNotice(null);
-    if (!isOnline) {
-      await enqueueRequestAction({
-        requestId: req.id,
-        baseVersion: req.version,
-        action,
-        payload: {
-          review_note: note,
-          ...(action === "approve" && opts?.categoryIds ? { category_ids: opts.categoryIds } : {}),
-          ...(action === "approve" && opts?.partnerLinks ? { partner_links: opts.partnerLinks } : {}),
-          ...(action === "approve" && opts?.playerLinks ? { player_links: opts.playerLinks } : {}),
-          ...(action === "approve" && opts?.confirmDrawMade ? { confirm_draw_made: true } : {}),
-          ...(action === "approve" && opts?.allowNonNew ? { allow_non_new: true } : {}),
-          ...(action === "approve" && opts?.overrideCap ? { override_cap: true } : {}),
-        },
-        optimisticStatus:
-          action === "approve" ? "APPROVED" : action === "reject" ? "REJECTED" : "UNDONE",
-        summary: `${action}: ${req.full_name}`,
-      });
-      await refreshLocalState();
-      setNotice(t("queuedOffline"));
-      setBusyId(null);
-      setApprovePanelId(null);
-      setApproveOverrideCap(false);
-      setRejectTarget(null);
-      setUndoTarget(null);
-      await load();
-      return;
-    }
-
     const res =
       action === "approve"
         ? await approveRequest(req.id, {
@@ -1080,39 +1050,6 @@ export function IntakeRequestsTab({
     const { req, member, mode } = mergeTarget;
     setBusyId(req.id);
     setError(null);
-    if (!isOnline) {
-      await enqueueRequestAction({
-        requestId: req.id,
-        baseVersion: req.version,
-        action: mode === "correction" ? "apply_correction" : "merge",
-        payload:
-          mode === "correction"
-            ? {
-                target_member_id: member.id,
-                field_choices: fieldChoices,
-                add_category_ids: mergeAddCatIds,
-                remove_registration_ids: mergeRemoveRegIds,
-                review_note: mergeNote.trim(),
-                ...(mergeOverrideCap ? { override_cap: true } : {}),
-              }
-            : {
-                target_member_id: member.id,
-                field_choices: fieldChoices,
-                add_items: mergeAddItems,
-                review_note: mergeNote.trim(),
-                ...(mergeOverrideCap ? { override_cap: true } : {}),
-              },
-        optimisticStatus: mode === "correction" ? "APPROVED" : "MERGED",
-        summary: `${mode}: ${req.full_name}`,
-      });
-      await refreshLocalState();
-      setMergeTarget(null);
-      setBusyId(null);
-      setNotice(t("queuedOffline"));
-      await load();
-      return;
-    }
-
     const res =
       mode === "correction"
         ? await applyCorrectionRequest(req.id, {

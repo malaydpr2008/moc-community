@@ -1,5 +1,8 @@
 # 06 — Information Architecture & Web + Mobile PWA UI
 
+> **Changed on 2026-12-24:** the site works online only ([ADR 0022](adr/0022-online-only.md)). Where this page says that something is saved
+> on the phone first, works offline or is sent later, that is no longer so.
+
 A single responsive Next.js application at `community.malayonlineclasses.in` serves **both** full desktop/laptop web views and an installable mobile-first PWA.
 
 ---

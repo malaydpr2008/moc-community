@@ -14,7 +14,6 @@ import { StaffBar, StaffMatchButton } from "@/components/domain/control/staff-ba
 import { useLiveFeed } from "@/components/domain/live/use-live-feed";
 import { NoticeBand } from "@/components/domain/live/notices";
 import { HomeNews } from "@/components/domain/news/home-news";
-import { OfflineFestivalButton } from "@/components/domain/OfflineFestivalButton";
 import { ChannelBox, ChannelLine } from "@/components/domain/site/channel";
 import { InviteBox } from "@/components/domain/site/invite";
 import { Hero, HERO_BUTTON, PlainList, PlainRow, TextLink } from "@/components/domain/site/plain-list";
@@ -490,7 +489,6 @@ export function EventHome({
             {description && <p className="whitespace-pre-line break-words">{description}</p>}
             <p>{t("organizedBy", { name: siteName(site, locale) })}</p>
           </div>
-          <OfflineFestivalButton slug={festival.slug} />
         </aside>
       </div>
     </div>

@@ -13,6 +13,11 @@ class SyncMutationItemSerializer(serializers.Serializer):
     base_version = serializers.IntegerField(min_value=0)
     payload = serializers.DictField()
     field_timestamps = serializers.DictField(child=serializers.CharField())
+    seen = serializers.DictField(
+        required=False,
+        allow_null=True,
+        help_text="The values the person saw. If somebody changed them since, nothing is saved.",
+    )
 
 
 class SyncPushRequestSerializer(serializers.Serializer):
@@ -36,6 +41,9 @@ class SyncMutationResultSerializer(serializers.Serializer):
     conflict_id = serializers.UUIDField(allow_null=True)
     detail = serializers.CharField(allow_blank=True)
     error_code = serializers.CharField(required=False, allow_blank=True, default="")
+    current = serializers.DictField(
+        required=False, help_text="With `changed_meanwhile`: the values that count now."
+    )
 
 
 class SyncPushResponseSerializer(serializers.Serializer):

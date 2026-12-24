@@ -241,6 +241,10 @@ export interface LocalOutboxItem {
   error_message?: string;
   /** Spec 031: a later save with the same key replaces this one while it waits (not indexed). */
   coalesce_key?: string;
+  /** ADR 0022: when it was sent off. Only changes left by an older app have none (not indexed). */
+  direct_at?: number;
+  /** ADR 0022: the values the person saw (not indexed). Changes of an older app have none. */
+  seen?: Record<string, unknown>;
 }
 
 export interface LocalSyncMeta {

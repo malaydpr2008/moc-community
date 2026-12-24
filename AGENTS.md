@@ -7,7 +7,8 @@ through `CLAUDE.md`.
 
 A community event management website: sports and cultural events, entries, draws, scoring, results and member
 profiles. It is one Next.js app (website and installable PWA) on a Django REST API, in English and Hindi.
-Many users are not computer people, and scoring has to work with no internet. It runs in production on a home server.
+Many users are not computer people. Everything works online only, on the PostgreSQL database of the home
+server (`docs/adr/0022`). It runs in production on a home server.
 
 ## Where the rules live
 
@@ -28,11 +29,11 @@ Read the ones that touch your task. If they disagree, the higher one wins.
 |---|---|
 | `apps/api/accounts` | Users, `MemberProfile`, `RoleAssignment`, sign-in, guests, member import |
 | `apps/api/events` | Events, activities, entries, draws, matches, judging, schedule, nominations |
-| `apps/api/sync_engine` | Offline push/pull, conflicts, handler registry (`handlers.py`) |
+| `apps/api/sync_engine` | Saves and downloads of the web app, conflicts, handler registry (`handlers.py`). Goes away in steps (`docs/adr/0022`) |
 | `apps/api/core` | Site settings, change history, health check |
 | `apps/web/src/app/[locale]` | Pages. `/work/*` is the staff workspace |
 | `apps/web/src/components` | `ui/` primitives, `domain/` feature components |
-| `apps/web/src/lib` | Logic and API wrappers. `offline/` holds the Dexie database and outbox |
+| `apps/web/src/lib` | Logic and API wrappers. `offline/` holds the Dexie copy and the sending of saves |
 | `apps/web/messages` | `en.json`, `hi.json` |
 | `packages/api-client` | Types generated from the API's OpenAPI schema |
 | `infra/docker`, `scripts` | Compose files, Caddy, check and production scripts |
@@ -107,9 +108,13 @@ Those are data managed from the site. Two checks enforce this: `just names` and
 **Two languages.** Every UI text goes in both `en.json` and `hi.json` with the same keys. Content that staff type has an
 English field and a `_hi` twin; show it with `pick` or `pickField` from `src/lib/pick.ts`.
 
-**Offline.** Scores, judge sheets, lineups, walk-ins, profile edits and live schedule changes save to IndexedDB first
-and sync later through `sync_outbox`. Forms that need the server must say so clearly when offline. Never drop queued
-changes, even at sign-out or when a session expires.
+**Online only** (`docs/adr/0022`). A save goes to the server at once, and a page says "saved" only after the server has it.
+Nothing waits on the phone and nothing is sent later by itself. When there is no answer, say that it is not saved and keep
+what was typed. Pages that save through `offline/sync-client.ts` await `syncNow()` and then ask `saveAnswer(id)`.
+They pass `shown`, the copy the form was filled from: the server refuses a save (`changed_meanwhile`) if somebody changed that since.
+Never decide by the clock of a phone. Do not add
+new uses of the Dexie database or of `sync/push`. Never drop changes that an older app left on a phone (they have no
+`direct_at`), even at sign-out or when a session expires.
 
 **Sign-in** belongs to the main site through OpenID Connect. This repo never handles passwords, email codes or Google
 keys.
@@ -140,11 +145,10 @@ keys.
   plain words, and a confirmation before deleting.
 - Printing uses browser print styles. There is no server-side PDF generator.
 
-### Adding a synced entity
+### Adding something that is saved
 
-All of these are needed: the model fields above, a handler registered in `sync_engine/handlers.py`, its data in
-`build_pull_delta` (`sync_engine/services.py`), a Dexie table and version, an `enqueue...` function and pull handling in
-`offline/sync-client.ts`, and tests for permission, repeat pushes and conflicts.
+Give it its own address in the API, with the checks in a service, and call it with `apiFetch`. Do not add a handler to
+`sync_engine`. Send an id made on the phone for new rows, so that a repeated request does not make a second one.
 
 ## Feature workflow
 

@@ -9,14 +9,16 @@ import { Link, useRouter } from "@/i18n/routing";
 import { BirthDateField } from "@/components/domain/birth-date-field";
 import { useAuth } from "@/components/domain/auth-provider";
 import { useSync } from "@/components/domain/sync-provider";
+import { useSaveProblem } from "@/components/domain/use-save-problem";
 import { FamilyCard } from "@/components/domain/events/family-card";
 import { InningsFiguresCard } from "@/components/domain/events/innings-figures";
 import { MedalsList } from "@/components/domain/events/medals-list";
 import { MyEntriesCard } from "@/components/domain/events/my-entries-card";
 import { PrivacyNoticeBanner } from "@/components/domain/privacy-notice-banner";
-import { localDb, type LocalPerformanceRecord } from "@/lib/offline/db";
+import { localDb, type LocalMemberRecord, type LocalPerformanceRecord } from "@/lib/offline/db";
 import { normalizePhone } from "@/lib/members";
-import { enqueueMemberMutation } from "@/lib/offline/sync-client";
+import { enqueueMemberMutation, saveAnswer } from "@/lib/offline/sync-client";
+import { CHANGED_MEANWHILE } from "@/lib/seen";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SECTION_TITLE } from "@/components/domain/site/plain-list";
@@ -34,13 +36,13 @@ export default function ProfilePage() {
   const tAuth = useTranslations("auth");
   const tJoin = useTranslations("join");
   const tPeople = useTranslations("people");
-  const tSync = useTranslations("sync");
   const tCultural = useTranslations("cultural");
   const tTeams = useTranslations("teams");
   const tWin = useTranslations("winnersPage");
   const router = useRouter();
   const { session, isLoading, refreshSession, logout } = useAuth();
-  const { isOnline, syncNow, refreshLocalState } = useSync();
+  const { syncNow, refreshLocalState } = useSync();
+  const saveProblem = useSaveProblem();
   const { current } = useSite();
 
   const [myPerformances, setMyPerformances] = React.useState<LocalPerformanceRecord[]>([]);
@@ -70,30 +72,34 @@ export default function ProfilePage() {
     }
   }, [isLoading, session.authenticated, router]);
 
+  /** The card the form was filled from, to notice when somebody else changes it meanwhile. */
+  const shown = React.useRef<LocalMemberRecord | SelfMemberProfile | null>(null);
+  const fillForm = React.useCallback((src: LocalMemberRecord | SelfMemberProfile) => {
+    shown.current = src;
+    setFullName(src.full_name || "");
+    setPhone(src.phone || "");
+    setDob(src.date_of_birth || "");
+    setApproxAge(!src.date_of_birth && src.approx_age ? String(src.approx_age) : "");
+    setAgeGroup(src.age_group || "");
+    setGender(src.gender || "");
+    setAddress(src.address || "");
+    setWorkOccupation(src.work_occupation || "");
+    setSkillsText((src.skills_interests || []).join(", "));
+    setPreferredLanguage((src.preferred_language as "en" | "hi") || "en");
+    setDirectoryOptIn(Boolean(src.directory_opt_in));
+  }, []);
+
   React.useEffect(() => {
     const p = session.profile;
     if (!p) return;
     let active = true;
-    void (async () => {
-      const localRec = await localDb.members.get(p.id);
-      if (!active) return;
-      const src = localRec ?? p;
-      setFullName(src.full_name || "");
-      setPhone(src.phone || "");
-      setDob(src.date_of_birth || "");
-      setApproxAge(!src.date_of_birth && src.approx_age ? String(src.approx_age) : "");
-      setAgeGroup(src.age_group || "");
-      setGender(src.gender || "");
-      setAddress(src.address || "");
-      setWorkOccupation(src.work_occupation || "");
-      setSkillsText((src.skills_interests || []).join(", "));
-      setPreferredLanguage((src.preferred_language as "en" | "hi") || "en");
-      setDirectoryOptIn(Boolean(src.directory_opt_in));
-    })();
+    void localDb.members.get(p.id).then((local) => {
+      if (active) fillForm(local ?? p);
+    });
     return () => {
       active = false;
     };
-  }, [session.profile]);
+  }, [session.profile, fillForm]);
 
   React.useEffect(() => {
     let active = true;
@@ -166,9 +172,10 @@ export default function ProfilePage() {
     };
 
     try {
-      await enqueueMemberMutation({
+      const item = await enqueueMemberMutation({
         entityId: currentProfile.id,
-        baseVersion: currentProfile.version ?? 1,
+        shown: shown.current,
+        baseVersion: shown.current?.version ?? currentProfile.version ?? 1,
         payload,
         localRecord: {
           ...currentProfile,
@@ -179,13 +186,14 @@ export default function ProfilePage() {
         summary: `${fullName || currentProfile.full_name} (Profile)`,
       });
       await refreshLocalState();
-      if (isOnline) {
-        await syncNow();
-        setSaves((n) => n + 1);
-        setMessage(t("savedSuccess"));
-      } else {
-        setMessage(tSync("savedLocallyPending"));
-      }
+      await syncNow();
+      const refused = await saveAnswer(item.mutation_id);
+      await refreshLocalState();
+      const now = await localDb.members.get(currentProfile.id);
+      if (now && (!refused || refused === CHANGED_MEANWHILE)) fillForm(now);
+      if (refused) return setError(saveProblem(refused));
+      setSaves((n) => n + 1);
+      setMessage(t("savedSuccess"));
     } catch {
       setError(t("saveFailed"));
     } finally {

@@ -4,13 +4,14 @@ import type { AuthSession } from "@moc-community/api-client";
 import { ArrowDown, ArrowLeft, ArrowUp, CloudOff, Lock, ShieldAlert } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { useSync } from "@/components/domain/sync-provider";
 import { useBackOnline } from "@/hooks/use-back-online";
 import { btn, primary } from "@/components/domain/teams/team-bits";
 import { useRouter } from "@/i18n/routing";
+import { NOT_REACHED, SIGN_IN_AGAIN } from "@/lib/direct-save";
 import { orOffline } from "@/lib/connection";
 import { sideName } from "@/lib/draw";
 import { addProblem } from "@/lib/entry-players";
@@ -25,12 +26,14 @@ import {
 import {
   dismissRejectedMutation,
   enqueueEntryPlayer,
+  saveAnswer,
   enqueueLineupMutation,
   generateUuidV4,
   localRegistration,
   pullBriefly,
 } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
+import { CHANGED_MEANWHILE, seenValues } from "@/lib/seen";
 import { roleLabel } from "@/lib/teams";
 import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
@@ -270,6 +273,7 @@ function SideEditor({
   const tReq = useTranslations("requests");
   const locale = useLocale();
   const { isOnline, syncNow, refreshLocalState } = useSync();
+  const keepPicked = useRef(false);
   const squad = useMemo(
     () => (reg.team_members ?? []).filter((m) => m.member_id),
     [reg.team_members],
@@ -289,7 +293,9 @@ function SideEditor({
   } | null>(null);
 
   useEffect(() => {
-    if (saved) setLineup({ players: saved.players, captain: saved.captain, keeper: saved.keeper });
+    // After a save that did not reach the site the picked players stay, to save them again.
+    if (keepPicked.current) keepPicked.current = false;
+    else if (saved) setLineup({ players: saved.players, captain: saved.captain, keeper: saved.keeper });
   }, [saved]);
 
   const nameOf = (id: string) => squad.find((m) => m.member_id === id)?.display_name ?? "";
@@ -330,16 +336,14 @@ function SideEditor({
       });
       setNewName("");
       await refreshLocalState();
-      if (isOnline) await syncNow().catch(() => null);
-      const waiting = await localDb.sync_outbox.get(item.mutation_id);
-      if (waiting?.status === "REJECTED") {
-        const code = (waiting.error_message ?? "").trim();
-        await dismissRejectedMutation(item.mutation_id).catch(() => {});
+      await syncNow().catch(() => null);
+      const code = await saveAnswer(item.mutation_id);
+      if (code) {
         await refreshLocalState();
         setNewName(name);
         setAddNote(t.has(`addProblem.${code}`) ? t(`addProblem.${code}`) : t("addProblem.other"));
       } else {
-        setAddNote(t(waiting ? "addedOffline" : "added", { name }));
+        setAddNote(t("added", { name }));
       }
       onSquadChanged();
     } catch {
@@ -415,12 +419,15 @@ function SideEditor({
             created_at: nowIso,
             retry_count: 0,
             status: "QUEUED",
+            direct_at: Date.now(),
+            seen: seenValues(payload, prevSaved ?? null, true),
           });
         },
       );
     } else {
       const outboxItem = await enqueueLineupMutation({
         record,
+        shown: prevSaved ?? null,
         changed: [...changed],
         summary: t("summary", { team: reg.display_name, count: record.players.length }),
       });
@@ -429,46 +436,44 @@ function SideEditor({
 
     onSaved(record);
     await refreshLocalState();
-    if (isOnline) {
-      await syncNow();
-      const afterOutbox = await localDb.sync_outbox.get(mutationId);
-      if (afterOutbox?.status === "REJECTED") {
-        const code = (afterOutbox.error_message ?? "").trim();
-        if (code === "activity_not_live_confirm_override") {
-          setPendingOverride({
-            record,
-            changed: [...changed],
-            rejectedMutationId: mutationId,
-            prevSaved,
-          });
-          return;
-        }
-        await dismissRejectedMutation(mutationId).catch(() => {});
-        if (prevSaved) {
-          await localDb.lineups.put(prevSaved).catch(() => {});
-          onSaved(prevSaved);
-        } else {
-          await localDb.lineups.delete(record.key).catch(() => {});
-          onSaved(undefined);
-        }
-        const msg =
-          code === "activity_not_live"
-            ? nonLiveMessage
-            : /^[a-z0-9_]+$/i.test(code) && tReq.has(`syncErrorCode.${code}`)
-              ? tReq(`syncErrorCode.${code}`)
-              : tReq("syncErrorCode.generic");
-        setLockNotice(msg);
-        await refreshLocalState();
+    await syncNow().catch(() => null);
+    const afterOutbox = await localDb.sync_outbox.get(mutationId);
+    if (afterOutbox) {
+      const code = afterOutbox.status === "REJECTED" ? (afterOutbox.error_message ?? "").trim() : NOT_REACHED;
+      if (code === "activity_not_live_confirm_override") {
+        setPendingOverride({
+          record,
+          changed: [...changed],
+          rejectedMutationId: mutationId,
+          prevSaved,
+        });
         return;
       }
-      if (afterOutbox) {
-        setNotice(t("savedOffline"));
-        return;
+      await dismissRejectedMutation(mutationId).catch(() => {});
+      const now = code === CHANGED_MEANWHILE ? await localDb.lineups.get(record.key) : undefined;
+      if (now) {
+        onSaved(now);
+      } else if (prevSaved) {
+        keepPicked.current = code === NOT_REACHED || code === SIGN_IN_AGAIN;
+        await localDb.lineups.put(prevSaved).catch(() => {});
+        onSaved(prevSaved);
+      } else {
+        await localDb.lineups.delete(record.key).catch(() => {});
+        onSaved(undefined);
       }
-      const refreshed = await localDb.lineups.get(record.key);
-      if (refreshed) onSaved(refreshed);
-      setNotice(t("saved"));
-    } else setNotice(t("savedOffline"));
+      const msg =
+        code === "activity_not_live"
+          ? nonLiveMessage
+          : /^[a-z0-9_]+$/i.test(code) && tReq.has(`syncErrorCode.${code}`)
+            ? tReq(`syncErrorCode.${code}`)
+            : tReq("syncErrorCode.generic");
+      setLockNotice(msg);
+      await refreshLocalState();
+      return;
+    }
+    const refreshed = await localDb.lineups.get(record.key);
+    if (refreshed) onSaved(refreshed);
+    setNotice(t("saved"));
   };
 
   const confirmOverride = async () => {

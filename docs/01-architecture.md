@@ -1,5 +1,8 @@
 # 01 — System Architecture
 
+> **Changed on 2026-12-24:** the site works online only ([ADR 0022](adr/0022-online-only.md)). Where this page says that something is saved
+> on the phone first, works offline or is sent later, that is no longer so.
+
 ## Architectural Overview
 
 `moc-community` is a standalone, self-hosted monorepo running on the same home server as `malay-online-classes`. It reuses the same proven technology stack and Caddy reverse proxy pattern, and signs members in through the main site's shared account (spec 007), while maintaining its own database, containers, and release cycle.

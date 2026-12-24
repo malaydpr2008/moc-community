@@ -26,6 +26,7 @@ site works across several features, or is hard to undo. One decision per file, o
 | [0019](0019-volunteer-jobs-levels-and-record.md) | One scorer for one match, permanent controls, and a record only the owner sees | Accepted 2026-12-23 |
 | [0020](0020-people-run-the-schedule.md) | People run the schedule, not the clock | Accepted 2026-12-23; one detail open |
 | [0021](0021-scoring-is-a-right-for-one-match.md) | Scoring is a right for one match, and only an admin gives it | Accepted 2026-12-24 |
+| [0022](0022-online-only.md) | The site works online only | Accepted 2026-12-24 |
 
 ## Rules
 

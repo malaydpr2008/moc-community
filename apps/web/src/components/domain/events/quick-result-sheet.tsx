@@ -3,7 +3,7 @@
 import type { AuthSession } from "@moc-community/api-client";
 import { CheckCircle2, Clock, Flag, Lock, MapPin, RotateCcw, ShieldAlert, Trophy } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Link } from "@/i18n/routing";
 import { useAuth } from "@/components/domain/auth-provider";
@@ -18,14 +18,17 @@ import {
 import { sideName } from "@/lib/draw";
 import { toLocalInput } from "@/lib/entries";
 import { fetchFestivalDetail } from "@/lib/events/api";
+import { NOT_REACHED } from "@/lib/direct-save";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 import { applyLocalKnockoutAdvance } from "@/lib/knockout-local";
 import {
   dismissRejectedMutation,
   enqueueMatchMutation,
+  matchAfterRefusal,
 } from "@/lib/offline/sync-client";
 import { cn } from "@/lib/utils";
 import { usesRally } from "@/lib/rally";
+import { CHANGED_MEANWHILE } from "@/lib/seen";
 
 type QuickOutcome = "A" | "B" | "DRAW" | "WALKOVER_A" | "WALKOVER_B" | "SCHEDULED";
 
@@ -45,7 +48,7 @@ function canOverrideNotLive(session: AuthSession, festivalId?: string | null): b
  * for all non-innings games. Writes locally to IndexedDB + sync_outbox first, then syncs.
  */
 export function QuickResultSheet({
-  match,
+  match: given,
   allowDraw,
   canClear = true,
   onOpenChange,
@@ -63,7 +66,12 @@ export function QuickResultSheet({
   const tReq = useTranslations("requests");
   const locale = useLocale();
   const { session } = useAuth();
-  const { isOnline, syncNow, refreshLocalState } = useSync();
+  const { syncNow, refreshLocalState } = useSync();
+
+  // Somebody else changed this match while the sheet was open: then their copy is shown.
+  const [newer, setNewer] = useState<LocalMatchRecord | null>(null);
+  const match = newer && given && newer.id === given.id && (newer.version ?? 0) > (given.version ?? 0) ? newer : given;
+  const keepError = useRef(false);
 
   const [outcome, setOutcome] = useState<QuickOutcome>("SCHEDULED");
   const [note, setNote] = useState("");
@@ -83,7 +91,8 @@ export function QuickResultSheet({
 
   useEffect(() => {
     if (!match) return;
-    setError(null);
+    if (keepError.current) keepError.current = false;
+    else setError(null);
     setToast(null);
     setLockNotice(null);
     setPendingOverride(null);
@@ -208,47 +217,44 @@ export function QuickResultSheet({
 
       const outboxItem = await enqueueMatchMutation({
         entityId: match.id,
+        shown: match,
         baseVersion: match.version ?? 1,
         payload,
         localRecord,
         summary: `${sideA} vs ${sideB} (${status})`,
       });
       await refreshLocalState();
-      if (isOnline) {
-        await syncNow();
-        const afterOutbox = await localDb.sync_outbox.get(outboxItem.mutation_id);
-        if (afterOutbox?.status === "REJECTED") {
-          const code = (afterOutbox.error_message ?? "").trim();
-          if (code === "activity_not_live_confirm_override") {
-            setPendingOverride({
-              chosen,
-              prevMatch,
-              rejectedMutationId: outboxItem.mutation_id,
-            });
-            return;
-          }
-          await dismissRejectedMutation(outboxItem.mutation_id).catch(() => {});
-          await localDb.matches.put(prevMatch).catch(() => {});
-          if (code === "activity_not_live") {
-            setLockNotice(nonLiveMessage);
-          } else {
-            const msg =
-              /^[a-z0-9_]+$/i.test(code) && tReq.has(`syncErrorCode.${code}`)
-                ? tReq(`syncErrorCode.${code}`)
-                : tReq("syncErrorCode.generic");
-            setError(msg);
-          }
-          await refreshLocalState();
+      await syncNow().catch(() => null);
+      const afterOutbox = await localDb.sync_outbox.get(outboxItem.mutation_id);
+      if (afterOutbox) {
+        const code = afterOutbox.status === "REJECTED" ? (afterOutbox.error_message ?? "").trim() : NOT_REACHED;
+        if (code === "activity_not_live_confirm_override") {
+          setPendingOverride({
+            chosen,
+            prevMatch,
+            rejectedMutationId: outboxItem.mutation_id,
+          });
           return;
         }
-        if (afterOutbox) {
-          setToast(t("savedOffline"));
-        } else {
-          setToast(t("savedSynced"));
+        await dismissRejectedMutation(outboxItem.mutation_id).catch(() => {});
+        const now = await matchAfterRefusal(prevMatch, code);
+        if (code === CHANGED_MEANWHILE && now !== prevMatch) {
+          keepError.current = true;
+          setNewer(now);
         }
-      } else {
-        setToast(t("savedOffline"));
+        if (code === "activity_not_live") {
+          setLockNotice(nonLiveMessage);
+        } else {
+          const msg =
+            /^[a-z0-9_]+$/i.test(code) && tReq.has(`syncErrorCode.${code}`)
+              ? tReq(`syncErrorCode.${code}`)
+              : tReq("syncErrorCode.generic");
+          setError(msg);
+        }
+        await refreshLocalState();
+        return;
       }
+      setToast(t("savedSynced"));
       if (match.next_match_id && match.next_match_slot) {
         const nextRow = await localDb.matches.get(match.next_match_id).catch(() => undefined);
         const updatedNext = applyLocalKnockoutAdvance(localRecord, nextRow);

@@ -11,6 +11,7 @@ import { useSync } from "@/components/domain/sync-provider";
 import { useBackOnline } from "@/hooks/use-back-online";
 import { btn, input, primary } from "@/components/domain/teams/team-bits";
 import { Link } from "@/i18n/routing";
+import { NOT_REACHED } from "@/lib/direct-save";
 import { orOffline } from "@/lib/connection";
 import { sideName } from "@/lib/draw";
 import { fetchFestivalDetail, fetchMatchDetail, releaseMatchScoring, takeMatchScoring } from "@/lib/events/api";
@@ -51,8 +52,10 @@ import {
   dismissRejectedMutation,
   enqueueMatchMutation,
   localRegistration,
+  matchAfterRefusal,
   pullBriefly,
 } from "@/lib/offline/sync-client";
+import { CHANGED_MEANWHILE } from "@/lib/seen";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
@@ -85,7 +88,7 @@ export default function ScorecardPage() {
   const params = useParams<{ matchId: string }>();
   const matchId = String(params?.matchId ?? "");
   const { session, isLoading } = useAuth();
-  const { isOnline, syncNow, refreshLocalState, lastSyncedAt } = useSync();
+  const { syncNow, refreshLocalState, lastSyncedAt } = useSync();
 
   const [match, setMatch] = useState<LocalMatchRecord | null>(null);
   const [regs, setRegs] = useState<Record<Side, LocalRegistrationRecord | undefined>>({ A: undefined, B: undefined });
@@ -335,6 +338,7 @@ export default function ScorecardPage() {
       const updated = { ...prevMatch, ...payload } as LocalMatchRecord;
       const outboxItem = await enqueueMatchMutation({
         entityId: match.id,
+        shown: prevMatch,
         baseVersion: prevMatch.version ?? 1,
         payload: fullPayload,
         localRecord: updated,
@@ -342,43 +346,38 @@ export default function ScorecardPage() {
       });
       setMatch(updated);
       await refreshLocalState();
-      if (isOnline) {
-        await syncNow();
-        const afterOutbox = await localDb.sync_outbox.get(outboxItem.mutation_id);
-        if (afterOutbox?.status === "REJECTED") {
-          const code = (afterOutbox.error_message ?? "").trim();
-          if (code === "activity_not_live_confirm_override") {
-            setOverridePrompt({
-              kind: "save",
-              prevMatch,
-              rejectedMutationId: outboxItem.mutation_id,
-              payload,
-            });
-            return;
-          }
-          await dismissRejectedMutation(outboxItem.mutation_id).catch(() => {});
-          await localDb.matches.put(prevMatch).catch(() => {});
-          setMatch(prevMatch);
-          const msg =
-            code === "activity_not_live"
-              ? nonLiveMessage
-              : /^[a-z0-9_]+$/i.test(code) && tReq.has(`syncErrorCode.${code}`)
-                ? tReq(`syncErrorCode.${code}`)
-                : tReq("syncErrorCode.generic");
-          setLockNotice(msg);
-          await refreshLocalState();
+      await syncNow().catch(() => null);
+      const afterOutbox = await localDb.sync_outbox.get(outboxItem.mutation_id);
+      if (afterOutbox) {
+        const code = afterOutbox.status === "REJECTED" ? (afterOutbox.error_message ?? "").trim() : NOT_REACHED;
+        if (code === "activity_not_live_confirm_override") {
+          setOverridePrompt({
+            kind: "save",
+            prevMatch,
+            rejectedMutationId: outboxItem.mutation_id,
+            payload,
+          });
           return;
         }
-        if (afterOutbox) {
-          setToast(t("savedOffline"));
-          return;
-        }
-        const fresh = await localDb.matches.get(match.id);
-        if (fresh) setMatch(fresh);
-        setToast(t("saved"));
-      } else {
-        setToast(t("savedOffline"));
+        await dismissRejectedMutation(outboxItem.mutation_id).catch(() => {});
+        // What was typed stays in the form.
+        const now = await matchAfterRefusal(prevMatch, code);
+        setMatch(now);
+        const msg =
+          code === "activity_not_live"
+            ? nonLiveMessage
+            : code === CHANGED_MEANWHILE
+              ? t("changedMeanwhile", { summary: String(now.score_payload?.summary ?? "") || "–" })
+            : /^[a-z0-9_]+$/i.test(code) && tReq.has(`syncErrorCode.${code}`)
+              ? tReq(`syncErrorCode.${code}`)
+              : tReq("syncErrorCode.generic");
+        setLockNotice(msg);
+        await refreshLocalState();
+        return;
       }
+      const fresh = await localDb.matches.get(match.id);
+      if (fresh) setMatch(fresh);
+      setToast(t("saved"));
     } finally {
       setSaving(false);
     }

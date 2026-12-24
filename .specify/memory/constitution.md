@@ -2,21 +2,22 @@
 
 ## Core Principles
 
-### I. Offline-First & Conflict-Audited Sync (NON-NEGOTIABLE)
+### I. The Server Is the Only Truth (NON-NEGOTIABLE)
 
-Every user write (match scores, judge rubric sheets, walk-in registrations, and profile edits)
-MUST succeed locally in IndexedDB (`Dexie.js`) first and enqueue an idempotent mutation into
-`sync_outbox` before attempting network transmission. All domain primary keys MUST be
-client-generatable UUIDv4 values so offline-created records never collide on sync. Every mutable
-domain entity MUST maintain a monotonic integer `version` and a `field_updated_at` JSONB map.
-`POST /api/v1/sync/push` MUST enforce idempotency via `SyncMutationLog`, verify server-side
-permissions, apply field-level Last-Write-Wins on concurrent edits, and create a reviewable
-`SyncConflict` record whenever `base_version < server.version` with overlapping fields. If an
-auth session expires while offline, the app MUST prompt re-login while preserving `sync_outbox`
-intact.
+The PostgreSQL database on the home server is the only place where data counts. Every user write (match
+scores, judge rubric sheets, walk-ins, lineups, schedule taps and profile edits) MUST be sent to the
+server at once, and a screen MUST NOT say "saved" before the server has confirmed it. A write that gets
+no answer MAY be repeated for a moment with the same idempotency id; after that it MUST be shown as not
+saved, and it MUST NOT wait on the device or be sent later by itself. What the user typed SHOULD stay on
+the open page so that it can be saved again. The server MUST enforce idempotency, permissions and
+business rules for every write, keep a monotonic integer `version` and a `field_updated_at` map on
+mutable domain entities, and refuse a score, result, lineup or profile edit that would replace a value
+changed since the person saw it. Device clocks MUST NOT decide between writes. Changes that an earlier
+version of the app left on a device MUST still be accepted and MUST NOT be dropped, even at sign-out or
+when a session expires.
 
-*Rationale:* Community grounds, halls, and schools frequently have zero or intermittent internet;
-scorers and judges must never lose scores or be blocked by connectivity.
+*Rationale:* During the event everybody works online on the same data. A score that only one phone knows
+misleads scorers, admins and spectators.
 
 ### II. Privacy by Default & Scoped RBAC (NON-NEGOTIABLE)
 
@@ -60,20 +61,18 @@ Poetry, Speech) share structured patterns; template-driven design avoids brittle
 A single Next.js (App Router, TypeScript, Tailwind CSS) codebase MUST deliver both a full
 desktop/laptop web experience (`≥ 1024px`: wide horizontal knockout trees, multi-column tables,
 side-by-side admin/conflict diff viewers) and an installable, touch-first mobile PWA (`< 768px`:
-bottom tab bar, round-by-round swipeable brackets, large `+`/`-` touch scorecards, offline app
-shell via `Serwist`/Workbox and `manifest.webmanifest`). A Sync Status indicator (Synced,
-Pending `N`, Offline Mode, and Admin conflict badge) MUST remain visible across viewports to staff
-(any role above Member), and to everyone whenever changes are pending or the device is offline;
-it MAY be hidden from visitors and members when there is nothing to report.
+bottom tab bar, round-by-round swipeable brackets, large `+`/`-` touch scorecards, installable via `Serwist` and
+`manifest.webmanifest`). Everyone MUST see it at once when there is no connection, or when an unsent or
+refused change is left on the device; nothing is shown when all is well.
 Distribution MUST remain a zero-store-fee web/PWA experience without native App Store binaries.
 
 *Rationale:* Organizers and spectators need rich desktop views while courtside scorers and
-backstage judges need fast, installable, offline-capable mobile controls.
+backstage judges need fast, installable mobile controls.
 
 ### V. Inclusive Participation & Bilingual Parity (`en` / `hi`)
 
 Organizers and Scorers MUST be able to register walk-in participants who lack accounts or
-smartphones as Guest/Offline profiles (`is_guest_profile = true`, offline-capable) with a short
+smartphones as Guest profiles (`is_guest_profile = true`) with a short
 unique `claim_code` so past matches, teams, and awards transfer seamlessly if the participant
 later signs up and claims or merges the profile. All UI labels, navigation, templates, and
 system messages MUST provide English (`en`, default routes `/...`) and Hindi (`hi`, `/hi/...`)
@@ -126,8 +125,8 @@ while generated API clients eliminate frontend/backend schema drift.
   verified against this Constitution before implementation.
 - **Verification Gates:** Every slice MUST pass `just ci` (linting, typechecks, unit/integration
   tests) before completion. Privacy-sensitive changes MUST include automated tests confirming
-  private fields never leak publicly or in the opt-in directory. Offline-capable features MUST be
-  verified across offline writes, page reload while offline, reconnect sync, and conflict logging.
+  private fields never leak publicly or in the opt-in directory. Pages that
+  save MUST be verified with a lost connection, a lost answer, and a repeated send.
 
 ## Governance
 
@@ -173,4 +172,12 @@ feature plan.
   only site admin, and no right may outlive its work. Migration: accounts 0012 adds the times; roles
   given before have no end and stay as they are.
 
-**Version**: 2.3.0 | **Ratified**: 2026-12-18 | **Last Amended**: 2026-12-23
+- **Amendments:** 3.0.0 (2026-12-24, spec 059, ADR 0022; owner's decision 2026-12-24): I is redefined from
+  offline-first to "the server is the only truth"; IV drops the offline app shell and shows the
+  connection only when something is wrong; V and the verification gates follow. Rationale: during the
+  event everybody works online on the PostgreSQL database of the home server. Migration: step one stops
+  all waiting on the device and removes kept pages and answers; changes left by older versions are still
+  sent. Step two, after the event of January 2027, moves the remaining writes from `sync/push` to their
+  own addresses and deletes the queue and the device database. Until then `Dexie.js` stays in the stack.
+
+**Version**: 3.0.0 | **Ratified**: 2026-12-18 | **Last Amended**: 2026-12-24

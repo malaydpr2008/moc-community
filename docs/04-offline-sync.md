@@ -1,5 +1,9 @@
 # 04 — Offline-First Storage & Sync Protocol
 
+> **Changed on 2026-12-24:** the site works online only ([ADR 0022](adr/0022-online-only.md)). Where this page says that something is saved
+> on the phone first, works offline or is sent later, that is no longer so.
+> Sections 1, 4 and 5 still describe the parts that stay until after the event. Sections 2 and 3 are history.
+
 The app is designed so scorers, judges, organizers, and members can use it with **zero or intermittent internet** on both mobile PWA and desktop browsers. Every write succeeds locally first and syncs to PostgreSQL when online.
 
 ---
@@ -72,6 +76,8 @@ Sync runs automatically whenever:
 Accepts a batch of outbox mutations (up to 50 per request) in chronological order.
 - **Idempotency:** Checks `SyncMutationLog` for `mutation_id`. Already-applied mutations return `status: "ALREADY_APPLIED"` without re-running.
 - **Permission Check:** Verifies the authenticated user has permission to mutate `entity_type` / `entity_id` (e.g., the scorer of that match, or Member editing their own profile). Unauthorized mutations return `status: "REJECTED_FORBIDDEN"` so the client surfaces a clear notice rather than retrying forever.
+- **Saves of the present app** carry `seen`, the values the person saw. The server compares them and answers `changed_meanwhile` with the current values
+  when somebody else changed the same thing ([ADR 0022](adr/0022-online-only.md)). The rule below is only for changes of an older app, which have no `seen`.
 - **Conflict Resolution (Field-Level Last-Write-Wins + Conflict Log):**
   - If `base_version == server.version` (normal case): apply all fields, increment `server.version`.
   - If `base_version < server.version` (concurrent offline edit by another user):

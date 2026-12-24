@@ -29,5 +29,5 @@
 
 ## Later
 
-- [ ] T012 Tests on PostgreSQL in the dev stack
+- [x] T012 Tests on PostgreSQL 17, and several people tapping at the same moment (2026-12-24)
 - [ ] T013 Real phones: ask by the code and by the schedule, answer from the alert

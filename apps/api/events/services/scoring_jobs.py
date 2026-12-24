@@ -936,7 +936,7 @@ def _tell_caller(festival: Festival, item_id: UUID, request_id: UUID) -> bool:
     push._run_later(
         lambda: push.deliver(
             PushSubscription.objects.filter(festival=festival, member_id=caller),
-            f"can-score:{item_id}:{request_id}",
+            f"can-score:{request_id}",
             lambda language: {
                 "title": TEXTS[language]["can"],
                 "body": label,

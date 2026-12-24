@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-24
 
-**Status**: Built on 2026-12-24. Open: PostgreSQL and real phones (T012, T013)
+**Status**: Built on 2026-12-24. Open: real phones (T013)
 
 **Input**: Owner, 2026-12-24: "i dont think we should have any dedicated scorer page. everyone will filter matches through our schedule page. our scorer
 role should be match based and it should finish as soon as match is finished. we can not allow people to score at will without event admin approvals."

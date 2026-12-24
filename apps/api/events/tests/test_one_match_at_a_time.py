@@ -205,6 +205,9 @@ def test_a_new_request_for_a_left_match_is_news(event, games, boss, sender) -> N
     # The one who called for a scorer hears of the second person too, and the bell counts it.
     assert len(sender(lambda: ask(sita, one))["boss"]) == 1
     assert lines(boss[0])["SCORERS"]["id"] != first
+    # SQLite does not check the length, and on PostgreSQL a longer key loses the alert silently.
+    longest = m.PushSent._meta.get_field("key").max_length
+    assert all(len(k) <= longest for k in m.PushSent.objects.values_list("key", flat=True))
 
 
 def test_the_old_alert_is_replaced(event, games, boss, sender) -> None:  # noqa: ANN001, F811

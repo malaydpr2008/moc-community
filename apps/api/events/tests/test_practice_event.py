@@ -68,7 +68,7 @@ def _counts() -> dict[str, int]:
 
 
 def test_only_admins_make_and_remove_it(real) -> None:  # noqa: ANN001
-    organizer, _ = _person("org@example.test", "Org", Role.ORGANIZER)
+    organizer, _ = _person("org@example.test", "Org", Role.TEAM_MANAGER)
     helper, _ = make_admin(real)
     for client in (APIClient(), organizer, helper):
         for call in (client.get, client.post, client.delete):
@@ -232,5 +232,6 @@ def test_practice_matches_do_not_stand_among_the_real_work(boss, real) -> None: 
     assert len(shown) == 4  # three matches and the stage program of the real event
     # Somebody with a task in the practice event has to find it.
     client, person = _person("score@example.test", "Scorer")
-    RoleAssignment.objects.create(member=person, role=Role.ORGANIZER, scope_festival_id=event.pk)
-    assert len(client.get("/api/v1/work/assignments/").json()["matches"]) == 42
+    RoleAssignment.objects.create(member=person, role=Role.EVENT_ADMIN, scope_festival_id=event.pk)
+    mine = client.get("/api/v1/work/assignments/").json()["festivals"]
+    assert [f["slug"] for f in mine] == [event.slug]

@@ -104,9 +104,7 @@ def test_staff_entries_only_warn():
     u12 = Division.objects.create(name="Under 12", slug="u12x", age_max=11)
     group = _group(u12)
     org, org_profile = _make_member("org@samaj.test", "Org")
-    assign_role(
-        org_profile, RoleAssignment.Role.ORGANIZER, scope_festival_id=group.module.festival_id
-    )
+    assign_role(org_profile, RoleAssignment.Role.ADMIN)
     _, adult = _member("adult@samaj.test", date(1990, 1, 1))
     _, kid = _member("kid@samaj.test", date(2018, 1, 1))
     res = _client(org).post(
@@ -401,7 +399,7 @@ def test_mixed_doubles_warnings_in_pair_combine_and_staff_registration_create():
     fest = Festival.objects.create(title="Pairs API Meet", is_published=True, start_date=DAY)
     mod = ActivityModule.objects.create(festival=fest, name="Shuttle")
     org, org_profile = _make_member("org-pairs@samaj.test", "Org Pairs")
-    assign_role(org_profile, RoleAssignment.Role.ORGANIZER, scope_festival_id=fest.id)
+    assign_role(org_profile, RoleAssignment.Role.ADMIN)
     client = _client(org)
 
     doubles = CategoryModule.objects.get(dimension="FORMAT", slug="doubles")
@@ -521,7 +519,7 @@ def test_category_pair_create_returns_mixed_doubles_warnings():
     fest = Festival.objects.create(title="Direct Pairs Meet", is_published=True, start_date=DAY)
     mod = ActivityModule.objects.create(festival=fest, name="Shuttle")
     org, org_profile = _make_member("org-dpairs@samaj.test", "Org Direct Pairs")
-    assign_role(org_profile, RoleAssignment.Role.ORGANIZER, scope_festival_id=fest.id)
+    assign_role(org_profile, RoleAssignment.Role.ADMIN)
     client = _client(org)
 
     doubles = CategoryModule.objects.get(dimension="FORMAT", slug="doubles")

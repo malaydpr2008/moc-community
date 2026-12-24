@@ -19,11 +19,11 @@ from core.models import HistoryEntry
 from events import models as m
 from events.permissions import (
     can_edit_event_info,
+    can_enter_marks,
     can_enter_people,
-    can_judge_module,
     can_manage_festival,
     can_post_notice,
-    can_print_paperwork_module,
+    can_print_paperwork,
     can_score_module,
     event_admin_phase,
 )
@@ -90,6 +90,7 @@ def test_the_rights_open_in_steps_and_close_by_themselves() -> None:
         with at(moment):
             assert event_admin_phase(kavya, event.pk) == phase, moment
             assert can_score_module(kavya, game) is (phase in ("LIVE", "CORRECT"))
+            assert can_enter_marks(kavya, game) is (phase in ("LIVE", "CORRECT"))
             assert member_has_workspace_access(kavya) is bool(phase)
 
 
@@ -119,8 +120,7 @@ def test_what_the_role_never_opens() -> None:
     victim = MemberProfile.objects.create(full_name="Somebody", phone="+919876500000")
     assert not can_manage_festival(kavya, event.pk)
     assert not can_enter_people(kavya, game)
-    assert not can_print_paperwork_module(kavya, game)
-    assert not can_judge_module(kavya, game)
+    assert not can_print_paperwork(kavya)
     assert not can_edit_event_info(kavya, event.pk)
     assert can_post_notice(kavya, event.pk)
     assert not can_post_notice(kavya, None)
@@ -250,9 +250,8 @@ def test_the_owner_chooses_changes_and_removes(owner) -> None:  # noqa: ANN001
     assert not RoleAssignment.everything.filter(role=Role.EVENT_ADMIN).exists()
 
 
-def test_an_organizer_cannot_name_event_admins() -> None:
-    make_event(0)
-    client, _ = _person("org@example.test", "Org", Role.ORGANIZER)
+def test_an_event_admin_cannot_name_another() -> None:
+    client, _ = make_admin(make_event(0))
     assert client.get("/api/v1/festivals/fair/event-admins/").status_code == 403
 
 
@@ -265,97 +264,24 @@ def test_timed_roles_are_not_given_on_the_people_page(owner) -> None:  # noqa: A
         assert res.status_code == 400
 
 
-# ---- Volunteers and tasks ---------------------------------------------------------------------
+# ---- Volunteers ---------------------------------------------------------------------
 
 LIST = "/api/v1/festivals/fair/volunteers/"
 
 
-def _give(client: Any, row: Any, role: str = "JUDGE", **more: Any) -> Any:
-    body = {"id": str(row.pk), "role": role, "half_day": "ALL", **more}
-    return client.post(f"{LIST}give-task/", body, format="json")
-
-
-def test_approve_and_give_a_task_in_one_step() -> None:
-    event = make_event(0)
-    game, other = make_game(event), make_game(event, "Board game")
-    event.volunteer_group_link = "https://chat.whatsapp.com/abcdefghijklmnopqrstuv"
-    event.save()
-    client, _ = make_admin(event, area="PEOPLE")
-    _, nirali, row = _offer(event)
-    listed = client.get(LIST).json()
-    assert (listed["manages"], listed["group_link"]) == (False, "")
-    assert {g["name"] for g in listed["games"]} == {"Net game", "Board game"}
-    res = _give(client, row, module_id=str(game.pk))
-    assert res.status_code == 200
-    person = res.json()["people"][0]
-    assert person["status"] == "APPROVED"
-    assert [(g["role"], g["place"], g["half_day"]) for g in person["given"]] == [
-        ("JUDGE", "Net game", "ALL")
-    ]
-    assert can_judge_module(nirali, game) and not can_judge_module(nirali, other)
-    task = RoleAssignment.everything.get(member=nirali)
-    assert task.ends_at == event_days(event).ends_at
-    # The same again changes nothing; taking it back ends it, and the person stays in the team.
-    _give(client, row, module_id=str(game.pk))
-    assert RoleAssignment.everything.filter(member=nirali).count() == 1
-    res = client.delete(f"{LIST}given-tasks/{task.pk}/")
-    assert (res.json()["people"][0]["given"], res.json()["people"][0]["status"]) == ([], "APPROVED")
-    assert not can_judge_module(nirali, game)
-
-
-def test_a_half_day_is_only_that_half_day() -> None:
-    event = make_event(10)
-    game = make_game(event)
-    boss, _ = _person("org@example.test", "Org", Role.ORGANIZER)
-    _, nirali, row = _offer(event)
-    assert _give(boss, row, module_id=str(game.pk), half_day="1M").status_code == 200
-    for hour, holds in ((3, False), (9, True), (14, True), (16, False)):
-        with at(local(event.start_date, hour)):
-            assert can_judge_module(nirali, game) is holds, hour
-    assert _give(boss, row, half_day="3M").json()["code"] == "bad_task"
-
-
-def test_nobody_gives_a_task_to_themselves_or_more_than_a_task() -> None:
-    event = make_event(0)
-    client, kavya = make_admin(event)
-    own = m.VolunteerRequest.objects.create(
-        festival=event, member=kavya, tasks=["SCORER"], asked_at=timezone.now()
-    )
-    assert _give(client, own).json()["code"] == "not_yourself"
-    _, _, row = _offer(event)
-    for role in ("ADMIN", "ORGANIZER", "EVENT_ADMIN", "MEMBER_MANAGER", "MATCH_SCORER"):
-        assert _give(client, row, role).status_code == 400
-    # These are switches now, without an end of their own (test_volunteer_controls.py).
-    for role in ("MATCH_STARTER", "JOURNALIST", "SCORER"):
-        assert _give(client, row, role).status_code == 400
-    assert not RoleAssignment.everything.exclude(role=Role.EVENT_ADMIN).exists()
-
-
-def test_declining_or_leaving_ends_the_task() -> None:
+def test_declining_or_leaving_ends_the_job() -> None:
     event = make_event(0)
     client, _ = make_admin(event)
     helper, nirali, row = _offer(event)
-    _give(client, row)
+    controls = {"id": str(row.pk), "on": ["MATCH_STARTER"], "off": []}
+    assert client.post(f"{LIST}controls/", controls, format="json").status_code == 200
+    assert RoleAssignment.everything.filter(member=nirali).exists()
     body = {"ids": [str(row.pk)], "decision": "DECLINE"}
     client.post(f"{LIST}decide/", body, format="json")
     assert not RoleAssignment.everything.filter(member=nirali).exists()
-    client.post(f"{LIST}decide/", {**body, "decision": "APPROVE"}, format="json")
-    _give(client, row)
+    client.post(f"{LIST}controls/", controls, format="json")
     helper.put("/api/v1/festivals/fair/volunteer/", {"tasks": []}, format="json")
     assert not RoleAssignment.everything.filter(member=nirali).exists()
-
-
-def test_a_role_an_admin_gives_has_no_end() -> None:
-    event = make_event(0)
-    client, _ = make_admin(event)
-    _, nirali, row = _offer(event)
-    _give(client, row, "JUDGE")
-    role = assign_role(nirali, Role.JUDGE, scope_festival_id=event.pk)
-    role.refresh_from_db()
-    assert (role.starts_at, role.ends_at, role.half_day) == (None, None, "")
-    # Giving it as a task later does not shorten it.
-    _give(client, row, "JUDGE")
-    assert RoleAssignment.everything.filter(member=nirali).count() == 1
 
 
 # ---- Calling and late players ----------------------------------------------------------------
@@ -393,7 +319,7 @@ def test_nobody_calls_players_before_the_event_or_without_the_right() -> None:
     matches = make_knockout(make_game(event))
     client, _ = make_admin(event)
     helper, person = _person("scorer@example.test", "Scorer")
-    assign_role(person, Role.JUDGE, scope_festival_id=event.pk)
+    assign_role(person, Role.MATCH_STARTER)
     body = {
         "match_id": str(matches["one"].pk),
         "member_id": str(matches["one"].side_a_registration.member_id),
@@ -445,13 +371,10 @@ def test_the_owner_sees_what_they_did(owner) -> None:  # noqa: ANN001
     event = make_event(0)
     matches = make_knockout(make_game(event))
     client, _ = make_admin(event)
-    _, _, row = _offer(event)
-    _give(client, row)
     done = act(client, "START", matches["one"])
     did = boss.get("/api/v1/festivals/fair/event-admins/").json()["did"]
     by_action = {d["action"]: d for d in did}
     assert by_action["control.start"]["undo_control"] == done["entity_id"]
-    assert by_action["task.give"]["undo_task"]
     assert {d["who"] for d in did} == {"Kavya"}
     assert "module.live_status_changed" not in by_action  # The start already says it.
     assert act(boss, "RESULT", matches["one"], winner="A")["status"] == "APPLIED"

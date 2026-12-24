@@ -9,13 +9,12 @@ import { Choice, Said } from "@/components/domain/control/bits";
 import { SearchBox } from "@/components/domain/search-box";
 import { BUTTON, DARK, LINE, PROBLEM } from "@/components/domain/news/bits";
 import { Switch } from "@/components/ui/switch";
-import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
-import { asksFirst, canSwitch, gamesOf, replaced, RIGHT_GROUPS, shownGroups, type RightName } from "@/lib/events/access";
+import { asksFirst, canSwitch, replaced, RIGHT_GROUPS, shownGroups, type RightName } from "@/lib/events/access";
 import { fetchAccess, switchRight } from "@/lib/events/alerts-api";
 import { dayAndTime } from "@/lib/events/event-home";
 import { decideVolunteers, switchControls } from "@/lib/events/volunteer-api";
-import { controlsFor, forApproveAll, toggled } from "@/lib/events/volunteers";
+import { controlsFor, forApproveAll } from "@/lib/events/volunteers";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
@@ -25,8 +24,6 @@ const SMALL: readonly string[] = RIGHT_GROUPS[1].rights;
 
 interface Props {
   slug: string;
-  /** Somebody leaves this panel for another page. */
-  onGo?: () => void;
   /** Only so many people, with the way to all of them. */
   most?: number;
   /** When these people can come and what they play, if the page knows it. */
@@ -40,7 +37,7 @@ interface Props {
 
 /** Find a person, and give or take each role with one tap (specs 056 and 060). Site admins see every
  * role, event admins those of volunteers: the server says which, and refuses the others. */
-export function AccessPanel({ slug, onGo, most, offers, aboutOffer, onChanged, children }: Props) {
+export function AccessPanel({ slug, most, offers, aboutOffer, onChanged, children }: Props) {
   const t = useTranslations("alerts.access");
   const tControl = useTranslations("volunteers");
   const tRole = useTranslations("people.roles");
@@ -87,14 +84,12 @@ export function AccessPanel({ slug, onGo, most, offers, aboutOffer, onChanged, c
   const has = (p: PersonAccess, right: string) => p.rights.find((r) => r.right === right);
 
   const isOwner = Boolean(data?.may_give.includes("ADMIN"));
-  const judged = data?.games ?? [];
-  const allGames = judged.map((g) => g.id);
 
-  const change = async (p: PersonAccess, right: RightName, on: boolean, more: { area?: string; games?: string[] } = {}) => {
+  const change = async (p: PersonAccess, right: RightName, on: boolean, area = "") => {
     if (asksFirst(right, on) && !window.confirm(t(`sure.${right as "ADMIN"}`, { name: nameOf(p) }))) return;
     setBusy(true);
     setSaid(null);
-    const res = await orOffline(switchRight(slug, p.id, { right, on, area: (more.area ?? "") as EventAdminArea, games: more.games ?? [] }));
+    const res = await orOffline(switchRight(slug, p.id, { right, on, area: area as EventAdminArea }));
     setBusy(false);
     if (!res.ok || !res.data) return fail(res);
     const next = res.data;
@@ -183,13 +178,13 @@ export function AccessPanel({ slug, onGo, most, offers, aboutOffer, onChanged, c
             </div>
           </div>
         )}
-        {shownGroups(data?.may_give ?? [], judged.length).map((group) => (
+        {shownGroups(data?.may_give ?? []).map((group) => (
           <section key={group.name}>
             <h4 className="text-[17px] font-bold">{t(`group.${group.name}`)}</h4>
             <ul className="divide-y divide-border">
               {group.rights.map((right) => {
                 const found = has(person, right);
-                const locked = busy || !canSwitch(right, person.is_me, found, isOwner);
+                const locked = busy || !canSwitch(person.is_me, found, isOwner);
                 const words = (
                   <span className="min-w-0">
                     <span className="block break-words text-[17px] font-semibold leading-6">{rightName(right)}</span>
@@ -198,32 +193,6 @@ export function AccessPanel({ slug, onGo, most, offers, aboutOffer, onChanged, c
                     {found?.begins_at && <span className="block font-semibold">{t("begins", { time: dayAndTime(locale, found.begins_at) })}</span>}
                   </span>
                 );
-                if (right === "JUDGE") {
-                  const now = gamesOf(found, allGames);
-                  return (
-                    <li key={right} className="space-y-2 py-2.5">
-                      {words}
-                      <div role="group" aria-label={`${rightName(right)}: ${nameOf(person)}`} className="flex flex-wrap gap-2">
-                        {judged.map((g) => (
-                          <button
-                            key={g.id}
-                            type="button"
-                            disabled={locked}
-                            aria-pressed={now.includes(g.id)}
-                            onClick={() => {
-                              const games = toggled(now, g.id);
-                              void change(person, right, games.length > 0, { games });
-                            }}
-                            className={cn(BUTTON, "min-h-12 px-3 text-base", now.includes(g.id) ? "border border-foreground bg-foreground text-background" : LINE)}
-                          >
-                            {now.includes(g.id) && <Check className="h-4 w-4 shrink-0" strokeWidth={3} aria-hidden="true" />}
-                            {pickField(locale, g, "name")}
-                          </button>
-                        ))}
-                      </div>
-                    </li>
-                  );
-                }
                 return (
                   <li key={right}>
                     <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3 py-2.5">
@@ -243,7 +212,7 @@ export function AccessPanel({ slug, onGo, most, offers, aboutOffer, onChanged, c
                           columns={1}
                           value={found.area as EventAdminArea}
                           onPick={(area) => {
-                            if (!busy && area !== found.area) void change(person, right, true, { area });
+                            if (!busy && area !== found.area) void change(person, right, true, area);
                           }}
                           options={AREAS.map((a) => ({ value: a, text: tArea(a) }))}
                         />
@@ -269,11 +238,6 @@ export function AccessPanel({ slug, onGo, most, offers, aboutOffer, onChanged, c
           >
             {t("leave")}
           </button>
-        )}
-        {isOwner && (
-          <Link href={`/work/people?member=${person.id}`} onClick={onGo} className={cn(BUTTON, LINE, "w-full")}>
-            {t("more")}
-          </Link>
         )}
       </div>
     );

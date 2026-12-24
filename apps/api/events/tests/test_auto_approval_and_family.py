@@ -140,7 +140,7 @@ def test_a_childs_card_is_never_joined_to_the_parent(fest: Festival) -> None:  #
 def test_a_card_with_a_staff_role_waits(fest: Festival) -> None:  # noqa: F811
     client, me = _parent()
     card = _card(fest, "Asha Rao")
-    RoleAssignment.objects.create(member=card, role=RoleAssignment.Role.ORGANIZER)
+    RoleAssignment.objects.create(member=card, role=RoleAssignment.Role.ADMIN)
     assert _ask(client, fest, card).json()["status"] == "PENDING"
     assert not RoleAssignment.objects.filter(member=me).exists()
 
@@ -189,7 +189,7 @@ def test_adding_the_phone_number_later_approves_the_waiting_request(fest: Festiv
 
 
 def test_a_strangers_sign_up_never_opens_somebody_elses_card(fest: Festival) -> None:  # noqa: F811
-    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
+    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ADMIN)
     victim = _card(fest, "Bina Rao", phone="+919876500009", email="")
     game = _game(fest, "Alpha")[SOLO]
     # The stranger signs up in Bina's name with Bina's phone and the stranger's own email.
@@ -279,7 +279,7 @@ def test_staff_see_what_approved_itself_and_can_remove_the_link(fest: Festival) 
     client, _ = _parent()
     child = _card(fest, "Rohan Rao")
     _ask(client, fest, child, "CHILD")
-    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
+    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ADMIN)
     listed = staff.get(
         f"/api/v1/festivals/{fest.slug}/identity-claims/", {"status": "APPROVED"}
     ).json()["results"]
@@ -293,7 +293,7 @@ def test_staff_see_what_approved_itself_and_can_remove_the_link(fest: Festival) 
 
 
 def test_two_parents_may_link_one_child_and_staff_may_approve_by_hand(fest: Festival) -> None:  # noqa: F811
-    staff, organizer = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
+    staff, organizer = _client("Orga Nizer", RoleAssignment.Role.ADMIN)
     first, _ = _parent()
     second, two = _client("Mohan Rao", phone="+919876500055")
     child = _card(fest, "Rohan Rao")
@@ -334,7 +334,7 @@ def test_profile_answers_hold_no_private_details(fest: Festival) -> None:  # noq
 
 def test_an_old_phone_may_still_send_a_payment_tick(fest: Festival) -> None:  # noqa: F811
     """A change queued offline before the update is accepted, and changes nothing else."""
-    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
+    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ADMIN)
     game = _game(fest, "Alpha")[SOLO]
     assert _send(fest, game).status_code == 201
     req = RegistrationRequest.objects.get()
@@ -360,7 +360,7 @@ def test_an_old_phone_may_still_send_a_payment_tick(fest: Festival) -> None:  # 
 
 
 def test_removing_an_entry_needs_no_second_yes(fest: Festival) -> None:  # noqa: F811
-    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
+    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ADMIN)
     card = _card(fest, "Rohan Rao")
     reg = EventRegistration.objects.get(member=card)
     assert staff.delete(f"/api/v1/registrations/{reg.pk}/").status_code == 204

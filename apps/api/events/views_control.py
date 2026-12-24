@@ -442,11 +442,9 @@ def _team_payload(festival: Festival) -> dict[str, Any]:
             "pk", flat=True
         )
     )
-    tasks = {str(pk) for pk in event_admins.tasks(festival).values_list("pk", flat=True)}
 
     def line(row: Any) -> dict[str, Any]:
         control = UUID(row.target_id) if row.target_type == "control" else None
-        task = row.changes.get("task") if row.action == "task.give" else None
         return {
             "id": row.pk,
             "at": row.created_at,
@@ -457,7 +455,6 @@ def _team_payload(festival: Festival) -> dict[str, Any]:
             "undo_control": control
             if control and control not in undone and row.action != "control.undo"
             else None,
-            "undo_task": task if task in tasks else None,
         }
 
     return {

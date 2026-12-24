@@ -87,7 +87,7 @@ export function EntriesPage() {
   const desk = useEventDesk();
   const { slug, festival, may, waiting, board, find } = desk;
   if (!festival) return null;
-  if (!may.review) return <PageHead title={t("title")} sub={tDesk("notYours")} />;
+  if (!may.manage) return <PageHead title={t("title")} sub={tDesk("notYours")} />;
   const part = readDesk(search).entries;
   const href = (p: string) => deskHref(slug, "entries", { part: p === "requests" ? "" : p });
   return (

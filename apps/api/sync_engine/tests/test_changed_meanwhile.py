@@ -96,9 +96,7 @@ def _two(festival: Festival) -> tuple[Any, Any]:
     out = []
     for name in ("one", "two"):
         client, profile = _person(f"{name}-at-once@samaj.test", name)
-        RoleAssignment.objects.create(
-            member=profile, role=RoleAssignment.Role.ORGANIZER, scope_festival_id=festival.pk
-        )
+        RoleAssignment.objects.create(member=profile, role=RoleAssignment.Role.ADMIN)
         out.append(client)
     return out[0], out[1]
 
@@ -333,9 +331,7 @@ def test_marks_of_a_judge_on_two_phones() -> None:
     category, (a, _, _) = _game(ActivityModule.TemplateType.JUDGE_RUBRIC, template_config=config)
     entry = PerformanceEntry.objects.create(category=category, registration=a, order_number=1)
     judge, card = _person("judge-two-phones@samaj.test", "Judge")
-    RoleAssignment.objects.create(
-        member=card, role=RoleAssignment.Role.JUDGE, scope_module_id=category.module_id
-    )
+    RoleAssignment.objects.create(member=card, role=RoleAssignment.Role.ADMIN)
 
     def marks(n: float) -> dict:
         return {
@@ -404,8 +400,6 @@ def _two_plain(festival: Festival) -> list[Any]:
     out = []
     for _ in range(2):
         client, card = _person(f"{uuid.uuid4().hex[:10]}@samaj.test", "Scorer")
-        RoleAssignment.objects.create(
-            member=card, role=RoleAssignment.Role.ORGANIZER, scope_festival_id=festival.pk
-        )
+        RoleAssignment.objects.create(member=card, role=RoleAssignment.Role.ADMIN)
         out.append(client)
     return out

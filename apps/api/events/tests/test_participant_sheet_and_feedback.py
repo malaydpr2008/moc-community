@@ -156,11 +156,11 @@ def seed_festival() -> dict[str, Any]:
         status=Festival.Status.DRAFT,
     )
 
-    assign_role(org, RoleAssignment.Role.ORGANIZER, scope_festival_id=fest.id)
-    assign_role(other_org, RoleAssignment.Role.ORGANIZER, scope_festival_id=other_fest.id)
+    assign_role(org, RoleAssignment.Role.ADMIN)
+    assign_role(other_org, RoleAssignment.Role.EVENT_ADMIN, scope_festival_id=other_fest.id)
     assign_role(admin, RoleAssignment.Role.ADMIN)
-    assign_role(mm, RoleAssignment.Role.MEMBER_MANAGER)
-    assign_role(scorer, RoleAssignment.Role.JUDGE, scope_festival_id=fest.id)
+    assign_role(mm, RoleAssignment.Role.ADMIN)
+    assign_role(scorer, RoleAssignment.Role.EVENT_ADMIN, scope_festival_id=fest.id)
 
     mod_badminton = ActivityModule.objects.create(
         festival=fest,
@@ -171,7 +171,7 @@ def seed_festival() -> dict[str, Any]:
     )
     assign_role(
         mod_scorer,
-        RoleAssignment.Role.JUDGE,
+        RoleAssignment.Role.MATCH_STARTER,
         scope_festival_id=fest.id,
         scope_module_id=mod_badminton.id,
     )
@@ -336,7 +336,7 @@ def test_participant_sheet_privacy_rbac_and_filters(seed_festival: dict[str, Any
     assert c_res.data["is_staff_view"] is False
     _assert_keys_absent(c_res.data["rows"], FORBIDDEN_PUBLIC_ROW_KEYS)
 
-    # Judges: no PII, neither for the event nor for their own game
+    # Helpers of one game: no PII, neither for the event nor for that game
     ms_client = APIClient()
     ms_client.force_authenticate(user=seed_festival["mod_scorer_user"])
     for query in ({}, {"module": "badminton"}):
@@ -554,16 +554,15 @@ def test_edit_suggestion_lifecycle_locks_caps_and_audit(seed_festival: dict[str,
     assert item["current_live_values"]["phone"] == "+919876500011"
     assert item["target_category_name"] == "Open Singles"
 
-    # Global MEMBER_MANAGER cannot pass override_cap=True
-    mm_client = APIClient()
-    mm_client.force_authenticate(user=seed_festival["mm_user"])
-    deny_override = mm_client.post(
+    # An event admin decides nothing about the lists
+    helper = APIClient()
+    helper.force_authenticate(user=seed_festival["scorer_user"])
+    deny_override = helper.post(
         f"/api/v1/edit-suggestions/{suggestion_id}/approve/",
         {"override_cap": True},
         format="json",
     )
     assert deny_override.status_code == 403
-    assert deny_override.data["code"] == "override_cap_forbidden"
 
     # Approve as Organizer: atomically updates MemberProfile (recalc age_group!) + EventRegistration
     approve_res = org_client.post(
@@ -1523,7 +1522,7 @@ def test_spec027_us1_bilingual_sheet_cross_script_search_and_edits(
     from events.permissions import is_global_admin
 
     assert is_global_admin(MemberProfile.objects.get(user=seed_festival["admin_user"])) is True
-    assert is_global_admin(seed_festival["org"]) is False
+    assert is_global_admin(seed_festival["scorer_user"].member_profile) is False
     assert is_global_admin(member) is False
 
 

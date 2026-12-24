@@ -24,17 +24,6 @@ def is_global_admin(member: MemberProfile | None) -> bool:
     ).exists()
 
 
-def is_global_admin_or_organizer(member: MemberProfile | None) -> bool:
-    if member is None:
-        return False
-    return RoleAssignment.objects.filter(
-        member=member,
-        role__in=[RoleAssignment.Role.ADMIN, RoleAssignment.Role.ORGANIZER],
-        scope_festival_id__isnull=True,
-        scope_module_id__isnull=True,
-    ).exists()
-
-
 def _has_event_role(member: MemberProfile | None, role: str, festival_id: UUID | None) -> bool:
     return (
         member is not None
@@ -82,7 +71,7 @@ def event_admin_phase(member: MemberProfile | None, festival_id: UUID | None) ->
 
 
 def can_decide_volunteers(member: MemberProfile | None, festival_id: UUID | None) -> bool:
-    """Approve volunteers and give them tasks: Organizers, and event admins until the last night."""
+    """Approve volunteers and give them jobs: site admins, and event admins until the last night."""
     return can_manage_festival(member, festival_id) or event_admin_phase(member, festival_id) in (
         PREPARE,
         LIVE,
@@ -97,27 +86,12 @@ def can_run_event(member: MemberProfile | None, festival_id: UUID | None) -> boo
 
 
 def can_manage_festival(member: MemberProfile | None, festival_id: UUID | None) -> bool:
-    """True for global Admin/Organizer, or Organizer scoped to this festival."""
-    if member is None:
-        return False
-    q = Q(
-        member=member,
-        role__in=[RoleAssignment.Role.ADMIN, RoleAssignment.Role.ORGANIZER],
-        scope_festival_id__isnull=True,
-        scope_module_id__isnull=True,
-    )
-    if festival_id is not None:
-        q |= Q(
-            member=member,
-            role__in=[RoleAssignment.Role.ADMIN, RoleAssignment.Role.ORGANIZER],
-            scope_festival_id=festival_id,
-            scope_module_id__isnull=True,
-        )
-    return RoleAssignment.objects.filter(q).exists()
+    """Set up, change and close an event. Only site admins (spec 061); event admins run it."""
+    return is_global_admin(member)
 
 
 def can_post_notice(member: MemberProfile | None, festival_id: UUID | None) -> bool:
-    """Spec 019: Organizers and Admins post live notices, and since ADR 0016 the event
+    """Spec 019: site admins post live notices, and since ADR 0016 the event
     admins. The same people decide about news."""
     if can_edit_event_info(member, festival_id):
         return True
@@ -130,39 +104,25 @@ def posts_news_at_once(member: MemberProfile | None, festival_id: UUID | None) -
 
 
 def can_send_news(member: MemberProfile | None, festival_id: UUID) -> bool:
-    """Spec 013 story 7: who may send news that then waits for an organizer. A Judge
-    of this event, or of one of its games. Being an approved volunteer is not enough."""
+    """Spec 013 story 7: who may send news that then waits for an admin. Being an
+    approved volunteer is not enough."""
     if member is None:
         return False
-    if can_post_notice(member, festival_id):
-        return True
-    if has_control(member, RoleAssignment.Role.JOURNALIST, festival_id) or posts_news_at_once(
-        member, festival_id
-    ):
-        return True
-    games = ActivityModule.objects.filter(festival_id=festival_id).values("id")
     return (
-        RoleAssignment.objects.filter(
-            member=member,
-            role=RoleAssignment.Role.JUDGE,
-        )
-        .filter(
-            Q(scope_festival_id__isnull=True, scope_module_id__isnull=True)
-            | Q(scope_festival_id=festival_id)
-            | Q(scope_module_id__in=games)
-        )
-        .exists()
+        can_post_notice(member, festival_id)
+        or has_control(member, RoleAssignment.Role.JOURNALIST, festival_id)
+        or posts_news_at_once(member, festival_id)
     )
 
 
 def can_edit_event_info(member: MemberProfile | None, festival_id: UUID | None) -> bool:
-    """Spec 019: the info desk is kept by the Organizers and Admins."""
+    """Spec 019: the info desk is kept by the site admins."""
     return can_manage_festival(member, festival_id)
 
 
 def can_score_module(member: MemberProfile | None, module: ActivityModule) -> bool:
-    """Every match of the game: Organizers, and event admins from the first event day until they are
-    done. Everybody else scores only a match that an admin gave them (`scores_item`, ADR 0021)."""
+    """Every match of the game: site admins, and event admins from the first event day until
+    they are done. Everybody else scores only a match that an admin gave them (ADR 0021)."""
     festival_id = module.festival_id
     return can_manage_festival(member, festival_id) or (
         event_admin_phase(member, festival_id) in (LIVE, CORRECT)
@@ -217,16 +177,7 @@ def stage_modules(member: MemberProfile | None, festival: Festival) -> set[UUID]
 
 def can_enter_people(member: MemberProfile | None, module: ActivityModule) -> bool:
     """Spec 021: who may put people into a game's groups (staff paths, ignoring capacity)."""
-    if member is None:
-        return False
-    if can_manage_festival(member, module.festival_id):
-        return True
-    return RoleAssignment.objects.filter(
-        member=member,
-        role=RoleAssignment.Role.MEMBER_MANAGER,
-        scope_festival_id__isnull=True,
-        scope_module_id__isnull=True,
-    ).exists()
+    return can_manage_festival(member, module.festival_id)
 
 
 def can_view_festival(member: MemberProfile | None, festival: Festival) -> bool:
@@ -240,7 +191,6 @@ def can_view_festival(member: MemberProfile | None, festival: Festival) -> bool:
         RoleAssignment.objects.filter(
             member=member,
             role__in=[
-                RoleAssignment.Role.JUDGE,
                 RoleAssignment.Role.EVENT_ADMIN,
                 RoleAssignment.Role.MATCH_STARTER,
                 RoleAssignment.Role.MATCH_SCORER,
@@ -276,88 +226,16 @@ def can_edit_match(member: MemberProfile | None, match: Match) -> bool:
     if festival.is_casual_bucket:
         if match.recorded_by_id == member.id:
             return True
-        return is_global_admin_or_organizer(member)
+        return is_global_admin(member)
     return can_score_module(member, match.category.module) or scores_item(member, match.pk)
 
 
-def can_judge_module(member: MemberProfile | None, module: ActivityModule) -> bool:
-    """True for global Admin/Organizer, festival Organizer, or scoped JUDGE role."""
-    if member is None:
-        return False
-    if can_manage_festival(member, module.festival_id):
-        return True
-    return (
-        RoleAssignment.objects.filter(
-            member=member,
-            role=RoleAssignment.Role.JUDGE,
-        )
-        .filter(
-            Q(scope_festival_id__isnull=True, scope_module_id__isnull=True)
-            | Q(scope_festival_id=module.festival_id, scope_module_id__isnull=True)
-            | Q(scope_module_id=module.id)
-        )
-        .exists()
-    )
+def can_enter_marks(member: MemberProfile | None, module: ActivityModule) -> bool:
+    """The marks of the performances. The judges write on paper; site admins and event admins of the
+    event type them in (spec 061), from the first event day until the corrections are over."""
+    return can_score_module(member, module)
 
 
-def _has_full_festival_paperwork_access(member: MemberProfile | None, festival_id: UUID) -> bool:
-    if member is None:
-        return False
-    if is_global_admin(member) or can_manage_festival(member, festival_id):
-        return True
-    return (
-        RoleAssignment.objects.filter(
-            member=member,
-            role__in=[
-                RoleAssignment.Role.MEMBER_MANAGER,
-                RoleAssignment.Role.JUDGE,
-            ],
-            scope_module_id__isnull=True,
-        )
-        .filter(
-            Q(role=RoleAssignment.Role.MEMBER_MANAGER, scope_festival_id__isnull=True)
-            | Q(
-                role=RoleAssignment.Role.JUDGE,
-                scope_festival_id__isnull=True,
-            )
-            | Q(
-                role=RoleAssignment.Role.JUDGE,
-                scope_festival_id=festival_id,
-            )
-        )
-        .exists()
-    )
-
-
-def get_printable_module_ids(member: MemberProfile | None, festival: Festival) -> set[UUID]:
-    """Spec 030: return ActivityModule UUIDs this member may print in the festival paperwork pack.
-
-    - Global Site Admin: unrestricted (all modules in the festival).
-    - Festival Organizer & global MEMBER_MANAGER: full festival (all modules).
-    - Festival-wide or global JUDGE: full festival (all modules).
-    - Module-scoped JUDGE: assigned modules in this festival only.
-    - Anonymous / plain member / others: empty set.
-    """
-    if member is None:
-        return set()
-    if _has_full_festival_paperwork_access(member, festival.id):
-        return set(festival.modules.values_list("id", flat=True))
-    assigned_module_ids = set(
-        RoleAssignment.objects.filter(
-            member=member,
-            role=RoleAssignment.Role.JUDGE,
-            scope_module_id__isnull=False,
-        ).values_list("scope_module_id", flat=True)
-    )
-    if not assigned_module_ids:
-        return set()
-    return set(festival.modules.filter(id__in=assigned_module_ids).values_list("id", flat=True))
-
-
-def can_print_paperwork_module(member: MemberProfile | None, module: ActivityModule) -> bool:
-    """Spec 030: True if member may include this module in a printable paperwork pack."""
-    if member is None:
-        return False
-    if _has_full_festival_paperwork_access(member, module.festival_id):
-        return True
-    return can_judge_module(member, module)
+def can_print_paperwork(member: MemberProfile | None) -> bool:
+    """Spec 030: the printed lists and sheets of an event."""
+    return is_global_admin(member)

@@ -16,7 +16,6 @@ import { orOffline } from "@/lib/connection";
 import { findItem, needsFor } from "@/lib/control";
 import { callEventAdmin, fetchEventAdmins, stopEventAdmins } from "@/lib/events/control-api";
 import { dayAndTime } from "@/lib/events/event-home";
-import { takeVolunteerTask } from "@/lib/events/volunteer-api";
 import { dayOf } from "@/lib/live";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
@@ -240,10 +239,6 @@ function Glance({
 
   const takeBack = async (d: EventAdminDid) => {
     if (d.undo_control) await control.undo(d.undo_control, d.about);
-    else if (d.undo_task) {
-      const res = await orOffline(takeVolunteerTask(slug, d.undo_task));
-      if (!res.ok) return void reload();
-    }
     setGone((old) => [...old, d.id]);
   };
 
@@ -320,7 +315,7 @@ function Glance({
                   {[dayOf(d.at) === today ? names.time(d.at) : dayAndTime(locale, d.at), d.who].join(" · ")}
                 </span>
               </span>
-              {(d.undo_control || d.undo_task) && !gone.includes(d.id) && (
+              {d.undo_control && !gone.includes(d.id) && (
                 <button type="button" onClick={() => void takeBack(d)} aria-label={`${t("undo")}: ${did(d)}`} className={cn(BUTTON, LINE, "min-h-12 shrink-0")}>
                   {t("undo")}
                 </button>

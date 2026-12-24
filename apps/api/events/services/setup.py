@@ -152,10 +152,9 @@ def dashboard(festival: Festival) -> dict[str, Any]:
     stage_done = PerformanceEntry.objects.filter(
         category__module__festival=festival, status=PerformanceEntry.Status.COMPLETED
     ).count()
-    staff = RoleAssignment.objects.filter(
-        scope_festival_id=festival.pk,
-        role=RoleAssignment.Role.JUDGE,
-    ).count()
+    # Also those whose role begins some days before the event.
+    helping = RoleAssignment.everything.filter(scope_festival_id=festival.pk)
+    staff = helping.values("member_id").distinct().count()
 
     groups = []
     for c in categories:

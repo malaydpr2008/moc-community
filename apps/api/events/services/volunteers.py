@@ -1,6 +1,7 @@
 """Spec 051, stories 1 and 2: members offer to help, organizers say yes or no.
 
-An approved request gives no rights. Rights begin with a task (event_admins.give_task, ADR 0016).
+An approved request gives no rights. Rights are the jobs an admin switches on
+(volunteer_controls.py).
 """
 
 from __future__ import annotations
@@ -193,7 +194,7 @@ def offer(
 ) -> None:
     """Set the tasks a person offers. No tasks: the offer is taken back."""
     from events.services import volunteer_controls
-    from events.services.event_admins import drop_tasks
+    from events.services.event_admins import drop_jobs
 
     # One person, two taps: the second waits for the first.
     MemberProfile.objects.select_for_update().get(pk=member.pk)
@@ -217,7 +218,7 @@ def offer(
             in_team = row.status == Status.APPROVED or _in_team(row)
             row.delete()
             if in_team:
-                drop_tasks(festival, member.pk)
+                drop_jobs(festival, member.pk)
                 _tell_gone(festival, member)
             else:
                 scoring_jobs.drop_all(festival, member.pk)
@@ -259,10 +260,9 @@ def offer_scoring(festival: Festival, member: MemberProfile) -> bool:
 
 
 def listed(festival: Festival, viewer: MemberProfile, *, manages: bool) -> dict[str, Any]:
-    """Who waits, who is in the team, who was told no. Only Organizers (`manages`) see and change
+    """Who waits, who is in the team, who was told no. Only site admins (`manages`) see and change
     the settings of the page: the group link and the tasks nobody is needed for."""
     from events.services import volunteer_controls
-    from events.services.event_admins import tasks
 
     rows = list(
         VolunteerRequest.objects.filter(
@@ -270,25 +270,10 @@ def listed(festival: Festival, viewer: MemberProfile, *, manages: bool) -> dict[
         ).select_related("member")
     )
     games = _games_of(festival, [r.member_id for r in rows])
-    modules = list(festival.modules.order_by("display_order", "name"))
-    names = {m.pk: (m.name, m.name_hi) for m in modules}
-    given: dict[UUID, list[dict[str, Any]]] = defaultdict(list)
-    for task in tasks(festival).order_by("starts_at", "created_at"):
-        place, place_hi = names.get(task.scope_module_id, ("", ""))
-        given[task.member_id].append(
-            {
-                "id": task.pk,
-                "role": task.role,
-                "place": place,
-                "place_hi": place_hi,
-                "half_day": task.half_day,
-            }
-        )
     controls = volunteer_controls.of_people(festival, [r.member_id for r in rows])
     people = [
         {
             **_person(festival, r, games[r.member_id]),
-            "given": given[r.member_id],
             "controls": controls.get(r.member_id, []),
             "is_me": r.member_id == viewer.pk,
         }
@@ -303,7 +288,6 @@ def listed(festival: Festival, viewer: MemberProfile, *, manages: bool) -> dict[
         "manages": manages,
         "is_owner": is_global_admin(viewer),
         "lasting": is_global_admin(viewer) and not festival.is_practice,
-        "games": [{"id": m.pk, "name": m.name, "name_hi": m.name_hi} for m in modules],
     }
 
 
@@ -331,7 +315,7 @@ def _person(
 @transaction.atomic
 def decide(festival: Festival, ids: Iterable[UUID], decision: str, actor: MemberProfile) -> int:
     """Approve or decline requests, or undo the last decision. Returns how many changed."""
-    from events.services.event_admins import drop_tasks
+    from events.services.event_admins import drop_jobs
 
     rows = VolunteerRequest.objects.select_for_update(of=("self",)).select_related("member")
     changed: list[VolunteerRequest] = []
@@ -366,7 +350,7 @@ def decide(festival: Festival, ids: Iterable[UUID], decision: str, actor: Member
             {"tasks": row.tasks},
         )
         if row.status != Status.APPROVED:
-            drop_tasks(festival, row.member_id)
+            drop_jobs(festival, row.member_id)
         if decision == "APPROVE":
             _tell_approved(festival, row)
     return len(changed)

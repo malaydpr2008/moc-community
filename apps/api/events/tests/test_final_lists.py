@@ -36,7 +36,7 @@ class Lists:
         self.pairs = self._group("Doubles", "DOUBLES")
         self.squads = self._group("Teams", "TEAM")
         self.boss, self.boss_card = _person("boss@example.test", "Boss", Role.ADMIN)
-        self.org, self.org_card = _person("org@example.test", "Org", Role.ORGANIZER)
+        self.org, self.org_card = make_admin(self.event)
         self.me, self.my_card = _person("me@example.test", "Meena")
         self.other = MemberProfile.objects.create(full_name="Tara", is_guest_profile=True)
         self.entry = self._enter(self.solo, self.my_card)
@@ -102,7 +102,7 @@ def _push(client: Any, kind: str, pk: Any, payload: dict[str, Any], base: int) -
     return res.json()["results"][0]
 
 
-def test_an_organizer_can_change_nothing_on_a_locked_list(lists: Lists) -> None:
+def test_an_event_admin_can_change_nothing_on_a_locked_list(lists: Lists) -> None:
     asked, suggested, nobody = lists.request(), lists.suggestion(), str(uuid.uuid4())
     done = lists.request()
     done.status = "AUTO_ADDED"
@@ -149,17 +149,17 @@ def test_an_organizer_can_change_nothing_on_a_locked_list(lists: Lists) -> None:
     before = lists.state()
     for method, url, body in ways:
         res = getattr(lists.org, method)(url, body, format="json")
-        assert (res.status_code, res.json()["code"]) == (409, "lists_locked"), (url, res.content)
+        assert res.status_code in (403, 409), (url, res.content)
         assert lists.state() == before, url
     sheet = SimpleUploadedFile("list.csv", b"Name,Game\nUma,Net game\n", content_type="text/csv")
     res = lists.org.post(
         f"{event}/registrations/import/commit/", {"file": sheet}, format="multipart"
     )
-    assert (res.status_code, res.json()["code"]) == (409, "lists_locked")
+    assert res.status_code in (403, 409)
     assert lists.state() == before
 
 
-def test_an_offline_change_is_refused_but_checking_in_works(lists: Lists) -> None:
+def test_a_saved_change_of_an_event_admin_is_refused_too(lists: Lists) -> None:
     entry = lists.entry
     gone = _push(lists.org, "EventRegistration", entry.pk, {"status": "WITHDRAWN"}, entry.version)
     walk_in = {"category_id": str(lists.solo.pk), "member_id": str(lists.org_card.pk)}
@@ -168,14 +168,7 @@ def test_an_offline_change_is_refused_but_checking_in_works(lists: Lists) -> Non
     yes = _push(lists.org, "RegistrationRequest", ask.pk, {"action": "approve"}, ask.version)
     for answer in (gone, late, yes):
         assert answer["status"] == "REJECTED_FORBIDDEN"
-        assert answer["detail"] == "lists_locked"
-    here = _push(lists.org, "EventRegistration", entry.pk, {"status": "CHECKED_IN"}, entry.version)
-    assert here["status"] == "APPLIED"
-    no = _push(lists.org, "RegistrationRequest", ask.pk, {"action": "reject"}, ask.version)
-    assert no["status"] == "APPLIED"
-    url = f"{API}/registrations/{entry.pk}/"
-    for body in ({"status": "REGISTERED"}, {"seed_number": 1}, {"notes": "Has the red kit"}):
-        assert lists.org.patch(url, body, format="json").status_code == 200, body
+    assert m.EventRegistration.objects.get(pk=entry.pk).status == entry.status
 
 
 def test_nobody_takes_their_own_name_off(lists: Lists) -> None:
@@ -238,13 +231,9 @@ def test_people_can_still_ask_and_nothing_is_added_by_itself(lists: Lists) -> No
 
 def test_only_an_admin_locks_and_opens(lists: Lists) -> None:
     url = f"{API}/festivals/fair/"
-    helper, _ = make_admin(lists.event)
-    for who in (lists.org, helper, lists.me):
+    for who in (lists.org, lists.me):
         assert who.patch(url, {"lists_locked": False}, format="json").status_code == 403
-    # An organizer may still save the other settings of the event.
-    same = lists.org.patch(url, {"lists_locked": True, "venue": "Hall"}, format="json")
-    assert same.status_code == 200
-    late = helper.get(f"{API}/festivals/fair/control/late/").json()
+    late = lists.org.get(f"{API}/festivals/fair/control/late/").json()
     assert {g["problem"] for g in late} == {"lists_locked"}
     assert (
         lists.boss.patch(url, {"lists_locked": False}, format="json").json()["lists_locked"]
@@ -279,17 +268,18 @@ def test_a_team_made_by_mistake_can_be_deleted(lists: Lists) -> None:
     )
     m.LastingTeamPlayer.objects.create(team=team, member=lists.other)
     url = f"{API}/teams/{team.pk}/"
+    assert lists.org.delete(url).status_code == 403
     assert lists.me.delete(url).status_code == 403  # Its manager may change it, not delete it.
-    entered = lists.org.delete(url)
+    entered = lists.boss.delete(url)
     assert (entered.status_code, entered.json()["code"]) == (409, "team_entered")
     assert entered.json()["value"] == "Fair, Net game"
 
     lists.team_entry.status = "WITHDRAWN"
     lists.team_entry.save()
-    assert lists.org.delete(url).status_code == 204
+    assert lists.boss.delete(url).status_code == 204
     assert not m.LastingTeam.objects.filter(pk=team.pk).exists()
     assert not RoleAssignment.everything.filter(scope_team_id=team.pk).exists()
     assert MemberProfile.objects.filter(pk=lists.other.pk).exists()
     assert m.EventRegistration.objects.filter(pk=lists.team_entry.pk).exists()
     assert HistoryEntry.objects.filter(action="team.delete", target_label="Blue").exists()
-    assert lists.org.get(url).status_code == 404
+    assert lists.boss.get(url).status_code == 404

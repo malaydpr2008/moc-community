@@ -5426,68 +5426,6 @@ paths:
               schema:
                 $ref: '#/components/schemas/VolunteerList'
           description: ''
-  /api/v1/festivals/{slug}/volunteers/give-task/:
-    post:
-      operationId: giveVolunteerTask
-      description: Also for event admins (ADR 0016).
-      summary: Approve a volunteer and give them a task with an end, in one step
-      parameters:
-      - in: path
-        name: slug
-        schema:
-          type: string
-        required: true
-      tags:
-      - Volunteers
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/GiveTask'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/GiveTask'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/GiveTask'
-        required: true
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/VolunteerList'
-          description: ''
-  /api/v1/festivals/{slug}/volunteers/given-tasks/{task_id}/:
-    delete:
-      operationId: takeVolunteerTask
-      description: Also for event admins (ADR 0016).
-      summary: Take a task back; the person stays in the team
-      parameters:
-      - in: path
-        name: slug
-        schema:
-          type: string
-        required: true
-      - in: path
-        name: task_id
-        schema:
-          type: string
-          format: uuid
-        required: true
-      tags:
-      - Volunteers
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/VolunteerList'
-          description: ''
   /api/v1/festivals/{slug}/volunteers/group/:
     put:
       operationId: setVolunteerGroup
@@ -8551,11 +8489,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PersonRightEnum'
-        games:
-          type: array
-          items:
-            $ref: '#/components/schemas/GameChoice'
-          description: Those that judges give marks in.
         waiting:
           type: array
           items:
@@ -8565,7 +8498,6 @@ components:
           items:
             $ref: '#/components/schemas/PersonAccess'
       required:
-      - games
       - may_give
       - people
       - waiting
@@ -9507,14 +9439,11 @@ components:
           type: string
           format: date-time
           nullable: true
-        assigned_judges_count:
-          type: integer
         entries:
           type: array
           items:
             $ref: '#/components/schemas/CulturalResultEntry'
       required:
-      - assigned_judges_count
       - category_id
       - entries
       - winners_published
@@ -10704,6 +10633,9 @@ components:
           type: integer
         winners_ready:
           type: boolean
+        takes_marks:
+          type: boolean
+          description: Judges give marks here, and the winners are not posted yet.
         category_id:
           type: string
           format: uuid
@@ -10722,6 +10654,7 @@ components:
       - module_slug
       - name
       - name_hi
+      - takes_marks
       - winners_ready
     ControlPlaceKindEnum:
       enum:
@@ -11120,11 +11053,6 @@ components:
           format: uuid
           nullable: true
           description: 'Quick control: undo this.'
-        undo_task:
-          type: string
-          format: uuid
-          nullable: true
-          description: A task that can be taken back.
       required:
       - about
       - action
@@ -11132,7 +11060,6 @@ components:
       - detail
       - id
       - undo_control
-      - undo_task
       - who
     DimensionEnum:
       enum:
@@ -13729,20 +13656,6 @@ components:
       - confirm
       - keep
       - seen
-    GameChoice:
-      type: object
-      properties:
-        name:
-          type: string
-        name_hi:
-          type: string
-        id:
-          type: string
-          format: uuid
-      required:
-      - id
-      - name
-      - name_hi
     GameRanking:
       type: object
       properties:
@@ -13808,48 +13721,6 @@ components:
           type: boolean
           default: false
           description: The page showed their request; refused when it is gone.
-    GiveTask:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-          description: The person's request to help.
-        role:
-          $ref: '#/components/schemas/VolunteerRoleEnum'
-        module_id:
-          type: string
-          format: uuid
-          nullable: true
-        half_day:
-          type: string
-          pattern: ^(ALL|[1-9][MA])$
-      required:
-      - half_day
-      - id
-      - role
-    GivenTask:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-        role:
-          $ref: '#/components/schemas/VolunteerRoleEnum'
-        place:
-          type: string
-          description: 'A game. Empty: the whole event.'
-        place_hi:
-          type: string
-        half_day:
-          type: string
-          description: '"ALL", "1M" or "2A".'
-      required:
-      - half_day
-      - id
-      - place
-      - place_hi
-      - role
     GroupStandings:
       type: object
       properties:
@@ -18221,8 +18092,6 @@ components:
         generated_at:
           type: string
           format: date-time
-        scope:
-          $ref: '#/components/schemas/PaperworkScopeEnum'
         doc_type:
           $ref: '#/components/schemas/PaperworkDocTypeEnum'
         blank_count:
@@ -18245,7 +18114,6 @@ components:
       - judge_copies
       - modules
       - schedule
-      - scope
     PaperworkPackScheduleRow:
       type: object
       properties:
@@ -18344,14 +18212,6 @@ components:
       description: |-
         * `MATCH` - Match
         * `SESSION` - Session
-    PaperworkScopeEnum:
-      enum:
-      - FULL_FESTIVAL
-      - ASSIGNED_ACTIVITIES
-      type: string
-      description: |-
-        * `FULL_FESTIVAL` - Full Festival
-        * `ASSIGNED_ACTIVITIES` - Assigned Activities
     ParticipantSheetActivityFilter:
       type: object
       properties:
@@ -20246,12 +20106,6 @@ components:
           description: Also for later events.
         area:
           type: string
-        games:
-          type: array
-          items:
-            type: string
-            format: uuid
-          description: 'Judges: only these games; empty is all of them.'
         begins_at:
           type: string
           format: date-time
@@ -20260,7 +20114,6 @@ components:
       required:
       - area
       - begins_at
-      - games
       - lasting
       - right
     PersonRightEnum:
@@ -20269,9 +20122,7 @@ components:
       - TRUSTED_WRITER
       - MATCH_STARTER
       - STAGE
-      - JUDGE
       - EVENT_ADMIN
-      - MEMBER_MANAGER
       - ADMIN
       type: string
       description: |-
@@ -20279,9 +20130,7 @@ components:
         * `TRUSTED_WRITER` - Trusted journalist
         * `MATCH_STARTER` - Match starter
         * `STAGE` - Stage list
-        * `JUDGE` - Judge
         * `EVENT_ADMIN` - Event admin
-        * `MEMBER_MANAGER` - Member manager
         * `ADMIN` - Site admin
     PhaseEnum:
       enum:
@@ -21959,9 +21808,6 @@ components:
     RoleEnum:
       enum:
       - ADMIN
-      - ORGANIZER
-      - JUDGE
-      - MEMBER_MANAGER
       - TEAM_MANAGER
       - EVENT_ADMIN
       - MATCH_STARTER
@@ -21973,9 +21819,6 @@ components:
       type: string
       description: |-
         * `ADMIN` - Admin
-        * `ORGANIZER` - Organizer
-        * `JUDGE` - Judge
-        * `MEMBER_MANAGER` - Member manager
         * `TEAM_MANAGER` - Team manager
         * `EVENT_ADMIN` - Event admin
         * `MATCH_STARTER` - Match starter
@@ -22977,12 +22820,6 @@ components:
           oneOf:
           - $ref: '#/components/schemas/EventAdminAreaEnum'
           - $ref: '#/components/schemas/BlankEnum'
-        games:
-          type: array
-          items:
-            type: string
-            format: uuid
-          maxItems: 50
       required:
       - 'on'
       - right
@@ -24099,13 +23936,8 @@ components:
         lasting:
           type: boolean
           description: What this person gives stays for later events.
-        games:
-          type: array
-          items:
-            $ref: '#/components/schemas/GameChoice'
       required:
       - days
-      - games
       - group_link
       - is_owner
       - lasting
@@ -24159,11 +23991,6 @@ components:
           type: boolean
         is_me:
           type: boolean
-        given:
-          type: array
-          items:
-            $ref: '#/components/schemas/GivenTask'
-          description: Roles with an end, given as a task.
         controls:
           type: array
           items:
@@ -24173,7 +24000,6 @@ components:
       - age_known
       - approved_tasks
       - controls
-      - given
       - half_days
       - id
       - is_me
@@ -24235,18 +24061,6 @@ components:
       - taken_over
       - village_unit
       - village_unit_hi
-    VolunteerRoleEnum:
-      enum:
-      - SCORER
-      - JUDGE
-      - JOURNALIST
-      - MATCH_STARTER
-      type: string
-      description: |-
-        * `SCORER` - Scorer
-        * `JUDGE` - Judge
-        * `JOURNALIST` - Journalist
-        * `MATCH_STARTER` - Match starter
     VolunteerStatusEnum:
       enum:
       - WAITING

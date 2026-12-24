@@ -28,8 +28,6 @@ from accounts.models import MemberProfile, PersonNumber, RoleAssignment
 from accounts.permissions import (
     IsAuthenticatedMember,
     IsGlobalAdmin,
-    IsMemberStaff,
-    IsOrganizerOrAbove,
 )
 from accounts.serializers import (
     AdminMemberProfileSerializer,
@@ -251,7 +249,7 @@ class DirectoryListView(APIView):
 
 
 class GuestListCreateView(APIView):
-    permission_classes = [IsOrganizerOrAbove]
+    permission_classes = [IsGlobalAdmin]
 
     @extend_schema(
         operation_id="listWalkInGuests",
@@ -283,7 +281,7 @@ class GuestListCreateView(APIView):
 
 
 class AdminMemberListView(APIView):
-    permission_classes = [IsMemberStaff]
+    permission_classes = [IsGlobalAdmin]
 
     @extend_schema(
         operation_id="listAdminMembers",
@@ -352,26 +350,14 @@ class AdminMergeGuestView(APIView):
         return Response(AdminMemberProfileSerializer(merged).data)
 
 
-EVENT_SCOPED_ROLES = {
-    RoleAssignment.Role.ORGANIZER,
-    RoleAssignment.Role.JUDGE,
-}
-
-
 def _scope_problem(role: str, festival_id: Any) -> str | None:
-    """Which roles can be limited to one event; and that event must exist."""
+    """Here a role is for the whole site. Those of one event are given on its own page (060)."""
     if role == RoleAssignment.Role.TEAM_MANAGER:
         return "Team managers are chosen on the team's page."
     if role in TIMED_ROLES:
         return "This role is given on the pages of the event."
-    if festival_id is None:
-        return None
-    if role not in EVENT_SCOPED_ROLES:
+    if festival_id is not None:
         return "This role is for the whole site; it cannot be limited to one event."
-    from events.models import Festival
-
-    if not Festival.objects.filter(id=festival_id, is_casual_bucket=False).exists():
-        return "Event not found."
     return None
 
 
@@ -452,7 +438,7 @@ def _profile(request: Request) -> MemberProfile | None:
 class MemberCheckView(APIView):
     """Cards matching phone, name+DOB, or normalized name+father/village/district."""
 
-    permission_classes = [IsMemberStaff]
+    permission_classes = [IsGlobalAdmin]
 
     @extend_schema(
         operation_id="checkMemberDuplicates",
@@ -521,7 +507,7 @@ class MemberCheckView(APIView):
 
 
 class AdminMemberDeleteView(APIView):
-    permission_classes = [IsMemberStaff]
+    permission_classes = [IsGlobalAdmin]
 
     @extend_schema(
         operation_id="getMemberCard",
@@ -631,23 +617,14 @@ def _import_event(request: Request, slug: Any) -> tuple[Any, bool]:
     if festival is None:
         return None, False
     profile = _profile(request)
-    is_global_mm = (
-        profile is not None
-        and RoleAssignment.objects.filter(
-            member=profile,
-            role=RoleAssignment.Role.MEMBER_MANAGER,
-            scope_festival_id__isnull=True,
-            scope_module_id__isnull=True,
-        ).exists()
-    )
-    allowed = can_manage_festival(profile, festival.id) or is_global_mm
+    allowed = can_manage_festival(profile, festival.id)
     return festival, allowed and not is_locked_for(profile, festival)
 
 
 class MemberImportView(APIView):
     """Spec 010 US2: preview or import a sheet of members (nothing is saved on preview)."""
 
-    permission_classes = [IsMemberStaff]
+    permission_classes = [IsGlobalAdmin]
     parser_classes = [MultiPartParser, FormParser]
 
     @extend_schema(
@@ -700,7 +677,7 @@ class MemberImportView(APIView):
 
 
 class MemberImportSampleView(APIView):
-    permission_classes = [IsMemberStaff]
+    permission_classes = [IsGlobalAdmin]
 
     @extend_schema(
         operation_id="memberImportSample",

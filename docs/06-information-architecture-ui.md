@@ -11,7 +11,7 @@ A single responsive Next.js application at `community.malayonlineclasses.in` ser
 
 | Aspect | Desktop / Laptop Web View (`≥ 1024px`) | Mobile Web & Installed PWA (`< 768px`) |
 |---|---|---|
-| **Navigation** | Top horizontal header bar + persistent left sidebar in Admin/Organizer workspace | Compact top bar (Title + Sync Pill + Language Toggle) + sticky bottom tab bar (Home, Events, Score/Judge, Directory, Profile) |
+| **Navigation** | Top horizontal header bar + persistent left sidebar in the workspace | Compact top bar (Title + Sync Pill + Language Toggle) + sticky bottom tab bar (Home, Events, Score/Judge, Directory, Profile) |
 | **Brackets & Standings** | Full horizontal visual Knockout bracket tree + wide multi-column Round-Robin & Cricket tables | Swipeable round-by-round tabs (Round 1 → QF → SF → Final) + stacked match cards |
 | **Scoring & Judging** | Side-by-side match list + score editor panel; full matrix grid for Judge Rubrics | Focused full-screen touch-friendly scorecard (large `+` / `-` buttons for sets/points, slider/tap buttons for judge criteria) |
 | **Admin & Conflict Review** | Wide data tables, side-by-side JSON/field diff viewer for `SyncConflict` resolution, bulk bracket generator | Quick status cards, walk-in registration, and basic conflict approval |
@@ -43,11 +43,11 @@ Follows the exact locale pattern of `malay-online-classes`:
 - `/directory` — **Community Directory:** Searchable list of members who opted into the directory (Name, Photo, Skills, Work, Phone).
 - `/casual/new` — **Log Casual Match:** Quick offline-capable form for members to record a friendly Carrom, Chess, Badminton, TT, or Cricket match.
 
-### Organizer, Scorer & Judge Workspace (`/work`)
+### Workspace of admins and scorers (`/work`)
 - `/work` — **My Assignments & Sync Center:** Assigned games/events, offline cache toggle ("Download for Offline"), Sync Outbox status & manual "Sync Now" button.
 - `/work/score/[matchId]` — **Offline-Capable Game Scorer:** Adapts automatically to `SETS_POINTS`, `WIN_DRAW_LOSS`, `CRICKET_INNINGS`, or `GENERIC_SCORE`.
-- `/work/judge/[categoryId]` — **Offline-Capable Judge Sheet:** Rubric scoring interface for Singing, Poetry, Speech, etc., with auto-calculated totals and submit toggle.
-- `/work/festivals` — **Admin Festival & Module Builder:** Create festivals, add/configure game or cultural modules (including custom new games), manage categories, generate Knockout/Round-Robin brackets, assign Scorers & Judges.
+- `/work/judge/[categoryId]` — **Marks of the judges:** an event admin or Admin copies them from paper, for Singing, Poetry, Speech, etc., with auto-calculated totals and submit toggle.
+- `/work/festivals` — **Admin Festival & Module Builder:** Create festivals, add/configure game or cultural modules (including custom new games), manage categories, generate Knockout/Round-Robin brackets.
 - `/work/members` — **Admin Member & Guest Manager:** View all members (including private fields), create Guest/Offline profiles, generate/merge claim codes.
 - `/work/conflicts` — **Admin Sync Conflict Review Log:** Side-by-side comparison and resolution of offline edit conflicts.
 
@@ -87,10 +87,10 @@ A compact status indicator in the top bar communicates sync state at all times:
 | `/work/people` | Admins | People and roles | 010 |
 | `/work/events/new`, `/work/events/[slug]` | Organizers | New event helper, event dashboard (replaces `/work/festivals`) | 011 |
 | `/work/events/[slug]/control` | Admins, event admins, helpers | Everything during the event: matches, what needs an answer, a message to everybody | 046, 060 |
-| `/work/events/[slug]/roles` | Admins, Organizers, event admins | Give and take roles, answer volunteers (replaces `/volunteers` and `/admins`) | 060 |
+| `/work/events/[slug]/roles` | Admins, event admins | Give and take roles, answer volunteers (replaces `/volunteers` and `/admins`) | 060 |
 | `/work/events/[slug]/draw/[group]` | Organizers | Make the draw (template, placing, lots, lock) | 012 |
-| `/work/events/[slug]/news`, `/work/events/[slug]/news/new` | Organizers, event admins, Judges | News to look at; write news | 013 |
-| `/work/news-lines` | Admins, site-wide Organizers | Ready lines for news | 013 |
+| `/work/events/[slug]/news`, `/work/events/[slug]/news/new` | Admins, event admins, journalists | News to look at; write news | 013 |
+| `/work/news-lines` | Admins | Ready lines for news | 013 |
 | `/work/gallery` | Organizers | Manage albums | 014 |
 | `/work/settings/*` | Admins | Site, member details, activities, groups, event types, bracket templates | 010–012, 015 |
 

@@ -36,7 +36,7 @@ from events.models import (
     Team,
     TeamMember,
 )
-from events.permissions import can_print_paperwork_module, get_printable_module_ids
+from events.permissions import can_print_paperwork
 from events.services.winners import clear_quick_podium
 from sync_engine.models import SyncConflict
 
@@ -163,7 +163,7 @@ def env() -> dict[str, Any]:
 
     org_user, org = _make_member("s30-org@example.test", "Event Organizer", phone="+919300000002")
     mm_user, mm = _make_member("s30-mm@example.test", "Member Manager", phone="+919300000003")
-    assign_role(mm, RoleAssignment.Role.MEMBER_MANAGER)
+    assign_role(mm, RoleAssignment.Role.ADMIN)
 
     scorer_user, scorer = _make_member(
         "s30-scorer@example.test", "Scoped Scorer", phone="+919300000004"
@@ -341,9 +341,9 @@ def env() -> dict[str, Any]:
         format=EventCategory.Format.DIRECT_PODIUM,
     )
 
-    assign_role(org, RoleAssignment.Role.ORGANIZER, scope_festival_id=festival.id)
-    assign_role(scorer, RoleAssignment.Role.JUDGE, scope_module_id=mod_a.id)
-    assign_role(judge, RoleAssignment.Role.JUDGE, scope_module_id=mod_c.id)
+    assign_role(org, RoleAssignment.Role.ADMIN)
+    assign_role(scorer, RoleAssignment.Role.MATCH_STARTER, scope_festival_id=festival.id)
+    assign_role(judge, RoleAssignment.Role.JOURNALIST, scope_festival_id=festival.id)
 
     return {
         "festival": festival,
@@ -574,73 +574,26 @@ def test_paperwork_pack_rbac_and_permission_helpers(env: dict[str, Any]) -> None
     other_festival = env["other_festival"]
     mod_a = env["mod_a"]
     mod_b = env["mod_b"]
-    cat_b = env["cat_b"]
     mod_c = env["mod_c"]
     url = f"/api/v1/festivals/{festival.slug}/paperwork-pack/"
     other_url = f"/api/v1/festivals/{other_festival.slug}/paperwork-pack/"
     all_mod_ids = {mod_a.id, mod_b.id, mod_c.id, env["mod_d"].id, env["mod_e"].id, env["mod_f"].id}
 
-    # Direct helper checks
-    assert get_printable_module_ids(None, festival) == set()
-    assert get_printable_module_ids(env["plain"], festival) == set()
-    assert get_printable_module_ids(env["scorer"], festival) == {mod_a.id}
-    assert can_print_paperwork_module(env["scorer"], mod_a) is True
-    assert can_print_paperwork_module(env["scorer"], mod_b) is False
-    assert get_printable_module_ids(env["judge"], festival) == {mod_c.id}
-    assert can_print_paperwork_module(env["judge"], mod_c) is True
-    assert can_print_paperwork_module(env["judge"], mod_a) is False
-    assert get_printable_module_ids(env["mm"], festival) == all_mod_ids
-    assert get_printable_module_ids(env["org"], festival) == all_mod_ids
-    assert get_printable_module_ids(env["org"], other_festival) == set()
-    assert get_printable_module_ids(env["admin"], festival) == all_mod_ids
-    assert get_printable_module_ids(env["admin"], other_festival) == {env["other_mod"].id}
-
-    # Anonymous & plain Member -> 403
+    # Only site admins print. The people around the game do not, nor anonymous visitors.
+    assert can_print_paperwork(env["admin"]) and not can_print_paperwork(None)
+    for who in ("plain", "scorer", "judge"):
+        assert not can_print_paperwork(env[who])
+        assert _client_for(env[f"{who}_user"]).get(url).status_code == 403
     assert _client_for(None).get(url).status_code == 403
-    assert _client_for(env["plain_user"]).get(url).status_code == 403
-
-    # Scoped Scorer (module A only)
-    scorer_client = _client_for(env["scorer_user"])
-    res = scorer_client.get(url)
-    assert res.status_code == 200, res.content
-    assert res.data["scope"] == "ASSIGNED_ACTIVITIES"
-    assert {m["id"] for m in res.data["modules"]} == {str(mod_a.id)}
-    assert scorer_client.get(f"{url}?module_id={mod_b.id}").status_code == 403
-    assert scorer_client.get(f"{url}?category_id={cat_b.id}").status_code == 403
-    assert scorer_client.get(f"{url}?module_id={mod_a.id}&module_id={mod_b.id}").status_code == 403
-
-    # Scoped Judge (module C only)
-    judge_client = _client_for(env["judge_user"])
-    res = judge_client.get(url)
-    assert res.status_code == 200, res.content
-    assert res.data["scope"] == "ASSIGNED_ACTIVITIES"
-    assert {m["id"] for m in res.data["modules"]} == {str(mod_c.id)}
-    assert judge_client.get(f"{url}?module_id={mod_a.id}").status_code == 403
-
-    # Global MEMBER_MANAGER -> full festival
-    mm_res = _client_for(env["mm_user"]).get(url)
-    assert mm_res.status_code == 200, mm_res.content
-    assert mm_res.data["scope"] == "FULL_FESTIVAL"
-    assert {m["id"] for m in mm_res.data["modules"]} == {str(mid) for mid in all_mod_ids}
-
-    # Festival Organizer -> full festival on own festival, 403 on other festival
-    org_client = _client_for(env["org_user"])
-    org_res = org_client.get(url)
-    assert org_res.status_code == 200, org_res.content
-    assert org_res.data["scope"] == "FULL_FESTIVAL"
-    assert {m["id"] for m in org_res.data["modules"]} == {str(mid) for mid in all_mod_ids}
-    assert org_client.get(other_url).status_code == 403
 
     # Global Site Admin -> unrestricted across festivals
     admin_client = _client_for(env["admin_user"])
     admin_res1 = admin_client.get(url)
     assert admin_res1.status_code == 200, admin_res1.content
-    assert admin_res1.data["scope"] == "FULL_FESTIVAL"
     assert {m["id"] for m in admin_res1.data["modules"]} == {str(mid) for mid in all_mod_ids}
 
     admin_res2 = admin_client.get(other_url)
     assert admin_res2.status_code == 200, admin_res2.content
-    assert admin_res2.data["scope"] == "FULL_FESTIVAL"
     assert {m["id"] for m in admin_res2.data["modules"]} == {str(env["other_mod"].id)}
 
     # Cross-festival module/category UUIDs -> 404; malformed UUID -> 400

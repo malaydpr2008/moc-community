@@ -111,6 +111,9 @@ class ControlPlaceSerializer(serializers.Serializer):
     left = serializers.IntegerField()
     done = serializers.IntegerField()
     winners_ready = serializers.BooleanField()
+    takes_marks = serializers.BooleanField(
+        help_text="Judges give marks here, and the winners are not posted yet."
+    )
     category_id = serializers.UUIDField(allow_null=True)
 
 

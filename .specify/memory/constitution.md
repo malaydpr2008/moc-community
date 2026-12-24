@@ -27,13 +27,13 @@ context, and age-group context.
 Phone numbers, email addresses, home addresses, dates of birth, approximate ages, father's/husband's
 names, and districts MUST NEVER appear on public pages. `MemberProfile.directory_opt_in` MUST default to `false`; even when a member opts into
 the authenticated Community Directory, `address` and `date_of_birth` MUST remain visible solely
-to the member themselves and Admins/Organizers. Authorization MUST be driven exclusively by
-`RoleAssignment` (`ADMIN`, `ORGANIZER`, `SCORER`, `JUDGE`, `MEMBER`, `MEMBER_MANAGER`,
-`TEAM_MANAGER`, `EVENT_ADMIN`, `MATCH_STARTER`) with optional festival, module or team scope and an optional begin and end (`EVENT_ADMIN` and `MATCH_STARTER` MUST always have an end); Django `is_staff` and `is_superuser` flags MUST NOT be set manually outside role
-synchronization. Judges MUST only view and edit their own `JudgeScore` entries. Admin-defined member details MUST each carry a visibility (public, members, staff), and
+to the member themselves and Admins. Authorization MUST be driven exclusively by
+`RoleAssignment` (`ADMIN`, `EVENT_ADMIN`, `MATCH_STARTER`, `MATCH_SCORER`, `STAGE`, `JOURNALIST`,
+`TRUSTED_WRITER`, `TEAM_MANAGER`, `MEMBER`) with optional festival, module or team scope and an optional begin and end (`EVENT_ADMIN` and `MATCH_STARTER` MUST always have an end); Django `is_staff` and `is_superuser` flags MUST NOT be set manually outside role
+synchronization. Whoever types in the marks of judges MUST only view and edit their own `JudgeScore` entries. Admin-defined member details MUST each carry a visibility (public, members, staff), and
 phone, email, address and date of birth MUST stay never public whatever the settings. Uploaded
 photos MUST have their location data removed; albums and news MUST be members-only unless an
-Admin or Organizer makes them public, and members-only photos MUST be served only after a permission check.
+Admin makes them public, and members-only photos MUST be served only after a permission check.
 
 *Rationale:* Community events celebrate public results while protecting families', children's,
 and elders' personal contact information by default.
@@ -183,4 +183,10 @@ feature plan.
   written by journalists and approved by event admins, Organizers and Admins. Migration: accounts 0018 writes
   each such role into the change history and removes it; accounts and all other roles stay.
 
-**Version**: 3.1.0 | **Ratified**: 2026-12-18 | **Last Amended**: 2026-12-24
+- **Amendments:** 3.2.0 (2026-12-24, spec 061, ADR 0023; owner's decision 2026-12-24): II drops the roles `ORGANIZER`,
+  `JUDGE` and `MEMBER_MANAGER`, and lists the roles as they are now (`SCORER` became `MATCH_SCORER` with ADR 0021).
+  Admins do the work of organizers and member managers; Admins and event admins type in the marks that judges
+  write on paper. "Organizer" elsewhere in this document means an Admin. Migration: accounts 0019 writes each such
+  role into the change history and removes it; accounts and all other roles stay.
+
+**Version**: 3.2.0 | **Ratified**: 2026-12-18 | **Last Amended**: 2026-12-24

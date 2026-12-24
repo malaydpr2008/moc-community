@@ -85,7 +85,7 @@ def seed_env() -> dict[str, Any]:
         public_intake_open=True,
         status=Festival.Status.OPEN_FOR_REGISTRATION,
     )
-    assign_role(org, RoleAssignment.Role.ORGANIZER, scope_festival_id=fest.id)
+    assign_role(org, RoleAssignment.Role.ADMIN)
 
     mod_g1 = ActivityModule.objects.create(
         festival=fest,
@@ -430,7 +430,7 @@ def test_us3_intake_prompts_and_rules_declaration_validation() -> None:
         public_intake_open=True,
         status=Festival.Status.OPEN_FOR_REGISTRATION,
     )
-    assign_role(org, RoleAssignment.Role.ORGANIZER, scope_festival_id=fest.id)
+    assign_role(org, RoleAssignment.Role.ADMIN)
     mod = ActivityModule.objects.create(
         festival=fest,
         name="Creative Contest",
@@ -616,7 +616,7 @@ def test_us3_intake_responses_propagation_and_privacy() -> None:
         public_intake_open=True,
         status=Festival.Status.OPEN_FOR_REGISTRATION,
     )
-    assign_role(org, RoleAssignment.Role.ORGANIZER, scope_festival_id=fest.id)
+    assign_role(org, RoleAssignment.Role.ADMIN)
     mod = ActivityModule.objects.create(
         festival=fest,
         name="Writing Contest",

@@ -14,7 +14,7 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from accounts.models import MemberProfile, RoleAssignment, community_today, derive_age_group
+from accounts.models import MemberProfile, community_today, derive_age_group
 from accounts.services.guests import CLAIM_ALPHABET
 from accounts.services.person_numbers import person_number
 from accounts.services.phones import normalize_phone
@@ -181,16 +181,7 @@ def _is_category_locked_for_sheet(category: EventCategory) -> bool:
 
 def _is_staff_viewer(actor: MemberProfile | None, festival: Festival) -> bool:
     """True for staff authorized to inspect the 17-column sheet."""
-    if actor is None:
-        return False
-    if can_manage_festival(actor, festival.id):
-        return True
-    return RoleAssignment.objects.filter(
-        member=actor,
-        role=RoleAssignment.Role.MEMBER_MANAGER,
-        scope_festival_id__isnull=True,
-        scope_module_id__isnull=True,
-    ).exists()
+    return can_manage_festival(actor, festival.id)
 
 
 def project_custom_intake_responses(

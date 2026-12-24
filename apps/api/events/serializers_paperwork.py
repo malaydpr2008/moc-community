@@ -11,7 +11,7 @@ from events.models import (
     Match,
     PerformanceEntry,
 )
-from events.services.paperwork import PAPERWORK_DOC_TYPE_CHOICES, PAPERWORK_SCOPE_CHOICES
+from events.services.paperwork import PAPERWORK_DOC_TYPE_CHOICES
 
 
 class PaperworkPackFestivalSerializer(serializers.Serializer):
@@ -168,7 +168,6 @@ class PaperworkPackScheduleRowSerializer(serializers.Serializer):
 class PaperworkPackResponseSerializer(serializers.Serializer):
     festival = PaperworkPackFestivalSerializer()
     generated_at = serializers.DateTimeField()
-    scope = serializers.ChoiceField(choices=PAPERWORK_SCOPE_CHOICES)
     doc_type = serializers.ChoiceField(choices=PAPERWORK_DOC_TYPE_CHOICES)
     blank_count = serializers.IntegerField()
     judge_copies = serializers.IntegerField()

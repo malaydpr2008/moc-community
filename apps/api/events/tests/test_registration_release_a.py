@@ -130,7 +130,7 @@ def _signed(fest: Festival, *cats: Any, **over: Any) -> dict[str, Any]:
 
 
 def test_every_player_of_a_team_is_entered(fest: Festival) -> None:
-    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
+    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ADMIN)
     cat = _game(fest, "Alpha", types=(TEAM,))[TEAM]
     players = [f"Player {n}" for n in range(2, 12)]
     item = {
@@ -174,7 +174,7 @@ def test_a_changed_rule_is_recorded(fest: Festival) -> None:
 
 
 def test_refused_and_undone_sign_ups_leave_no_entry(fest: Festival) -> None:
-    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
+    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ADMIN)
     cat = _game(fest, "Alpha")[SOLO]
     _signed(fest, cat)
     req = RegistrationRequest.objects.get()
@@ -190,7 +190,7 @@ def test_refused_and_undone_sign_ups_leave_no_entry(fest: Festival) -> None:
 def test_joining_a_sign_up_to_a_person_adds_its_games(fest: Festival) -> None:
     # Without a birth date, staff decide whether it is the same person.
     no_birth_date = {"date_of_birth": None, "approx_age": 36}
-    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
+    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ADMIN)
     one, two = _game(fest, "Alpha")[SOLO], _game(fest, "Beta")[SOLO]
     _signed(fest, one, **no_birth_date)
     assert _signed(fest, two, **no_birth_date)["status"] == "WAITING"
@@ -229,7 +229,7 @@ def test_there_are_no_invoices_any_more(fest: Festival) -> None:
         assert res.status_code == 200, url
         assert "invoice" not in res.content.decode().lower(), url
     base = f"/api/v1/festivals/{fest.slug}"
-    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
+    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ADMIN)
     old = [f"{base}/{name}/" for name in ("invoice", "invoices", "my-invoice")]
     for url in (*old, "/api/v1/me/invoices/"):
         assert staff.get(url).status_code == 404
@@ -262,7 +262,7 @@ def test_limits_are_the_same_for_members_staff_and_import_checks(fest: Festival)
     main = [_game(fest, n)[SOLO] for n in ("Alpha", "Beta", "Gamma")]
     fun = _game(fest, "Fun", kind=ActivityModule.Kind.FUN)[SOLO]
     member, person = _client("Plain Member")
-    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
+    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ADMIN)
 
     def join(cat: EventCategory) -> Any:
         return member.post(f"/api/v1/categories/{cat.id}/registrations/", {}, format="json")
@@ -317,7 +317,7 @@ def test_a_fun_game_from_the_library_starts_with_one_open_group(fest: Festival) 
 
 
 def test_find_me_a_team_makes_a_waiting_player_and_staff_build_the_team(fest: Festival) -> None:
-    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
+    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ADMIN)
     cat = _game(fest, "Alpha", types=(TEAM,))[TEAM]
     for n in range(3):
         sent = _signed(
@@ -355,7 +355,7 @@ def test_find_me_a_team_makes_a_waiting_player_and_staff_build_the_team(fest: Fe
 
 
 def test_a_team_needs_a_name_and_players_and_linked_players_keep_the_limit(fest: Festival) -> None:
-    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
+    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ADMIN)
     cat = _game(fest, "Alpha", types=(TEAM,))[TEAM]
     item = {"category_id": str(cat.id), "team_mode": "HAVE_TEAM"}
     assert _send(fest, item).json()["code"] == "team_name_required"
@@ -389,7 +389,7 @@ def test_a_captain_who_lists_their_own_name_is_listed_once(fest: Festival) -> No
         "team_players": ["asha  RAO", "Two"],
     }
     _signed(fest, item)
-    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
+    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ADMIN)
     req = RegistrationRequest.objects.get()
     assert staff.post(f"/api/v1/requests/{req.id}/approve/", {}, format="json").status_code == 200
     entry = EventRegistration.objects.get()
@@ -502,7 +502,7 @@ def test_for_self_means_nothing_without_signing_in(fest: Festival) -> None:
 
 
 def test_waiting_cases_come_oldest_first(fest: Festival) -> None:
-    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
+    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ADMIN)
     cat = _game(fest, "Alpha")[SOLO]
     for n in range(3):
         _signed(fest, cat, full_name=f"Robot {n}", phone=f"987650000{n}", website="x")
@@ -514,7 +514,7 @@ def test_waiting_cases_come_oldest_first(fest: Festival) -> None:
 
 
 def test_the_ready_check_names_what_is_missing_and_blocks_games_without_groups() -> None:
-    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
+    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ADMIN)
     member, _ = _client("Plain Member")
     fest = Festival.objects.create(title="New Meet", slug="new-meet", max_cultural_per_person=1)
     empty = _game(fest, "Empty", types=())
@@ -564,7 +564,7 @@ def test_a_complete_event_has_nothing_to_fix(fest: Festival) -> None:
 
 
 def test_a_last_date_includes_the_whole_day(fest: Festival) -> None:
-    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
+    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ADMIN)
     cat = _game(fest, "Alpha")[SOLO]
     today = community_today()
     url = f"/api/v1/festivals/{fest.slug}/"
@@ -593,7 +593,7 @@ def test_the_form_waits_for_the_opening_time(fest: Festival) -> None:
 def test_after_closing_only_late_requests_and_staff_are_warned_about_the_draw(
     fest: Festival, closed_by_staff: bool
 ) -> None:
-    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
+    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ADMIN)
     cat = _game(fest, "Alpha")[SOLO]
     if closed_by_staff:
         state = f"/api/v1/festivals/{fest.slug}/registration-state/"
@@ -624,7 +624,7 @@ def test_a_finished_event_takes_nothing(fest: Festival) -> None:
 
 
 def test_empty_groups_are_hidden_in_one_step(fest: Festival) -> None:
-    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
+    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ADMIN)
     game = _game(fest, "Alpha", types=(SOLO, PAIR))
     untouched = _game(fest, "Beta", types=(SOLO, PAIR))
     EventRegistration.objects.create(
@@ -642,7 +642,7 @@ def test_empty_groups_are_hidden_in_one_step(fest: Festival) -> None:
 def test_an_approval_made_offline_keeps_the_answer_about_the_draw(fest: Festival) -> None:
     from events.models import Match
 
-    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
+    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ADMIN)
     cat = _game(fest, "Alpha")[SOLO]
     fest.entries_close_at = timezone.now() - datetime.timedelta(hours=1)
     fest.save()

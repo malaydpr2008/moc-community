@@ -40,8 +40,7 @@ def _scorer(match: Match, email: str) -> tuple[Any, Any]:
     client, profile = _person(email, email.split("@")[0])
     RoleAssignment.objects.create(
         member=profile,
-        role=RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=match.category.module.festival_id,
+        role=RoleAssignment.Role.ADMIN,
     )
     return client, profile
 

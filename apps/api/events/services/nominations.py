@@ -11,7 +11,7 @@ from django.db import transaction
 from django.db.models import Count
 from django.utils import timezone
 
-from accounts.models import MemberProfile, RoleAssignment
+from accounts.models import MemberProfile
 from accounts.services.guests import CLAIM_ALPHABET
 from accounts.services.member_import import _key as normalize_text_key
 from accounts.services.phones import normalize_phone
@@ -51,16 +51,7 @@ def _generate_nomination_code() -> str:
 
 def _can_review_nominations(actor: MemberProfile | None, festival: Festival) -> bool:
     """Match ``views_intake._can_review_intake`` without creating a views->services cycle."""
-    if actor is None:
-        return False
-    if can_manage_festival(actor, festival.id):
-        return True
-    return RoleAssignment.objects.filter(
-        member=actor,
-        role=RoleAssignment.Role.MEMBER_MANAGER,
-        scope_festival_id__isnull=True,
-        scope_module_id__isnull=True,
-    ).exists()
+    return can_manage_festival(actor, festival.id)
 
 
 def can_view_nomination_proof(actor: MemberProfile | None, nomination: TalentNomination) -> bool:

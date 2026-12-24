@@ -1279,7 +1279,6 @@ class CategoryCulturalResultsSerializer(serializers.Serializer):
     category_id = serializers.UUIDField()
     winners_published = serializers.BooleanField()
     winners_published_at = serializers.DateTimeField(allow_null=True)
-    assigned_judges_count = serializers.IntegerField()
     entries = CulturalResultEntrySerializer(many=True)
 
 

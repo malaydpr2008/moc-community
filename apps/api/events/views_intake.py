@@ -49,19 +49,7 @@ def _request_profile(request: Request) -> MemberProfile | None:
 
 
 def _can_review_intake(profile: MemberProfile | None, festival: Festival) -> bool:
-    if profile is None:
-        return False
-    if can_manage_festival(profile, festival.id):
-        return True
-    # Only global/unscoped MEMBER_MANAGER (not another festival's scoped ORGANIZER).
-    from accounts.models import RoleAssignment
-
-    return RoleAssignment.objects.filter(
-        member=profile,
-        role=RoleAssignment.Role.MEMBER_MANAGER,
-        scope_festival_id__isnull=True,
-        scope_module_id__isnull=True,
-    ).exists()
+    return can_manage_festival(profile, festival.id)
 
 
 def _open_festival(request: Request, slug: str) -> Festival:

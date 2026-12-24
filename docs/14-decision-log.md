@@ -58,13 +58,21 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 45 | Giving roles is the main work of the site admin and gets the first place in Control | Owner: "I have no quick role assigning panel at all". It exists, but only as the second tab inside the bell | Built 2026-12-24, not deployed | [060](../specs/060-roles-first-control/spec.md) |
 | 46 | These go: moving times, the minutes for match length, the "start the day" and "+5 minutes" buttons of the schedule by hand, the pages "Volunteers" and "Event admins" (one panel for roles takes their place), and the role Editor. Organizer stays, but not in the quick panel | They do the same thing a second time, or nobody uses them | Decided: the owner said yes to all five | This log |
 | 47 | Dinner and rain are only messages to people. They never pause, move or change the schedule | Owner: "just notifications and has nothing to do with schedule" | Decided | This log |
-| 48 | Event admins and Organizers give only the jobs of volunteers: news, starting matches, stage list, judge. All other roles are for the site admin, and the server refuses them too | Nobody can make themselves or a friend an admin | Our choice | [060](../specs/060-roles-first-control/spec.md) |
-| 49 | A judge is chosen by game, with one tap for each game, until the event ends | Winners wait for the marks of every judge of a game | Our choice | [060](../specs/060-roles-first-control/spec.md) |
+| 48 | Event admins and Organizers give only the jobs of volunteers: news, starting matches, stage list, judge. All other roles are for the site admin, and the server refuses them too | Nobody can make themselves or a friend an admin | Our choice; Organizer and judge are gone since 55 | [060](../specs/060-roles-first-control/spec.md) |
+| 49 | A judge is chosen by game, with one tap for each game, until the event ends | Winners wait for the marks of every judge of a game | Replaced by 57 | [060](../specs/060-roles-first-control/spec.md) |
 | 50 | A role given too early says "Begins …" beside its switch | An event admin named nine days before saw "no task", and it looked broken | Our choice | [060](../specs/060-roles-first-control/spec.md) |
 | 51 | Whoever has the role Editor gets no other role instead. The history says who had it | The owner decides who writes news | Our choice | [060](../specs/060-roles-first-control/spec.md) |
 | 52 | A message that is sent twice by a bad connection appears once | People would get two alerts | Our choice | [060](../specs/060-roles-first-control/spec.md) |
 | 53 | Columns and break states that nothing uses any more stay in the database until after the event | Going back to the version before must stay possible | Our choice | [060](../specs/060-roles-first-control/spec.md) |
-| 54 | Addresses of the server that no page uses any more: naming event admins the old way, giving a volunteer a task by half day, filling a stage list by hand | Found while rebuilding Control | Open: the owner is asked | This log |
+| 54 | Addresses of the server that no page uses any more: naming event admins the old way, filling a stage list by hand | Found while rebuilding Control | Open: the owner is asked | This log |
+| 55 | The roles Organizer, Editor, Judge and Member manager go away. Site admins and event admins do their work | Owner: only one role was given; if they are needed later, they are made again | Decided, built 2026-12-24, not deployed | [0023](adr/0023-fewer-roles.md) |
+| 56 | Site admins do everything Organizers and Member managers did. Event admins get none of it | Entries, draws and private details stay with few people | Our choice, told to the owner | [0023](adr/0023-fewer-roles.md) |
+| 57 | Judges write on paper. Event admins type in the marks, from the first event day until their corrections are over | Without the role Judge somebody has to, and they are there | Our choice, told to the owner | [0023](adr/0023-fewer-roles.md) |
+| 58 | Marks typed after a game is over need one confirmation, which goes into the history. Before, only organizers could do that | Paper arrives late | Our choice | [061](../specs/061-fewer-roles/spec.md) |
+| 59 | With several judges the average is typed in, with up to two decimals (before: only halves) | Each person who types has one set of marks for a performer | Our choice, told to the owner | [061](../specs/061-fewer-roles/spec.md) |
+| 60 | Only site admins print papers, also the sheets for judges | Some papers have phone numbers | Our choice, told to the owner | [061](../specs/061-fewer-roles/spec.md) |
+| 61 | Team manager stays | It is limited to one team, and nothing replaces it | Our choice, told to the owner | [0023](adr/0023-fewer-roles.md) |
+| 62 | Giving a volunteer a task by half day is removed | The only task left there was Judge | Follows from 55 | [061](../specs/061-fewer-roles/spec.md) |
 
 ## 2026-12-23
 

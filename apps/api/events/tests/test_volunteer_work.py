@@ -135,9 +135,9 @@ def test_only_a_site_admin_sees_it(owner) -> None:  # noqa: ANN001
     event = make_event(0)
     phone, ravi, _, _ = scored(event)
     organizer, person = _person("org@example.test", "Org")
-    assign_role(person, "ORGANIZER")
+    assign_role(person, "TEAM_MANAGER")
     one_event, limited = _person("one@example.test", "One")
-    assign_role(limited, "ORGANIZER", scope_festival_id=event.pk)
+    assign_role(limited, "ADMIN", scope_festival_id=event.pk)
     admin = make_admin(event, "Om")[0]
     for client in (phone, organizer, one_event, admin):
         assert client.get(URL).status_code == 403

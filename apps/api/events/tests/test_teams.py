@@ -47,7 +47,7 @@ def test_a_member_who_starts_a_team_manages_it_and_nothing_else():
         member=ravi_p, role="TEAM_MANAGER", scope_team_id=team["id"]
     ).exists()
 
-    org, _ = _person("org@samaj.test", "Org", RoleAssignment.Role.ORGANIZER)
+    org, _ = _person("org@samaj.test", "Org", RoleAssignment.Role.ADMIN)
     other = _new_team(org, "Joshi XI")
     assert other["manager"] is None
     assert [t["name"] for t in ravi.get(TEAMS).json()["teams"]] == ["Bhatt XI"]
@@ -77,7 +77,7 @@ def test_a_member_who_starts_a_team_manages_it_and_nothing_else():
 @pytest.mark.django_db
 def test_squad_roles_walk_ins_removal_and_undo():
     """US1 / US2: build a squad, captain moves, a walk-in gets a card, removal keeps the past."""
-    org, _ = _person("org@samaj.test", "Org", RoleAssignment.Role.ORGANIZER)
+    org, _ = _person("org@samaj.test", "Org", RoleAssignment.Role.ADMIN)
     team = _new_team(org)
     url = f"{TEAMS}{team['id']}/"
     members = [MemberProfile.objects.create(full_name=f"Player {i}") for i in range(3)]
@@ -120,7 +120,7 @@ def test_squad_roles_walk_ins_removal_and_undo():
 
 @pytest.mark.django_db
 def test_organizer_chooses_a_manager_who_then_runs_the_team():
-    org, _ = _person("org@samaj.test", "Org", RoleAssignment.Role.ORGANIZER)
+    org, _ = _person("org@samaj.test", "Org", RoleAssignment.Role.ADMIN)
     team = _new_team(org)
     sita, sita_p = _person("sita@samaj.test", "Sita")
     url = f"{TEAMS}{team['id']}/"
@@ -145,7 +145,7 @@ def test_organizer_chooses_a_manager_who_then_runs_the_team():
 @pytest.mark.django_db
 def test_admin_edits_team_games_and_in_use_ones_are_hidden():
     admin, _ = _person("admin@samaj.test", "Admin", RoleAssignment.Role.ADMIN)
-    org, _ = _person("org@samaj.test", "Org", RoleAssignment.Role.ORGANIZER)
+    org, _ = _person("org@samaj.test", "Org", RoleAssignment.Role.EVENT_ADMIN)
     body = {
         "name": "Kabaddi",
         "name_hi": "कबड्डी",

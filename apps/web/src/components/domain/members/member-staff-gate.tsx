@@ -7,9 +7,8 @@ import { useTranslations } from "next-intl";
 import { useAuth } from "@/components/domain/auth-provider";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useRouter } from "@/i18n/routing";
-import { isMemberStaff } from "@/lib/roles";
 
-/** Shows its children only to Admins, Organizers and Member managers (spec 010). */
+/** Shows its children only to site admins (specs 010 and 061). */
 export function MemberStaffGate({ next, children }: { next: string; children: React.ReactNode }) {
   const t = useTranslations("work");
   const router = useRouter();
@@ -20,7 +19,7 @@ export function MemberStaffGate({ next, children }: { next: string; children: Re
   }, [isLoading, session.authenticated, router, next]);
 
   if (isLoading || !session.authenticated) return null;
-  if (!isMemberStaff(session.profile?.roles)) {
+  if (!session.is_global_admin) {
     return (
       <Card className="mx-auto max-w-lg text-center">
         <CardHeader className="items-center">

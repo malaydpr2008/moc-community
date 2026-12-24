@@ -6,23 +6,18 @@ import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { apiFetch, type AdminMemberProfile, type FestivalList } from "@moc-community/api-client";
 
-import { useAuth } from "@/components/domain/auth-provider";
 import { MemberStaffGate } from "@/components/domain/members/member-staff-gate";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Link } from "@/i18n/routing";
 import { fetchFestivals } from "@/lib/events/api";
 import { pickField } from "@/lib/pick";
-import { canBeLimitedToEvent } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { plainError } from "@/lib/connection";
 
-/** The roles in the order people think about them; each has one plain sentence. */
-const ROLE_CARDS = ["MEMBER_MANAGER", "ORGANIZER", "JUDGE", "ADMIN"] as const;
-
 type Role = AdminMemberProfile["roles"][number];
 
-/** Spec 010 US3: give and remove roles with cards in plain words (Admins); others only look. */
+/** Who is a site admin (spec 061). Roles of an event are given on the page of the event, and only shown here. */
 export default function PeopleAndRolesPage() {
   return (
     <React.Suspense fallback={null}>
@@ -33,15 +28,13 @@ export default function PeopleAndRolesPage() {
 
 function People() {
   const t = useTranslations("people");
+  const tSure = useTranslations("alerts.access");
   const locale = useLocale();
-  const { session } = useAuth();
-  const canChange = Boolean(session.is_global_admin);
   const params = useSearchParams();
   const [query, setQuery] = React.useState("");
   const [people, setPeople] = React.useState<AdminMemberProfile[]>([]);
   const [events, setEvents] = React.useState<FestivalList[]>([]);
   const [openId, setOpenId] = React.useState<string | null>(params?.get("member") ?? null);
-  const [scope, setScope] = React.useState<Record<string, string>>({});
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
 
@@ -66,16 +59,22 @@ function People() {
     return event ? pickField(locale, event, "short_name") || pickField(locale, event, "title") : t("oneEvent");
   };
 
+  const roleName = (r: Role) =>
+    `${t(`roles.${r.role}.name`)}${r.scope_festival_id ? ` (${eventName(r.scope_festival_id)})` : ""}`;
+
   const person = people.find((p) => p.id === openId) ?? null;
 
-  async function give(role: string) {
-    if (!person) return;
+  // As on the server: a site role is one without an event.
+  const siteRole = person?.roles?.find((r) => r.role === "ADMIN" && !r.scope_festival_id);
+  const others = (person?.roles ?? []).filter((r) => r !== siteRole && r.role !== "MEMBER");
+
+  async function give() {
+    if (!person || !window.confirm(tSure("sure.ADMIN", { name: person.full_name }))) return;
     setBusy(true);
     setError(null);
-    const scoped = canBeLimitedToEvent(role) ? scope[role] || null : null;
     const res = await apiFetch("/api/v1/admin/roles/", {
       method: "POST",
-      body: JSON.stringify({ member_id: person.id, role, scope_festival_id: scoped }),
+      body: JSON.stringify({ member_id: person.id, role: "ADMIN", scope_festival_id: null }),
     });
     setBusy(false);
     if (!res.ok) setError(plainError(res));
@@ -99,7 +98,7 @@ function People() {
             <ShieldCheck className="h-6 w-6 text-primary" />
             {t("title")}
           </h1>
-          <p className="text-base text-muted-foreground">{canChange ? t("intro") : t("introViewOnly")}</p>
+          <p className="text-base text-muted-foreground">{t("intro")}</p>
         </div>
 
         {!person && (
@@ -122,12 +121,12 @@ function People() {
                       <span className="block truncate text-sm text-muted-foreground">
                         {(p.roles ?? []).length
                           ? (p.roles ?? [])
-                              .map((r) => `${t(`roles.${r.role}.name`)}${r.scope_festival_id ? ` (${eventName(r.scope_festival_id)})` : ""}`)
+                              .map(roleName)
                               .join(", ")
                           : t("noRoles")}
                       </span>
                     </span>
-                    <span className="shrink-0 text-sm font-semibold text-primary">{canChange ? t("change") : t("view")}</span>
+                    <span className="shrink-0 text-sm font-semibold text-primary">{t("change")}</span>
                   </button>
                 </li>
               ))}
@@ -146,58 +145,37 @@ function People() {
               <p className="text-sm text-muted-foreground">{person.email}</p>
             </div>
             {error && <p role="alert" className="text-base font-semibold text-destructive">{error}</p>}
-            <div className="grid gap-3 sm:grid-cols-2">
-              {ROLE_CARDS.map((role) => {
-                const held = (person.roles ?? []).filter((r) => r.role === role);
-                const site = held.some((r) => !r.scope_festival_id);
-                return (
-                  <section key={role} className={cn("rounded-xl border bg-card p-4", held.length ? "border-primary" : "border-border")}>
-                    <h3 className="flex items-center gap-2 text-lg font-bold">
-                      {held.length > 0 && <Check className="h-5 w-5 text-primary" />}
-                      {t(`roles.${role}.name`)}
-                    </h3>
-                    <p className="mt-1 text-sm text-muted-foreground">{t(`roles.${role}.what`)}</p>
-                    {held.length > 0 && (
-                      <ul className="mt-3 space-y-2">
-                        {held.map((r) => (
-                          <li key={r.id} className="flex items-center justify-between gap-2 rounded-lg bg-secondary px-3 py-2 text-sm">
-                            <span className="font-semibold">{r.scope_festival_id ? eventName(r.scope_festival_id) : canBeLimitedToEvent(role) ? t("everywhere") : t("wholeSite")}</span>
-                            {canChange && (
-                              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void remove(r)} aria-label={t("removeLabel", { role: t(`roles.${role}.name`) })}>
-                                <X className="h-4 w-4" />
-                                {t("remove")}
-                              </Button>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {canChange && !site && (
-                      <div className="mt-3 flex flex-wrap items-center gap-2">
-                        {canBeLimitedToEvent(role) && (
-                          <select
-                            aria-label={t("whichEvents")}
-                            value={scope[role] ?? ""}
-                            onChange={(e) => setScope((s) => ({ ...s, [role]: e.target.value }))}
-                            className="min-h-12 max-w-full flex-1 rounded-lg border border-input bg-background px-2 text-sm"
-                          >
-                            <option value="">{t("allEvents")}</option>
-                            {events.map((ev) => (
-                              <option key={ev.id} value={ev.id}>
-                                {t("onlyEvent", { name: eventName(ev.id) })}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                        <Button type="button" size="sm" disabled={busy} onClick={() => void give(role)}>
-                          {t("give")}
-                        </Button>
-                      </div>
-                    )}
-                  </section>
-                );
-              })}
-            </div>
+            <section className={cn("rounded-xl border bg-card p-4", siteRole ? "border-primary" : "border-border")}>
+              <h3 className="flex items-center gap-2 text-lg font-bold">
+                {siteRole && <Check className="h-5 w-5 text-primary" />}
+                {t("roles.ADMIN.name")}
+              </h3>
+              <p className="mt-1 text-base text-muted-foreground">{t("roles.ADMIN.what")}</p>
+              {siteRole ? (
+                <Button type="button" variant="outline" disabled={busy} onClick={() => void remove(siteRole)} aria-label={t("removeLabel", { role: t("roles.ADMIN.name") })} className="mt-3 min-h-12">
+                  <X className="h-4 w-4" />
+                  {t("remove")}
+                </Button>
+              ) : (
+                <Button type="button" disabled={busy} onClick={() => void give()} className="mt-3 min-h-12">
+                  {t("give")}
+                </Button>
+              )}
+            </section>
+            {others.length > 0 && (
+              <section>
+                <h3 className="text-lg font-bold">{t("otherRoles")}</h3>
+                <ul className="mt-2 space-y-2">
+                  {others.map((r) => (
+                    <li key={r.id} className="rounded-xl bg-secondary px-3.5 py-3">
+                      <strong className="block break-words">{roleName(r)}</strong>
+                      <span className="block break-words text-muted-foreground">{t(`roles.${r.role}.what`)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            <p className="text-base text-muted-foreground">{t("eventRolesHint")}</p>
             <Link href={`/work/members/${person.id}`} className="inline-flex min-h-12 items-center text-sm font-semibold text-primary">
               {t("editDetails")}
             </Link>

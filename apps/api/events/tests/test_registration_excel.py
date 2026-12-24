@@ -193,12 +193,7 @@ def _setup_excel_festival(
 def test_30_row_messy_community_workbook_preview_and_commit():
     env = _setup_excel_festival(slug="messy-30")
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "messy-org@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("messy-org@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
 
     # Existing profile that a combined `A + B` row should reuse cleanly (same unit).
     reused_player = create_guest_profile(
@@ -966,12 +961,7 @@ def test_30_row_messy_community_workbook_preview_and_commit():
 def test_single_activity_module_id_scoping_when_activity_column_omitted():
     env = _setup_excel_festival(slug="scoped-module")
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "scope-org@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("scope-org@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     workbook = _xlsx_bytes(
         [
             ["Player Name", "Play Format", "Group"],
@@ -1004,12 +994,7 @@ def test_lifecycle_closed_allows_import_and_live_or_completed_activity_locks_new
         intake_open=False,
     )
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "lock-org@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("lock-org@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     # Closed festival still allows staff import on UPCOMING activity.
     open_wb = _xlsx_bytes(
         [
@@ -1089,24 +1074,14 @@ def test_privacy_notes_sync_pull_and_rbac():
     fest = env["festival"]
     other_fest = Festival.objects.create(title="Other Fest", slug="other-priv", is_published=True)
 
-    org_client, _ = _user_client(
-        "pn-org@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("pn-org@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     cross_org, _ = _user_client(
         "pn-cross@samaj.test",
         "Cross Org",
-        RoleAssignment.Role.ORGANIZER,
+        RoleAssignment.Role.EVENT_ADMIN,
         scope_festival_id=other_fest.id,
     )
-    scorer_client, _ = _user_client(
-        "pn-scorer@samaj.test",
-        "Scorer",
-        RoleAssignment.Role.JUDGE,
-        scope_festival_id=fest.id,
-    )
+    scorer_client, _ = _user_client("pn-scorer@samaj.test", "Scorer", RoleAssignment.Role.MEMBER)
     member_client, _ = _user_client("pn-mem@samaj.test", "Member", RoleAssignment.Role.MEMBER)
     writer_client, _ = _user_client("pn-ed@samaj.test", "Writer", RoleAssignment.Role.JOURNALIST)
 
@@ -1193,12 +1168,7 @@ def test_privacy_notes_sync_pull_and_rbac():
 def test_registration_template_xlsx_sheets_headers_validations_and_reference():
     env = _setup_excel_festival(slug="tmpl-meet")
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "tmpl-org@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("tmpl-org@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     res = org_client.get(
         f"/api/v1/festivals/{fest.slug}/registrations/template.xlsx?module={env['badminton'].id}"
     )
@@ -1258,12 +1228,7 @@ def test_registration_template_xlsx_sheets_headers_validations_and_reference():
 def test_public_export_exact_9_columns_zero_pii_and_module_filter():
     env = _setup_excel_festival(slug="pub-exp-meet")
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "pe-org@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("pe-org@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     p = create_guest_profile(
         full_name="Private Player",
         phone="+919876512345",
@@ -1319,12 +1284,7 @@ def test_public_export_exact_9_columns_zero_pii_and_module_filter():
 def test_staff_export_100_percent_round_trip_edit_withdraw_and_add():
     env = _setup_excel_festival(slug="round-trip")
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "rt-org@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("rt-org@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
 
     solo = create_guest_profile(
         full_name="Asha Nair",
@@ -1419,12 +1379,7 @@ def test_staff_export_100_percent_round_trip_edit_withdraw_and_add():
 def test_partial_unit_upload_never_deletes_or_withdraws_absent_registrations():
     env = _setup_excel_festival(slug="partial-unit")
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "pu-org@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("pu-org@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     existing = []
     for i in range(5):
         m = create_guest_profile(full_name=f"Existing {i}", phone=f"+91987653000{i}")
@@ -1455,12 +1410,7 @@ def test_partial_unit_upload_never_deletes_or_withdraws_absent_registrations():
 def test_formula_injection_neutralized_on_export():
     env = _setup_excel_festival(slug="formula-safe")
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "fi-org@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("fi-org@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     payloads = [
         ('=HYPERLINK("http://evil.test")', "=1+1"),
         ("+SUM(1,2)", "+cmd"),
@@ -1499,12 +1449,7 @@ def test_formula_injection_neutralized_on_export():
 def test_t045_skipped_split_half_and_self_pair_never_create_full_doubles_solo():
     env = _setup_excel_festival(slug="t045-split")
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "t045@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t045@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     wb = _xlsx_bytes(
         [
             ["Game / Activity", "Play Format", "Group", "Age Tier", "Player Name", "Mobile No."],
@@ -1569,12 +1514,7 @@ def test_t046_doubles_pair_already_registered_and_in_sheet_conflicts():
     env = _setup_excel_festival(slug="t046-pair-conflicts")
     fest = env["festival"]
     cat = env["cats"]["b_men_open_d"]
-    org_client, _ = _user_client(
-        "t046@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t046@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     # Existing active pair (Alpha, Gamma).
     alpha = create_guest_profile(full_name="Alpha One", phone="+919876601001", gender="MALE")
     gamma = create_guest_profile(full_name="Gamma Three", phone="+919876601003", gender="MALE")
@@ -1719,12 +1659,7 @@ def test_t046_doubles_pair_already_registered_and_in_sheet_conflicts():
 def test_t047_team_tick_column_precedes_partner_alias():
     env = _setup_excel_festival(slug="t047-team-tick")
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "t047@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t047@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     wb = _xlsx_bytes(
         [
             ["Game / Activity", "Group", "Age Tier", "Singles", "Doubles", "Team", "Player Name"],
@@ -1800,12 +1735,7 @@ def test_t048_unrecognized_and_deactivated_category_tokens_emit_warnings():
         slug="open",
         defaults={"name": "Open", "gender": "", "active": False},
     )
-    org_client, _ = _user_client(
-        "t048@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t048@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     wb = _xlsx_bytes(
         [
             ["Game / Activity", "Play Format", "Group", "Age Tier", "Category", "Player Name"],
@@ -1850,12 +1780,7 @@ def test_t048_unrecognized_and_deactivated_category_tokens_emit_warnings():
 def test_t051_invalid_phone_warning_code_and_preserved_on_split_rows():
     env = _setup_excel_festival(slug="t051-phone")
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "t051@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t051@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     wb = _xlsx_bytes(
         [
             ["Game / Activity", "Play Format", "Group", "Player Name", "Mobile No."],
@@ -1879,12 +1804,7 @@ def test_t051_invalid_phone_warning_code_and_preserved_on_split_rows():
 def test_t052_phone_conflict_preserves_saved_phone_on_email_and_identity_matches():
     env = _setup_excel_festival(slug="t052-conflict")
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "t052@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t052@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     email_member = create_guest_profile(full_name="Email Matched", phone="+919876602001")
     email_member.email = "email.match@example.com"
     email_member.save(update_fields=["email"])
@@ -1956,12 +1876,7 @@ def test_t053_cap_check_includes_waiting_registration_requests():
 
     env = _setup_excel_festival(slug="t053-waiting-cap")
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "t053@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t053@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     matched_p = create_guest_profile(full_name="Wait Matched", phone="+919876603001")
     EventRegistration.objects.create(category=env["cats"]["b_men_open_s"], member=matched_p)
     RegistrationRequest.objects.create(
@@ -2051,12 +1966,7 @@ def test_t055_existing_team_updates_do_not_live_lock_and_deduplicate_new_teams()
     env = _setup_excel_festival(slug="t055-teams")
     fest = env["festival"]
     team_cat = _make_modular_category(env["badminton"], env["blocks"], "team", "men", "open")
-    org_client, _ = _user_client(
-        "t055@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t055@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     m1 = create_guest_profile(full_name="Tiger One", phone="+919876605001")
     m2 = create_guest_profile(full_name="Tiger Two", phone="+919876605002")
     existing_team = Team.objects.create(category=team_cat, name="Alpha Tigers", captain_member=m1)
@@ -2155,12 +2065,7 @@ def test_t056_broken_mutual_withdrawal_reconciles_team_and_unchanged_reports_sam
     env = _setup_excel_festival(slug="t056-withdraw-reconcile")
     fest = env["festival"]
     cat = env["cats"]["b_men_open_d"]
-    org_client, _ = _user_client(
-        "t056@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t056@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     alice = create_guest_profile(full_name="Alice Pair", phone="+919876606001")
     bob = create_guest_profile(full_name="Bob Pair", phone="+919876606002")
     pair_team = Team.objects.create(category=cat, name="Alice Pair & Bob Pair")
@@ -2261,12 +2166,7 @@ def test_t056_broken_mutual_withdrawal_reconciles_team_and_unchanged_reports_sam
 def test_t069_t070_t071_serial_date_age_group_template_demographics_and_notes():
     env = _setup_excel_festival(slug="t069-71")
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "t069@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t069@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
 
     # T070: existing member with blank age_group gets derived age_group saved when DOB is added.
     no_dob = create_guest_profile(full_name="Blank AgeGroup", phone="+919876607001")
@@ -2399,12 +2299,7 @@ def test_t070_adding_team_member_bumps_registration_version_and_updated_at():
     env = _setup_excel_festival(slug="t070-team-ver")
     fest = env["festival"]
     team_cat = _make_modular_category(env["badminton"], env["blocks"], "team", "men", "open")
-    org_client, _ = _user_client(
-        "t070@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t070@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     m1 = create_guest_profile(full_name="Squad One", phone="+919876608001")
     team = Team.objects.create(category=team_cat, name="Squad FC", captain_member=m1)
     TeamMember.objects.create(team=team, member=m1)
@@ -2447,12 +2342,7 @@ def test_t074_team_header_distinguishes_tick_column_from_team_names():
     env = _setup_excel_festival(slug="t074-team-hdr")
     fest = env["festival"]
     _make_modular_category(env["badminton"], env["blocks"], "team", "men", "open")
-    org_client, _ = _user_client(
-        "t074@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t074@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     preview_url = f"/api/v1/festivals/{fest.slug}/registrations/import/preview/"
     commit_url = f"/api/v1/festivals/{fest.slug}/registrations/import/commit/"
 
@@ -2534,12 +2424,7 @@ def test_t075_reactivation_conflict_and_active_pair_index_priority():
     env = _setup_excel_festival(slug="t075-reactivate")
     fest = env["festival"]
     cat = env["cats"]["b_men_open_d"]
-    org_client, _ = _user_client(
-        "t075@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t075@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     preview_url = f"/api/v1/festivals/{fest.slug}/registrations/import/preview/"
     commit_url = f"/api/v1/festivals/{fest.slug}/registrations/import/commit/"
 
@@ -2690,12 +2575,7 @@ def test_t075_reactivation_conflict_and_active_pair_index_priority():
 def test_t078_http_preview_forwards_skip_row_keys():
     env = _setup_excel_festival(slug="t078-preview-skip")
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "t078@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t078@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     preview_url = f"/api/v1/festivals/{fest.slug}/registrations/import/preview/"
     wb = _xlsx_bytes(
         [
@@ -2733,12 +2613,7 @@ def test_t079_preview_matches_already_withdrawn_team_on_broken_mutual_withdrawal
     env = _setup_excel_festival(slug="t079-withdrawn-team")
     fest = env["festival"]
     cat = env["cats"]["b_men_open_d"]
-    org_client, _ = _user_client(
-        "t079@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t079@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     alice = create_guest_profile(full_name="W Alice", phone="+919876703001")
     bob = create_guest_profile(full_name="W Bob", phone="+919876703002")
     pair_team = Team.objects.create(category=cat, name="W Alice & W Bob")
@@ -2789,12 +2664,7 @@ def test_t079_preview_matches_already_withdrawn_team_on_broken_mutual_withdrawal
 def test_t084_pair_conflict_only_drafts_skip_guest_member_creation():
     env = _setup_excel_festival(slug="t084-skip-guest")
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "t084@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t084@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     existing_only = create_guest_profile(full_name="Conflict Existing", phone="+919876704009")
     existing_only.village_unit = "Old Unit"
     existing_only.save(update_fields=["village_unit"])
@@ -2862,12 +2732,7 @@ def test_t085_team_by_cat_name_active_first_and_unique_team_update_count():
     env = _setup_excel_festival(slug="t085-team-update")
     fest = env["festival"]
     team_cat = _make_modular_category(env["badminton"], env["blocks"], "team", "men", "open")
-    org_client, _ = _user_client(
-        "t085@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t085@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     players = [
         create_guest_profile(full_name=f"Five Player {i}", phone=f"+91987670500{i}")
         for i in range(1, 6)
@@ -2950,12 +2815,7 @@ def test_t086_minor_excel_edge_cases():
 
     env = _setup_excel_festival(slug="t086-edges")
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "t086@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t086@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     preview_url = f"/api/v1/festivals/{fest.slug}/registrations/import/preview/"
     commit_url = f"/api/v1/festivals/{fest.slug}/registrations/import/commit/"
 
@@ -3074,15 +2934,10 @@ def test_t092_override_cap_requires_can_manage_festival():
     mm_client, _ = _user_client(
         "t092-mm@samaj.test",
         "Member Manager",
-        RoleAssignment.Role.MEMBER_MANAGER,
+        RoleAssignment.Role.EVENT_ADMIN,
         scope_festival_id=None,
     )
-    org_client, _ = _user_client(
-        "t092-org@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t092-org@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     commit_url = f"/api/v1/festivals/{fest.slug}/registrations/import/commit/"
 
     wb_no_cap = _xlsx_bytes(
@@ -3091,17 +2946,15 @@ def test_t092_override_cap_requires_can_manage_festival():
             ["Badminton", "Singles", "Men", "Open", "Clean Player", "9876801001"],
         ]
     )
-    # Global MEMBER_MANAGER gets 403 override_cap_forbidden even with zero cap violations.
+    # An event admin brings in no list, with or without a cap violation.
     res_mm_clean = mm_client.post(
         commit_url,
         {"file": _upload(wb_no_cap), "override_cap": "true"},
         format="multipart",
     )
     assert res_mm_clean.status_code == 403, res_mm_clean.content
-    assert res_mm_clean.json()["code"] == "override_cap_forbidden"
     assert EventRegistration.objects.filter(category=env["cats"]["b_men_open_s"]).count() == 0
 
-    # Global MEMBER_MANAGER also gets 403 when an actual cap violation exists.
     wb_cap = _xlsx_bytes(
         [
             ["Game / Activity", "Play Format", "Group", "Age Tier", "Player Name", "Mobile No."],
@@ -3115,9 +2968,8 @@ def test_t092_override_cap_requires_can_manage_festival():
         format="multipart",
     )
     assert res_mm_cap.status_code == 403, res_mm_cap.content
-    assert res_mm_cap.json()["code"] == "override_cap_forbidden"
 
-    # Festival ORGANIZER succeeds with override_cap=true.
+    # A site admin succeeds with override_cap=true.
     res_org = org_client.post(
         commit_url,
         {"file": _upload(wb_cap), "override_cap": "true"},
@@ -3139,10 +2991,7 @@ def test_t094_negative_tick_tokens_under_team_header_never_auto_pair(header: str
     fest = env["festival"]
     _make_modular_category(env["badminton"], env["blocks"], "team", "men", "open")
     org_client, _ = _user_client(
-        f"t094-{slug_tag}@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
+        f"t094-{slug_tag}@samaj.test", "Organizer", RoleAssignment.Role.ADMIN
     )
     preview_url = f"/api/v1/festivals/{fest.slug}/registrations/import/preview/"
 
@@ -3168,12 +3017,7 @@ def test_t094_mixed_team_names_and_negative_tokens_do_not_pair_and_preserve_team
     env = _setup_excel_festival(slug="t094-mixed")
     fest = env["festival"]
     _make_modular_category(env["badminton"], env["blocks"], "team", "men", "open")
-    org_client, _ = _user_client(
-        "t094-mixed@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t094-mixed@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     preview_url = f"/api/v1/festivals/{fest.slug}/registrations/import/preview/"
 
     # Real team name alongside negative tokens under "Club / Team" routes to partner
@@ -3227,12 +3071,7 @@ def test_t095_non_reactivating_withdrawn_exact_pair_skips_cap_exceeded():
     fest.save(update_fields=["max_sports_per_person"])
     cat_d = env["cats"]["b_men_open_d"]
     cat_chess = env["cats"]["c_mix_open_s"]
-    org_client, _ = _user_client(
-        "t095@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t095@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     preview_url = f"/api/v1/festivals/{fest.slug}/registrations/import/preview/"
     commit_url = f"/api/v1/festivals/{fest.slug}/registrations/import/commit/"
 
@@ -3281,12 +3120,7 @@ def test_t096_reactivating_withdrawn_exact_pair_withdraws_active_solo_reg():
     env = _setup_excel_festival(slug="t096-reactivate-solo")
     fest = env["festival"]
     cat_d = env["cats"]["b_men_open_d"]
-    org_client, _ = _user_client(
-        "t096@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t096@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     preview_url = f"/api/v1/festivals/{fest.slug}/registrations/import/preview/"
     commit_url = f"/api/v1/festivals/{fest.slug}/registrations/import/commit/"
 
@@ -3364,12 +3198,7 @@ def test_t098_broken_mutual_withdrawal_note_merge_emits_notes_truncated():
     env = _setup_excel_festival(slug="t098-withdrawn-note-trunc")
     fest = env["festival"]
     cat_d = env["cats"]["b_men_open_d"]
-    org_client, _ = _user_client(
-        "t098@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t098@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     preview_url = f"/api/v1/festivals/{fest.slug}/registrations/import/preview/"
     commit_url = f"/api/v1/festivals/{fest.slug}/registrations/import/commit/"
 
@@ -3444,12 +3273,7 @@ def test_t101_non_reactivating_withdrawn_solo_and_team_skip_cap_exceeded():
     cat_solo = env["cats"]["b_men_open_s"]
     cat_team = _make_modular_category(env["badminton"], env["blocks"], "team", "men", "open")
     cat_chess = env["cats"]["c_mix_open_s"]
-    org_client, _ = _user_client(
-        "t101@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t101@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     preview_url = f"/api/v1/festivals/{fest.slug}/registrations/import/preview/"
     commit_url = f"/api/v1/festivals/{fest.slug}/registrations/import/commit/"
 
@@ -3538,12 +3362,7 @@ def test_t102_preview_matches_commit_pair_first_withdrawal_notes_truncated():
     env = _setup_excel_festival(slug="t102-pair-first-trunc")
     fest = env["festival"]
     cat_d = env["cats"]["b_men_open_d"]
-    org_client, _ = _user_client(
-        "t102@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("t102@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     preview_url = f"/api/v1/festivals/{fest.slug}/registrations/import/preview/"
     commit_url = f"/api/v1/festivals/{fest.slug}/registrations/import/commit/"
 
@@ -3625,12 +3444,7 @@ def test_t103_team_name_extraction_guards_negative_tick_tokens(neg_token: str):
     env = _setup_excel_festival(slug=f"t103-{t_idx}")
     fest = env["festival"]
     team_cat = _make_modular_category(env["badminton"], env["blocks"], "team", "men", "open")
-    org_client, _ = _user_client(
-        f"t103-{t_idx}@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client(f"t103-{t_idx}@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     preview_url = f"/api/v1/festivals/{fest.slug}/registrations/import/preview/"
     commit_url = f"/api/v1/festivals/{fest.slug}/registrations/import/commit/"
 
@@ -3664,12 +3478,7 @@ def test_t103_team_name_extraction_guards_negative_tick_tokens(neg_token: str):
 def test_spec027_bilingual_public_staff_exports_and_translation_workbook():
     env = _setup_excel_festival(slug="s027-exports")
     fest = env["festival"]
-    org_client, _ = _user_client(
-        "s027-org@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("s027-org@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     member_client, _ = _user_client("s027-member@samaj.test", "Regular Member")
 
     hi_only = create_guest_profile(
@@ -3794,12 +3603,7 @@ def test_spec027_combined_bilingual_import_and_dual_header_pairs():
     env = _setup_excel_festival(slug="s027-combined")
     fest = env["festival"]
     team_cat = _make_modular_category(env["badminton"], env["blocks"], "team", "men", "open")
-    org_client, _ = _user_client(
-        "s027-comb@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("s027-comb@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     commit_url = f"/api/v1/festivals/{fest.slug}/registrations/import/commit/"
 
     # Pre-existing Hindi-only member matched later via phone + Hindi name in combined sheet.
@@ -3927,12 +3731,7 @@ def test_spec027_enrich_mode_priority_devanagari_move_and_no_duplicates():
     env = _setup_excel_festival(slug="s027-enrich")
     fest = env["festival"]
     team_cat = _make_modular_category(env["badminton"], env["blocks"], "team", "men", "open")
-    org_client, _ = _user_client(
-        "s027-enr@samaj.test",
-        "Organizer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, _ = _user_client("s027-enr@samaj.test", "Organizer", RoleAssignment.Role.ADMIN)
     preview_url = f"/api/v1/festivals/{fest.slug}/registrations/import/preview/"
     commit_url = f"/api/v1/festivals/{fest.slug}/registrations/import/commit/"
 

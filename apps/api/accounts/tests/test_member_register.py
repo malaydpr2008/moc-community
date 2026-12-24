@@ -49,10 +49,8 @@ def test_phone_written_many_ways():
 
 
 @pytest.mark.django_db
-def test_member_manager_adds_full_card_offline_and_edits_it_with_history():
-    manager, manager_profile = _person(
-        "mm@samaj.test", "Manager", RoleAssignment.Role.MEMBER_MANAGER
-    )
+def test_site_admin_adds_full_card_offline_and_edits_it_with_history():
+    manager, manager_profile = _person("mm@samaj.test", "Manager", RoleAssignment.Role.ADMIN)
     card_id = str(uuid.uuid4())
     result = _push(
         manager,
@@ -93,17 +91,16 @@ def test_member_manager_adds_full_card_offline_and_edits_it_with_history():
     writer, _ = _person("ed@samaj.test", "Writer", RoleAssignment.Role.JOURNALIST)
     assert writer.get("/api/v1/admin/members/").status_code == 403
     assert writer.get("/api/v1/admin/members/check/?phone=9876543210").status_code == 403
-    # Member managers have workspace access but cannot give roles.
-    assert manager.get("/api/v1/auth/session/").json()["has_workspace_access"] is True
-    res = manager.post(
-        "/api/v1/admin/roles/", {"member_id": card_id, "role": "SCORER"}, format="json"
+    # Whoever is no site admin gives no roles.
+    res = writer.post(
+        "/api/v1/admin/roles/", {"member_id": card_id, "role": "ADMIN"}, format="json"
     )
     assert res.status_code == 403
 
 
 @pytest.mark.django_db
 def test_signed_in_members_email_is_not_changed_by_staff():
-    manager, _ = _person("mm@samaj.test", "Manager", RoleAssignment.Role.MEMBER_MANAGER)
+    manager, _ = _person("mm@samaj.test", "Manager", RoleAssignment.Role.ADMIN)
     _, member = _person("member@samaj.test", "Member")
     result = _push(
         manager, str(member.pk), {"email": "other@x.test", "address": "Here"}, base_version=1
@@ -115,7 +112,7 @@ def test_signed_in_members_email_is_not_changed_by_staff():
 
 @pytest.mark.django_db
 def test_duplicate_check_by_phone_or_name_and_birth_date():
-    manager, _ = _person("mm@samaj.test", "Manager", RoleAssignment.Role.MEMBER_MANAGER)
+    manager, _ = _person("mm@samaj.test", "Manager", RoleAssignment.Role.ADMIN)
     card = MemberProfile.objects.create(
         full_name="Sita Devi",
         phone="+919876543210",
@@ -138,8 +135,9 @@ def test_duplicate_check_by_phone_or_name_and_birth_date():
 
 @pytest.mark.django_db
 def test_delete_unlinked_card_and_admin_restores_within_30_days():
-    manager, _ = _person("mm@samaj.test", "Manager", RoleAssignment.Role.MEMBER_MANAGER)
+    manager, _ = _person("mm@samaj.test", "Manager", RoleAssignment.Role.ADMIN)
     admin, _ = _person("admin@samaj.test", "Admin", RoleAssignment.Role.ADMIN)
+    helper, _ = _person("helper@samaj.test", "Helper", RoleAssignment.Role.EVENT_ADMIN)
     _, member = _person("member@samaj.test", "Member")
     card = MemberProfile.objects.create(
         full_name="Walk In", is_guest_profile=True, phone="+919000000001"
@@ -151,7 +149,6 @@ def test_delete_unlinked_card_and_admin_restores_within_30_days():
     assert all(m["id"] != str(card.pk) for m in manager.get("/api/v1/admin/members/").json())
     assert manager.get(f"/api/v1/admin/members/{card.pk}/").status_code == 404
     assert manager.get("/api/v1/admin/members/check/?phone=9000000001").json() == []
-    assert manager.get("/api/v1/admin/members/?deleted=1").status_code == 403
     assert [m["id"] for m in admin.get("/api/v1/admin/members/?deleted=1").json()] == [str(card.pk)]
     # A deleted card cannot be edited through sync.
     assert (
@@ -159,7 +156,8 @@ def test_delete_unlinked_card_and_admin_restores_within_30_days():
         == "REJECTED_FORBIDDEN"
     )
 
-    assert manager.post(f"/api/v1/admin/members/{card.pk}/restore/").status_code == 403
+    assert helper.get("/api/v1/admin/members/?deleted=1").status_code == 403
+    assert helper.post(f"/api/v1/admin/members/{card.pk}/restore/").status_code == 403
     assert admin.post(f"/api/v1/admin/members/{card.pk}/restore/").status_code == 200
     card.refresh_from_db()
     assert card.deleted_at is None
@@ -170,7 +168,7 @@ def test_delete_unlinked_card_and_admin_restores_within_30_days():
 
     actions = [h["action"] for h in admin.get(f"/api/v1/admin/history/?target_id={card.pk}").json()]
     assert actions == ["member.restore", "member.delete"]
-    assert manager.get("/api/v1/admin/history/").status_code == 403
+    assert helper.get("/api/v1/admin/history/").status_code == 403
 
 
 @pytest.mark.django_db
@@ -179,15 +177,15 @@ def test_role_changes_are_recorded():
     _, helper = _person("helper@samaj.test", "Helper")
     res = admin.post(
         "/api/v1/admin/roles/",
-        {"member_id": str(helper.pk), "role": "MEMBER_MANAGER"},
+        {"member_id": str(helper.pk), "role": "ADMIN"},
         format="json",
     )
     assert res.status_code == 201
     assert admin.delete(f"/api/v1/admin/roles/{res.json()['id']}/").status_code == 204
     entries = admin.get("/api/v1/admin/history/?action=role").json()
     assert [(e["action"], e["changes"]["role"]) for e in entries] == [
-        ("role.remove", "MEMBER_MANAGER"),
-        ("role.add", "MEMBER_MANAGER"),
+        ("role.remove", "ADMIN"),
+        ("role.add", "ADMIN"),
     ]
 
 

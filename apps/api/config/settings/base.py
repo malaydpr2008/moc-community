@@ -242,7 +242,6 @@ SPECTACULAR_SETTINGS = {
         "NewsStateEnum": "events.models.NewsPost.State",
         "RoleEnum": "accounts.models.RoleAssignment.Role",
         "EventAdminAreaEnum": "accounts.models.RoleAssignment.Area",
-        "VolunteerRoleEnum": "events.serializers_volunteers.TASK_ROLES",
         "MyAlertKindEnum": "events.services.my_alerts.KINDS",
         "PersonRightEnum": "events.services.access.RIGHTS",
         "VolunteerControlEnum": "events.serializers_volunteers.CONTROLS",
@@ -293,10 +292,6 @@ SPECTACULAR_SETTINGS = {
             ("winners", "Winners sheet"),
         ],
         "PaperworkScheduleKindEnum": [("MATCH", "Match"), ("SESSION", "Session")],
-        "PaperworkScopeEnum": [
-            ("FULL_FESTIVAL", "Full Festival"),
-            ("ASSIGNED_ACTIVITIES", "Assigned Activities"),
-        ],
     },
 }
 

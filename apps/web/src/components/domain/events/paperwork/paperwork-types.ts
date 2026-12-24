@@ -21,7 +21,6 @@ export type PaperworkDocType =
   | "stage_queue"
   | "innings";
 
-export type PaperworkScope = "FULL_FESTIVAL" | "ASSIGNED_ACTIVITIES";
 
 export interface PaperworkFestivalInfo {
   id: string;
@@ -160,7 +159,6 @@ export interface PaperworkModule {
 export interface PaperworkPackData {
   festival: PaperworkFestivalInfo;
   generated_at: string;
-  scope: PaperworkScope;
   doc_type: PaperworkDocType;
   blank_count: number;
   judge_copies: number;

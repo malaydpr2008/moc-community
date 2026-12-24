@@ -94,8 +94,7 @@ def _make_env() -> dict[str, Any]:
     )
     RoleAssignment.objects.create(
         member=organizer,
-        role=RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=festival.id,
+        role=RoleAssignment.Role.ADMIN,
     )
     mod_pairs = ActivityModule.objects.create(
         festival=festival,

@@ -25,18 +25,18 @@ def test_promote_admin_and_rbac_enforcement() -> None:
     assert (
         member_client.post(
             "/api/v1/admin/roles/",
-            {"member_id": str(member_profile.id), "role": "ORGANIZER"},
+            {"member_id": str(member_profile.id), "role": "ADMIN"},
             format="json",
         ).status_code
         == 403
     )
 
-    # Global Admin assigns ORGANIZER role
+    # A site admin makes another one
     admin_client = APIClient()
     admin_client.force_authenticate(user=admin_user)
     res_assign = admin_client.post(
         "/api/v1/admin/roles/",
-        {"member_id": str(member_profile.id), "role": "ORGANIZER"},
+        {"member_id": str(member_profile.id), "role": "ADMIN"},
         format="json",
     )
     assert res_assign.status_code == 201
@@ -46,13 +46,13 @@ def test_promote_admin_and_rbac_enforcement() -> None:
     assert member_client.get("/api/v1/auth/session/").json()["has_workspace_access"] is True
     assert member_client.get("/api/v1/admin/members/").status_code == 200
 
-    # Revoking the last global ADMIN must fail with 400
+    # Taking the role away closes everything at once.
+    assert admin_client.delete(f"/api/v1/admin/roles/{role_id}/").status_code == 204
+    assert member_client.get("/api/v1/admin/members/").status_code == 403
+
+    # The last site admin stays.
     last_admin_role = RoleAssignment.objects.get(
         member=admin_user.member_profile, role=RoleAssignment.Role.ADMIN
     )
     res_last = admin_client.delete(f"/api/v1/admin/roles/{last_admin_role.id}/")
     assert res_last.status_code == 400
-
-    # Revoking member's ORGANIZER role immediately revokes access
-    assert admin_client.delete(f"/api/v1/admin/roles/{role_id}/").status_code == 204
-    assert member_client.get("/api/v1/admin/members/").status_code == 403

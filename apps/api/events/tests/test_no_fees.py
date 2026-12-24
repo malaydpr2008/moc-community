@@ -56,7 +56,7 @@ def test_no_answer_and_no_field_of_the_server_is_about_money() -> None:
 
 
 def test_the_pages_of_an_event_say_nothing_about_money(fest: Festival) -> None:  # noqa: F811
-    staff, me = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
+    staff, me = _client("Orga Nizer", RoleAssignment.Role.ADMIN)
     cat = _game(fest, "Alpha")[SOLO]
     sent = _send(fest, cat)
     assert sent.status_code == 201
@@ -89,7 +89,7 @@ def test_the_excel_sheets_have_no_money_column(fest: Festival) -> None:  # noqa:
 
 
 def test_the_old_addresses_are_gone(fest: Festival) -> None:  # noqa: F811
-    staff, me = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
+    staff, me = _client("Orga Nizer", RoleAssignment.Role.ADMIN)
     base = f"/api/v1/festivals/{fest.slug}"
     assert staff.get(f"{base}/cash-sheet/").status_code == 404
     assert staff.post(f"{base}/people/fee-waivers/", {}, format="json").status_code == 404
@@ -98,7 +98,7 @@ def test_the_old_addresses_are_gone(fest: Festival) -> None:  # noqa: F811
 
 def test_a_page_opened_before_the_update_can_still_save(fest: Festival) -> None:  # noqa: F811
     """FR-005: an old fee value is ignored, and the rest is saved."""
-    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
+    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ADMIN)
     module = _game(fest, "Alpha")[SOLO].module
     old: dict[str, Any] = {"entry_fee_amount": 150, "fee_billing_basis_override": "PER_ENTRY"}
     res = staff.patch(f"/api/v1/modules/{module.pk}/", {**old, "name": "Alpha Two"}, format="json")
@@ -158,7 +158,7 @@ def test_a_nomination_follows_the_person_when_a_sign_up_joins_them(
     fest: Festival,  # noqa: F811
 ) -> None:
     """This used to travel with the "no fee" mark."""
-    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ORGANIZER)
+    staff, _ = _client("Orga Nizer", RoleAssignment.Role.ADMIN)
     assert _send(fest, _game(fest, "Alpha")[SOLO]).status_code == 201
     guest = MemberProfile.objects.get(full_name="Asha Rao")
     known = MemberProfile.objects.create(full_name="Asha R. Rao")

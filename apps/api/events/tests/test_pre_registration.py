@@ -329,11 +329,9 @@ def test_throttle_blocks_burst_submissions(monkeypatch):
 
 def test_staff_review_merge_undo_rbac_conflict_and_offline_sync():
     fest, mod_a, cat_open, _, _, _ = _setup_event()
-    org, org_profile = _user_client("org@test.com", "Org", RoleAssignment.Role.ORGANIZER)
-    helper, _ = _user_client("helper@test.com", "Helper", RoleAssignment.Role.ORGANIZER)
-    scorer, _ = _user_client(
-        "scorer@test.com", "Scorer", RoleAssignment.Role.JUDGE, scope_festival_id=fest.id
-    )
+    org, org_profile = _user_client("org@test.com", "Org", RoleAssignment.Role.ADMIN)
+    helper, _ = _user_client("helper@test.com", "Helper", RoleAssignment.Role.ADMIN)
+    scorer, _ = _user_client("scorer@test.com", "Scorer", RoleAssignment.Role.EVENT_ADMIN)
     member, _ = _user_client("member@test.com", "Member", RoleAssignment.Role.MEMBER)
 
     existing = MemberProfile.objects.create(
@@ -456,7 +454,7 @@ def test_staff_review_merge_undo_rbac_conflict_and_offline_sync():
 
 def test_doubles_combine_pair_collision_guard_and_verification_summary_privacy():
     fest, _, cat_open, _, cat_doubles, _ = _setup_event()
-    org, _ = _user_client("org2@test.com", "Org2", RoleAssignment.Role.ORGANIZER)
+    org, _ = _user_client("org2@test.com", "Org2", RoleAssignment.Role.ADMIN)
     m1 = MemberProfile.objects.create(
         full_name="Solo A", village_unit="Unit 1", phone="+919111111111"
     )
@@ -534,13 +532,9 @@ def test_convergence_stale_conflict_sync_and_scoped_organizer_isolation():
     mod_b = ActivityModule.objects.create(festival=fest_b, name="Other Game")
     cat_b = EventCategory.objects.create(module=mod_b, name="Open")
 
-    org_a, _ = _user_client(
-        "orga@test.com", "Org A", RoleAssignment.Role.ORGANIZER, scope_festival_id=fest_a.id
-    )
-    org_global, _ = _user_client("orgg@test.com", "Org Global", RoleAssignment.Role.ORGANIZER)
-    judge, _ = _user_client(
-        "judge@test.com", "Judge", RoleAssignment.Role.JUDGE, scope_festival_id=fest_a.id
-    )
+    org_a, _ = _user_client("orga@test.com", "Org A", RoleAssignment.Role.EVENT_ADMIN)
+    org_global, _ = _user_client("orgg@test.com", "Org Global", RoleAssignment.Role.ADMIN)
+    judge, _ = _user_client("judge@test.com", "Judge", RoleAssignment.Role.STAGE)
     writer, _ = _user_client("writer@test.com", "Writer", RoleAssignment.Role.JOURNALIST)
     tm, _ = _user_client("tm@test.com", "TM", RoleAssignment.Role.TEAM_MANAGER)
     anon = IntakeClient()
@@ -605,7 +599,7 @@ def test_convergence_no_phone_oracle_apply_correction_scope_and_routing():
     other_fest = Festival.objects.create(title="F2", slug="f2", is_published=True)
     other_mod = ActivityModule.objects.create(festival=other_fest, name="Other")
     other_cat = EventCategory.objects.create(module=other_mod, name="Open")
-    org, _ = _user_client("orgc@test.com", "Org C", RoleAssignment.Role.ORGANIZER)
+    org, _ = _user_client("orgc@test.com", "Org C", RoleAssignment.Role.ADMIN)
 
     existing = MemberProfile.objects.create(
         full_name="Real Person",
@@ -947,7 +941,7 @@ def test_phase11_waiting_routes_phone_matching_timezone_and_approx_age_validator
 
 def test_phase11_approve_partner_links_merge_prune_phone_guard_and_locked_409():
     fest, _, cat_open, _, cat_doubles, cat_stage = _setup_event()
-    org, _ = _user_client("org_p11@test.com", "Org P11", RoleAssignment.Role.ORGANIZER)
+    org, _ = _user_client("org_p11@test.com", "Org P11", RoleAssignment.Role.ADMIN)
     anon = IntakeClient()
 
     partner = MemberProfile.objects.create(
@@ -1156,7 +1150,7 @@ def test_phase11_sync_actions_conflict_revert_validation_and_forbidden():
     from sync_engine.models import SyncConflict
 
     fest, _, cat_open, _, cat_doubles, cat_stage = _setup_event()
-    org, _ = _user_client("org_sync@test.com", "Org Sync", RoleAssignment.Role.ORGANIZER)
+    org, _ = _user_client("org_sync@test.com", "Org Sync", RoleAssignment.Role.ADMIN)
     member_client, _ = _user_client("mem_sync@test.com", "Plain Member", RoleAssignment.Role.MEMBER)
     anon = IntakeClient()
 
@@ -1337,7 +1331,7 @@ def test_phase11_sync_actions_conflict_revert_validation_and_forbidden():
 
 def test_phase11_pairs_combine_audit_guards_and_full_verification_summary():
     fest, _, cat_open, _, cat_doubles, _ = _setup_event()
-    org, _ = _user_client("org_sum@test.com", "Org Sum", RoleAssignment.Role.ORGANIZER)
+    org, _ = _user_client("org_sum@test.com", "Org Sum", RoleAssignment.Role.ADMIN)
     member_client, _ = _user_client("mem_sum@test.com", "Plain Mem", RoleAssignment.Role.MEMBER)
     anon = IntakeClient()
 

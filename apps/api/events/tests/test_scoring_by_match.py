@@ -177,7 +177,7 @@ def test_the_wide_role_goes_and_the_people_stay(event) -> None:  # noqa: ANN001,
     _, here = _person("here@example.test", "Here")
     RoleAssignment.objects.create(member=everywhere, role="SCORER")
     RoleAssignment.objects.create(member=here, role="SCORER", scope_festival_id=event.pk)
-    kept = RoleAssignment.objects.create(member=here, role=Role.JUDGE, scope_festival_id=event.pk)
+    kept = RoleAssignment.objects.create(member=here, role=Role.ADMIN)
     people = MemberProfile.objects.count()
 
     importlib.import_module("accounts.migrations.0017_no_wide_scorer").remove(apps, None)

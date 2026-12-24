@@ -1,6 +1,6 @@
 "use client";
 
-import { apiFetch, type AuthSession, type ScoringHold } from "@moc-community/api-client";
+import { apiFetch, type ScoringHold } from "@moc-community/api-client";
 import { ArrowLeft, ChevronDown, ChevronUp, CloudOff, Lock, Plus, ShieldAlert, Trash2 } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -11,6 +11,7 @@ import { useSync } from "@/components/domain/sync-provider";
 import { useBackOnline } from "@/hooks/use-back-online";
 import { btn, input, primary } from "@/components/domain/teams/team-bits";
 import { Link } from "@/i18n/routing";
+import { leadsEvent } from "@/lib/leads";
 import { NOT_REACHED } from "@/lib/direct-save";
 import { orOffline } from "@/lib/connection";
 import { sideName } from "@/lib/draw";
@@ -66,17 +67,6 @@ type Hold = { state: "checking" | "mine" | "offline" } | { state: "other"; holde
 type OverridePrompt =
   | { kind: "take"; takeOver: boolean }
   | { kind: "save"; prevMatch: LocalMatchRecord; rejectedMutationId: string; payload: Record<string, unknown> };
-
-function canOverrideNotLive(session: AuthSession, festivalId?: string | null): boolean {
-  if (session.is_global_admin) return true;
-  const roles = session.profile?.roles ?? [];
-  return roles.some(
-    (r) =>
-      r.role === "ADMIN" ||
-      (r.role === "ORGANIZER" &&
-        (!r.scope_festival_id || !festivalId || String(r.scope_festival_id) === String(festivalId))),
-  );
-}
 
 /** Spec 018 Part A: the full scorecard of a match with innings, phone first; works offline. */
 export default function ScorecardPage() {
@@ -320,7 +310,7 @@ export default function ScorecardPage() {
     }
   };
 
-  const canOverride = canOverrideNotLive(session, match.festival_id);
+  const canOverride = leadsEvent(session, match.festival_id);
   const nonLive = !isCasual && Boolean(moduleLiveStatus && moduleLiveStatus !== "LIVE");
   const lockedForUser = nonLive && !canOverride;
   const nonLiveMessage =

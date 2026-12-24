@@ -41,7 +41,7 @@ def _cards(n: int) -> list[MemberProfile]:
 def test_tick_list_enters_many_and_skips_repeats():
     fest, groups = _event()
     org, org_profile = _person("org@samaj.test", "Org")
-    assign_role(org_profile, RoleAssignment.Role.ORGANIZER, scope_festival_id=fest.id)
+    assign_role(org_profile, RoleAssignment.Role.ADMIN)
     cards = _cards(12)
     gone = MemberProfile.objects.create(full_name="Gone", deleted_at=timezone.now())
     url = f"/api/v1/categories/{groups['open'].id}/registrations/bulk/"
@@ -57,7 +57,7 @@ def test_tick_list_enters_many_and_skips_repeats():
     assert org.post(team_url, {"member_ids": ids[:1]}, format="json").status_code == 400
 
     # Rights: event Organizer, Participant manager yes; journalist and plain members no.
-    manager, _ = _person("mm@samaj.test", "MM", RoleAssignment.Role.MEMBER_MANAGER)
+    manager, _ = _person("mm@samaj.test", "MM", RoleAssignment.Role.ADMIN)
     assert (
         manager.post(
             f"/api/v1/categories/{groups['u16'].id}/registrations/bulk/",
@@ -70,7 +70,7 @@ def test_tick_list_enters_many_and_skips_repeats():
     assert writer.post(url, {"member_ids": ids[:1]}, format="json").status_code == 403
     other_org, other = _person("org2@samaj.test", "Org2")
     other_fest = Festival.objects.create(title="Other", is_published=True)
-    assign_role(other, RoleAssignment.Role.ORGANIZER, scope_festival_id=other_fest.id)
+    assign_role(other, RoleAssignment.Role.EVENT_ADMIN, scope_festival_id=other_fest.id)
     assert other_org.post(url, {"member_ids": ids[:1]}, format="json").status_code == 403
 
 
@@ -93,7 +93,7 @@ def _import(client, content: bytes, slug: str | None, mode: str = "preview"):  #
 @pytest.mark.django_db
 def test_import_entries_in_english_and_hindi_with_problems_and_repeats():
     fest, groups = _event()
-    manager, _ = _person("mm@samaj.test", "MM", RoleAssignment.Role.MEMBER_MANAGER)
+    manager, _ = _person("mm@samaj.test", "MM", RoleAssignment.Role.ADMIN)
     existing = MemberProfile.objects.create(
         full_name="Old", phone="+919876500009", is_guest_profile=True
     )
@@ -138,13 +138,12 @@ def test_import_entries_in_english_and_hindi_with_problems_and_repeats():
 def test_entries_need_rights_for_that_event_and_sample_lists_names():
     fest, _ = _event()
     org, org_profile = _person("org@samaj.test", "Org")
-    other_fest = Festival.objects.create(title="Other", is_published=True)
-    assign_role(org_profile, RoleAssignment.Role.ORGANIZER, scope_festival_id=other_fest.id)
+    assign_role(org_profile, RoleAssignment.Role.EVENT_ADMIN, scope_festival_id=fest.id)
     content = _xlsx([["Name", "Entries"], ["Asha", "Carrom - Open"]])
-    data = _import(org, content, fest.slug)
-    assert data["rows"][0]["entries"][0]["status"] == "not_allowed"
+    assert "rows" not in _import(org, content, fest.slug)
+    assert not MemberProfile.objects.filter(full_name="Asha").exists()
 
-    manager, _ = _person("mm@samaj.test", "MM", RoleAssignment.Role.MEMBER_MANAGER)
+    manager, _ = _person("mm@samaj.test", "MM", RoleAssignment.Role.ADMIN)
     res = manager.get(f"/api/v1/admin/members/import/sample/?event={fest.slug}")
     book = load_workbook(io.BytesIO(res.content))
     assert book.sheetnames == ["Members", "Entry names"]
@@ -165,7 +164,7 @@ def test_entries_need_rights_for_that_event_and_sample_lists_names():
 def test_spare_game_with_only_a_drawn_bracket_can_be_deleted():
     fest, groups = _event()
     org, org_profile = _person("org@samaj.test", "Org")
-    assign_role(org_profile, RoleAssignment.Role.ORGANIZER, scope_festival_id=fest.id)
+    assign_role(org_profile, RoleAssignment.Role.ADMIN)
     a, b = _cards(2)
     ra = EventRegistration.objects.create(category=groups["open"], member=a)
     rb = EventRegistration.objects.create(category=groups["open"], member=b)
@@ -191,7 +190,7 @@ def test_spare_game_with_only_a_drawn_bracket_can_be_deleted():
 def test_hand_added_match_can_be_deleted_until_it_starts():
     fest, groups = _event()
     org, org_profile = _person("org@samaj.test", "Org")
-    assign_role(org_profile, RoleAssignment.Role.ORGANIZER, scope_festival_id=fest.id)
+    assign_role(org_profile, RoleAssignment.Role.ADMIN)
     a, b = _cards(2)
     ra = EventRegistration.objects.create(category=groups["open"], member=a)
     rb = EventRegistration.objects.create(category=groups["open"], member=b)

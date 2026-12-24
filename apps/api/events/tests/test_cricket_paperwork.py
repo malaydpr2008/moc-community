@@ -83,7 +83,7 @@ def _pack(client: Any, fest: Festival, **params: str) -> Any:
 def test_innings_sheets_carry_squads_and_overs_but_no_private_fields() -> None:
     env = _event()
     client, org = _person("org-31@samaj.test", "Org")
-    RoleAssignment.objects.create(member=org, role="ORGANIZER", scope_festival_id=env["fest"].id)
+    RoleAssignment.objects.create(member=org, role="ADMIN")
     res = _pack(client, env["fest"])
     assert res.status_code == 200, res.content
     data = res.json()
@@ -118,7 +118,7 @@ def test_a_scorer_of_another_game_cannot_print_the_innings_sheets() -> None:
     client, scorer = _person("scorer-31@samaj.test", "Scorer")
     RoleAssignment.objects.create(
         member=scorer,
-        role=RoleAssignment.Role.ORGANIZER,
+        role=RoleAssignment.Role.ADMIN,
         scope_festival_id=env["fest"].id,
         scope_module_id=env["other"].id,
     )
@@ -132,6 +132,6 @@ def test_the_sheet_gets_the_games_overs(overs: int) -> None:
     env["match"].score_payload = {}
     env["match"].save()
     client, org = _person(f"org-{overs}@samaj.test", "Org")
-    RoleAssignment.objects.create(member=org, role="ORGANIZER", scope_festival_id=env["fest"].id)
+    RoleAssignment.objects.create(member=org, role="ADMIN")
     match = _pack(client, env["fest"]).json()["modules"][0]["categories"][0]["matches"][0]
     assert match["overs"] == overs

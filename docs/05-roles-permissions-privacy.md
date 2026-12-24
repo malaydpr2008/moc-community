@@ -12,22 +12,18 @@ Roles are stored in `RoleAssignment` (never set Django `is_staff`/`is_superuser`
 | **Public Visitor** | Unauthenticated | View published festivals, schedules, brackets, points tables, leaderboards, and winners at `community.malayonlineclasses.in`. Cannot view private member data or edit anything. |
 | **Member** | Authenticated | Manage own profile & privacy toggle, register self/team for open categories, view own match/event history, log casual matches in the Casual bucket, browse opt-in Community Directory. |
 | **Scorer of one match** | One match or race | Start it, score it and enter its result (works offline). An admin gives it, and it ends with the result ([0021](adr/0021-scoring-is-a-right-for-one-match.md)). No entries, walk-ins or private details. |
-| **Judge** | Per Cultural Module | All Member rights + view performance order and submit/edit their own `JudgeScore` rubric sheets (works offline). Cannot edit other judges' scores. |
-| **Organizer / Admin** | Per Festival or Global | Create/publish festivals, add/configure game & cultural modules, generate Knockout/Round-Robin brackets, give matches to scorers, assign Judges, manage all member/guest profiles, review `SyncConflict` logs, publish final cultural rankings. |
+| **Event admin** | One event | Runs the event on its days: start, results, winners, marks of the judges, volunteers, news. Ends after the corrections ([0016](adr/0016-event-admins.md)). No entries, draws, papers or private details. |
+| **Match starter, Stage list, Journalist, Trusted journalist** | One event | One job each, until the event ends ([0019](adr/0019-volunteer-jobs-levels-and-record.md)). |
+| **Team manager** | One team | Manages that team's squad, team roles, event entries and playing lineups. Nothing else. |
+| **Admin** | Whole site | Everything: events, games, draws, entries, people with private details, papers, awards, roles and site settings. |
+
+The roles Organizer, Judge, Member manager and Editor were removed on 2026-12-24 ([0023](adr/0023-fewer-roles.md)). Judges write on
+paper; an event admin or Admin types in the marks. "Organizer" further down means an Admin.
 
 ---
 
-### Planned roles (spec 010, constitution 2.1.0)
-
-| Role | Scope | Capabilities |
-|---|---|---|
-| **Member manager** | Global | Add, edit, import, delete (soft) and restore member cards and families; claim codes and account links; sees private member details. Cannot give roles or change site settings. |
-| ~~Editor~~ | | Removed on 2026-12-24 ([060](../specs/060-roles-first-control/spec.md)). Journalists write news, admins approve it. |
-
-| **Team manager** (spec 017) | One team | Manage that team's squad, team roles (captain, vice-captain, wicket-keeper), event entries and playing lineups. Nothing else. |
-
-During an event roles are given on the panel **Give a role** in Control: site admins give every role there, event admins and
-Organizers only the jobs of volunteers ([060](../specs/060-roles-first-control/spec.md)). All other limits are on one **People and roles** screen with plain descriptions; every change goes to the history.
+During an event roles are given on the panel **Give a role** in Control: site admins give every role there, event admins
+only the jobs of volunteers ([060](../specs/060-roles-first-control/spec.md)). **People and roles** makes Admins and shows what else somebody has. Every change goes to the history.
 Overview of who does what: [plan 10 § 4](10-community-solution-plan.md).
 
 ---
@@ -37,13 +33,13 @@ Overview of who does what: [plan 10 § 4](10-community-solution-plan.md).
 Reuses the exact `django-allauth` authentication flow from `malay-online-classes`:
 1. **Continue with Google:** straight to Google through the main site's shared account (`openid`, `email`, `profile` only).
 2. **Continue with email:** the main site's 6-digit email code, no password. This site never sees a Google key, a password or a code (spec 007).
-3. **Offline Session Persistence:** Once signed in while online, the PWA caches the user's profile, role assignments, and offline session state in IndexedDB so Scorers/Judges can continue recording offline if they lose network mid-event. (When syncing later, if the auth session has expired, the app prompts re-login while preserving the entire `sync_outbox` intact.)
+3. **Offline Session Persistence:** Once signed in while online, the PWA caches the user's profile, role assignments, and offline session state in IndexedDB so scorers can continue recording offline if they lose network mid-event. (When syncing later, if the auth session has expired, the app prompts re-login while preserving the entire `sync_outbox` intact.)
 
 ---
 
 ## 3. Member Profile Fields & Privacy Matrix
 
-| Field | Required? | Public Showcase (Published Events) | Opt-in Member Directory (Signed-in Members) | Member Self & Admins/Organizers |
+| Field | Required? | Public Showcase (Published Events) | Opt-in Member Directory (Signed-in Members) | Member Self & Admins |
 |---|---|---|---|---|
 | **Full Name** | Yes | Visible (when participating) | Visible | Visible |
 | **Avatar / Photo** | No | Visible (if uploaded) | Visible | Visible |
@@ -52,12 +48,12 @@ Reuses the exact `django-allauth` authentication flow from `malay-online-classes
 | **Work / Occupation** | No | Hidden | Visible (only if `directory_opt_in = true`) | Visible |
 | **Phone Number** | No (prompted) | **Never public** | Visible (only if `directory_opt_in = true`) | Visible |
 | **Email** | Yes (for accounts) | **Never public** | Hidden by default (or if opted in) | Visible |
-| **Address** | No | **Never public** | **Admins/Organizers & Self only** | Visible |
-| **Date of Birth** | No | **Never public** | **Admins/Organizers & Self only** | Visible |
-| **Gender** | No | Only via Category label | **Admins/Organizers & Self only** | Visible |
+| **Address** | No | **Never public** | **Admins & Self only** | Visible |
+| **Date of Birth** | No | **Never public** | **Admins & Self only** | Visible |
+| **Gender** | No | Only via Category label | **Admins & Self only** | Visible |
 
 > [!IMPORTANT]
-> **Privacy by Default:** `directory_opt_in` defaults to `false`. Address and Date of Birth are never exposed in the Community Directory even when a member opts in — they remain strictly for the member and Admins/Organizers.
+> **Privacy by Default:** `directory_opt_in` defaults to `false`. Address and Date of Birth are never exposed in the Community Directory even when a member opts in — they remain strictly for the member and Admins.
 
 ---
 
@@ -81,6 +77,6 @@ To support kids, elders, and walk-in participants who do not have a phone or acc
 - **Cards added by staff** stay out of the member list until the member (or staff, with consent) opts in.
 - **Linking on sign-in**: exactly one unlinked card with the same verified email is offered as "Is this you?",
   showing only the name and native place; no matching by name or phone.
-- **Photos**: location data removed on upload; albums and news are members-only unless an Admin or Organizer makes them public;
+- **Photos**: location data removed on upload; albums and news are members-only unless an Admin makes them public;
   members-only photos are served only after a permission check; no face tagging.
 - **Member export** (Excel): Admins only, each export recorded.

@@ -51,7 +51,7 @@ export function deskLinks(desk: EventDesk): DeskLink[] {
   const page = (name: string) => `/work/events/${slug}/${name}`;
   const all: (DeskLink & { show?: boolean })[] = [
     { key: "today", href: deskHref(slug), icon: House, part: "main" },
-    { key: "entries", href: deskHref(slug, "entries"), icon: Users, count: desk.waiting.all, part: "main", show: may.review },
+    { key: "entries", href: deskHref(slug, "entries"), icon: Users, count: desk.waiting.all, part: "main", show: may.manage },
     { key: "games", href: deskHref(slug, "games"), icon: Trophy, part: "main" },
     { key: "schedule", href: deskHref(slug, "schedule"), icon: CalendarDays, part: "main" },
     { key: "paperwork", href: page("paperwork"), icon: Printer, part: "main" },

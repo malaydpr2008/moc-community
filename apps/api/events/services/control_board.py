@@ -227,6 +227,7 @@ def _places(festival: Festival, now: datetime) -> tuple[list[dict[str, Any]], di
                 "items": [],
                 "done": 0,
                 "winners_ready": False,
+                "takes_marks": False,
                 "category_id": None,
             },
         )
@@ -291,6 +292,7 @@ def _places(festival: Festival, now: datetime) -> tuple[list[dict[str, Any]], di
             if spot["kind"] == "STAGE":
                 category_id = UUID(spot["key"].split(":")[1])
                 spot["winners_ready"] = judged.get(category_id, False) and not spot["items"]
+                spot["takes_marks"] = judged.get(category_id, False)
                 spot["category_id"] = str(category_id)
 
     for category in races:

@@ -1,4 +1,4 @@
-"""Spec 019 Part D: Organizers keep the info desk; they can be limited to one event."""
+"""Spec 019 Part D: site admins keep the info desk; a role can be limited to one event."""
 
 from __future__ import annotations
 
@@ -19,30 +19,27 @@ def _events():  # noqa: ANN202
 
 
 @pytest.mark.django_db
-def test_an_event_organizer_edits_info_but_not_of_other_events():
-    one, two = _events()
-    org_user, org = _member("org@samaj.test", "Event Organizer")
-    assign_role(org, RoleAssignment.Role.ORGANIZER, scope_festival_id=one.id)
-    scorer_user, _ = _member("scorer@samaj.test", "Scorer", RoleAssignment.Role.JUDGE)
+def test_only_a_site_admin_edits_the_info():
+    one, _ = _events()
+    org_user, org = _member("org@samaj.test", "Site Admin")
+    assign_role(org, RoleAssignment.Role.ADMIN)
+    scorer_user, _ = _member("scorer@samaj.test", "Scorer", RoleAssignment.Role.EVENT_ADMIN)
 
     url = f"/api/v1/festivals/{one.slug}/info/"
     assert _client(org_user).get(url).data["can_edit"] is True
     assert _client(org_user).put(url, INFO, format="json").status_code == 200
     assert _client(scorer_user).put(url, INFO, format="json").status_code == 403
-    # The event-only Organizer cannot touch the other event.
-    other = f"/api/v1/festivals/{two.slug}/info/"
-    assert _client(org_user).get(other).data["can_edit"] is False
-    assert _client(org_user).put(other, INFO, format="json").status_code == 403
+    # An event admin changes nothing of the event itself.
     assert (
-        _client(org_user)
-        .patch(f"/api/v1/festivals/{two.slug}/", {"title": "Changed"}, format="json")
+        _client(scorer_user)
+        .patch(f"/api/v1/festivals/{one.slug}/", {"title": "Changed"}, format="json")
         .status_code
         == 403
     )
 
 
 @pytest.mark.django_db
-def test_admin_limits_roles_to_one_event():
+def test_here_only_site_admins_are_made():
     one, _ = _events()
     admin_user, _ = _member("admin@samaj.test", "Admin", RoleAssignment.Role.ADMIN)
     _, helper = _member("helper@samaj.test", "Helper")
@@ -52,13 +49,8 @@ def test_admin_limits_roles_to_one_event():
         body = {"member_id": str(helper.id), "role": role, "scope_festival_id": scope}
         return client.post("/api/v1/admin/roles/", body, format="json")
 
-    res = assign("ORGANIZER", str(one.id))
-    assert res.status_code == 201
-    assert res.data["scope_festival_id"] == str(one.id)
-    assert assign("EDITOR", str(one.id)).status_code == 400  # no such role any more (spec 060)
     assert assign("ADMIN", str(one.id)).status_code == 400
-    assert assign("JUDGE", "00000000-0000-0000-0000-000000000000").status_code == 400
-    assert assign("JUDGE", str(one.id)).status_code == 201
-    # The member page shows the scope on each role.
-    member = next(m for m in client.get("/api/v1/admin/members/").data if m["id"] == str(helper.id))
-    assert {r["scope_festival_id"] for r in member["roles"]} == {str(one.id)}
+    for role in ("ORGANIZER", "JUDGE", "MEMBER_MANAGER", "EDITOR", "EVENT_ADMIN", "STAGE"):
+        assert assign(role).status_code == assign(role, str(one.id)).status_code == 400, role
+    assert not helper.role_assignments.exists()
+    assert assign("ADMIN").status_code == 201

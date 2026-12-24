@@ -4,7 +4,6 @@ import { Award, CalendarDays, Clock, Eye, LayoutGrid, Library, Monitor, Settings
 import { useTranslations } from "next-intl";
 import * as React from "react";
 
-import { useAuth } from "@/components/domain/auth-provider";
 import { Go, OpenRow, PageHead, PART, Rows } from "@/components/domain/event-desk/bits";
 import { Badge, deskLinks } from "@/components/domain/event-desk/frame";
 import { useEventDesk } from "@/components/domain/event-desk/use-event-desk";
@@ -43,18 +42,15 @@ function Lines({ title, lines }: { title: string; lines: readonly Line[] }) {
 export function MorePage() {
   const t = useTranslations("desk.more");
   const desk = useEventDesk();
-  const { session } = useAuth();
   const { slug, may } = desk;
-  const roles = session.profile?.roles ?? [];
   const event: Line[] = [
     ...deskLinks(desk).filter((l) => l.part !== "main" || l.key === "paperwork"),
     { key: "screen", href: `/events/${slug}/tv`, icon: Monitor },
   ];
   // The settings are asked for most often, so they stand on top here.
   event.sort((a, b) => Number(b.key === "settings") - Number(a.key === "settings"));
-  const members = may.own || roles.some((r) => r.role === "ADMIN" || r.role === "MEMBER_MANAGER" || (r.role === "ORGANIZER" && !r.scope_festival_id));
   const site: (Line & { show: boolean })[] = [
-    { key: "members", href: "/work/members", icon: Users, show: members },
+    { key: "members", href: "/work/members", icon: Users, show: may.own },
     { key: "teams", href: "/work/teams", icon: UserRound, show: true },
     { key: "roles", href: "/work/people", icon: ShieldCheck, show: may.own },
     { key: "conflicts", href: "/work/conflicts", icon: Clock, show: may.own },

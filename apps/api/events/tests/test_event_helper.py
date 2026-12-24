@@ -25,7 +25,7 @@ from events.tests.test_site_layout import _client, _days, _member
 
 
 def _organizer():  # noqa: ANN202
-    user, _ = _member("org@samaj.test", "Org", RoleAssignment.Role.ORGANIZER)
+    user, _ = _member("org@samaj.test", "Org", RoleAssignment.Role.ADMIN)
     return _client(user)
 
 

@@ -17,6 +17,7 @@ from core.whatsapp import LinkError, channel_link, group_link
 from events import models as m
 from events.services import volunteers
 from events.services.current import today
+from events.tests.control_client import make_admin, make_event
 from events.tests.test_volunteers import (  # noqa: F401
     _clean_cache,
     _decide,
@@ -79,8 +80,8 @@ def test_channel_in_the_site_settings() -> None:
     assert res.status_code == 400
     assert "group link" in res.content.decode()
     assert APIClient().get(url).json()["whatsapp_channel"] == CHANNEL
-    organizer, _ = _person("o@example.test", "Organizer", Role.ORGANIZER)
-    for client in (APIClient(), organizer):
+    helper, _ = make_admin(make_event(0))
+    for client in (APIClient(), helper):
         res = client.patch(url, {"whatsapp_channel": ""}, format="json")
         assert res.status_code in (401, 403)
     assert admin.patch(url, {"whatsapp_channel": ""}, format="json").status_code == 200
@@ -89,10 +90,8 @@ def test_channel_in_the_site_settings() -> None:
 
 def test_only_organizers_save_the_group(event, boss) -> None:  # noqa: ANN001, F811
     asha, _ = _person("a@example.test", "Asha")
-    elsewhere, person = _person("e@example.test", "Elsewhere")
-    other = m.Festival.objects.create(title="Other", slug="other")
-    assign_role(person, Role.ORGANIZER, scope_festival_id=other.pk)
-    for client in (APIClient(), asha, elsewhere):
+    helper, _ = make_admin(event)
+    for client in (APIClient(), asha, helper):
         assert client.put(URL, {"link": GROUP}, "json").status_code in (401, 403)
     for raw, code in ((CHANNEL, "group_is_channel"), ("hello", "bad_group")):
         res = boss[0].put(URL, {"link": raw}, "json")
@@ -122,7 +121,7 @@ def test_group_link_only_for_approved_adults(event, boss) -> None:  # noqa: ANN0
         people[name] = (client, profile)
         if name not in ("member", "scorer"):
             _offer(client, "HELP")
-    assign_role(people["scorer"][1], Role.ORGANIZER)
+    assign_role(people["scorer"][1], Role.ADMIN)
     ids = {r.member.full_name: r.pk for r in m.VolunteerRequest.objects.select_related("member")}
     yes = [ids[n] for n in ("approved", "unknown", "removed", "child")]
     _decide(boss[0], "APPROVE", *yes)

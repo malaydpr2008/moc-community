@@ -200,7 +200,7 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
   const [ownFailed, setOwnFailed] = React.useState(false);
   const ownSeqRef = React.useRef(0);
   const [ownReady, setOwnReady] = React.useState(false);
-  const wholeEvent = data?.scope === "FULL_FESTIVAL";
+  const wholeEvent = Boolean(data);
 
   const parsedBlankCount = parseBoundedInt(blankCountInput, 0, 50);
   const parsedJudgeCopies = parseBoundedInt(judgeCopiesInput, 1, 10);
@@ -602,9 +602,6 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
     [data],
   );
 
-  const isAssignedOnly = data?.scope === "ASSIGNED_ACTIVITIES";
-  const backHref = isAssignedOnly ? "/work" : `/work/events/${slug}`;
-  const backLabel = isAssignedOnly ? t("backToWorkspace") : t("backToEventManager");
 
   if (denied) {
     return (
@@ -640,11 +637,11 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
       <div className="space-y-4 print:hidden">
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <Link
-            href={backHref}
+            href={`/work/events/${slug}`}
             className="desk-back inline-flex min-h-12 items-center gap-2 rounded-xl px-2 text-base font-semibold text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <ArrowLeft className="h-5 w-5 shrink-0" aria-hidden="true" />
-            <span>{backLabel}</span>
+            <span>{t("backToEventManager")}</span>
           </Link>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -684,30 +681,8 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
             <h1 className="font-heading text-2xl font-extrabold text-foreground">
               {t("title")}
             </h1>
-            {data && (
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-base font-semibold",
-                  isAssignedOnly
-                    ? "bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200"
-                    : "bg-emerald-100 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200",
-                )}
-              >
-                {isAssignedOnly ? (
-                  <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
-                ) : (
-                  <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-                )}
-                {isAssignedOnly ? t("scopeAssignedActivities") : t("scopeFullFestival")}
-              </span>
-            )}
           </div>
           <p className="text-base text-muted-foreground">{t("subtitle")}</p>
-          {isAssignedOnly && (
-            <p className="text-base font-medium text-amber-900 dark:text-amber-200">
-              {t("scopeAssignedHint")}
-            </p>
-          )}
         </header>
 
         {/* Controls card */}

@@ -97,7 +97,7 @@ function GroupEntries({ game, group, onChanged }: { game: Game; group: EventCate
   const { slug, festival, may } = useEventDesk();
   const frozen = useListsFrozen(festival);
   const people = useMembers(!frozen);
-  const also = useAlsoPlays(slug, may.review, game, group.registrations_count);
+  const also = useAlsoPlays(slug, may.manage, game, group.registrations_count);
   if (!festival) return null;
   return (
     <div className="space-y-4">
@@ -105,13 +105,12 @@ function GroupEntries({ game, group, onChanged }: { game: Game; group: EventCate
       <CategoryListPanel
         key={group.id}
         eventSlug={slug}
-        festivalId={festival.id}
         category={group}
         people={people}
         eventStartDate={festival.start_date ?? null}
         frozen={frozen}
         also={also}
-        importHref={may.review ? deskHref(slug, "entries", { part: "lists" }) : undefined}
+        importHref={may.manage ? deskHref(slug, "entries", { part: "lists" }) : undefined}
         matchesHref={gameHref(slug, game.slug ?? "", "matches", group.id)}
         peopleHref={deskHref(slug, "entries", { part: "people" })}
         onChanged={onChanged}

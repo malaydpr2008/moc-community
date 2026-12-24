@@ -1,6 +1,5 @@
 "use client";
 
-import type { AuthSession } from "@moc-community/api-client";
 import { ArrowLeft, Lock, ShieldAlert } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -39,17 +38,6 @@ type PendingOverride = {
   prevMatch: LocalMatchRecord;
   rejectedMutationId: string;
 };
-
-function canOverrideNotLive(session: AuthSession, festivalId?: string | null): boolean {
-  if (session.is_global_admin) return true;
-  const roles = session.profile?.roles ?? [];
-  return roles.some(
-    (r) =>
-      r.role === "ADMIN" ||
-      (r.role === "ORGANIZER" &&
-        (!r.scope_festival_id || !festivalId || String(r.scope_festival_id) === String(festivalId))),
-  );
-}
 
 export default function MatchScorerPage() {
   const params = useParams<{ matchId: string }>();
@@ -195,7 +183,7 @@ export default function MatchScorerPage() {
     );
   }
 
-  const canOverride = canOverrideNotLive(session, match.festival_id);
+  const canOverride = leadsEvent(session, match.festival_id);
   const nonLive = !isCasual && !waits && Boolean(moduleLiveStatus && moduleLiveStatus !== "LIVE");
   const leads = leadsEvent(session, match.festival_id);
   const finished = match.status === "COMPLETED" || match.status === "WALKOVER";

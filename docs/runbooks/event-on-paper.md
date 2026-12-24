@@ -56,7 +56,7 @@ Do it the same evening if you can, in this order. Tick each paper when it is typ
 1. **New people:** Work → the event → the game → "Enter many people", or the sign-up form on the event page.
 2. **Match results:** open the match and type the score. An innings game is typed on its Scorecard page; see
    [cricket-scoring.md](cricket-scoring.md).
-3. **Judges' marks:** open the group and type each judge's sheet.
+3. **Judges' marks:** open the group and tap "Write the marks". Event admins can do this too. With several judges, type the average.
 4. **Winners of fun games:** pick first, second and third in the group, then publish.
 5. **Check:** open the Winners page of the event and compare it with the winners sheet.
 

@@ -147,7 +147,7 @@ function applied(board: ShownBoard, tap: WaitingTap): ShownBoard {
   if (kind === "PUBLISH") {
     next = {
       ...board,
-      places: board.places.map((place) => (place.category_id === id ? { ...place, winners_ready: false } : place)),
+      places: board.places.map((place) => (place.category_id === id ? { ...place, winners_ready: false, takes_marks: false } : place)),
     };
   } else if (kind === "START" && p.module_id && !found) {
     // Races start with their game, not one by one.

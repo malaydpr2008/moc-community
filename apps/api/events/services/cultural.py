@@ -8,10 +8,10 @@ from typing import Any
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import Max, Q
+from django.db.models import Max
 from django.utils import timezone
 
-from accounts.models import MemberProfile, RoleAssignment
+from accounts.models import MemberProfile
 from core.history import diff, record
 from events.models import (
     ActivityModule,
@@ -201,21 +201,6 @@ def recompute_module_scores(module: ActivityModule) -> None:
         recompute_performance_score(entry)
 
 
-def count_assigned_judges_for_module(module: ActivityModule) -> int:
-    """Count distinct members assigned the JUDGE role for this module/festival."""
-    return (
-        RoleAssignment.objects.filter(role=RoleAssignment.Role.JUDGE)
-        .filter(
-            Q(scope_festival_id__isnull=True, scope_module_id__isnull=True)
-            | Q(scope_festival_id=module.festival_id, scope_module_id__isnull=True)
-            | Q(scope_module_id=module.id)
-        )
-        .values("member_id")
-        .distinct()
-        .count()
-    )
-
-
 def build_cultural_results_summary(category: EventCategory) -> dict[str, Any]:
     """Build Organizer/Admin cultural tally with per-judge breakdowns, ties & suggested ranks."""
     entries = list(
@@ -224,8 +209,6 @@ def build_cultural_results_summary(category: EventCategory) -> dict[str, Any]:
         .prefetch_related("judge_scores__judge_member")
         .order_by("order_number", "created_at")
     )
-
-    assigned_judges_count = count_assigned_judges_for_module(category.module)
 
     # Determine score-sorted eligible entries (non-ABSENT with computed_total_score)
     eligible = [
@@ -292,7 +275,6 @@ def build_cultural_results_summary(category: EventCategory) -> dict[str, Any]:
         "category_id": category.id,
         "winners_published": category.winners_published,
         "winners_published_at": category.winners_published_at,
-        "assigned_judges_count": assigned_judges_count,
         "entries": rows,
     }
 

@@ -2668,46 +2668,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/festivals/{slug}/volunteers/give-task/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Approve a volunteer and give them a task with an end, in one step
-         * @description Also for event admins (ADR 0016).
-         */
-        post: operations["giveVolunteerTask"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/festivals/{slug}/volunteers/given-tasks/{task_id}/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Take a task back; the person stays in the team
-         * @description Also for event admins (ADR 0016).
-         */
-        delete: operations["takeVolunteerTask"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/festivals/{slug}/volunteers/group/": {
         parameters: {
             query?: never;
@@ -4217,8 +4177,6 @@ export interface components {
     schemas: {
         AccessList: {
             may_give: components["schemas"]["PersonRightEnum"][];
-            /** @description Those that judges give marks in. */
-            games: components["schemas"]["GameChoice"][];
             waiting: components["schemas"]["PersonAccess"][];
             people: components["schemas"]["PersonAccess"][];
         };
@@ -4605,7 +4563,6 @@ export interface components {
             winners_published: boolean;
             /** Format: date-time */
             winners_published_at: string | null;
-            assigned_judges_count: number;
             entries: components["schemas"]["CulturalResultEntry"][];
         };
         CategoryDetail: {
@@ -5095,6 +5052,8 @@ export interface components {
             left: number;
             done: number;
             winners_ready: boolean;
+            /** @description Judges give marks here, and the winners are not posted yet. */
+            takes_marks: boolean;
             /** Format: uuid */
             category_id: string | null;
         };
@@ -5274,11 +5233,6 @@ export interface components {
              * @description Quick control: undo this.
              */
             undo_control: string | null;
-            /**
-             * Format: uuid
-             * @description A task that can be taken back.
-             */
-            undo_task: string | null;
         };
         /**
          * @description * `FORMAT` - Play format
@@ -6270,12 +6224,6 @@ export interface components {
             confirm: string;
             seen: string;
         };
-        GameChoice: {
-            name: string;
-            name_hi: string;
-            /** Format: uuid */
-            id: string;
-        };
         GameRanking: {
             module_slug: string;
             module_name: string;
@@ -6317,27 +6265,6 @@ export interface components {
              * @default false
              */
             asked_for: boolean;
-        };
-        GiveTask: {
-            /**
-             * Format: uuid
-             * @description The person's request to help.
-             */
-            id: string;
-            role: components["schemas"]["VolunteerRoleEnum"];
-            /** Format: uuid */
-            module_id?: string | null;
-            half_day: string;
-        };
-        GivenTask: {
-            /** Format: uuid */
-            id: string;
-            role: components["schemas"]["VolunteerRoleEnum"];
-            /** @description A game. Empty: the whole event. */
-            place: string;
-            place_hi: string;
-            /** @description "ALL", "1M" or "2A". */
-            half_day: string;
         };
         GroupStandings: {
             /** @description The group's letter: A, B, ... */
@@ -8145,7 +8072,6 @@ export interface components {
             festival: components["schemas"]["PaperworkPackFestival"];
             /** Format: date-time */
             generated_at: string;
-            scope: components["schemas"]["PaperworkScopeEnum"];
             doc_type: components["schemas"]["PaperworkDocTypeEnum"];
             blank_count: number;
             judge_copies: number;
@@ -8190,12 +8116,6 @@ export interface components {
          * @enum {string}
          */
         PaperworkScheduleKindEnum: "MATCH" | "SESSION";
-        /**
-         * @description * `FULL_FESTIVAL` - Full Festival
-         *     * `ASSIGNED_ACTIVITIES` - Assigned Activities
-         * @enum {string}
-         */
-        PaperworkScopeEnum: "FULL_FESTIVAL" | "ASSIGNED_ACTIVITIES";
         ParticipantSheetActivityFilter: {
             /** Format: uuid */
             id: string;
@@ -8929,8 +8849,6 @@ export interface components {
             /** @description Also for later events. */
             lasting: boolean;
             area: string;
-            /** @description Judges: only these games; empty is all of them. */
-            games: string[];
             /**
              * Format: date-time
              * @description Set while the right has not begun yet.
@@ -8942,13 +8860,11 @@ export interface components {
          *     * `TRUSTED_WRITER` - Trusted journalist
          *     * `MATCH_STARTER` - Match starter
          *     * `STAGE` - Stage list
-         *     * `JUDGE` - Judge
          *     * `EVENT_ADMIN` - Event admin
-         *     * `MEMBER_MANAGER` - Member manager
          *     * `ADMIN` - Site admin
          * @enum {string}
          */
-        PersonRightEnum: "JOURNALIST" | "TRUSTED_WRITER" | "MATCH_STARTER" | "STAGE" | "JUDGE" | "EVENT_ADMIN" | "MEMBER_MANAGER" | "ADMIN";
+        PersonRightEnum: "JOURNALIST" | "TRUSTED_WRITER" | "MATCH_STARTER" | "STAGE" | "EVENT_ADMIN" | "ADMIN";
         /**
          * @description * `PREPARE` - Prepare
          *     * `LIVE` - Event days
@@ -9621,9 +9537,6 @@ export interface components {
         };
         /**
          * @description * `ADMIN` - Admin
-         *     * `ORGANIZER` - Organizer
-         *     * `JUDGE` - Judge
-         *     * `MEMBER_MANAGER` - Member manager
          *     * `TEAM_MANAGER` - Team manager
          *     * `EVENT_ADMIN` - Event admin
          *     * `MATCH_STARTER` - Match starter
@@ -9634,7 +9547,7 @@ export interface components {
          *     * `MEMBER` - Member
          * @enum {string}
          */
-        RoleEnum: "ADMIN" | "ORGANIZER" | "JUDGE" | "MEMBER_MANAGER" | "TEAM_MANAGER" | "EVENT_ADMIN" | "MATCH_STARTER" | "MATCH_SCORER" | "JOURNALIST" | "STAGE" | "TRUSTED_WRITER" | "MEMBER";
+        RoleEnum: "ADMIN" | "TEAM_MANAGER" | "EVENT_ADMIN" | "MATCH_STARTER" | "MATCH_SCORER" | "JOURNALIST" | "STAGE" | "TRUSTED_WRITER" | "MEMBER";
         RoundName: {
             en: string;
             hi: string;
@@ -10044,7 +9957,6 @@ export interface components {
             on: boolean;
             /** @default  */
             area: components["schemas"]["EventAdminAreaEnum"] | components["schemas"]["BlankEnum"];
-            games?: string[];
         };
         SyncConflict: {
             /** Format: uuid */
@@ -10533,7 +10445,6 @@ export interface components {
             is_owner: boolean;
             /** @description What this person gives stays for later events. */
             lasting: boolean;
-            games: components["schemas"]["GameChoice"][];
         };
         /** @description What an organizer needs to decide. No phone number, email or age. */
         VolunteerPerson: {
@@ -10552,8 +10463,6 @@ export interface components {
             under_18: boolean;
             age_known: boolean;
             is_me: boolean;
-            /** @description Roles with an end, given as a task. */
-            given: components["schemas"]["GivenTask"][];
             /** @description Permanent controls that are on. */
             controls: components["schemas"]["VolunteerControl"][];
         };
@@ -10575,14 +10484,6 @@ export interface components {
             last_at: string;
             lines: components["schemas"]["VolunteerWorkLine"][];
         };
-        /**
-         * @description * `SCORER` - Scorer
-         *     * `JUDGE` - Judge
-         *     * `JOURNALIST` - Journalist
-         *     * `MATCH_STARTER` - Match starter
-         * @enum {string}
-         */
-        VolunteerRoleEnum: "SCORER" | "JUDGE" | "JOURNALIST" | "MATCH_STARTER";
         /**
          * @description * `WAITING` - Waiting
          *     * `APPROVED` - Approved
@@ -15280,55 +15181,6 @@ export interface operations {
                 "multipart/form-data": components["schemas"]["DecideVolunteers"];
             };
         };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VolunteerList"];
-                };
-            };
-        };
-    };
-    giveVolunteerTask: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GiveTask"];
-                "application/x-www-form-urlencoded": components["schemas"]["GiveTask"];
-                "multipart/form-data": components["schemas"]["GiveTask"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["VolunteerList"];
-                };
-            };
-        };
-    };
-    takeVolunteerTask: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                slug: string;
-                task_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
         responses: {
             200: {
                 headers: {

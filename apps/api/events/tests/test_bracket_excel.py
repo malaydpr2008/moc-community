@@ -120,17 +120,9 @@ def _make_secret_member(name: str, idx: int) -> MemberProfile:
 def test_bracket_export_single_multi_sheet_draft_locked_and_zero_pii():
     fest, _, cat_ko, _, cat_league, _ = _setup_bracket_event()
     org_client, org_profile = _user_client(
-        "brk-org@samaj.test",
-        "Bracket Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
+        "brk-org@samaj.test", "Bracket Org", RoleAssignment.Role.ADMIN
     )
-    scorer_client, _ = _user_client(
-        "brk-sc@samaj.test",
-        "Scorer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    scorer_client, _ = _user_client("brk-sc@samaj.test", "Scorer", RoleAssignment.Role.ADMIN)
     member_client, _ = _user_client(
         "brk-mem@samaj.test",
         "Member",
@@ -223,10 +215,7 @@ def test_bracket_export_single_multi_sheet_draft_locked_and_zero_pii():
 def test_draw_template_and_knockout_import_devanagari_doubles_bye_and_errors():
     fest, _, cat_ko, cat_dbl, _, _ = _setup_bracket_event()
     org_client, org_profile = _user_client(
-        "imp-org@samaj.test",
-        "Import Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
+        "imp-org@samaj.test", "Import Org", RoleAssignment.Role.ADMIN
     )
     member_client, _ = _user_client("imp-mem@samaj.test", "Member", RoleAssignment.Role.MEMBER)
 
@@ -374,10 +363,7 @@ def test_draw_template_and_knockout_import_devanagari_doubles_bye_and_errors():
 def test_league_and_groups_knockout_import_round_trip():
     fest, _, _, _, cat_league, cat_groups = _setup_bracket_event()
     org_client, org_profile = _user_client(
-        "lg-org@samaj.test",
-        "League Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
+        "lg-org@samaj.test", "League Org", RoleAssignment.Role.ADMIN
     )
 
     names = ["Alpha One", "Beta Two", "Gamma Three", "Delta Four"]
@@ -456,10 +442,7 @@ def test_league_and_groups_knockout_import_round_trip():
 def test_t054_non_power_of_two_knockout_pads_with_byes_and_locks():
     fest, _, cat_ko, _, _, _ = _setup_bracket_event()
     org_client, org_profile = _user_client(
-        "t054-org@samaj.test",
-        "KO Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
+        "t054-org@samaj.test", "KO Org", RoleAssignment.Role.ADMIN
     )
     for i in range(1, 7):
         m = MemberProfile.objects.create(full_name=f"Seed Player {i}")
@@ -502,10 +485,7 @@ def test_t054_non_power_of_two_knockout_pads_with_byes_and_locks():
 def test_t055_group_prefixes_invalid_groups_and_three_group_crossover():
     fest, _, _, _, _, cat_groups = _setup_bracket_event()
     org_client, org_profile = _user_client(
-        "t055-org@samaj.test",
-        "Groups Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
+        "t055-org@samaj.test", "Groups Org", RoleAssignment.Role.ADMIN
     )
     for i in range(1, 7):
         m = MemberProfile.objects.create(full_name=f"Pool Player {i}")
@@ -570,10 +550,7 @@ def test_t055_group_prefixes_invalid_groups_and_three_group_crossover():
 def test_t064_formula_injection_neutralized_across_all_exports():
     fest, _, cat_ko, _, _, _ = _setup_bracket_event()
     org_client, org_profile = _user_client(
-        "t064-org@samaj.test",
-        "Formula Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
+        "t064-org@samaj.test", "Formula Org", RoleAssignment.Role.ADMIN
     )
     tricky_names = ["=1+1", "+SUM(1,2)", "-5+2", "@cmd"]
     members = [
@@ -623,10 +600,7 @@ def test_t064_formula_injection_neutralized_across_all_exports():
 def test_t066_duplicate_detection_on_draft_rows_and_league_round_trip():
     fest, _, _, _, cat_league, cat_groups = _setup_bracket_event()
     org_client, org_profile = _user_client(
-        "t066-org@samaj.test",
-        "Dup Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
+        "t066-org@samaj.test", "Dup Org", RoleAssignment.Role.ADMIN
     )
     for n in ("L1 Player", "L2 Player", "L3 Player"):
         m = MemberProfile.objects.create(full_name=n)
@@ -711,12 +685,7 @@ def test_t081_scoped_scorer_casual_guard_team_village_and_sheet_title_quotes():
         name="Other Activity",
         template_type=ActivityModule.TemplateType.SETS_POINTS,
     )
-    org_client, org_profile = _user_client(
-        "t081-org@samaj.test",
-        "Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
-    )
+    org_client, org_profile = _user_client("t081-org@samaj.test", "Org", RoleAssignment.Role.ADMIN)
     # Module-scoped SCORER must be excluded from festival-wide bracket export
     mod_scorer_user = User.objects.create_user(email="t081-modsc@samaj.test", password="pw")
     mod_scorer, _ = MemberProfile.objects.get_or_create(
@@ -724,7 +693,7 @@ def test_t081_scoped_scorer_casual_guard_team_village_and_sheet_title_quotes():
     )
     RoleAssignment.objects.create(
         member=mod_scorer,
-        role=RoleAssignment.Role.ORGANIZER,
+        role=RoleAssignment.Role.ADMIN,
         scope_festival_id=fest.id,
         scope_module_id=other_mod.id,
     )
@@ -737,10 +706,7 @@ def test_t081_scoped_scorer_casual_guard_team_village_and_sheet_title_quotes():
 
     # Festival-wide SCORER (scope_module_id=None) is allowed
     fest_scorer_client, _ = _user_client(
-        "t081-fsc@samaj.test",
-        "Fest Scorer",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
+        "t081-fsc@samaj.test", "Fest Scorer", RoleAssignment.Role.ADMIN
     )
     assert (
         fest_scorer_client.get(f"/api/v1/festivals/{fest.slug}/exports/brackets.xlsx").status_code
@@ -822,10 +788,7 @@ def test_t090_three_group_crossover_no_same_group_clash_and_bye_advance():
 
     fest, _, _, _, _, cat_groups = _setup_bracket_event()
     org_client, org_profile = _user_client(
-        "t090-org@samaj.test",
-        "T090 Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
+        "t090-org@samaj.test", "T090 Org", RoleAssignment.Role.ADMIN
     )
     for i in range(1, 7):
         m = MemberProfile.objects.create(full_name=f"Cross Player {i}")
@@ -941,10 +904,7 @@ def test_t090_three_group_crossover_no_same_group_clash_and_bye_advance():
 def test_t098_knockout_padding_with_preexisting_byes_blocks_two_byes():
     fest, _, cat_ko, _, _, _ = _setup_bracket_event()
     org_client, org_profile = _user_client(
-        "t098-org@samaj.test",
-        "T098 Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
+        "t098-org@samaj.test", "T098 Org", RoleAssignment.Role.ADMIN
     )
     for i in range(1, 5):
         m = MemberProfile.objects.create(full_name=f"Bye Pad {i}")
@@ -1027,10 +987,7 @@ def test_t105_formula_prefixed_names_round_trip_and_newline_neutralized():
 
     fest, _, cat_ko, _, _, _ = _setup_bracket_event()
     org_client, org_profile = _user_client(
-        "t105-org@samaj.test",
-        "T105 Org",
-        RoleAssignment.Role.ORGANIZER,
-        scope_festival_id=fest.id,
+        "t105-org@samaj.test", "T105 Org", RoleAssignment.Role.ADMIN
     )
     tricky_names = ["=FormulaOne", "+PlusTwo", "-MinusThree", "\nNewlineFour"]
     for name in tricky_names:

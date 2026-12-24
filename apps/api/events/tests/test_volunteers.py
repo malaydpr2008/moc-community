@@ -44,7 +44,7 @@ def event() -> m.Festival:
 
 @pytest.fixture
 def boss() -> tuple[APIClient, MemberProfile]:
-    return _person("boss@example.test", "Boss", Role.ORGANIZER)
+    return _person("boss@example.test", "Boss", Role.ADMIN)
 
 
 def _offer(client: APIClient, *tasks: str, half_days: tuple[str, ...] = ()) -> Any:
@@ -109,10 +109,10 @@ def test_offer_change_and_take_back(event) -> None:  # noqa: ANN001
 def test_only_organizers_see_and_decide(event, boss) -> None:  # noqa: ANN001
     asha, _ = _person("a@example.test", "Asha")
     _offer(asha, "SCORER")
-    scorer, _ = _person("s@example.test", "Scorer", Role.JUDGE)
+    scorer, _ = _person("s@example.test", "Scorer", Role.STAGE)
     other_event = m.Festival.objects.create(title="Other", slug="other")
     elsewhere, person = _person("e@example.test", "Elsewhere")
-    assign_role(person, Role.ORGANIZER, scope_festival_id=other_event.pk)
+    assign_role(person, Role.EVENT_ADMIN, scope_festival_id=other_event.pk)
     for client in (APIClient(), asha, scorer, elsewhere):
         assert client.get("/api/v1/festivals/fair/volunteers/").status_code in (401, 403)
         assert _decide(client, "APPROVE", _row().pk).status_code in (401, 403)
@@ -162,7 +162,7 @@ def test_list_shows_what_is_needed_and_nothing_private(event, boss) -> None:  # 
     assert (person["under_18"], person["age_known"]) == (False, True)
     assert set(person) == {
         "id", "name", "name_hi", "village_unit", "village_unit_hi", "tasks", "approved_tasks",
-        "half_days", "status", "plays", "under_18", "age_known", "given", "is_me",
+        "half_days", "status", "plays", "under_18", "age_known", "is_me",
         "controls",
     }  # fmt: skip
     text = res.content.decode() + asha.get("/api/v1/festivals/fair/volunteer/").content.decode()

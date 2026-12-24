@@ -40,7 +40,7 @@ def _clean_cache():  # noqa: ANN202
 
 @pytest.fixture
 def boss():  # noqa: ANN201
-    return _person("org@example.test", "Org", Role.ORGANIZER)[0]
+    return _person("org@example.test", "Org", Role.ADMIN)[0]
 
 
 @pytest.fixture
@@ -145,7 +145,7 @@ def test_the_number_is_the_one_of_the_first_tab_and_only_for_staff(event, games,
 
 def test_the_owner_calls_an_event_admin(event) -> None:  # noqa: ANN001
     owner, _ = _person("owner@example.test", "Owner", Role.ADMIN)
-    organizer, _ = _person("org2@example.test", "Organizer", Role.ORGANIZER)
+    organizer, _ = _person("org2@example.test", "Organizer", Role.TEAM_MANAGER)
     helper, person = make_admin(event)
     MemberProfile.objects.filter(pk=person.pk).update(phone="+919876500001")
     body = owner.get(f"{BASE}event-admins/")

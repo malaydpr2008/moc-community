@@ -7,7 +7,6 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -21,7 +20,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.models import MemberProfile, RoleAssignment
+from accounts.models import MemberProfile
 from accounts.permissions import IsAuthenticatedMember
 from events.models import (
     ActivityModule,
@@ -93,32 +92,11 @@ def _request_profile(request: Request) -> MemberProfile | None:
 
 
 def _can_export_registrations(profile: MemberProfile | None, festival: Festival) -> bool:
-    if profile is None:
-        return False
-    if can_manage_festival(profile, festival.id):
-        return True
-    return RoleAssignment.objects.filter(
-        member=profile,
-        role=RoleAssignment.Role.MEMBER_MANAGER,
-        scope_festival_id__isnull=True,
-        scope_module_id__isnull=True,
-    ).exists()
+    return can_manage_festival(profile, festival.id)
 
 
 def _can_export_festival_brackets(profile: MemberProfile | None, festival: Festival) -> bool:
-    if profile is None:
-        return False
-    if can_manage_festival(profile, festival.id):
-        return True
-    return (
-        RoleAssignment.objects.filter(
-            member=profile,
-            role=RoleAssignment.Role.MEMBER_MANAGER,
-            scope_module_id__isnull=True,
-        )
-        .filter(Q(scope_festival_id__isnull=True) | Q(scope_festival_id=festival.id))
-        .exists()
-    )
+    return can_manage_festival(profile, festival.id)
 
 
 def _parse_day_param(raw: str | None) -> tuple[int | None, Response | None]:

@@ -41,17 +41,7 @@ import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 import { putListedMatches } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 import { usesRally } from "@/lib/rally";
-import { isMemberStaff, manageScope, worksInControl } from "@/lib/roles";
-
-/** Whoever has only these does one thing, and the papers are not part of it. */
-const ONLY_ONE_THING = [
-  "EVENT_ADMIN",
-  "JOURNALIST",
-  "MATCH_SCORER",
-  "MATCH_STARTER",
-  "STAGE",
-  "TRUSTED_WRITER",
-];
+import { worksInControl } from "@/lib/roles";
 
 /** Finished matches are corrected in the event; here only what still has to be played. */
 const waits = (m: LocalMatchRecord) => m.status === "SCHEDULED" || m.status === "IN_PROGRESS";
@@ -87,7 +77,7 @@ export default function WorkspacePage() {
     }
   }, [isLoading, session.authenticated, router]);
 
-  const seesAll = Boolean(session.is_global_admin) || manageScope(session.profile?.roles).all;
+  const seesAll = Boolean(session.is_global_admin);
 
   const loadAssignments = React.useCallback(async () => {
     // Whoever sees every event has a separate way to the made-up matches of the practice event.
@@ -103,7 +93,7 @@ export default function WorkspacePage() {
       const list = (res.data.matches ?? []) as unknown as LocalMatchRecord[];
       const cats = res.data.assigned_cultural_categories ?? [];
       setMatches(list.filter(waits));
-      setCulturalCats(cats);
+      setCulturalCats(cats.filter((c) => c.total_performances_count > 0));
       const festMap = new Map<string, { slug: string; title: string; title_hi: string }>();
       setPracticeSlug(res.data.festivals?.find((f) => f.is_practice)?.slug ?? null);
       for (const f of res.data.festivals ?? []) {
@@ -167,13 +157,7 @@ export default function WorkspacePage() {
     );
   }
 
-  const eventScope = manageScope(session.profile?.roles);
-  const canManageEvents =
-    session.is_global_admin || eventScope.all || eventScope.eventIds.length > 0;
-  const canManagePeople = session.is_global_admin || isMemberStaff(session.profile?.roles);
   const runsEvent = (session.profile?.roles ?? []).some((r) => r.role === "EVENT_ADMIN");
-  const onlyEditor = (session.profile?.roles ?? []).every((r) => ONLY_ONE_THING.includes(r.role));
-  const showAreasGrid = canManageEvents || canManagePeople || session.is_global_admin;
 
   return (
     <div className="space-y-6">
@@ -202,11 +186,10 @@ export default function WorkspacePage() {
         </Link>
       )}
 
-      {/* 3 Clear Solo-Organizer Areas (role-scoped per US5 AS3) */}
-      {showAreasGrid && (
+      {/* The three areas of the site admins. */}
+      {seesAll && (
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        {/* 1. Events (Admins & Organizers) */}
-        {canManageEvents && (
+        {/* 1. Events */}
         <Card className="flex flex-col">
           <CardHeader>
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-orange-50 text-orange-700 dark:bg-orange-950/50 dark:text-orange-300">
@@ -245,10 +228,8 @@ export default function WorkspacePage() {
             )}
           </CardContent>
         </Card>
-        )}
 
-        {/* 2. People & Teams (Admins, Organizers, Member Managers) */}
-        {canManagePeople && (
+        {/* 2. People & Teams */}
         <Card className="flex flex-col">
           <CardHeader>
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent text-accent-foreground">
@@ -264,44 +245,34 @@ export default function WorkspacePage() {
             <WorkRow href="/work/people" icon={<ShieldCheck className="h-4 w-4" />} label={tp("title")} />
           </CardContent>
         </Card>
-        )}
 
         {/* 3. Setup & Library (Global Admin) */}
-        {session.is_global_admin && (
-          <Card className="flex flex-col">
-            <CardHeader>
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-                <Settings className="h-6 w-6" />
-              </div>
-              <CardTitle className="pt-2 text-lg">{tSimple("setupTitle")}</CardTitle>
-              <CardDescription className="text-sm">{tSimple("setupDesc")}</CardDescription>
-            </CardHeader>
-            <CardContent className="mt-auto flex flex-col gap-2">
-              <WorkRow href="/work/library" icon={<Library className="h-4 w-4" />} label={tSimple("libraryLink")} />
-              <WorkRow href="/work/brackets" icon={<GitBranch className="h-4 w-4" />} label={t("bracketsCardTitle")} />
-              <WorkRow href="/work/settings/site" icon={<Settings className="h-4 w-4" />} label={t("siteCardTitle")} />
-              <WorkRow href="/work/settings/fresh-start" icon={<Trash2 className="h-4 w-4" />} label={tCleanUp("freshTitle")} />
-              <WorkRow href="/work/settings/practice" icon={<SlidersHorizontal className="h-4 w-4" />} label={tPractice("title")} />
-              <WorkRow href="/work/settings/volunteer-record" icon={<ClipboardList className="h-4 w-4" />} label={tRecord("title")} />
-            </CardContent>
-          </Card>
-        )}
+        <Card className="flex flex-col">
+          <CardHeader>
+            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-accent text-accent-foreground">
+              <Settings className="h-6 w-6" />
+            </div>
+            <CardTitle className="pt-2 text-lg">{tSimple("setupTitle")}</CardTitle>
+            <CardDescription className="text-sm">{tSimple("setupDesc")}</CardDescription>
+          </CardHeader>
+          <CardContent className="mt-auto flex flex-col gap-2">
+            <WorkRow href="/work/library" icon={<Library className="h-4 w-4" />} label={tSimple("libraryLink")} />
+            <WorkRow href="/work/brackets" icon={<GitBranch className="h-4 w-4" />} label={t("bracketsCardTitle")} />
+            <WorkRow href="/work/settings/site" icon={<Settings className="h-4 w-4" />} label={t("siteCardTitle")} />
+            <WorkRow href="/work/settings/fresh-start" icon={<Trash2 className="h-4 w-4" />} label={tCleanUp("freshTitle")} />
+            <WorkRow href="/work/settings/practice" icon={<SlidersHorizontal className="h-4 w-4" />} label={tPractice("title")} />
+            <WorkRow href="/work/settings/volunteer-record" icon={<ClipboardList className="h-4 w-4" />} label={tRecord("title")} />
+          </CardContent>
+        </Card>
       </div>
       )}
 
-      {/* Spec 013: scorers, judges and editors send news too. */}
-      {!canManageEvents && mainEvent && (
+      {/* Spec 013: event admins and scorers send news too. */}
+      {!seesAll && mainEvent && (
         <div className="grid gap-2">
           {worksInControl(session.profile?.roles, false, null) && <ControlLinks slug={mainEvent.slug} large />}
           {runsEvent && <VolunteersLink slug={mainEvent.slug} />}
           <NewsLink slug={mainEvent.slug} />
-          {!onlyEditor && (
-            <WorkRow
-              href={`/work/events/${mainEvent.slug}/paperwork`}
-              icon={<Printer className="h-4 w-4" />}
-              label={tSimple("printPaperworkPack")}
-            />
-          )}
         </div>
       )}
 
@@ -310,8 +281,8 @@ export default function WorkspacePage() {
         <WorkRow href={`/work/events/${practiceSlug}/control`} icon={<SlidersHorizontal className="h-4 w-4" />} label={tPractice("title")} />
       )}
 
-      {/* For judges and scorers. Whoever runs an event finds the same inside the event and in Control. */}
-      {!canManageEvents && culturalCats.length > 0 && (
+      {/* The marks of the judges, for event admins (spec 061). A site admin finds the same inside the event and in Control. */}
+      {!seesAll && culturalCats.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <Mic2 className="h-5 w-5 text-muted-foreground" />
@@ -349,7 +320,7 @@ export default function WorkspacePage() {
                   <Button asChild size="sm" variant="outline" className="min-h-12 text-base">
                     <Link href={`/work/stage/${cc.category_id}`}>{tQueue("openPanel")}</Link>
                   </Button>
-                  <Button asChild size="sm" className="min-h-12 bg-foreground text-background hover:opacity-90">
+                  <Button asChild size="sm" className="min-h-12 bg-foreground text-base text-background hover:opacity-90">
                     <Link href={`/work/judge/${cc.category_id}`}>{tCultural("openJudgeSheet")}</Link>
                   </Button>
                 </div>
@@ -360,7 +331,7 @@ export default function WorkspacePage() {
       )}
 
       {/* Assigned Matches Quick-Result / Scoreboard List */}
-      {!canManageEvents && matches.length > 0 && (
+      {!seesAll && matches.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center gap-2">
             <Trophy className="h-5 w-5 text-primary" />

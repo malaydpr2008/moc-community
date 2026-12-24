@@ -28,7 +28,7 @@ User = get_user_model()
 def _organizer_client():
     user = User.objects.create_user(email="org@example.com", password="pw")
     profile, _ = MemberProfile.objects.get_or_create(user=user, defaults={"full_name": "Organizer"})
-    RoleAssignment.objects.create(member=profile, role=RoleAssignment.Role.ORGANIZER)
+    RoleAssignment.objects.create(member=profile, role=RoleAssignment.Role.ADMIN)
     client = APIClient()
     client.force_authenticate(user=user)
     return client, profile

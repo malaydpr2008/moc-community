@@ -98,7 +98,7 @@ def seed_env() -> dict[str, Any]:
             {"slug": "sports", "name": "Sports Excellence", "name_hi": "खेल उत्कृष्टता"},
         ],
     )
-    assign_role(org, RoleAssignment.Role.ORGANIZER, scope_festival_id=fest.id)
+    assign_role(org, RoleAssignment.Role.ADMIN)
 
     other_fest = Festival.objects.create(
         title="Other Fest",

@@ -16,47 +16,24 @@ from django.utils import timezone
 from accounts.models import MemberProfile, RoleAssignment
 from core.history import record
 from core.models import HistoryEntry
-from events.models import ActivityModule, Festival, PushSubscription, VolunteerRequest
+from events.models import ActivityModule, Festival, PushSubscription
 from events.services import push
 from events.services.event_days import (
     WHOLE_EVENT,
     day_count,
     event_days,
     half_day_hours,
-    known_half_days,
 )
 
 Role = RoleAssignment.Role
-# A volunteer's task is one of these roles, always with an end. Only judges still get one:
-# scoring goes match by match (scoring_jobs.py), all else is a control (volunteer_controls.py). The
-# others are listed until their half day is over.
-TASK_ROLES = (Role.JUDGE, Role.JOURNALIST, Role.MATCH_STARTER)
-GIVEN = (Role.JUDGE,)
-
 TEXTS = {
     "en": {
         "admin": "You are event admin now",
         "admin_body": "Tap to see what you can do.",
-        "task": "You have a task: {role}",
-        "roles": {
-            Role.JUDGE: "judge",
-        },
-        "all": "The whole event",
-        "M": "Day {day}, morning",
-        "A": "Day {day}, afternoon",
-        "both": "All days",
     },
     "hi": {
         "admin": "अब आप आयोजन एडमिन हैं",
         "admin_body": "आप क्या कर सकते हैं, यह देखने के लिए दबाएँ।",
-        "task": "आपका काम: {role}",
-        "roles": {
-            Role.JUDGE: "निर्णायक",
-        },
-        "all": "पूरा आयोजन",
-        "M": "दिन {day}, सुबह",
-        "A": "दिन {day}, दोपहर बाद",
-        "both": "सभी दिन",
     },
 }
 
@@ -221,116 +198,16 @@ def did(festival: Festival, limit: int = 40) -> list[HistoryEntry]:
     return out[:limit]
 
 
-# ---- Tasks for volunteers ------------------------------------------------------------------
+# ---- The jobs of volunteers -----------------------------------------------------------------
 
 
-def tasks(festival: Festival) -> QuerySet[RoleAssignment]:
-    """Tasks that hold now or begin later. Roles an Admin gave without an end are not tasks, and
-    neither are the controls for the whole event."""
-    from events.services.volunteer_controls import rows as controls
-
-    games = ActivityModule.objects.filter(festival=festival).values("pk")
-    of_event = RoleAssignment.everything.filter(scope_festival_id=festival.pk)
-    of_game = RoleAssignment.everything.filter(scope_module_id__in=games)
-    return (
-        (of_event | of_game)
-        .filter(role__in=TASK_ROLES, ends_at__gt=timezone.now())
-        .exclude(pk__in=controls(festival).values("pk"))
-        .select_related("member")
-    )
-
-
-@transaction.atomic
-def give_task(
-    festival: Festival,
-    request_id: UUID,
-    role: str,
-    module_id: UUID | None,
-    half_day: str,
-    actor: MemberProfile,
-) -> RoleAssignment:
-    """Approve a volunteer, if nobody did yet, and make them judge of the event or of one game."""
-    from events.services import volunteers
-
-    days = _days_of(festival)
-    if role not in GIVEN or half_day not in (WHOLE_EVENT, *known_half_days(festival)):
-        raise EventAdminError("bad_task")
-    row = (
-        VolunteerRequest.objects.select_for_update(of=("self",))
-        .select_related("member")
-        .filter(pk=request_id, festival=festival, member__deleted_at__isnull=True)
-        .first()
-    )
-    if row is None:
-        raise EventAdminError("not_a_volunteer", 404)
-    if row.member_id == actor.pk:
-        raise EventAdminError("not_yourself", 403)
-    module = None
-    if module_id is not None:
-        module = ActivityModule.objects.filter(pk=module_id, festival=festival).first()
-        if module is None:
-            raise EventAdminError("bad_task")
-    if row.status != VolunteerRequest.Status.APPROVED:
-        volunteers.decide(festival, [row.pk], "APPROVE", actor)
-    where = {
-        "scope_festival_id": None if module else festival.pk,
-        "scope_module_id": module.pk if module else None,
-    }
-    hours = half_day_hours(festival, half_day)
-    assert hours is not None
-    if hours[1] <= timezone.now():
-        raise EventAdminError("time_over", 409)
-    same = RoleAssignment.everything.filter(member=row.member, role=role, **where)
-    lasting = same.filter(ends_at__isnull=True).first()
-    if lasting is not None:
-        return lasting  # An Admin gave it already, without an end.
-    task, _ = RoleAssignment.everything.update_or_create(
-        member=row.member,
-        role=role,
-        half_day=half_day,
-        **where,
-        defaults={
-            "starts_at": hours[0],
-            "ends_at": min(hours[1], days.ends_at),
-            "given_by": actor,
-        },
-    )
-    place = (module.name or module.name_hi) if module else _title(festival)
-    record(
-        actor,
-        "task.give",
-        "member",
-        row.member_id,
-        row.member.full_name,
-        {"role": role, "place": place, "half_day": half_day, "task": str(task.pk)},
-    )
-    _tell_task(festival, row.member, task, module)
-    return task
-
-
-def take_task(festival: Festival, task_id: UUID, actor: MemberProfile) -> None:
-    task = tasks(festival).filter(pk=task_id).first()
-    if task is None:
-        return
-    task.delete()
-    record(
-        actor,
-        "task.take",
-        "member",
-        task.member_id,
-        task.member.full_name,
-        {"role": task.role, "half_day": task.half_day},
-    )
-
-
-def drop_tasks(festival: Festival, member_id: UUID) -> int:
-    """Somebody who is not in the team any more has no task either."""
+def drop_jobs(festival: Festival, member_id: UUID) -> None:
+    """Somebody who is not in the team any more has no job either."""
     from events.services import volunteer_controls
     from events.services.scoring_jobs import drop_all
 
     drop_all(festival, member_id)
     volunteer_controls.drop(festival, member_id)
-    return tasks(festival).filter(member_id=member_id).delete()[0]
 
 
 @receiver(post_save, sender=Festival)
@@ -376,21 +253,3 @@ def _tell(festival: Festival, member: MemberProfile, title: str, body: str, path
         }
 
     _send(festival, member.pk, title, build)
-
-
-def _tell_task(
-    festival: Festival, member: MemberProfile, task: RoleAssignment, module: ActivityModule | None
-) -> None:
-    def build(language: str) -> dict[str, Any]:
-        text: dict[str, Any] = TEXTS[language]
-        half = task.half_day
-        when = text["both"] if half == WHOLE_EVENT else text[half[-1]].format(day=half[:-1])
-        place = push._pick(language, module.name, module.name_hi) if module else text["all"]
-        return {
-            "title": text["task"].format(role=text["roles"][task.role]),
-            "body": f"{place} · {when}",
-            "url": f"{'/hi' if language == 'hi' else ''}/work",
-            "tag": f"task:{task.pk}",
-        }
-
-    _send(festival, member.pk, f"task:{task.pk}", build)

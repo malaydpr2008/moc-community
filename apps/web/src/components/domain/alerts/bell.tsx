@@ -86,7 +86,7 @@ export function BellButton({ alerts }: { alerts: MyAlertsState }) {
             </div>
           )}
           {isOwner && tab === "access" ? (
-            <AccessPanel slug={slug} onGo={close} />
+            <AccessPanel slug={slug} />
           ) : (
             <>
               {offline && <p className={PROBLEM}>{t("offline")}</p>}

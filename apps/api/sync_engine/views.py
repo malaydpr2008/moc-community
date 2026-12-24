@@ -12,7 +12,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.permissions import IsAdminOrOrganizer, IsAuthenticatedMember
+from accounts.permissions import IsAuthenticatedMember, IsGlobalAdmin
 from sync_engine.models import SyncConflict
 from sync_engine.serializers import (
     ConflictResolveRequestSerializer,
@@ -81,7 +81,7 @@ class SyncPullView(APIView):
 
 class ConflictListView(APIView):
     # Strictly global (unscoped) Admin/Organizer: prevents cross-festival notes/PII leaks.
-    permission_classes = [IsAdminOrOrganizer]
+    permission_classes = [IsGlobalAdmin]
 
     @extend_schema(
         operation_id="listSyncConflicts",
@@ -112,7 +112,7 @@ class ConflictListView(APIView):
 
 class ConflictResolveView(APIView):
     # Strictly global (unscoped) Admin/Organizer: prevents cross-festival notes/PII access.
-    permission_classes = [IsAdminOrOrganizer]
+    permission_classes = [IsGlobalAdmin]
 
     @extend_schema(
         operation_id="resolveSyncConflict",

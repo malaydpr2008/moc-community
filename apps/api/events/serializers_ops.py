@@ -12,7 +12,6 @@ from events.models import (
     ScheduleBreak,
     ScheduleTrack,
 )
-from events.services.schedule import SCHEDULE_ACTIONS
 
 
 class RegistrationStateRequestSerializer(serializers.Serializer):
@@ -271,17 +270,6 @@ class ScheduleBreakWriteSerializer(serializers.Serializer):
     actual_started_at = serializers.DateTimeField(allow_null=True, required=False)
     actual_resumed_at = serializers.DateTimeField(allow_null=True, required=False)
     display_order = serializers.IntegerField(min_value=0, required=False)
-
-
-class ScheduleActionRequestSerializer(serializers.Serializer):
-    action = serializers.ChoiceField(choices=[(a, a) for a in SCHEDULE_ACTIONS])
-    day_number = serializers.IntegerField(min_value=1, default=1, required=False)
-    track_id = serializers.UUIDField(allow_null=True, required=False)
-    break_id = serializers.UUIDField(allow_null=True, required=False)
-    delta_minutes = serializers.IntegerField(
-        min_value=-360, max_value=360, default=0, required=False
-    )
-    at = serializers.DateTimeField(allow_null=True, required=False)
 
 
 # --- Mark Live Operational Switch ------------------------------------------------------------

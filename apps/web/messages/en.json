@@ -980,10 +980,6 @@
         "name": "Participant manager",
         "what": "Adds and imports participants, edits member details and sees phones and addresses. Cannot give roles."
       },
-      "EDITOR": {
-        "name": "Editor",
-        "what": "Posts notices and news, and keeps the event's info desk. Limited to one event: only sends news, which an organizer looks at first. Sees no private details."
-      },
       "ORGANIZER": {
         "name": "Organizer",
         "what": "Runs events: games, groups, draws, matches, results and notices. Can be limited to one event."
@@ -2801,13 +2797,6 @@
     "moveUp": "Move up",
     "moveDown": "Move down",
     "markDone": "Mark Done",
-    "startEvent": "Start Event",
-    "startTrack": "Start Track",
-    "startBreak": "Start Lunch",
-    "resumeBreak": "Resume After Lunch",
-    "shiftMinus5": "-5 min",
-    "shiftPlus5": "+5 min",
-    "shiftPlus10": "+10 min",
     "offsetLabel": "Shift: {minutes} min",
     "breaksTitle": "Breaks",
     "addBreakBtn": "+ Add Break",
@@ -2817,8 +2806,6 @@
     "saveBreak": "Save break",
     "deleteBreak": "Delete break",
     "confirmDeleteBreak": "Delete break \"{title}\"?",
-    "lunchBannerTitle": "{title} in progress",
-    "lunchBannerPlanned": "Planned duration: {minutes} min",
     "trackState": {
       "NOT_STARTED": "Not started",
       "RUNNING": "Running",
@@ -4739,45 +4726,20 @@
   },
   "volunteers": {
     "title": "Volunteers",
-    "back": "Back to the event",
-    "waiting": "{count, plural, =0 {Requests} one {# person is waiting} other {# people are waiting}}",
     "waitingShort": "{count} waiting",
-    "approveAll": "Approve all ({count})",
-    "approve": "Approve",
-    "no": "No",
-    "undo": "Undo",
-    "approvedOne": "{name} is in the team.",
-    "approvedMany": "{count} people are in the team.",
-    "declinedOne": "{name}: not needed.",
-    "nobodyWaits": "Nobody is waiting.",
-    "nobodyYet": "Nobody has offered to help yet. Share the link below.",
-    "hint": "“Approve all” leaves out people under 18. An approved person can change nothing until you switch something on.",
     "free": "Can come: {times}",
     "anyTime": "Can come any time",
     "plays": "Plays: {games}",
-    "under18": "Under 18. Please decide yourself.",
     "ageUnknown": "Birth date not known",
-    "alreadyIn": "Already in the team for: {tasks}",
     "alerts": "Get an alert when someone offers to help.",
-    "team": "In the team ({count})",
-    "teamHint": "Tell them where and when to come. Phone numbers are in Workspace, under “Participants and members”.",
-    "remove": "Take out of the team",
-    "confirmRemove": "Take {name} out of the team?",
-    "declined": "Not needed ({count})",
-    "approveAfterAll": "Approve after all",
     "shareTitle": "Ask for more people",
     "shareHint": "Send this link to your groups. One tap on a task is enough.",
     "tasksTitle": "What people can choose",
     "tasksHint": "Switch off what you need nobody for. With all switched off, the Volunteer button goes away.",
-    "tryAgain": "Try again",
     "problem": {
       "offline": "No internet right now. Nothing was changed.",
       "denied": "Only organizers and event admins can see this list.",
-      "failed": "That did not work. Please try again.",
-      "not_yourself": "You cannot do this for yourself. Ask another event admin or the organizer.",
-      "event_needs_date": "The event needs a date first.",
-      "time_over": "This half day is already over.",
-      "only_owner": "Only the site owner can change this."
+      "failed": "That did not work. Please try again."
     },
     "group": {
       "title": "WhatsApp group of the team",
@@ -4800,17 +4762,6 @@
         "wrong": "This is not the link of a WhatsApp group. It starts with https://chat.whatsapp.com/"
       }
     },
-    "backControl": "Back to Control",
-    "onlyApprove": "Only approve",
-    "takeBack": "Take back",
-    "taskTaken": "The task of {name} has ended.",
-    "where": "Where?",
-    "when": "When?",
-    "wholeEvent": "Whole event",
-    "allDays": "All days",
-    "giveAs": "Make {role}",
-    "taskGiven": "{name}: {role}, {place}. An alert is on its way.",
-    "taskHint": "The task ends by itself after the event. You can take it back at any time.",
     "role": {
       "SCORER": "scorer",
       "JUDGE": "judge",
@@ -4818,28 +4769,19 @@
       "MATCH_STARTER": "match starter",
       "JOURNALIST": "journalist"
     },
-    "scorerNext": "For scoring: approve them on the schedule, with the filter “Needs approval”. That approves the person too.",
-    "approveChoose": "Approve and choose",
-    "approvedWith": "{name} is in the team: {list}.",
-    "controls": "What they may do",
-    "judge": "Make judge",
-    "close": "Close",
-    "may": "May do now",
-    "judgeAbout": "Gives marks to the performances.",
-    "ownerGave": "The site owner gave this.",
-    "staysOn": "Stays on for later events too, until you switch it off.",
-    "endsWithEvent": "Ends by itself after this event.",
     "control": {
       "JOURNALIST": "Write news",
       "TRUSTED_WRITER": "Post news at once",
       "MATCH_STARTER": "Start matches",
-      "STAGE": "Stage list"
+      "STAGE": "Stage list",
+      "JUDGE": "Judge"
     },
     "controlAbout": {
       "JOURNALIST": "An admin reads it before it is posted.",
       "TRUSTED_WRITER": "Their own news waits for nobody.",
       "MATCH_STARTER": "Taps when a match starts. Enters no results.",
-      "STAGE": "The order, and who is on stage now."
+      "STAGE": "The order, and who is on stage now.",
+      "JUDGE": "Gives marks to the performances. Tap the games."
     }
   },
   "channel": {
@@ -5024,7 +4966,6 @@
     "live": "Live",
     "min": "{n} min",
     "hours": "{n} h",
-    "minOver": "{n} min over",
     "tab": {
       "label": "What to show",
       "mine": "Mine · {count}",
@@ -5086,8 +5027,6 @@
     "mineFine": "Nothing for you. The others have something under “All”.",
     "startEarly": "Start early",
     "playerMissing": "Player missing",
-    "runningLate": "Running late",
-    "volunteers": "Volunteers",
     "news": "News",
     "schedule": "Schedule",
     "daysLeft": "{count, plural, one {# day until the event} other {# days until the event}}",
@@ -5162,29 +5101,7 @@
     "nothingToStart": "Nothing waits for a start.",
     "planned": "planned {time}",
     "noTime": "no fixed time",
-    "whatAfter": "And what comes after it?",
-    "keepTimes": "Keep the times",
-    "comeEarlier": "Come earlier too",
-    "finalsStay": "Finals keep their time. Only the organizer moves them.",
     "startTells": "Everyone who follows these players gets an alert: the match is on.",
-    "breakSince": "{title} since {time}",
-    "goOn": "Go on now",
-    "whichPlace": "Which place?",
-    "allPlaces": "All places",
-    "moveBy": "Move by how many minutes?",
-    "moveWay": "Later or earlier",
-    "later": "Later",
-    "earlier": "Earlier",
-    "willMoveLater": "{count, plural, =0 {Nothing planned here today can move.} one {# match or program starts {minutes} minutes later} other {# matches and programs start {minutes} minutes later}}",
-    "willMoveEarlier": "{count, plural, =0 {Nothing planned here today can move.} one {# match or program starts {minutes} minutes earlier} other {# matches and programs start {minutes} minutes earlier}}",
-    "liveStays": "What is live now does not change.",
-    "tellPlayers": "Alert the people whose time changes",
-    "moveFinals": "Move the finals too",
-    "move": "Move by {minutes} minutes",
-    "breakTitle": "Break",
-    "breakHint": "Everything waits. When you go on, all times move by the length of the break.",
-    "startBreak": "Start a break",
-    "rain": "Stop for rain",
     "said": {
       "START": "{what}: live now.",
       "LEVEL": "{what}: level.",
@@ -5196,10 +5113,6 @@
       "GROUPS": "The best of each group are in the next round.",
       "NOT_HERE": "{name} goes on. The match was not played.",
       "ASIDE": "Put aside. The next match is ready.",
-      "SHIFT": "Everything moves {minutes} minutes later.",
-      "SHIFT_EARLIER": "Everything moves {minutes} minutes earlier.",
-      "BREAK": "Break for about {minutes} minutes.",
-      "GO_ON": "It goes on.",
       "SETTLED": "The result is settled.",
       "READY": "{what}: starts at about {time}. Start it when play begins.",
       "MYSELF": "You score {what}.",
@@ -5224,7 +5137,7 @@
     },
     "problem": {
       "offline": "No internet right now.",
-      "denied": "You have no task in this event right now. If that is wrong, ask the organizer.",
+      "denied": "You have no task in this event right now. Most tasks begin a few days before the event. If something is wrong, ask the organizer.",
       "failed": "That did not work. Please try again."
     },
     "offlineCopy": "No internet. This is how it was at {time}. Nothing can be saved until it is back.",
@@ -5262,21 +5175,13 @@
     },
     "practice": "Practice",
     "openControlCount": "{count, plural, one {Open Control. # thing needs you} other {Open Control. # things need you}}",
-    "limits": "Match length",
-    "longAfter": "A match takes too long after",
     "longer": {
       "25": "A quarter more than usual",
       "33": "One third more than usual",
       "50": "Half more than usual",
       "100": "Twice as long as usual"
     },
-    "longExample": "Usual {usual} min: too long after {n} min",
-    "limitsHint": "Control then says it quietly on the match. Nobody gets an alert. It counts for the whole event.",
-    "saveLimits": "Save",
-    "limitsSaved": "Saved. It counts from now on.",
     "alsoPlaying": "{name} is playing now: {place}",
-    "endStays": "The last match still ends at about {time}.",
-    "endMoves": "The last match then ends at about {then}, not {now}.",
     "countLive": "Count points live",
     "scorer": {
       "who": "Who scores this match?",
@@ -5425,7 +5330,45 @@
       "admins": "Change the event admins"
     },
     "onlyStarts": "Only the scorer or an admin enters the result.",
-    "missingAsk": "If only one side has come, tell an event admin. They decide who wins."
+    "missingAsk": "If only one side has come, tell an event admin. They decide who wins.",
+    "giveRole": "Give a role",
+    "allRoles": "All people and roles",
+    "message": {
+      "title": "Message to everybody",
+      "what": "What do you want to say?",
+      "kind": {
+        "dinner": "Dinner",
+        "rain": "Rain",
+        "goOn": "We go on",
+        "own": "Own words"
+      },
+      "text": {
+        "dinner": {
+          "en": "Dinner is ready. Please come and eat.",
+          "hi": "भोजन तैयार है। कृपया आइए।"
+        },
+        "rain": {
+          "en": "It is raining. Please wait under a roof. We will tell you when the games go on.",
+          "hi": "बारिश हो रही है। कृपया छत के नीचे रुकें। खेल फिर शुरू होने पर हम बताएँगे।"
+        },
+        "goOn": {
+          "en": "The games go on now.",
+          "hi": "खेल अब फिर शुरू हो रहे हैं।"
+        }
+      },
+      "words": "The message",
+      "who": "It stands on the page of the event, and every phone with alerts for this event rings. No match and no time changes.",
+      "send": "Send to everybody",
+      "sent": "The message is out.",
+      "last": "Sent before",
+      "take": "Remove",
+      "sureTake": "Remove this message from the page? Phones that rang already keep it.",
+      "problem": {
+        "offline": "No internet right now. The message was not sent.",
+        "failed": "That did not work. Please try again.",
+        "empty": "Please write something first."
+      }
+    }
   },
   "eventAdmins": {
     "title": "Event admins",
@@ -5433,7 +5376,6 @@
     "tryAgain": "Try again",
     "undo": "Undo",
     "openControl": "Open Control",
-    "nobody": "Nobody yet. Choose people you trust. They run the event while you keep the site.",
     "phase": {
       "noDate": "The event needs a date first. Then you can choose event admins.",
       "wait": "Preparation opens on {prepare}. Games and results open on {live}.",
@@ -5447,42 +5389,10 @@
     "confirmStop": "Stop all event admins now? Volunteers with a task go on.",
     "stoppedNow": "All event admins are stopped.",
     "goesOnNow": "They can go on.",
-    "change": "Change",
-    "remove": "Take the role away",
-    "confirmRemove": "Take the role away from {name}?",
-    "removed": "{name} is no longer event admin.",
-    "areaSaved": "Saved for {name}.",
-    "chosen": "{name} is event admin now.",
-    "firstFor": "First for: {area}",
-    "firstForTitle": "First for",
     "area": {
       "PEOPLE": "People and volunteers",
       "GAMES": "Games and schedule",
       "STAGE": "Stage and news"
-    },
-    "allSame": "All of them may do the same. “First for” only says who gets the alert first.",
-    "choose": "Choose an event admin",
-    "chooseTitle": "Choose an event admin",
-    "onlyThisEvent": "For this event only",
-    "who": "Who?",
-    "search": "Name or village",
-    "noOne": "Nobody found.",
-    "signInFirst": "Only people who have signed in once can be chosen. Somebody is missing? Ask them to sign in on this website first.",
-    "make": "Make {name} event admin",
-    "theyMay": "They may",
-    "may": {
-      "volunteers": "approve volunteers and give them a task",
-      "start": "start games early, move times",
-      "results": "enter and correct results",
-      "news": "approve news and post notices",
-      "call": "call a player and add a late one on the event days"
-    },
-    "onlyYouMay": "Only you",
-    "not": {
-      "event": "create, rename, hide or delete an event",
-      "games": "add or delete games, make draws, move finals",
-      "private": "see birth dates, addresses and emails",
-      "admins": "choose event admins"
     },
     "endsBySelf": "Their rights end by themselves: {time}.",
     "whatTheyDid": "What they did",
@@ -5526,11 +5436,7 @@
     },
     "problem": {
       "offline": "No internet right now. This page needs it.",
-      "denied": "Only the owner of the site sees this page.",
-      "failed": "That did not work. Please try again.",
-      "event_needs_date": "The event needs a date first.",
-      "event_over": "The event is over.",
-      "must_sign_in_first": "This person has to sign in on the website once."
+      "failed": "That did not work. Please try again."
     },
     "callAdmin": "Call {name}",
     "controlOn": "{what} on",
@@ -5667,8 +5573,8 @@
     "access": {
       "search": "Name or village",
       "waiting": "{count, plural, one {# person waits for your answer} other {# people wait for your answer}}",
-      "have": "People with rights",
-      "noRights": "No rights",
+      "have": "People with a role",
+      "noRights": "No role",
       "nobody": "Nobody found. A person has to sign in on the website once.",
       "back": "All people",
       "you": "This is you",
@@ -5679,22 +5585,21 @@
       "approved": "{name} is approved.",
       "declined": "Answered no: {name}.",
       "group": {
-        "small": "Jobs on the website",
+        "small": "Jobs for volunteers",
         "event": "This event",
         "site": "The whole website"
       },
       "about": {
         "EVENT_ADMIN": "Runs the event on its days: volunteers, start, results and news.",
-        "ORGANIZER": "Changes everything in this event, also games, draws and lists.",
         "MEMBER_MANAGER": "Adds people and sees phone numbers and addresses.",
         "ADMIN": "Everything, also these rights and the settings."
       },
       "sure": {
-        "ORGANIZER": "{name} can then change everything in this event. Give this right?",
         "MEMBER_MANAGER": "{name} can then see phone numbers and addresses. Give this right?",
         "ADMIN": "{name} can then do everything you can, also take rights away. Give this right?"
       },
       "allEvents": "In every event",
+      "begins": "Begins {time}",
       "firstFor": "Gets the alerts first for:",
       "also": "Also has: {what}",
       "more": "More roles and limits",
@@ -5705,8 +5610,17 @@
         "last_admin": "The last admin cannot be removed.",
         "must_sign_in_first": "This person has to sign in on the website once.",
         "event_needs_date": "The event needs a date first.",
-        "event_over": "The event is over."
-      }
+        "event_over": "The event is over.",
+        "denied": "Only organizers and event admins see this.",
+        "only_owner": "Only the site admin can change this.",
+        "bad_task": "This game is not there any more. Please open the page again."
+      },
+      "inTeam": "In the team",
+      "leave": "Take out of the team",
+      "sureLeave": "Take {name} out of the team? All jobs of this person end now.",
+      "left": "{name} is not in the team any more.",
+      "approveAll": "Approve all ({count})",
+      "approvedMany": "{count} people are in the team."
     },
     "soon": {
       "title": "Starting soon",
@@ -6338,9 +6252,8 @@
       "empty": "The days are not planned yet.",
       "emptyPlan": "The days are not planned yet. Tap “Plan the days”: it gives every match a place and a time.",
       "break": "{name}, {count} minutes",
-      "move": "Move the times of a place",
-      "addBreak": "Add a break",
-      "allMatches": "Show all matches"
+      "allMatches": "Show all matches",
+      "message": "Message to everybody"
     },
     "more": {
       "line": {

@@ -7,7 +7,7 @@ import { orOffline } from "@/lib/connection";
 import { findPeopleFor } from "@/lib/events/control-api";
 
 /** People by name or village while somebody types. Only names and villages come back. */
-export function usePeople(slug: string, page: "control" | "event-admins", text: string) {
+export function usePeople(slug: string, text: string) {
   const [people, setPeople] = React.useState<FoundPerson[]>([]);
   const [searching, setSearching] = React.useState(false);
   const [offline, setOffline] = React.useState(false);
@@ -21,7 +21,7 @@ export function usePeople(slug: string, page: "control" | "event-admins", text: 
     let active = true;
     setSearching(true);
     const timer = setTimeout(() => {
-      void orOffline(findPeopleFor(slug, page, wanted)).then((res) => {
+      void orOffline(findPeopleFor(slug, wanted)).then((res) => {
         if (!active) return;
         setPeople(res.ok && res.data ? res.data : []);
         setOffline(res.status === 0);
@@ -32,6 +32,6 @@ export function usePeople(slug: string, page: "control" | "event-admins", text: 
       active = false;
       clearTimeout(timer);
     };
-  }, [slug, page, wanted]);
+  }, [slug, wanted]);
   return { people, searching, offline };
 }

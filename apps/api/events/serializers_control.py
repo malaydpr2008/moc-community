@@ -28,18 +28,6 @@ class ControlAlsoPlayingSerializer(serializers.Serializer):
     place_hi = serializers.CharField(allow_blank=True)
 
 
-class ControlMoreTodaySerializer(serializers.Serializer):
-    count = serializers.IntegerField()
-    finals = serializers.IntegerField()
-    ends_at = serializers.DateTimeField(allow_null=True)
-    finals_end_at = serializers.DateTimeField(allow_null=True)
-
-
-class ControlLimitsSerializer(serializers.Serializer):
-    late_minutes = serializers.IntegerField(min_value=1, max_value=60)
-    long_percent = serializers.IntegerField(min_value=10, max_value=200)
-
-
 class ControlCountSerializer(serializers.Serializer):
     count = serializers.IntegerField(help_text="What needs this person now.")
 
@@ -86,15 +74,11 @@ class ControlItemSerializer(serializers.Serializer):
         allow_null=True, help_text='"Starts soon" was tapped: the match looks for its scorer.'
     )
     soon_at = serializers.DateTimeField(allow_null=True, help_text="About when it was announced.")
-    usual_minutes = serializers.IntegerField()
-    late_after = serializers.IntegerField(help_text="Minutes after the planned time.")
-    long_after = serializers.IntegerField(help_text="Minutes after the start.")
     also_playing = ControlAlsoPlayingSerializer(
         many=True, help_text="Who of this match is live at another place right now."
     )
     needs_winner = serializers.BooleanField()
     sides_known = serializers.BooleanField()
-    is_final = serializers.BooleanField()
     live_points = serializers.BooleanField(help_text="Points or innings are being scored.")
     entries = ControlEntrySerializer(many=True, help_text="Only for a race: who takes part.")
     scorer = ControlScorerSerializer(allow_null=True, help_text="Only shown to the admins.")
@@ -126,7 +110,6 @@ class ControlPlaceSerializer(serializers.Serializer):
     items = ControlItemSerializer(many=True)
     left = serializers.IntegerField()
     done = serializers.IntegerField()
-    more_today = ControlMoreTodaySerializer(help_text="Today's matches beyond `items`.")
     winners_ready = serializers.BooleanField()
     category_id = serializers.UUIDField(allow_null=True)
 
@@ -172,6 +155,7 @@ class ControlDoneSerializer(serializers.Serializer):
 
 
 class ControlRightsSerializer(serializers.Serializer):
+    owner = serializers.BooleanField(help_text="A site admin: gives every role.")
     manages = serializers.BooleanField(help_text="An Organizer or Admin of this event.")
     phase = serializers.ChoiceField(
         choices=[("PREPARE", "Prepare"), ("LIVE", "Event days"), ("CORRECT", "Correct")],
@@ -180,16 +164,9 @@ class ControlRightsSerializer(serializers.Serializer):
     )
     area = serializers.ChoiceField(choices=RoleAssignment.Area.choices, allow_blank=True)
     start = serializers.BooleanField(help_text="May start and finish now.")
-    times = serializers.BooleanField()
     people = serializers.BooleanField(help_text="Volunteers and their tasks.")
     news = serializers.BooleanField()
     call = serializers.BooleanField(help_text="May call players and add late ones now.")
-
-
-class ControlBreakSerializer(serializers.Serializer):
-    title = serializers.CharField()
-    title_hi = serializers.CharField(allow_blank=True)
-    since = serializers.DateTimeField(allow_null=True)
 
 
 class ControlScoringSerializer(serializers.Serializer):
@@ -230,12 +207,10 @@ class ControlBoardSerializer(serializers.Serializer):
     )
     server_now = serializers.DateTimeField()
     rights = ControlRightsSerializer()
-    limits = ControlLimitsSerializer()
     scoring = ControlScoringSerializer(help_text="For the admins; else zero.")
     games = ControlGameSerializer(many=True, help_text="How the matches shown here are scored.")
     places = ControlPlaceSerializer(many=True)
     needs = ControlNeedSerializer(many=True)
-    pause = ControlBreakSerializer(allow_null=True)
     live = serializers.IntegerField()
     done = serializers.IntegerField()
     missing = serializers.IntegerField(help_text="Finished without a result; for the admins.")

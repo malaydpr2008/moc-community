@@ -1250,7 +1250,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Who waits for an answer and who has which rights, or a search (site admin only) */
+        /**
+         * Who waits for an answer and who has which rights, or a search
+         * @description Site admins give everything, Organizers and event admins what volunteers need (spec 060).
+         */
         get: operations["listAccess"];
         put?: never;
         post?: never;
@@ -1269,7 +1272,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Give or take one right of a person (site admin only) */
+        /**
+         * Give or take one right of a person
+         * @description Site admins give everything, Organizers and event admins what volunteers need (spec 060).
+         */
         post: operations["switchRight"];
         delete?: never;
         options?: never;
@@ -1378,23 +1384,6 @@ export interface paths {
          * @description Organizers always, event admins on the event days.
          */
         post: operations["addLatePlayer"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/festivals/{slug}/control/limits/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** When something is late, and when a match takes too long (Organizer) */
-        put: operations["setControlLimits"];
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1731,7 +1720,7 @@ export interface paths {
         };
         /** The event's info desk: how to reach, places, timings, facilities, Q&A, contacts */
         get: operations["getFestivalInfo"];
-        /** Save the event's info desk (the event's Organizers and the site's Editors) */
+        /** Save the event's info desk (the event's Organizers) */
         put: operations["updateFestivalInfo"];
         post?: never;
         delete?: never;
@@ -1990,7 +1979,7 @@ export interface paths {
         /** The event's notices, and whether the signed-in person may post */
         get: operations["listFestivalNotices"];
         put?: never;
-        /** Post a notice (the event's Organizers and Editors) */
+        /** Post a notice (Organizers and event admins) */
         post: operations["createFestivalNotice"];
         delete?: never;
         options?: never;
@@ -2340,26 +2329,6 @@ export interface paths {
         get: operations["getFestivalSchedule"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/festivals/{slug}/schedule/action/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Run a live dynamic schedule action (start, pause/resume lunch, shift track)
-         * @description Dynamic live triggers: start_event, start_track, start_break, resume_break, shift_track.
-         */
-        post: operations["runFestivalScheduleAction"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4247,6 +4216,9 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         AccessList: {
+            may_give: components["schemas"]["PersonRightEnum"][];
+            /** @description Those that judges give marks in. */
+            games: components["schemas"]["GameChoice"][];
             waiting: components["schemas"]["PersonAccess"][];
             people: components["schemas"]["PersonAccess"][];
         };
@@ -4864,25 +4836,17 @@ export interface components {
             /** Format: date-time */
             server_now: string;
             rights: components["schemas"]["ControlRights"];
-            limits: components["schemas"]["ControlLimits"];
             /** @description For the admins; else zero. */
             scoring: components["schemas"]["ControlScoring"];
             /** @description How the matches shown here are scored. */
             games: components["schemas"]["ControlGame"][];
             places: components["schemas"]["ControlPlace"][];
             needs: components["schemas"]["ControlNeed"][];
-            pause: components["schemas"]["ControlBreak"] | null;
             live: number;
             done: number;
             /** @description Finished without a result; for the admins. */
             missing: number;
             actions: components["schemas"]["ControlDone"][];
-        };
-        ControlBreak: {
-            title: string;
-            title_hi: string;
-            /** Format: date-time */
-            since: string | null;
         };
         ControlCount: {
             /** @description What needs this person now. */
@@ -4957,16 +4921,10 @@ export interface components {
              * @description About when it was announced.
              */
             soon_at: string | null;
-            usual_minutes: number;
-            /** @description Minutes after the planned time. */
-            late_after: number;
-            /** @description Minutes after the start. */
-            long_after: number;
             /** @description Who of this match is live at another place right now. */
             also_playing: components["schemas"]["ControlAlsoPlaying"][];
             needs_winner: boolean;
             sides_known: boolean;
-            is_final: boolean;
             /** @description Points or innings are being scored. */
             live_points: boolean;
             /** @description Only for a race: who takes part. */
@@ -5013,10 +4971,6 @@ export interface components {
             /** @description Who counted, for a finished match. */
             scorers: components["schemas"]["ControlScorer"][];
         };
-        ControlLimits: {
-            late_minutes: number;
-            long_percent: number;
-        };
         ControlMatch: {
             kind: components["schemas"]["KindA5bEnum"];
             /** Format: uuid */
@@ -5055,16 +5009,10 @@ export interface components {
              * @description About when it was announced.
              */
             soon_at: string | null;
-            usual_minutes: number;
-            /** @description Minutes after the planned time. */
-            late_after: number;
-            /** @description Minutes after the start. */
-            long_after: number;
             /** @description Who of this match is live at another place right now. */
             also_playing: components["schemas"]["ControlAlsoPlaying"][];
             needs_winner: boolean;
             sides_known: boolean;
-            is_final: boolean;
             /** @description Points or innings are being scored. */
             live_points: boolean;
             /** @description Only for a race: who takes part. */
@@ -5107,14 +5055,6 @@ export interface components {
             games: components["schemas"]["ControlGame"][];
             matches: components["schemas"]["ControlMatch"][];
         };
-        ControlMoreToday: {
-            count: number;
-            finals: number;
-            /** Format: date-time */
-            ends_at: string | null;
-            /** Format: date-time */
-            finals_end_at: string | null;
-        };
         ControlNeed: {
             key: string;
             kind: components["schemas"]["ControlNeedKindEnum"];
@@ -5154,8 +5094,6 @@ export interface components {
             items: components["schemas"]["ControlItem"][];
             left: number;
             done: number;
-            /** @description Today's matches beyond `items`. */
-            more_today: components["schemas"]["ControlMoreToday"];
             winners_ready: boolean;
             /** Format: uuid */
             category_id: string | null;
@@ -5192,6 +5130,8 @@ export interface components {
             at: string;
         };
         ControlRights: {
+            /** @description A site admin: gives every role. */
+            owner: boolean;
             /** @description An Organizer or Admin of this event. */
             manages: boolean;
             /**
@@ -5205,7 +5145,6 @@ export interface components {
             area: components["schemas"]["EventAdminAreaEnum"] | components["schemas"]["BlankEnum"];
             /** @description May start and finish now. */
             start: boolean;
-            times: boolean;
             /** @description Volunteers and their tasks. */
             people: boolean;
             news: boolean;
@@ -5868,6 +5807,11 @@ export interface components {
             notices: components["schemas"]["EventNotice"][];
         };
         EventNoticeWrite: {
+            /**
+             * Format: uuid
+             * @description Made on the phone, so that a repeated request posts it once.
+             */
+            id?: string;
             circular_number?: string;
             title?: string;
             title_hi?: string;
@@ -8641,6 +8585,11 @@ export interface components {
             body?: string;
         };
         PatchedEventNoticeWrite: {
+            /**
+             * Format: uuid
+             * @description Made on the phone, so that a repeated request posts it once.
+             */
+            id?: string;
             circular_number?: string;
             title?: string;
             title_hi?: string;
@@ -8964,6 +8913,8 @@ export interface components {
             rights: components["schemas"]["PersonRight"][];
             others: components["schemas"]["RoleEnum"][];
             wants: components["schemas"]["VolunteerTaskEnum"][];
+            /** @description An approved volunteer of this event. */
+            in_team: boolean;
             /** Format: uuid */
             request_id: string | null;
         };
@@ -8978,19 +8929,26 @@ export interface components {
             /** @description Also for later events. */
             lasting: boolean;
             area: string;
+            /** @description Judges: only these games; empty is all of them. */
+            games: string[];
+            /**
+             * Format: date-time
+             * @description Set while the right has not begun yet.
+             */
+            begins_at: string | null;
         };
         /**
          * @description * `JOURNALIST` - Journalist
          *     * `TRUSTED_WRITER` - Trusted journalist
          *     * `MATCH_STARTER` - Match starter
          *     * `STAGE` - Stage list
+         *     * `JUDGE` - Judge
          *     * `EVENT_ADMIN` - Event admin
-         *     * `ORGANIZER` - Organizer of this event
          *     * `MEMBER_MANAGER` - Member manager
          *     * `ADMIN` - Site admin
          * @enum {string}
          */
-        PersonRightEnum: "JOURNALIST" | "TRUSTED_WRITER" | "MATCH_STARTER" | "STAGE" | "EVENT_ADMIN" | "ORGANIZER" | "MEMBER_MANAGER" | "ADMIN";
+        PersonRightEnum: "JOURNALIST" | "TRUSTED_WRITER" | "MATCH_STARTER" | "STAGE" | "JUDGE" | "EVENT_ADMIN" | "MEMBER_MANAGER" | "ADMIN";
         /**
          * @description * `PREPARE` - Prepare
          *     * `LIVE` - Event days
@@ -9665,7 +9623,6 @@ export interface components {
          * @description * `ADMIN` - Admin
          *     * `ORGANIZER` - Organizer
          *     * `JUDGE` - Judge
-         *     * `EDITOR` - Editor
          *     * `MEMBER_MANAGER` - Member manager
          *     * `TEAM_MANAGER` - Team manager
          *     * `EVENT_ADMIN` - Event admin
@@ -9677,33 +9634,11 @@ export interface components {
          *     * `MEMBER` - Member
          * @enum {string}
          */
-        RoleEnum: "ADMIN" | "ORGANIZER" | "JUDGE" | "EDITOR" | "MEMBER_MANAGER" | "TEAM_MANAGER" | "EVENT_ADMIN" | "MATCH_STARTER" | "MATCH_SCORER" | "JOURNALIST" | "STAGE" | "TRUSTED_WRITER" | "MEMBER";
+        RoleEnum: "ADMIN" | "ORGANIZER" | "JUDGE" | "MEMBER_MANAGER" | "TEAM_MANAGER" | "EVENT_ADMIN" | "MATCH_STARTER" | "MATCH_SCORER" | "JOURNALIST" | "STAGE" | "TRUSTED_WRITER" | "MEMBER";
         RoundName: {
             en: string;
             hi: string;
         };
-        ScheduleActionRequest: {
-            action: components["schemas"]["ScheduleActionRequestActionEnum"];
-            /** @default 1 */
-            day_number: number;
-            /** Format: uuid */
-            track_id?: string | null;
-            /** Format: uuid */
-            break_id?: string | null;
-            /** @default 0 */
-            delta_minutes: number;
-            /** Format: date-time */
-            at?: string | null;
-        };
-        /**
-         * @description * `start_event` - start_event
-         *     * `start_track` - start_track
-         *     * `start_break` - start_break
-         *     * `resume_break` - resume_break
-         *     * `shift_track` - shift_track
-         * @enum {string}
-         */
-        ScheduleActionRequestActionEnum: "start_event" | "start_track" | "start_break" | "resume_break" | "shift_track";
         ScheduleBlock: {
             /** Format: uuid */
             id: string;
@@ -10109,6 +10044,7 @@ export interface components {
             on: boolean;
             /** @default  */
             area: components["schemas"]["EventAdminAreaEnum"] | components["schemas"]["BlankEnum"];
+            games?: string[];
         };
         SyncConflict: {
             /** Format: uuid */
@@ -13295,33 +13231,6 @@ export interface operations {
             };
         };
     };
-    setControlLimits: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ControlLimits"];
-                "application/x-www-form-urlencoded": components["schemas"]["ControlLimits"];
-                "multipart/form-data": components["schemas"]["ControlLimits"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ControlLimits"];
-                };
-            };
-        };
-    };
     listControlMatches: {
         parameters: {
             query?: never;
@@ -14830,33 +14739,6 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FestivalScheduleResponse"];
-                };
-            };
-        };
-    };
-    runFestivalScheduleAction: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                slug: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ScheduleActionRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["ScheduleActionRequest"];
-                "multipart/form-data": components["schemas"]["ScheduleActionRequest"];
-            };
-        };
         responses: {
             200: {
                 headers: {

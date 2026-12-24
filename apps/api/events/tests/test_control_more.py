@@ -66,29 +66,13 @@ def _kinds(client: Any) -> set[str]:
     return {n["kind"] for n in _board(client)["needs"]}
 
 
-def test_the_organizer_sets_when_something_is_late_or_too_long(event, games, boss) -> None:  # noqa: ANN001
+def test_a_long_match_asks_nobody(games, boss) -> None:  # noqa: ANN001
     now = timezone.now()
     m.Match.objects.filter(pk=games["one"].pk).update(scheduled_at=now - timedelta(minutes=8))
     m.Match.objects.filter(pk=games["two"].pk).update(
-        status="IN_PROGRESS", started_at=now - timedelta(minutes=42)
+        status="IN_PROGRESS", started_at=now - timedelta(hours=3)
     )
-    assert _kinds(boss) == set()  # Shown quietly on the match; it asks nobody (spec 057).
-    first = _item(_board(boss), games["one"])
-    assert (first["late_after"], first["long_after"]) == (5, 40)
-    url = f"{BASE}control/limits/"
-    res = boss.put(url, {"late_minutes": 10, "long_percent": 50}, format="json")
-    assert res.status_code == 200, res.content
-    board = _board(boss)
-    assert (board["limits"], board["needs"]) == ({"late_minutes": 10, "long_percent": 50}, [])
-    assert _item(board, games["one"])["long_after"] == 45
-    entry = HistoryEntry.objects.get(action="control.limits")
-    assert entry.changes == {"late_minutes": [5, 10], "long_percent": [33, 50]}
-    for wrong in ({"late_minutes": 0, "long_percent": 50}, {"late_minutes": 5}):
-        assert boss.put(url, wrong, format="json").status_code == 400
-    helper, _ = make_admin(event)
-    for client in (helper, APIClient()):
-        answer = client.put(url, {"late_minutes": 5, "long_percent": 33}, format="json")
-        assert answer.status_code in (401, 403)
+    assert _kinds(boss) == set()
 
 
 def test_a_player_who_is_live_elsewhere_is_named(event, games, boss) -> None:  # noqa: ANN001
@@ -118,7 +102,7 @@ def test_a_player_who_is_live_elsewhere_is_named(event, games, boss) -> None:  #
     assert _item(board, games["one"])["also_playing"][0]["place_hi"] == "रस्सी"
 
 
-def test_a_long_list_still_gives_the_end_of_the_day(event, boss) -> None:  # noqa: ANN001
+def test_a_phone_gets_the_next_few_of_a_long_list(event, boss) -> None:  # noqa: ANN001
     group = m.EventCategory.objects.create(module=make_game(event), name="Open")
     a, b = make_entries(group, 2)
     noon = local(event.start_date, 12).astimezone(UTC)
@@ -135,10 +119,7 @@ def test_a_long_list_still_gives_the_end_of_the_day(event, boss) -> None:  # noq
         category=group, court_or_table="1", stage="GROUP", scheduled_at=noon + timedelta(days=2)
     )
     [place] = _board(boss)["places"]
-    more = place["more_today"]
-    assert (len(place["items"]), more["count"], more["finals"]) == (ITEMS, 3, 0)
-    last = noon + timedelta(minutes=10 * (ITEMS + 2) + 30)
-    assert more["ends_at"] == last.isoformat().replace("+00:00", "Z")
+    assert (len(place["items"]), place["left"]) == (ITEMS, ITEMS + 4)
 
 
 def test_the_number_is_the_one_of_the_first_tab_and_only_for_staff(event, games, boss) -> None:  # noqa: ANN001

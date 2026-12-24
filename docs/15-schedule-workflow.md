@@ -59,7 +59,7 @@ If it starts later than announced, tap "Starts soon" again with the new time. Th
 | One side did not come | "Not here", as today |
 | Nobody came | Put it aside, as today, and bring it back later |
 | Another match goes first | Start that one. The order is only a help |
-| The whole day runs late | "Running late" moves the times, by hand |
+| The whole day runs late | Nothing has to be moved: each match begins when somebody taps "Start". Tell people with "Message to everybody" |
 | Finished by mistake | The same button, now "Open again". The site warns, and after "Yes" the match goes on |
 | Wrong score, right winner | Correct the score. It stands in the list with your name |
 | Wrong winner | "Open again", then "Finish" with the right winner |

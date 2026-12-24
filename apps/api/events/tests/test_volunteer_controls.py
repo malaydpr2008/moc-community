@@ -12,7 +12,6 @@ from django.apps import apps
 from django.utils import timezone
 
 from accounts.models import RoleAssignment, VolunteerWork
-from accounts.services.roles import assign_role
 from accounts.tests.test_member_register import _person
 from core.models import HistoryEntry
 from events import models as m
@@ -177,13 +176,15 @@ def test_a_task_from_before_becomes_the_new_role(event) -> None:  # noqa: ANN001
     _, ravi = volunteer(event, "Ravi")
     task = RoleAssignment.everything.create(
         member=ravi,
-        role=Role.EDITOR,
+        role="EDITOR",
         scope_festival_id=event.pk,
         half_day="1M",
         ends_at=timezone.now() + timedelta(hours=1),
     )
     _, mohan = volunteer(event, "Mohan")
-    named = assign_role(mohan, Role.EDITOR, scope_festival_id=event.pk)
+    named = RoleAssignment.everything.create(
+        member=mohan, role="EDITOR", scope_festival_id=event.pk
+    )
     import_module("accounts.migrations.0015_permanent_controls").journalists(apps, None)
     task.refresh_from_db()
     named.refresh_from_db()
@@ -219,7 +220,6 @@ def test_each_control_opens_only_its_own_work(event, owner) -> None:  # noqa: AN
         if not starts:
             assert code_of(act(phone, "START", games["one"])) == "forbidden"
             assert code_of(act(phone, "RESULT", games["one"], winner="A")) == "forbidden"
-        assert code_of(act(phone, "SHIFT", minutes=10)) == "forbidden"
         assert code_of(act(phone, "PUBLISH", singer.category)) == "forbidden"
         for url in ("volunteers/", "scoring/"):
             res = phone.get(f"/api/v1/festivals/fair/{url}")

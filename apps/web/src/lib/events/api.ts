@@ -753,7 +753,7 @@ export interface NoticePayload {
   module_id: string | null;
 }
 
-export async function createNotice(slug: string, payload: NoticePayload) {
+export async function createNotice(slug: string, payload: NoticePayload & { id?: string }) {
   return apiFetch<EventNotice>(`/api/v1/festivals/${encodeURIComponent(slug)}/notices/`, {
     method: "POST",
     body: JSON.stringify(payload),

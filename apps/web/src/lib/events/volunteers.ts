@@ -6,39 +6,11 @@ export type Task = (typeof TASKS)[number];
 /** Permanent controls (spec 055), in the order they are shown. */
 export const CONTROLS = ["JOURNALIST", "TRUSTED_WRITER", "MATCH_STARTER", "STAGE"] as const;
 export type ControlName = (typeof CONTROLS)[number];
-/** For people who did well: only a site admin gives and takes them. */
-const ONLY_OWNER: readonly ControlName[] = ["TRUSTED_WRITER"];
 
 /** What somebody needs for the tasks they asked for. Scoring and website help need no switch. */
 export function controlsFor(tasks: readonly string[]): ControlName[] {
   const of: Record<string, ControlName> = { MEDIA: "JOURNALIST", PLACE: "MATCH_STARTER", STAGE: "STAGE" };
   return CONTROLS.filter((c) => tasks.some((x) => of[x] === c));
-}
-
-/** One switch moved: to post news at once somebody must be a journalist first. */
-export function withControl(on: readonly ControlName[], control: ControlName, value: boolean): ControlName[] {
-  const next = new Set(on);
-  if (value) next.add(control);
-  else next.delete(control);
-  if (value && control === "TRUSTED_WRITER") next.add("JOURNALIST");
-  if (!value && control === "JOURNALIST") next.delete("TRUSTED_WRITER");
-  return CONTROLS.filter((c) => next.has(c));
-}
-
-export type SwitchState = "open" | "locked" | "hidden";
-
-/** Which switches this admin sees, and which of them they can move. */
-export function switchState(
-  control: ControlName,
-  person: { controls: readonly { control: string; lasting: boolean }[] },
-  isOwner: boolean,
-): SwitchState {
-  const has = person.controls.find((c) => c.control === control);
-  if (isOwner) return "open";
-  if (ONLY_OWNER.includes(control)) return has ? "locked" : "hidden";
-  // Without news there is no news at once either, and that is not theirs to take.
-  const above = control === "JOURNALIST" && person.controls.some((c) => c.control === "TRUSTED_WRITER");
-  return has?.lasting || above ? "locked" : "open";
 }
 
 export interface HalfDay {

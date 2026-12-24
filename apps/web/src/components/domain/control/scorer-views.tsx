@@ -247,8 +247,8 @@ export function ScorerView({
             {!code && data.people.length === 0 && (
               <div className={cn(SOFT, "space-y-3")}>
                 <p>{t(holder ? "noOther" : "noPeople")}</p>
-                <Link href={`/work/events/${slug}/volunteers`} className={cn(BUTTON, LINE, "w-full")}>
-                  {tc("volunteers")}
+                <Link href={`/work/events/${slug}/roles`} className={cn(BUTTON, LINE, "w-full")}>
+                  {tc("giveRole")}
                 </Link>
               </div>
             )}

@@ -10,7 +10,6 @@ import {
   Coffee,
   ExternalLink,
   Monitor,
-  Play,
   Plus,
   Radio,
   Trash2,
@@ -29,7 +28,6 @@ import {
   deleteScheduleBreak,
   deleteScheduleTrack,
   fetchFestivalSchedule,
-  runScheduleAction,
   setModuleLiveStatus,
   updateScheduleBlock,
   type ActivityLiveStatus,
@@ -469,15 +467,6 @@ export function ScheduleLiveTab({
     [schedule, selectedDay],
   );
 
-  const activeBreak = useMemo(
-    () => dayBreaks.find((br) => br.state === "ACTIVE") ?? null,
-    [dayBreaks],
-  );
-  const firstPlannedBreak = useMemo(
-    () => dayBreaks.find((br) => br.state === "PLANNED") ?? null,
-    [dayBreaks],
-  );
-
   const handleSetModuleLive = async (mod: ModuleWithLive, nextStatus: ActivityLiveStatus) => {
     setBusy(true);
     setError(null);
@@ -511,33 +500,6 @@ export function ScheduleLiveTab({
     setSchedule((prev) => mergeScheduleForDays(prev, nextData, scopedDays));
     void persistSchedule(nextData, scopedDays);
     setNotice(t("bootstrappedNotice"));
-  };
-
-  const handleAction = async (
-    action: "start_event" | "start_track" | "start_break" | "resume_break" | "shift_track",
-    opts?: { track_id?: string; break_id?: string; delta_minutes?: number },
-  ) => {
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-
-    const res = await runScheduleAction(slug, {
-      action,
-      day_number: selectedDay,
-      ...(opts?.track_id ? { track_id: opts.track_id } : {}),
-      ...(opts?.break_id ? { break_id: opts.break_id } : {}),
-      ...(opts?.delta_minutes !== undefined ? { delta_minutes: opts.delta_minutes } : {}),
-    });
-    setBusy(false);
-    if (!res.ok || !res.data) {
-      setError(t("actionFailed"));
-      return;
-    }
-    const scopedDays = [selectedDay];
-    const nextData = res.data;
-    setSchedule((prev) => mergeScheduleForDays(prev, nextData, scopedDays));
-    void persistSchedule(nextData, scopedDays);
-    setNotice(t("actionDone"));
   };
 
   const handleCreateTrack = async () => {
@@ -868,33 +830,7 @@ export function ScheduleLiveTab({
         )}
       </section>
 
-      {/* Active Break banner */}
-      {activeBreak && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-amber-400 bg-amber-50 p-4 text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
-          <div className="flex items-start gap-3">
-            <Coffee className="mt-0.5 h-6 w-6 shrink-0" aria-hidden="true" />
-            <div>
-              <p className="font-heading text-lg font-bold">
-                {t("lunchBannerTitle", { title: pickField(locale, activeBreak, "title") })}
-              </p>
-              <p className="text-base">
-                {t("lunchBannerPlanned", { minutes: activeBreak.planned_duration_minutes })}
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleAction("resume_break", { break_id: activeBreak.id })}
-            className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-emerald-600 px-5 text-base font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
-          >
-            <Play className="h-5 w-5" aria-hidden="true" />
-            {t("resumeBreak")}
-          </button>
-        </div>
-      )}
-
-      {/* Day selector + live control bar */}
+      {/* Day selector */}
       <section className="space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-2">
@@ -934,45 +870,6 @@ export function ScheduleLiveTab({
             </button>
           </div>
         </div>
-
-        {/* Live event control buttons */}
-        {dayTracks.length > 0 && (
-          <div className="flex flex-wrap gap-2 border-t border-border pt-3">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void handleAction("start_event")}
-              className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-emerald-600 px-5 text-base font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
-            >
-              <Play className="h-5 w-5" aria-hidden="true" />
-              {t("startEvent")}
-            </button>
-            {!activeBreak && firstPlannedBreak && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() =>
-                  void handleAction("start_break", { break_id: firstPlannedBreak.id })
-                }
-                className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-amber-600 px-5 text-base font-bold text-white hover:bg-amber-700 disabled:opacity-60"
-              >
-                <Coffee className="h-5 w-5" aria-hidden="true" />
-                {t("startBreak")}
-              </button>
-            )}
-            {activeBreak && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleAction("resume_break", { break_id: activeBreak.id })}
-                className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-emerald-600 px-5 text-base font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
-              >
-                <Play className="h-5 w-5" aria-hidden="true" />
-                {t("resumeBreak")}
-              </button>
-            )}
-          </div>
-        )}
 
         {/* Add Extra Court / Station form */}
         {addingTrackOpen && (
@@ -1107,26 +1004,6 @@ export function ScheduleLiveTab({
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {br.state === "PLANNED" && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void handleAction("start_break", { break_id: br.id })}
-                        className="min-h-12 rounded-lg bg-amber-600 px-3 text-base font-bold text-white"
-                      >
-                        {t("startBreak")}
-                      </button>
-                    )}
-                    {br.state === "ACTIVE" && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void handleAction("resume_break", { break_id: br.id })}
-                        className="min-h-12 rounded-lg bg-emerald-600 px-3 text-base font-bold text-white"
-                      >
-                        {t("resumeBreak")}
-                      </button>
-                    )}
                     <button
                       type="button"
                       disabled={busy || !isOnline}
@@ -1249,51 +1126,6 @@ export function ScheduleLiveTab({
                     </div>
                   </div>
                 )}
-
-                {/* Per-track controls */}
-                <div className="flex flex-wrap gap-2">
-                  {track.state === "NOT_STARTED" && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleAction("start_track", { track_id: track.id })}
-                      className="inline-flex min-h-12 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-base font-bold text-white"
-                    >
-                      <Play className="h-4 w-4" aria-hidden="true" />
-                      {t("startTrack")}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() =>
-                      void handleAction("shift_track", { track_id: track.id, delta_minutes: -5 })
-                    }
-                    className="min-h-12 rounded-lg border border-border bg-background px-3 text-base font-semibold hover:border-primary"
-                  >
-                    {t("shiftMinus5")}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() =>
-                      void handleAction("shift_track", { track_id: track.id, delta_minutes: 5 })
-                    }
-                    className="min-h-12 rounded-lg border border-border bg-background px-3 text-base font-semibold hover:border-primary"
-                  >
-                    {t("shiftPlus5")}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() =>
-                      void handleAction("shift_track", { track_id: track.id, delta_minutes: 10 })
-                    }
-                    className="min-h-12 rounded-lg border border-border bg-background px-3 text-base font-semibold hover:border-primary"
-                  >
-                    {t("shiftPlus10")}
-                  </button>
-                </div>
 
                 {/* Ordered blocks */}
                 {sortedBlocks.length === 0 ? (

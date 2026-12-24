@@ -56,7 +56,7 @@ def test_tick_list_enters_many_and_skips_repeats():
     team_url = f"/api/v1/categories/{groups['teams'].id}/registrations/bulk/"
     assert org.post(team_url, {"member_ids": ids[:1]}, format="json").status_code == 400
 
-    # Rights: event Organizer, Participant manager yes; Editor and plain members no.
+    # Rights: event Organizer, Participant manager yes; journalist and plain members no.
     manager, _ = _person("mm@samaj.test", "MM", RoleAssignment.Role.MEMBER_MANAGER)
     assert (
         manager.post(
@@ -66,8 +66,8 @@ def test_tick_list_enters_many_and_skips_repeats():
         ).json()["added"]
         == 2
     )
-    editor, _ = _person("ed@samaj.test", "Ed", RoleAssignment.Role.EDITOR)
-    assert editor.post(url, {"member_ids": ids[:1]}, format="json").status_code == 403
+    writer, _ = _person("ed@samaj.test", "Writer", RoleAssignment.Role.JOURNALIST)
+    assert writer.post(url, {"member_ids": ids[:1]}, format="json").status_code == 403
     other_org, other = _person("org2@samaj.test", "Org2")
     other_fest = Festival.objects.create(title="Other", is_published=True)
     assign_role(other, RoleAssignment.Role.ORGANIZER, scope_festival_id=other_fest.id)
@@ -201,8 +201,8 @@ def test_hand_added_match_can_be_deleted_until_it_starts():
         )
         for _ in range(3)
     ]
-    editor, _ = _person("ed@samaj.test", "Ed", RoleAssignment.Role.EDITOR)
-    assert editor.delete(f"/api/v1/matches/{extra[0].id}/").status_code == 403
+    writer, _ = _person("ed@samaj.test", "Writer", RoleAssignment.Role.JOURNALIST)
+    assert writer.delete(f"/api/v1/matches/{extra[0].id}/").status_code == 403
     assert org.delete(f"/api/v1/matches/{extra[0].id}/").status_code == 204
 
     extra[1].status = Match.Status.COMPLETED

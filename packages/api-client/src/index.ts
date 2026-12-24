@@ -139,7 +139,6 @@ export type ControlStep = components["schemas"]["ControlStep"];
 export type ControlLastStep = components["schemas"]["ControlLastStep"];
 export type MatchStepKind = components["schemas"]["ControlStep"]["kind"];
 export type ControlDone = components["schemas"]["ControlDone"];
-export type ControlLimits = components["schemas"]["ControlLimits"];
 export type ControlRights = components["schemas"]["ControlRights"];
 export type ControlKind = components["schemas"]["ControlKindEnum"];
 export type MatchPlayer = components["schemas"]["MatchPlayer"];

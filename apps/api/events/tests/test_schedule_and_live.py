@@ -186,7 +186,7 @@ def _setup_live_event(
     }
 
 
-def test_schedule_bootstrap_parallel_actions_lunch_shift_multiday_and_privacy():
+def test_schedule_bootstrap_multiday_and_privacy():
     env = _setup_live_event()
     fest = env["festival"]
     org_client, _ = _user_client(
@@ -255,87 +255,22 @@ def test_schedule_bootstrap_parallel_actions_lunch_shift_multiday_and_privacy():
         format="json",
     )
     assert day2.status_code == 201
-    day2_id = day2.json()["id"]
 
     # FestivalSectionsView reports schedule=True
     sec = APIClient().get(f"/api/v1/festivals/{fest.slug}/sections/")
     assert sec.status_code == 200
     assert sec.json()["schedule"] is True
 
-    # Start Event on Day 1 at T0 = 09:40 UTC -> Day 1 tracks RUNNING; Day 2 untouched
-    t0 = datetime(2027, 3, 15, 9, 40, tzinfo=UTC)
-    start_res = org_client.post(
+    # Matches are started and ended by hand, so nothing starts or moves the plan (spec 060).
+    gone = org_client.post(
         f"/api/v1/festivals/{fest.slug}/schedule/action/",
-        {"action": "start_event", "day_number": 1, "at": t0.isoformat()},
+        {"action": "start_event", "day_number": 1},
         format="json",
     )
-    assert start_res.status_code == 200
-    sdata = start_res.json()
-    track_a = next(t for t in sdata["tracks"] if t["activity_module_id"] == str(env["sport_a"].id))
-    assert track_a["state"] == ScheduleTrack.State.RUNNING
-    # First block starts at 09:40, second at 09:55
-    assert datetime.fromisoformat(track_a["blocks"][0]["projected_start_at"]) == t0
-    assert datetime.fromisoformat(track_a["blocks"][1]["projected_start_at"]) == t0 + timedelta(
-        minutes=15
+    assert gone.status_code == 404
+    track_a = ScheduleTrack.objects.get(
+        day_number=1, title=b1["tracks"][0]["title"], activity_module=env["sport_a"]
     )
-
-    day2_track = ScheduleTrack.objects.get(pk=day2_id)
-    assert day2_track.state == ScheduleTrack.State.NOT_STARTED
-
-    # Shift Track A by +10 min; Track B stays anchored at 09:40
-    track_b = next(t for t in sdata["tracks"] if t["activity_module_id"] == str(env["sport_b"].id))
-    shift_res = org_client.post(
-        f"/api/v1/festivals/{fest.slug}/schedule/action/",
-        {"action": "shift_track", "track_id": track_a["id"], "delta_minutes": 10},
-        format="json",
-    )
-    assert shift_res.status_code == 200
-    sh_a = next(t for t in shift_res.json()["tracks"] if t["id"] == track_a["id"])
-    sh_b = next(t for t in shift_res.json()["tracks"] if t["id"] == track_b["id"])
-    assert datetime.fromisoformat(sh_a["blocks"][0]["projected_start_at"]) == t0 + timedelta(
-        minutes=10
-    )
-    assert datetime.fromisoformat(sh_b["blocks"][0]["projected_start_at"]) == t0
-
-    # Start Lunch Break -> Day 1 running tracks pause (PAUSED_BREAK); active_break returned
-    lunch_id = sdata["breaks"][0]["id"]
-    lunch_start = t0 + timedelta(minutes=30)
-    brk_on = org_client.post(
-        f"/api/v1/festivals/{fest.slug}/schedule/action/",
-        {"action": "start_break", "break_id": lunch_id, "at": lunch_start.isoformat()},
-        format="json",
-    )
-    assert brk_on.status_code == 200
-    assert brk_on.json()["active_break"]["id"] == lunch_id
-    assert brk_on.json()["active_break"]["state"] == ScheduleBreak.State.ACTIVE
-    assert all(
-        t["state"] == ScheduleTrack.State.PAUSED_BREAK
-        for t in brk_on.json()["tracks"]
-        if t["id"] in (track_a["id"], track_b["id"])
-    )
-
-    # Resume Lunch at 11:00 UTC -> queued blocks recalculate from 11:00 onward
-    resume_at = datetime(2027, 3, 15, 11, 0, tzinfo=UTC)
-    brk_off = org_client.post(
-        f"/api/v1/festivals/{fest.slug}/schedule/action/",
-        {"action": "resume_break", "break_id": lunch_id, "at": resume_at.isoformat()},
-        format="json",
-    )
-    assert brk_off.status_code == 200
-    assert brk_off.json()["active_break"] is None
-    resumed_b = next(t for t in brk_off.json()["tracks"] if t["id"] == track_b["id"])
-    assert resumed_b["state"] == ScheduleTrack.State.RUNNING
-    assert datetime.fromisoformat(resumed_b["blocks"][0]["projected_start_at"]) == resume_at
-
-    # Start Track for Day 2 independently
-    t_day2 = datetime(2027, 3, 16, 10, 0, tzinfo=UTC)
-    st_d2 = org_client.post(
-        f"/api/v1/festivals/{fest.slug}/schedule/action/",
-        {"action": "start_track", "track_id": day2_id, "at": t_day2.isoformat()},
-        format="json",
-    )
-    assert st_d2.status_code == 200
-    assert next(t for t in st_d2.json()["tracks"] if t["id"] == day2_id)["state"] == "RUNNING"
 
     # Match completion hook marks linked ScheduleBlock COMPLETED & resets track offset
     env["sport_a"].live_status = ActivityModule.LiveStatus.LIVE
@@ -352,7 +287,7 @@ def test_schedule_bootstrap_parallel_actions_lunch_shift_multiday_and_privacy():
     linked_block = ScheduleBlock.objects.get(match=env["match_a1"])
     assert linked_block.state == ScheduleBlock.State.COMPLETED
     assert linked_block.actual_ended_at is not None
-    assert ScheduleTrack.objects.get(pk=track_a["id"]).active_offset_minutes == 0
+    assert ScheduleTrack.objects.get(pk=track_a.pk).active_offset_minutes == 0
 
     # Public /schedule returns zero PII
     pub = APIClient().get(f"/api/v1/festivals/{fest.slug}/schedule/")
@@ -1533,36 +1468,6 @@ def test_t093_multiday_bootstrap_and_action_return_all_days():
     assert b2.status_code == 200, b2.content
     assert {t["day_number"] for t in b2.json()["tracks"]} == {1, 2}
     assert {b["day_number"] for b in b2.json()["breaks"]} == {1, 2}
-
-    # Action on Day 1 returns BOTH Day 1 (RUNNING) and Day 2 (NOT_STARTED) rows.
-    act = org_client.post(
-        f"/api/v1/festivals/{fest.slug}/schedule/action/",
-        {"action": "start_event", "day_number": 1, "at": "2027-03-15T09:00:00Z"},
-        format="json",
-    )
-    assert act.status_code == 200, act.content
-    tracks = act.json()["tracks"]
-    assert {t["day_number"] for t in tracks} == {1, 2}
-    assert {b["day_number"] for b in act.json()["breaks"]} == {1, 2}
-    assert all(t["state"] == ScheduleTrack.State.RUNNING for t in tracks if t["day_number"] == 1)
-    assert all(
-        t["state"] == ScheduleTrack.State.NOT_STARTED for t in tracks if t["day_number"] == 2
-    )
-
-    # Start Day 1 break -> Day 2 track stays present & NOT_STARTED.
-    d1_break_id = next(b["id"] for b in act.json()["breaks"] if b["day_number"] == 1)
-    brk_act = org_client.post(
-        f"/api/v1/festivals/{fest.slug}/schedule/action/",
-        {"action": "start_break", "break_id": d1_break_id, "at": "2027-03-15T10:00:00Z"},
-        format="json",
-    )
-    assert brk_act.status_code == 200, brk_act.content
-    assert {t["day_number"] for t in brk_act.json()["tracks"]} == {1, 2}
-    assert all(
-        t["state"] == ScheduleTrack.State.NOT_STARTED
-        for t in brk_act.json()["tracks"]
-        if t["day_number"] == 2
-    )
 
 
 def test_t106_http_break_post_and_patch_sync_tracks():

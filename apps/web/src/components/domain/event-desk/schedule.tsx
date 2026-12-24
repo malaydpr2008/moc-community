@@ -1,7 +1,7 @@
 "use client";
 
 import type { ControlBoard } from "@moc-community/api-client";
-import { CalendarCog, Clock, Coffee, Monitor, Pencil, Printer, WifiOff } from "lucide-react";
+import { CalendarCog, Coffee, Megaphone, Monitor, Pencil, Printer, WifiOff } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
@@ -177,15 +177,10 @@ export function SchedulePage() {
         </>
       )}
       <div className="flex flex-wrap gap-2.5">
-        {may.control && here.length > 0 && (
-          <>
-            <Go href={`/work/events/${slug}/control#delay`} icon={Clock}>
-              {t("move")}
-            </Go>
-            <Go href={`/work/events/${slug}/control#delay`} icon={Coffee}>
-              {t("addBreak")}
-            </Go>
-          </>
+        {may.control && (
+          <Go href={`/work/events/${slug}/control#message`} icon={Megaphone}>
+            {t("message")}
+          </Go>
         )}
         {may.control && <Go href={`/work/events/${slug}/control#matches`}>{t("allMatches")}</Go>}
         {may.manage && (

@@ -75,7 +75,6 @@ from events.views_control import (
     CallPlayerView,
     ControlBoardView,
     ControlCountView,
-    ControlLimitsView,
     ControlMatchesView,
     ControlPeopleView,
     EventAdminCallView,
@@ -132,7 +131,6 @@ from events.views_ops import (
     FestivalRegistrationImportPreviewView,
     FestivalRegistrationStateView,
     FestivalRegistrationTemplateView,
-    FestivalScheduleActionView,
     FestivalScheduleBootstrapView,
     FestivalScheduleView,
     ModuleLiveStatusView,
@@ -718,11 +716,6 @@ urlpatterns = [
         name="schedule-break-detail",
     ),
     path(
-        "festivals/<slug:slug>/schedule/action/",
-        FestivalScheduleActionView.as_view(),
-        name="festival-schedule-action",
-    ),
-    path(
         "modules/<uuid:module_id>/live-status/",
         ModuleLiveStatusView.as_view(),
         name="module-live-status",
@@ -928,11 +921,6 @@ urlpatterns = [
         "festivals/<slug:slug>/control/count/",
         ControlCountView.as_view(),
         name="festival-control-count",
-    ),
-    path(
-        "festivals/<slug:slug>/control/limits/",
-        ControlLimitsView.as_view(),
-        name="festival-control-limits",
     ),
     path(
         "festivals/<slug:slug>/control/matches/<uuid:match_id>/players/",

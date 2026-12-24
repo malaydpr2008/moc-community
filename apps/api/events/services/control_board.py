@@ -5,13 +5,9 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from math import ceil
-from statistics import median
 from typing import Any
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
-from django.conf import settings
 from django.core.cache import cache
 from django.utils import timezone
 
@@ -34,12 +30,9 @@ from events.services.schedule import project_festival_schedule
 
 FINISHED = (Match.Status.COMPLETED, Match.Status.WALKOVER)
 DONE = (*FINISHED, Match.Status.CANCELLED)
-USUAL_MINUTES = 30
-LEARN_FROM = 5  # FR-007: finished matches of a game before their real length counts.
 ITEMS = 12  # What one place shows; more than one phone needs without internet.
 RACE_ENTRIES = 120
 CACHE_SECONDS = 3
-NO_MORE = {"count": 0, "finals": 0, "ends_at": None, "finals_end_at": None}
 
 MATCH_RELATED = (
     "category__module",
@@ -100,10 +93,6 @@ def planned_start(match: Match, plan: Planned | None) -> datetime | None:
     return match.scheduled_at or (plan.start if plan else None)
 
 
-def is_final(match: Match) -> bool:
-    return match.next_match_id is None and match.stage != "THIRD" and needs_winner(match)
-
-
 def sides_known(match: Match) -> bool:
     return bool(match.side_a_registration_id and match.side_b_registration_id)
 
@@ -128,20 +117,6 @@ def state_of(match: Match) -> str:
     return "RESULTS" if over else "SCORING"
 
 
-def _usual_minutes(matches: list[Match]) -> dict[UUID, int]:
-    took: dict[UUID, list[float]] = defaultdict(list)
-    for match in matches:
-        if match.status == Match.Status.COMPLETED and match.started_at and match.ended_at:
-            minutes = (match.ended_at - match.started_at).total_seconds() / 60
-            if minutes >= 1:
-                took[match.category.module_id].append(minutes)
-    return {
-        module_id: round(median(times))
-        for module_id, times in took.items()
-        if len(times) >= LEARN_FROM
-    }
-
-
 def _names(category: EventCategory) -> dict[str, str]:
     return {"group_name": category.name, "group_name_hi": category.name_hi}
 
@@ -164,21 +139,16 @@ def _item(kind: str, pk: Any, **more: Any) -> dict[str, Any]:
         "started_at": None,
         "ready_at": None,
         "soon_at": None,
-        "usual_minutes": USUAL_MINUTES,
-        "late_after": 5,
-        "long_after": USUAL_MINUTES,
         "also_playing": [],
         "needs_winner": False,
         "sides_known": True,
-        "is_final": False,
         "live_points": False,
         "entries": [],
         **more,
     }
 
 
-def _match_item(match: Match, plan: Planned | None, usual: dict[UUID, int]) -> dict[str, Any]:
-    module_id = match.category.module_id
+def _match_item(match: Match, plan: Planned | None) -> dict[str, Any]:
     return _item(
         "MATCH",
         match.pk,
@@ -197,10 +167,8 @@ def _match_item(match: Match, plan: Planned | None, usual: dict[UUID, int]) -> d
         ready_at=match.ready_at,
         soon_at=match.soon_at,
         state=state_of(match),
-        usual_minutes=usual.get(module_id) or (plan.minutes if plan else USUAL_MINUTES),
         needs_winner=needs_winner(match),
         sides_known=sides_known(match),
-        is_final=is_final(match),
         live_points=has_points(match),
     )
 
@@ -222,7 +190,6 @@ def _places(festival: Festival, now: datetime) -> tuple[list[dict[str, Any]], di
         .select_related(*MATCH_RELATED)
         .order_by("round_number", "bracket_position", "created_at")
     )
-    usual = _usual_minutes(matches)
     performances = list(
         PerformanceEntry.objects.filter(category__module__festival=festival)
         .select_related("category__module", "registration__member", "registration__team")
@@ -259,7 +226,6 @@ def _places(festival: Festival, now: datetime) -> tuple[list[dict[str, Any]], di
                 "name_hi": name_hi,
                 "items": [],
                 "done": 0,
-                "more_today": NO_MORE,
                 "winners_ready": False,
                 "category_id": None,
             },
@@ -278,7 +244,7 @@ def _places(festival: Festival, now: datetime) -> tuple[list[dict[str, Any]], di
             spot["done"] += 1
             done += 1
         else:
-            spot["items"].append(_match_item(match, plan, usual))
+            spot["items"].append(_match_item(match, plan))
 
     missing = sum(1 for m in matches if m.status in FINISHED and is_missing(m.score_payload))
     judged: dict[UUID, bool] = {}
@@ -318,7 +284,6 @@ def _places(festival: Festival, now: datetime) -> tuple[list[dict[str, Any]], di
                 status="LIVE" if entry.status == PerformanceEntry.Status.PERFORMING else "READY",
                 version=entry.version,
                 planned_at=start,
-                usual_minutes=plan.minutes if plan else (slot or 5),
             )
         )
     for spots in places.values():
@@ -358,7 +323,6 @@ def _places(festival: Festival, now: datetime) -> tuple[list[dict[str, Any]], di
                 version=category.version,
                 planned_at=plan.start if plan else None,
                 started_at=category.module.live_started_at,
-                usual_minutes=plan.minutes if plan else USUAL_MINUTES,
                 entries=names[:RACE_ENTRIES],
             )
         )
@@ -378,7 +342,6 @@ def _places(festival: Festival, now: datetime) -> tuple[list[dict[str, Any]], di
                 status="LIVE" if module.live_status == ActivityModule.LiveStatus.LIVE else "READY",
                 version=module.version,
                 started_at=module.live_started_at,
-                usual_minutes=24 * 60,
             )
         )
 
@@ -388,33 +351,11 @@ def _places(festival: Festival, now: datetime) -> tuple[list[dict[str, Any]], di
         for spot in sorted(places[module.pk].values(), key=lambda s: (s["name"], s["key"])):
             spot["items"].sort(key=lambda i: _order(i, far))
             spot["left"] = len(spot["items"])
-            for item in spot["items"]:
-                item["late_after"] = festival.late_minutes
-                item["long_after"] = ceil(
-                    item["usual_minutes"] * (100 + festival.long_percent) / 100
-                )
             rows.append(spot)
     regs = {m.pk: (m.side_a_registration, m.side_b_registration) for m in matches}
     regs |= {p.pk: (p.registration,) for p in performances}
     _mark_people_in_two_places(rows, regs)
     return rows, {"done": done, "missing": missing}
-
-
-def _more_today(items: list[dict[str, Any]], now: datetime) -> dict[str, Any]:
-    """What the phone does not get of a long list, for "the day ends at" before times are moved."""
-    zone = ZoneInfo(settings.COMMUNITY_TIME_ZONE)
-    out = dict(NO_MORE)
-    for item in items:
-        start = item["planned_at"]
-        if item["status"] != "READY" or start is None:
-            continue
-        if start.astimezone(zone).date() != now.astimezone(zone).date():
-            continue
-        count, ends = ("finals", "finals_end_at") if item["is_final"] else ("count", "ends_at")
-        end = start + timedelta(minutes=item["usual_minutes"])
-        out[count] += 1
-        out[ends] = max(out[ends] or end, end)
-    return out
 
 
 def _mark_people_in_two_places(
@@ -497,19 +438,11 @@ def places_of(festival: Festival) -> tuple[list[dict[str, Any]], dict[str, int]]
             ).values_list("scope_item_id", flat=True),
         )
     }
-    now = timezone.now()
     out = []
     for row in rows:
         later = row["items"][ITEMS:]
         kept = [i for i in later if i["id"] in people]
-        rest = [i for i in later if i["id"] not in people]
-        out.append(
-            {
-                **row,
-                "items": row["items"][:ITEMS] + kept,
-                "more_today": _more_today(rest, now),
-            }
-        )
+        out.append({**row, "items": row["items"][:ITEMS] + kept})
     return out, numbers
 
 

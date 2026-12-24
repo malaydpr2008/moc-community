@@ -26,21 +26,6 @@ export function startWaits(
 export type ShownAction = ControlDone & { waiting?: boolean };
 export type ShownBoard = Omit<ControlBoard, "actions"> & { actions: ShownAction[] };
 
-// A board that an older version kept on this phone does not have the limits yet.
-const TOO_LONG = 4 / 3;
-
-const minutesBetween = (from: string, to: number) => Math.floor((to - Date.parse(from)) / 60_000);
-
-const moved = (iso: string | null, minutes: number) =>
-  iso ? new Date(Date.parse(iso) + minutes * 60_000).toISOString() : iso;
-
-/** Minutes beyond what this game usually takes, once that is clearly too long. */
-export function minutesOver(item: Pick<ControlItem, "status" | "started_at" | "usual_minutes" | "long_after">, now: number): number {
-  if (item.status !== "LIVE" || !item.started_at) return 0;
-  const runs = minutesBetween(item.started_at, now);
-  return runs >= (item.long_after ?? item.usual_minutes * TOO_LONG) ? runs - item.usual_minutes : 0;
-}
-
 /** What a place shows first, and what comes after it. */
 export function nowAndNext(place: ControlPlace): { now: ControlItem | null; next: ControlItem | null } {
   const live = place.items.find((i) => i.status === "LIVE") ?? null;
@@ -81,50 +66,9 @@ export function findItem(places: readonly ControlPlace[], id: string) {
   return null;
 }
 
-/** How many of today's items of these places would move. Finals stay unless the organizer says so. */
-export function howManyMove(
-  places: readonly ControlPlace[],
-  key: string | null,
-  finals: boolean,
-  sameDay: (iso: string) => boolean,
-): number {
-  return places
-    .filter((p) => !key || p.key === key)
-    .reduce(
-      (n, p) =>
-        n +
-        p.items.filter((i) => i.status === "READY" && i.planned_at && sameDay(i.planned_at) && (finals || !i.is_final)).length +
-        (p.more_today?.count ?? 0) +
-        (finals ? (p.more_today?.finals ?? 0) : 0),
-      0,
-    );
-}
-
-/** When the last match of today ends by the plan, if these places move by so many minutes. 0: the plan as it is. */
-export function dayEnds(
-  places: readonly ControlPlace[],
-  key: string | null,
-  finals: boolean,
-  minutes: number,
-  sameDay: (iso: string) => boolean,
-): string | null {
-  const ends = places.flatMap((p) => {
-    const by = !key || p.key === key ? minutes : 0;
-    const more = p.more_today;
-    return [
-      ...p.items
-        .filter((i) => i.status !== "ASIDE" && i.planned_at && sameDay(i.planned_at))
-        .map((i) => Date.parse(i.planned_at ?? "") + (i.usual_minutes + (i.status === "READY" && (finals || !i.is_final) ? by : 0)) * 60_000),
-      ...(more?.ends_at ? [Date.parse(more.ends_at) + by * 60_000] : []),
-      ...(more?.finals_end_at ? [Date.parse(more.finals_end_at) + (finals ? by : 0) * 60_000] : []),
-    ];
-  });
-  return ends.length ? new Date(Math.max(...ends)).toISOString() : null;
-}
-
 /** Where the black button would lie on other buttons, or lead to the page itself. */
 export function hidesControlButton(pathname: string): boolean {
-  return /\/(control|admins|digitize|volunteers)$|^\/work\/(score|scorecard|judge|stage|podium|lineup)\//.test(pathname);
+  return /\/(control|roles|digitize)$|^\/work\/(score|scorecard|judge|stage|podium|lineup)\//.test(pathname);
 }
 
 /** The order of taps gives the places; a second tap takes one back and the others move up. */
@@ -187,23 +131,6 @@ const withItem = (place: ControlPlace, id: string, change: Partial<ControlItem>)
   items: place.items.map((i) => (i.id === id ? { ...i, ...change } : i)),
 });
 
-function shifted(place: ControlPlace, minutes: number, finals: boolean): ControlPlace {
-  const more = place.more_today;
-  return {
-    ...place,
-    ...(more && {
-      more_today: {
-        ...more,
-        ends_at: moved(more.ends_at, minutes),
-        finals_end_at: finals ? moved(more.finals_end_at, minutes) : more.finals_end_at,
-      },
-    }),
-    items: place.items.map((i) =>
-      i.status === "READY" && (finals || !i.is_final) ? { ...i, planned_at: moved(i.planned_at, minutes) } : i,
-    ),
-  };
-}
-
 function applied(board: ShownBoard, tap: WaitingTap): ShownBoard {
   const p = tap.payload;
   const kind = p.kind as ControlKind;
@@ -217,21 +144,7 @@ function applied(board: ShownBoard, tap: WaitingTap): ShownBoard {
   });
   let next = board;
 
-  if (kind === "SHIFT") {
-    const key = data.place ? String(data.place) : null;
-    next = {
-      ...board,
-      places: board.places.map((place) =>
-        !key || place.key === key
-          ? shifted(place, Number(data.minutes) || 0, Boolean(data.finals) && board.rights.manages)
-          : place,
-      ),
-    };
-  } else if (kind === "BREAK") {
-    next = { ...board, pause: { title: String(data.title ?? ""), title_hi: String(data.title_hi ?? ""), since: at } };
-  } else if (kind === "GO_ON") {
-    next = { ...board, pause: null };
-  } else if (kind === "PUBLISH") {
+  if (kind === "PUBLISH") {
     next = {
       ...board,
       places: board.places.map((place) => (place.category_id === id ? { ...place, winners_ready: false } : place)),
@@ -254,9 +167,7 @@ function applied(board: ShownBoard, tap: WaitingTap): ShownBoard {
         for (const other of place.items) if (other.status === "LIVE" && other.id !== id) out = finish(out, other.id);
       }
       out = withItem(out, id, { status: "LIVE", started_at: at });
-      const early =
-        data.after === "EARLIER" && found.item.planned_at ? -minutesBetween(found.item.planned_at, Date.parse(at)) : 0;
-      return early > 0 ? shifted(out, -early, false) : out;
+      return out;
     });
   } else if (found && (kind === "RESULT" || kind === "PODIUM")) {
     next = change((place) => finish(place, id));

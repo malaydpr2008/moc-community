@@ -353,8 +353,6 @@ class AdminMergeGuestView(APIView):
 
 
 EVENT_SCOPED_ROLES = {
-    # Spec 013: limited to one event, an Editor only sends news, which waits for an organizer.
-    RoleAssignment.Role.EDITOR,
     RoleAssignment.Role.ORGANIZER,
     RoleAssignment.Role.JUDGE,
 }

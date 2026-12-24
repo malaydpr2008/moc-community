@@ -18,16 +18,16 @@ from rest_framework.views import APIView
 
 from accounts.models import MemberProfile, RoleAssignment
 from accounts.permissions import IsAuthenticatedMember, IsGlobalAdmin
-from events.models import ActivityModule, ControlAction, Festival, ScheduleBreak
+from events.models import ActivityModule, ControlAction, Festival
 from events.permissions import (
     LIVE,
     can_decide_volunteers,
     can_manage_festival,
-    can_move_times,
     can_post_notice,
     can_run_event,
     can_score_module,
     event_admin_phase,
+    is_global_admin,
     stage_modules,
     startable_modules,
 )
@@ -46,7 +46,6 @@ from events.serializers_admins import (
 from events.serializers_control import (
     ControlBoardSerializer,
     ControlCountSerializer,
-    ControlLimitsSerializer,
     ControlMatchesSerializer,
 )
 from events.services import (
@@ -207,9 +206,6 @@ def board(festival: Festival, member: MemberProfile) -> dict[str, Any] | None:
         places = _only_mine(places, mine, jobs)
         actions = actions.filter(made_by=member)
     places = _with_scorers(festival, member, places, leads, jobs)
-    pause = ScheduleBreak.objects.filter(
-        festival=festival, state=ScheduleBreak.State.ACTIVE
-    ).first()
     return {
         "festival_id": festival.pk,
         "practice": festival.is_practice,
@@ -219,18 +215,14 @@ def board(festival: Festival, member: MemberProfile) -> dict[str, Any] | None:
         "event_phase": phase_of(festival),
         "server_now": now,
         "rights": {
+            "owner": is_global_admin(member),
             "manages": manages,
             "phase": phase,
             "area": _area(festival, member),
             "start": manages or (event_runs and (phase == LIVE or bool(mine or jobs))),
-            "times": can_move_times(member, festival.pk),
             "people": can_decide_volunteers(member, festival.pk),
             "news": can_post_notice(member, festival.pk),
             "call": can_run_event(member, festival.pk),
-        },
-        "limits": {
-            "late_minutes": festival.late_minutes,
-            "long_percent": festival.long_percent,
         },
         "scoring": scoring_jobs.waiting_people(festival)
         if leads
@@ -242,13 +234,6 @@ def board(festival: Festival, member: MemberProfile) -> dict[str, Any] | None:
         ),
         "places": places,
         "needs": waiting,
-        "pause": {
-            "title": pause.title,
-            "title_hi": pause.title_hi,
-            "since": pause.actual_started_at,
-        }
-        if pause
-        else None,
         "live": sum(1 for p in places if any(i["status"] == "LIVE" for i in p["items"])),
         "done": numbers["done"] if leads else sum(p["done"] for p in places),
         "missing": numbers["missing"] if leads else 0,
@@ -327,27 +312,6 @@ class ControlCountView(APIView):
             return _forbidden()
         _tell(festival)
         return _private({"count": count})
-
-
-class ControlLimitsView(APIView):
-    permission_classes = [IsAuthenticatedMember]
-
-    @extend_schema(
-        operation_id="setControlLimits",
-        summary="When something is late, and when a match takes too long (Organizer)",
-        tags=["Control"],
-        request=ControlLimitsSerializer,
-        responses={200: ControlLimitsSerializer},
-    )
-    def put(self, request: Request, slug: str) -> Response:
-        festival = _event(slug)
-        member = _request_profile(request)
-        if member is None or not can_manage_festival(member, festival.pk):
-            return _forbidden()
-        body = ControlLimitsSerializer(data=request.data)
-        body.is_valid(raise_exception=True)
-        match_day.set_limits(festival, **body.validated_data, actor=member)
-        return _private(body.validated_data)
 
 
 # ---- A player is missing, a player is late -----------------------------------------------------

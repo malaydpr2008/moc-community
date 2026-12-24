@@ -292,7 +292,7 @@ def test_alerts(event, boss, django_capture_on_commit_callbacks) -> None:  # noq
     _phone(event, asha_p, "hi")
     _phone(event, ravi_p)
     run = lambda: django_capture_on_commit_callbacks(execute=True)  # noqa: E731
-    staff_page = "/work/events/fair/volunteers"
+    staff_page = "/work/events/fair/roles"
     with mock.patch("pywebpush.webpush") as sender:
         with run():
             _offer(asha, "SCORER")

@@ -1,18 +1,19 @@
 "use client";
 
-import { AlarmClock, CalendarDays, Check, ChevronDown, ChevronRight, Clock, HandHeart, ListChecks, Newspaper, Pencil, Play, UsersRound } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, ChevronRight, Clock, ListChecks, Megaphone, Newspaper, Pencil, Play, UserCog, UsersRound } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
+import { AccessPanel } from "@/components/domain/alerts/access-panel";
 import { useAuth } from "@/components/domain/auth-provider";
 import { CARD, Choice, H2, Head, ItemActions, NeedCard, PlaceCard, ReadyPart, Said, SOFT, Tag, useNames } from "@/components/domain/control/bits";
+import { EarlyView } from "@/components/domain/control/early-view";
 import { LateView } from "@/components/domain/control/late-view";
-import { LimitsView } from "@/components/domain/control/limits-view";
 import { MissingView, PickMatch, PlacesView } from "@/components/domain/control/match-views";
 import { MatchCard, MatchesView } from "@/components/domain/control/matches-view";
+import { MessageView } from "@/components/domain/control/message-view";
 import { ControlNotes, LastActions } from "@/components/domain/control/notes";
 import { ScorerView } from "@/components/domain/control/scorer-views";
-import { DelayView, EarlyView } from "@/components/domain/control/time-views";
 import { useControl } from "@/components/domain/control/use-control";
 import type { ItemDo } from "@/components/domain/control/bits";
 import { useItemDo } from "@/components/domain/control/use-item-do";
@@ -108,48 +109,7 @@ export function ControlPage({ slug }: { slug: string }) {
     if (view.name === "early") {
       return <EarlyView board={board} now={now} onBack={view.close} onStart={start} />;
     }
-    if (view.name === "delay" && rights.times) {
-      return (
-        <DelayView
-          board={board}
-          now={now}
-          onBack={view.close}
-          onShift={(s) =>
-            void tap(
-              "SHIFT",
-              {},
-              { minutes: s.minutes, place: s.place, finals: s.finals, tell: s.tell },
-              s.place ? names.place(places.find((p) => p.key === s.place) ?? places[0]) : t("allPlaces"),
-              t(s.minutes > 0 ? "said.SHIFT" : "said.SHIFT_EARLIER", { minutes: Math.abs(s.minutes) }),
-            )
-          }
-          onBreak={(minutes, rain) =>
-            void tap(
-              "BREAK",
-              {},
-              rain ? { minutes, title: "Rain", title_hi: "बारिश" } : { minutes, title: "Break", title_hi: "विराम" },
-              t(rain ? "rain" : "breakTitle"),
-              t("said.BREAK", { minutes }),
-            )
-          }
-          onGoOn={() => void tap("GO_ON", {}, {}, t("goOn"), t("said.GO_ON"))}
-        />
-      );
-    }
-    if (view.name === "limits" && rights.manages) {
-      return (
-        <LimitsView
-          slug={slug}
-          board={board}
-          onBack={view.close}
-          onSaved={() => {
-            setLast({ id: null, text: t("limitsSaved"), what: "" });
-            void control.reload();
-            view.close();
-          }}
-        />
-      );
-    }
+    if (view.name === "message" && rights.news) return <MessageView slug={slug} onBack={view.close} />;
     if (view.name === "late" && rights.call) return <LateView slug={slug} onBack={view.close} />;
     if (view.name === "missing" && !view.id) {
       return <PickMatch places={places} onBack={view.close} onPick={(id) => view.open(`missing/${id}`)} />;
@@ -325,12 +285,23 @@ export function ControlPage({ slug }: { slug: string }) {
         sub={[me, role].filter(Boolean).join(", ") || pickField(locale, board, "title")}
       >
         {board.practice && <Tag>{t("practice")}</Tag>}
-        {board.pause && <Tag>{pickField(locale, board.pause, "title")}</Tag>}
       </Head>
       <ControlNotes control={control} trouble={trouble} />
       {said}
       {before && days !== null && days > 0 && (
         <p className="font-heading text-[25px] font-bold leading-8">{t("daysLeft", { count: days })}</p>
+      )}
+
+      {before && rights.people && (
+        <section className="space-y-3">
+          <h2 className={H2}>{t("giveRole")}</h2>
+          <AccessPanel slug={slug} most={4} onChanged={() => void control.reload()}>
+            <Link href={`/work/events/${slug}/roles`} className={cn(BUTTON, LINE, "w-full")}>
+              <UserCog className="h-5 w-5 shrink-0" aria-hidden="true" />
+              {t("allRoles")}
+            </Link>
+          </AccessPanel>
+        </section>
       )}
 
       {leads && rights.start && !before && (
@@ -359,7 +330,7 @@ export function ControlPage({ slug }: { slug: string }) {
       {shownTab === "places" ? (
         <ul className="grid gap-3 sm:grid-cols-2">
           {places.map((p) => (
-            <PlaceCard key={p.key} slug={slug} place={p} now={now} may={rights.start} orders={leads || has("STAGE")} posts={manyMatches} act={act} />
+            <PlaceCard key={p.key} slug={slug} place={p} may={rights.start} orders={leads || has("STAGE")} posts={manyMatches} act={act} />
           ))}
           {places.length === 0 && (leads ? <li className={SOFT}>{t("noPlaces")}</li> : <li className={cn(SOFT, "space-y-3 sm:col-span-2")}>
             <p className="font-heading text-xl font-bold">{t(has("STAGE") ? "noStage" : confirmed ? "scorer.done" : "scorer.noMatch")}</p>
@@ -421,8 +392,6 @@ export function ControlPage({ slug }: { slug: string }) {
       <nav aria-label={t("more")} className="grid grid-cols-2 gap-2">
         {rights.start && !before && manyMatches && link("early", t("startEarly"), <Play className={icon} aria-hidden="true" />, true)}
         {rights.start && !before && manyMatches && link("missing", t("playerMissing"), <UsersRound className={icon} aria-hidden="true" />, true)}
-        {rights.times && link("delay", t("runningLate"), <Clock className={icon} aria-hidden="true" />)}
-        {rights.manages && link("limits", t("limits"), <AlarmClock className={icon} aria-hidden="true" />)}
         {rights.people &&
           board.scoring.waiting > 0 &&
           (board.practice
@@ -432,8 +401,9 @@ export function ControlPage({ slug }: { slug: string }) {
                 t("scorer.waiting", { count: board.scoring.waiting }),
                 <Pencil className={icon} aria-hidden="true" />,
               ))}
-        {rights.people && page_(`/work/events/${slug}/volunteers`, t("volunteers"), <HandHeart className={icon} aria-hidden="true" />)}
-        {rights.news && page_(`/work/events/${slug}/news`, t("news"), <Newspaper className={icon} aria-hidden="true" />)}
+        {rights.news && link("message", t("message.title"), <Megaphone className={icon} aria-hidden="true" />)}
+        {rights.people && !before && page_(`/work/events/${slug}/roles`, t("giveRole"), <UserCog className={icon} aria-hidden="true" />)}
+        {rights.news && board.needs.some((n) => n.kind === "NEWS") && page_(`/work/events/${slug}/news`, t("news"), <Newspaper className={icon} aria-hidden="true" />)}
         {/* The public pages of the hidden practice event do not open. */}
         {!board.practice && page_(`/events/${slug}/schedule`, t("schedule"), <CalendarDays className={icon} aria-hidden="true" />)}
       </nav>

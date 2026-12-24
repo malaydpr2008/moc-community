@@ -89,7 +89,7 @@ export function MatchSteps({
           ))}
           {session.is_global_admin && (
             <li>
-              <Link href={`/work/events/${slug}/admins`} className="inline-flex min-h-12 items-center font-semibold text-primary underline underline-offset-4">
+              <Link href={`/work/events/${slug}/roles`} className="inline-flex min-h-12 items-center font-semibold text-primary underline underline-offset-4">
                 {t("admins")}
               </Link>
             </li>

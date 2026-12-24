@@ -13,7 +13,7 @@ import { ScorerLine } from "@/components/domain/control/scorer-line";
 import { Link } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
 import { AlertTriangle } from "lucide-react";
-import { mayFinish, minutesOver, nowAndNext } from "@/lib/control";
+import { mayFinish, nowAndNext } from "@/lib/control";
 import { gameHref } from "@/lib/event-desk";
 import { timeInWords } from "@/lib/events/event-home";
 import { pickField } from "@/lib/pick";
@@ -289,11 +289,8 @@ function Buttons({ item, place, act }: { item: ControlItem; place: ControlPlace;
   );
 }
 
-/** Quietly, on a live match: it runs clearly longer than usual. Nothing rings (spec 057 FR-018). */
-function LiveTag({ item, now }: { item: ControlItem; now: number }) {
+function LiveTag({ item }: { item: ControlItem }) {
   const t = useTranslations("control");
-  const over = minutesOver(item, now);
-  if (over) return <Tag>{t("minOver", { n: over })}</Tag>;
   if (item.status === "LIVE") {
     return (
       <span className="inline-flex shrink-0 items-center gap-1.5 font-bold text-primary">
@@ -308,7 +305,6 @@ function LiveTag({ item, now }: { item: ControlItem; now: number }) {
 export function PlaceCard({
   slug,
   place,
-  now,
   may,
   orders,
   posts,
@@ -316,7 +312,6 @@ export function PlaceCard({
 }: {
   slug: string;
   place: ControlPlace;
-  now: number;
   may: boolean;
   /** May change the order on the stage. */
   orders: boolean;
@@ -332,7 +327,7 @@ export function PlaceCard({
     <li className={CARD}>
       <div className="flex items-start justify-between gap-2">
         <h3 className="min-w-0 break-words font-semibold">{names.place(place)}</h3>
-        {item && <LiveTag item={item} now={now} />}
+        {item && <LiveTag item={item} />}
       </div>
       {item ? (
         <>
@@ -465,7 +460,7 @@ export function NeedCard({
       <strong className="block break-words text-lg leading-6">
         {t(`need.${need.kind}.title`, { what: item && place ? names.item(item, place) : what, count: need.count })}
       </strong>
-      {need.kind === "VOLUNTEERS" && link(`${base}/volunteers`, t("need.VOLUNTEERS.go"))}
+      {need.kind === "VOLUNTEERS" && link(`${base}/roles`, t("need.VOLUNTEERS.go"))}
       {need.kind === "NEWS" && link(`${base}/news`, t("need.NEWS.go"))}
       {need.kind === "RESULTS" && may && <TwoResults results={need.results} onChoose={(r) => act.settle(need, r)} />}
       {need.kind === "GROUPS" && may && need.item_id && (

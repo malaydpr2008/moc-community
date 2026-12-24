@@ -89,10 +89,6 @@ def can_decide_volunteers(member: MemberProfile | None, festival_id: UUID | None
     )
 
 
-def can_move_times(member: MemberProfile | None, festival_id: UUID | None) -> bool:
-    return can_decide_volunteers(member, festival_id)
-
-
 def can_run_event(member: MemberProfile | None, festival_id: UUID | None) -> bool:
     """Call a player, add a late one: only on the event days."""
     return (
@@ -121,8 +117,8 @@ def can_manage_festival(member: MemberProfile | None, festival_id: UUID | None) 
 
 
 def can_post_notice(member: MemberProfile | None, festival_id: UUID | None) -> bool:
-    """Spec 019: Organizers, Admins and the site's Editors post live notices, and since ADR 0016
-    the event admins. The same people decide about news."""
+    """Spec 019: Organizers and Admins post live notices, and since ADR 0016 the event
+    admins. The same people decide about news."""
     if can_edit_event_info(member, festival_id):
         return True
     return bool(event_admin_phase(member, festival_id))
@@ -134,8 +130,8 @@ def posts_news_at_once(member: MemberProfile | None, festival_id: UUID | None) -
 
 
 def can_send_news(member: MemberProfile | None, festival_id: UUID) -> bool:
-    """Spec 013 story 7: who may send news that then waits for an organizer. An Editor or
-    Judge of this event, or of one of its games. Being an approved volunteer is not enough."""
+    """Spec 013 story 7: who may send news that then waits for an organizer. A Judge
+    of this event, or of one of its games. Being an approved volunteer is not enough."""
     if member is None:
         return False
     if can_post_notice(member, festival_id):
@@ -148,10 +144,7 @@ def can_send_news(member: MemberProfile | None, festival_id: UUID) -> bool:
     return (
         RoleAssignment.objects.filter(
             member=member,
-            role__in=[
-                RoleAssignment.Role.EDITOR,
-                RoleAssignment.Role.JUDGE,
-            ],
+            role=RoleAssignment.Role.JUDGE,
         )
         .filter(
             Q(scope_festival_id__isnull=True, scope_module_id__isnull=True)
@@ -163,17 +156,8 @@ def can_send_news(member: MemberProfile | None, festival_id: UUID) -> bool:
 
 
 def can_edit_event_info(member: MemberProfile | None, festival_id: UUID | None) -> bool:
-    """Spec 019: the info desk is kept by the Organizers, Admins and the site's Editors."""
-    if member is None:
-        return False
-    if can_manage_festival(member, festival_id):
-        return True
-    return RoleAssignment.objects.filter(
-        member=member,
-        role=RoleAssignment.Role.EDITOR,
-        scope_festival_id__isnull=True,
-        scope_module_id__isnull=True,
-    ).exists()
+    """Spec 019: the info desk is kept by the Organizers and Admins."""
+    return can_manage_festival(member, festival_id)
 
 
 def can_score_module(member: MemberProfile | None, module: ActivityModule) -> bool:

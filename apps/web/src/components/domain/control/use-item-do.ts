@@ -46,10 +46,10 @@ export function useItemDo(control: Control, open: (view: string) => void, close:
   const label = (item: ControlItem, place: ControlPlace) =>
     item.kind === "MATCH" || item.kind === "PERFORMANCE" ? `${names.place(place)}: ${names.item(item, place)}` : names.place(place);
 
-  const start = (item: ControlItem, place: ControlPlace, earlier = false) => {
+  const start = (item: ControlItem, place: ControlPlace) => {
     // A race is started with its game; its own places are entered at the end.
     const on: Target = item.kind === "RACE" ? { module_id: place.module_id } : target(item);
-    void tap("START", on, earlier ? { after: "EARLIER" } : {}, label(item, place), t("said.START", { what: names.item(item, place) }));
+    void tap("START", on, {}, label(item, place), t("said.START", { what: names.item(item, place) }));
   };
 
   // `open`: this page only offers matches that are not over. If somebody else was faster, the server

@@ -45,7 +45,6 @@ from events.serializers_ops import (
     RegistrationImportUploadSerializer,
     RegistrationStateRequestSerializer,
     RegistrationStateResponseSerializer,
-    ScheduleActionRequestSerializer,
     ScheduleBlockSerializer,
     ScheduleBlockWriteSerializer,
     ScheduleBootstrapRequestSerializer,
@@ -74,7 +73,6 @@ from events.services.registration_excel import (
 )
 from events.services.schedule import (
     ScheduleError,
-    apply_schedule_action,
     bootstrap_schedule,
     project_festival_schedule,
     sync_tracks_for_break_transition,
@@ -1347,46 +1345,6 @@ class ScheduleBreakDetailView(APIView):
             raise PermissionDenied("You do not have permission to manage this schedule.")
         brk.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
-
-
-class FestivalScheduleActionView(APIView):
-    """Dynamic live triggers: start_event, start_track, start_break, resume_break, shift_track."""
-
-    permission_classes = [IsAuthenticatedMember]
-
-    @extend_schema(
-        operation_id="runFestivalScheduleAction",
-        summary="Run a live dynamic schedule action (start, pause/resume lunch, shift track)",
-        tags=["Schedule & Live"],
-        request=ScheduleActionRequestSerializer,
-        responses={200: FestivalScheduleResponseSerializer},
-    )
-    def post(self, request: Request, slug: str) -> Response:
-        festival = get_object_or_404(Festival.objects.filter(is_casual_bucket=False), slug=slug)
-        profile = _request_profile(request)
-        if not can_manage_festival(profile, festival.id):
-            raise PermissionDenied("You do not have permission to control this schedule.")
-
-        serializer = ScheduleActionRequestSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-        try:
-            payload = apply_schedule_action(
-                festival,
-                data["action"],
-                actor=profile,
-                day_number=data.get("day_number", 1),
-                track_id=data.get("track_id"),
-                break_id=data.get("break_id"),
-                delta_minutes=data.get("delta_minutes", 0),
-                at=data.get("at"),
-            )
-        except ScheduleError as exc:
-            return Response(exc.to_payload(), status=exc.http_status)
-        return Response(
-            FestivalScheduleResponseSerializer(payload).data,
-            status=status.HTTP_200_OK,
-        )
 
 
 # --- Wave 2: Mark Live Operational Switch ----------------------------------------------------

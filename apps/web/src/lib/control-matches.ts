@@ -138,7 +138,6 @@ export function placeOf(match: ControlMatch, data: Pick<ControlMatches, "games">
     items: [match],
     left: 0,
     done: 0,
-    more_today: { count: 0, finals: 0, ends_at: null, finals_end_at: null },
     winners_ready: false,
     category_id: match.category_id,
   };

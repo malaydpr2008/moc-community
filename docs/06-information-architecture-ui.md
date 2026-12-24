@@ -86,10 +86,12 @@ A compact status indicator in the top bar communicates sync state at all times:
 | `/work/members`, `/work/members/import` | Member managers | Member register, Excel import, families | 010 |
 | `/work/people` | Admins | People and roles | 010 |
 | `/work/events/new`, `/work/events/[slug]` | Organizers | New event helper, event dashboard (replaces `/work/festivals`) | 011 |
+| `/work/events/[slug]/control` | Admins, event admins, helpers | Everything during the event: matches, what needs an answer, a message to everybody | 046, 060 |
+| `/work/events/[slug]/roles` | Admins, Organizers, event admins | Give and take roles, answer volunteers (replaces `/volunteers` and `/admins`) | 060 |
 | `/work/events/[slug]/draw/[group]` | Organizers | Make the draw (template, placing, lots, lock) | 012 |
-| `/work/events/[slug]/news`, `/work/events/[slug]/news/new` | Organizers, Editors, Judges | News to look at; write news | 013 |
-| `/work/news-lines` | Admins, site-wide Organizers and Editors | Ready lines for news | 013 |
-| `/work/gallery` | Editors | Manage albums | 014 |
+| `/work/events/[slug]/news`, `/work/events/[slug]/news/new` | Organizers, event admins, Judges | News to look at; write news | 013 |
+| `/work/news-lines` | Admins, site-wide Organizers | Ready lines for news | 013 |
+| `/work/gallery` | Organizers | Manage albums | 014 |
 | `/work/settings/*` | Admins | Site, member details, activities, groups, event types, bracket templates | 010–012, 015 |
 
 **Menu (spec 015, clarified 2026-12-19)**: computer: Home · *current event* · Events · News · Gallery · About, with

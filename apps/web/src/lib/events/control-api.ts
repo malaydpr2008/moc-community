@@ -1,9 +1,7 @@
 import {
   apiFetch,
   type ControlBoard,
-  type ControlLimits,
   type ControlMatches,
-  type EventAdminArea,
   type EventAdminTeam,
   type FoundPerson,
   type GiveMatch,
@@ -30,9 +28,6 @@ export const fetchControlMatches = (slug: string) => apiFetch<ControlMatches>(`$
 
 export const fetchControlCount = (slug: string) => apiFetch<{ count: number }>(`${event(slug)}/control/count/`, fresh);
 
-export const setControlLimits = (slug: string, limits: ControlLimits) =>
-  apiFetch<ControlLimits>(`${event(slug)}/control/limits/`, send("PUT", limits));
-
 // The help desk of a match day needs the server: names of people are never kept on the phone.
 export const fetchMatchPlayers = (slug: string, matchId: string) =>
   apiFetch<MatchPlayer[]>(`${event(slug)}/control/matches/${matchId}/players/`, fresh);
@@ -46,14 +41,12 @@ export const fetchLateGroups = (slug: string) => apiFetch<LateGroup[]>(`${event(
 export const addLatePlayer = (slug: string, body: LatePlayer) =>
   apiFetch<{ registration_id: string; name: string }>(`${event(slug)}/control/late/`, send("POST", body));
 
-export const findPeopleFor = (slug: string, page: "control" | "event-admins", text: string) =>
-  apiFetch<FoundPerson[]>(`${event(slug)}/${page}/people/?q=${encodeURIComponent(text)}`, fresh);
+export const findPeopleFor = (slug: string, text: string) =>
+  apiFetch<FoundPerson[]>(`${event(slug)}/control/people/?q=${encodeURIComponent(text)}`, fresh);
 
 // Only for the owner of the site (ADR 0016).
 export const fetchEventAdmins = (slug: string) => apiFetch<EventAdminTeam>(`${event(slug)}/event-admins/`, fresh);
 
-export const chooseEventAdmin = (slug: string, memberId: string, area: EventAdminArea) =>
-  apiFetch<EventAdminTeam>(`${event(slug)}/event-admins/`, send("POST", { member_id: memberId, area }));
 
 export const stopEventAdmins = (slug: string, stopped: boolean) =>
   apiFetch<EventAdminTeam>(`${event(slug)}/event-admins/`, send("PUT", { stopped }));
@@ -62,8 +55,6 @@ export const stopEventAdmins = (slug: string, stopped: boolean) =>
 export const callEventAdmin = (slug: string, id: string) =>
   apiFetch<{ phone: string }>(`${event(slug)}/event-admins/${id}/call/`, send("POST"));
 
-export const removeEventAdmin = (slug: string, id: string) =>
-  apiFetch<EventAdminTeam>(`${event(slug)}/event-admins/${id}/`, send("DELETE"));
 
 // Spec 055: one match has one scorer. Names of people are never kept on the phone.
 export const fetchMatchScorers = (slug: string, itemId: string) =>

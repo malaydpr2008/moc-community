@@ -195,7 +195,7 @@ export function TodayPage() {
       ? [{ key: "times", href: `/work/events/${slug}/plan`, n: board.no_time, title: t("noTime", { count: board.no_time }), sub: t("noTimeSub") }]
       : []),
     ...(desk.volunteers
-      ? [{ key: "volunteers", href: `/work/events/${slug}/volunteers`, n: desk.volunteers, title: t("volunteers", { count: desk.volunteers }), sub: t("volunteersSub") }]
+      ? [{ key: "volunteers", href: `/work/events/${slug}/roles`, n: desk.volunteers, title: t("volunteers", { count: desk.volunteers }), sub: t("volunteersSub") }]
       : []),
     ...(desk.news
       ? [{ key: "news", href: `/work/events/${slug}/news`, n: desk.news, title: t("news", { count: desk.news }), sub: t("newsSub") }]

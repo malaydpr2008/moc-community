@@ -2,7 +2,7 @@
 
 export type RoleLike = { role: string; scope_festival_id?: string | null; scope_module_id?: string | null; scope_item_id?: string | null };
 
-export const EVENT_SCOPED_ROLES = ["ORGANIZER", "JUDGE", "EDITOR"] as const;
+export const EVENT_SCOPED_ROLES = ["ORGANIZER", "JUDGE"] as const;
 
 const MANAGERS = new Set(["ADMIN", "ORGANIZER"]);
 

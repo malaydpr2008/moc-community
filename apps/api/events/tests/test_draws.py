@@ -229,8 +229,8 @@ def test_api_rights_draft_is_private_quick_and_judged_activities():
     base = f"/api/v1/categories/{group.id}/draw/"
 
     assert APIClient().get(base).status_code == 403
-    editor, _ = _person("ed@samaj.test", "Ed", RoleAssignment.Role.EDITOR)
-    assert editor.get(base).status_code == 403
+    writer, _ = _person("ed@samaj.test", "Writer", RoleAssignment.Role.JOURNALIST)
+    assert writer.get(base).status_code == 403
 
     listing = org.get(base + "templates/").json()
     assert listing["entries"] == 6 and listing["bracket"] is True

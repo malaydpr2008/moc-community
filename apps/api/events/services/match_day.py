@@ -19,7 +19,6 @@ from events.models import (
     PerformanceEntry,
 )
 from events.services.caps import ACTIVE_STATUSES, evaluate_member_combined_caps, place_limit
-from events.services.control_board import forget
 from events.services.eligibility import fits, my_entry
 from events.services.final_lists import LOCKED, is_locked_for
 
@@ -29,26 +28,6 @@ class MatchDayError(Exception):
         super().__init__(code)
         self.code = code
         self.http_status = http_status
-
-
-def set_limits(
-    festival: Festival, *, late_minutes: int, long_percent: int, actor: MemberProfile
-) -> None:
-    """Spec 046 FR-008, for the whole event."""
-    old = [festival.late_minutes, festival.long_percent]
-    if old == [late_minutes, long_percent]:
-        return
-    festival.late_minutes, festival.long_percent = late_minutes, long_percent
-    festival.save(update_fields=["late_minutes", "long_percent", "updated_at"])
-    forget(festival.pk)
-    record(
-        actor,
-        "control.limits",
-        "festival",
-        festival.pk,
-        festival.title or festival.title_hi,
-        {"late_minutes": [old[0], late_minutes], "long_percent": [old[1], long_percent]},
-    )
 
 
 # ---- Calling a player ----------------------------------------------------------------------

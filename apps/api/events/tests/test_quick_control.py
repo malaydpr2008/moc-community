@@ -275,8 +275,6 @@ def test_a_match_starter_only_starts_in_their_game(event, games) -> None:  # noq
     assert act(client, "START", games["one"])["status"] == "APPLIED"
     for refused in (
         act(client, "START", other["one"]),
-        act(client, "SHIFT", minutes=10),
-        act(client, "BREAK", minutes=10),
         act(client, "PUBLISH", games["one"].category),
     ):
         assert code_of(refused) == "forbidden"
@@ -289,13 +287,12 @@ def test_nobody_without_a_role_sees_or_does_anything(event, games) -> None:  # n
     assert not m.ControlAction.objects.exists()
 
 
-def test_before_the_day_only_times_move_and_afterwards_only_results(event, games) -> None:  # noqa: ANN001
+def test_nothing_starts_before_the_day_and_afterwards_only_results(event, games) -> None:  # noqa: ANN001
     client, _ = make_admin(event)
     event.start_date += timedelta(days=3)
     event.end_date += timedelta(days=3)
     event.save()
     assert code_of(act(client, "START", games["one"])) == "not_yet"
-    assert act(client, "SHIFT", minutes=10)["status"] == "APPLIED"
     # The day after the event, before 20:00.
     event.start_date -= timedelta(days=5)
     event.end_date -= timedelta(days=5)
@@ -428,80 +425,22 @@ def test_winners_are_posted_only_from_full_and_clear_marks(stage, boss) -> None:
 # ---- Times ------------------------------------------------------------------------------------
 
 
-def test_running_late_moves_one_place_or_all_but_not_the_final(games, boss) -> None:  # noqa: ANN001
+def test_nothing_in_control_moves_a_time(games, boss) -> None:  # noqa: ANN001
+    """Matches are started and ended by hand; dinner and rain are messages (spec 060)."""
     before = _state(*games.values())
-    game_id = games["one"].category.module_id
-    one = act(boss, "SHIFT", minutes=15, place=f"{game_id}:Court 1")
-    after = _state(*games.values())
-    moved = [b["scheduled_at"] - a["scheduled_at"] for a, b in zip(before, after, strict=True)]
-    assert moved == [timedelta(minutes=15), timedelta(0), timedelta(0)]
-    assert undo(boss, one)["status"] == "APPLIED"
+    for kind in ("SHIFT", "BREAK", "GO_ON"):
+        assert code_of(act(boss, kind, minutes=10)) == "bad_action"
     assert _state(*games.values()) == before
-    act(boss, "SHIFT", minutes=10)
-    games["final"].refresh_from_db()
-    assert games["final"].scheduled_at == before[2]["scheduled_at"]
-    for wrong in (0, 999, "x"):
-        assert code_of(act(boss, "SHIFT", minutes=wrong)) == "bad_action"
+    assert act(boss, "START", games["one"], after="EARLIER")["status"] == "APPLIED"
+    assert _state(games["two"], games["final"]) == before[1:]
 
 
-def test_only_the_organizer_moves_a_final(event, games, boss) -> None:  # noqa: ANN001
-    client, _ = make_admin(event)
-    planned = games["final"].scheduled_at
-    act(client, "SHIFT", minutes=5, finals=True)
-    games["final"].refresh_from_db()
-    assert games["final"].scheduled_at == planned
-    act(boss, "SHIFT", minutes=5, finals=True)
-    games["final"].refresh_from_db()
-    # Late in the evening the final belongs to the next day and stays.
-    assert games["final"].scheduled_at in (planned, planned + timedelta(minutes=5))
-
-
-def test_starting_early_can_bring_the_rest_of_the_place_forward(games, boss, monkeypatch) -> None:  # noqa: ANN001
-    # Between 3 and 4 in the morning the next match would belong to the next day.
-    monkeypatch.setattr("events.services.control._night_after", lambda *_: None)
-    later = m.Match.objects.create(
-        category=games["one"].category,
-        court_or_table="Court 1",
-        next_match=games["final"],
-        scheduled_at=timezone.now() + timedelta(minutes=60),
+def test_an_old_move_of_times_stays_in_the_list_and_is_not_undone(event, games, boss) -> None:  # noqa: ANN001
+    old = m.ControlAction.objects.create(
+        festival=event, kind="SHIFT", data={"minutes": 10}, made_at=timezone.now(), made_by=None
     )
-    done = act(boss, "START", games["one"], after="EARLIER")
-    later.refresh_from_db()
-    assert abs(later.scheduled_at - timezone.now() - timedelta(minutes=30)) < timedelta(minutes=2)
-    undo(boss, done)
-    later.refresh_from_db()
-    assert later.scheduled_at > timezone.now() + timedelta(minutes=55)
-
-
-def test_a_match_starter_does_not_bring_other_matches_forward(event, games) -> None:  # noqa: ANN001
-    later = m.Match.objects.create(
-        category=games["one"].category,
-        court_or_table="Court 1",
-        next_match=games["final"],
-        scheduled_at=timezone.now() + timedelta(minutes=60),
-    )
-    planned = later.scheduled_at
-    client = _starter(event, games["one"].category.module)
-    assert act(client, "START", games["one"], after="EARLIER")["status"] == "APPLIED"
-    games["one"].refresh_from_db()
-    later.refresh_from_db()
-    assert games["one"].status == Status.IN_PROGRESS and later.scheduled_at == planned
-
-
-def test_a_break_and_going_on(event, games, boss) -> None:  # noqa: ANN001
-    start = timezone.now() - timedelta(minutes=20)
-    act(boss, "BREAK", at=start, minutes=30, title="Lunch", title_hi="भोजन")
-    board = _board(boss)
-    assert board["pause"]["title"] == "Lunch"
-    planned = games["one"].scheduled_at
-    done = act(boss, "GO_ON")
-    assert done["status"] == "APPLIED", done
-    games["one"].refresh_from_db()
-    assert games["one"].scheduled_at - planned == timedelta(minutes=20)
-    assert _board(boss)["pause"] is None
-    assert undo(boss, done)["status"] == "APPLIED"
-    games["one"].refresh_from_db()
-    assert games["one"].scheduled_at == planned
+    assert _board(boss)["actions"][0]["kind"] == "SHIFT"
+    assert code_of(undo(boss, {"entity_id": str(old.pk)})) == "bad_action"
 
 
 # ---- What needs somebody -----------------------------------------------------------------------

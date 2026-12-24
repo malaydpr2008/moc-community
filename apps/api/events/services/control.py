@@ -36,7 +36,6 @@ from events.permissions import (
     LIVE,
     can_keep_stage,
     can_manage_festival,
-    can_move_times,
     can_start_module,
     event_admin_phase,
     scores_item,
@@ -53,10 +52,7 @@ from events.services.control_board import (
     Planned,
     forget,
     has_points,
-    is_final,
-    place_key,
     planned_items,
-    planned_start,
     sides_known,
 )
 from events.services.cultural import (
@@ -64,12 +60,12 @@ from events.services.cultural import (
     publish_category_winners,
     update_performance_stage_status,
 )
-from events.services.event_days import event_day_number, event_days
+from events.services.event_days import event_days
 from events.services.final_score import counted, is_missing, problem
 from events.services.innings import lineups_of
 from events.services.live_guard import set_module_live_status
 from events.services.match_rules import MOMENT
-from events.services.schedule import apply_schedule_action, mark_linked_blocks_completed
+from events.services.schedule import mark_linked_blocks_completed
 from events.services.templates import (
     GAME_TEMPLATE_TYPES,
     validate_and_normalize_score_payload,
@@ -86,7 +82,6 @@ from sync_engine.meanwhile import lock_row
 Kind = ControlAction.Kind
 FINISHED = (Match.Status.COMPLETED, Match.Status.WALKOVER)
 UNDO_SECONDS = 10
-MOST_MINUTES = 180
 OLDEST = timedelta(hours=24)
 # Late changes of a phone: nobody should come to a court for a call that is over.
 CALL_VALID = timedelta(minutes=5)
@@ -124,7 +119,6 @@ WORDS_OF_THE_END = (
     *("summary", "result_text", "no_result"),
     *("decided_by", "decided_winner", "decided_reason"),
 )
-TIMES = (Kind.SHIFT, Kind.BREAK, Kind.GO_ON)
 # After the last evening only results can still be put right.
 # What the scorer of one match may do with it (spec 055).
 OF_ONE_MATCH = (Kind.START, Kind.RESULT, Kind.NOT_HERE, Kind.BACK, Kind.CALL_BOTH, Kind.PODIUM)
@@ -312,18 +306,11 @@ class _Run:
                 raise ControlError("already_done")
             if not sides_known(match):
                 raise ControlError("sides_unknown")
-            earlier = self.data.get("after") == "EARLIER" and can_move_times(
-                self.actor, self.festival.pk
-            )
-            early = self._minutes_early(match) if earlier else 0
             match.status, match.started_at = Match.Status.IN_PROGRESS, self.at
             match.ended_at = match.aside_at = None
             self.save_match(match)
             self.go_live(match.category.module, again=True)
             self.start_blocks(match_id=match.pk)
-            if early > 0:
-                key = place_key(match, self.plans.get(match.pk))
-                self.shift(-early, key, finals=False)
             push.notify_match(match.pk, "live", wait=UNDO_SECONDS)
         elif entry := self.action.performance:
             self.go_live(entry.category.module, again=True)
@@ -342,10 +329,6 @@ class _Run:
         else:
             assert self.action.module is not None
             self.go_live(self.action.module, again=True)
-
-    def _minutes_early(self, match: Match) -> int:
-        planned = planned_start(match, self.plans.get(match.pk))
-        return round((planned - self.at).total_seconds() / 60) if planned else 0
 
     def result(self) -> None:
         match = self.action.match
@@ -693,125 +676,6 @@ class _Run:
         if timezone.now() - self.at <= CALL_VALID:
             push.notify_match(self.action.match.pk, "come", key=f"come:{self.action.pk}")
 
-    def shift(self, minutes: int, key: str | None, *, finals: bool) -> None:
-        """Move everything of today that has not begun: one place, or all of them."""
-        delta = timedelta(minutes=minutes)
-        day_end = _night_after(self.festival, self.at)
-        tracks: set[UUID] = set()
-        rows = (
-            Match.objects.filter(
-                category__module__festival=self.festival, status=Match.Status.SCHEDULED
-            )
-            .exclude(score_payload__has_key="bye")
-            .select_related(*MATCH_RELATED)
-        )
-        moved = []
-        for match in rows:
-            plan = self.plans.get(match.pk)
-            start = planned_start(match, plan)
-            if (key and place_key(match, plan) != key) or (start and day_end and start >= day_end):
-                continue
-            if is_final(match) and not finals:
-                continue
-            if match.scheduled_at:
-                self.watch.add(match, "scheduled_at")
-                match.scheduled_at += delta
-                _save(match, ("scheduled_at",), self.at)
-                moved.append(match.pk)
-            elif plan:
-                tracks.add(plan.track_id)
-        entries = PerformanceEntry.objects.filter(
-            category__module__festival=self.festival,
-            status__in=(PerformanceEntry.Status.SCHEDULED, PerformanceEntry.Status.UP_NEXT),
-        ).select_related("category")
-        sessions = {}
-        for entry in entries:
-            category = entry.category
-            if key and key != f"{category.module_id}:{category.pk}":
-                continue
-            if plan := self.plans.get(entry.pk):
-                tracks.add(plan.track_id)
-            elif category.calling_session_starts_at:
-                sessions[category.pk] = category
-        for category in sessions.values():
-            if day_end is None or category.calling_session_starts_at < day_end:
-                self.watch.add(category, "calling_session_starts_at")
-                category.calling_session_starts_at += delta
-                _save(category, ("calling_session_starts_at",), self.at)
-        day = event_day_number(self.festival, timezone.localdate(self.at, _zone()))
-        for track in ScheduleTrack.objects.filter(pk__in=tracks, day_number=day):
-            self.watch.add(track, "active_offset_minutes")
-            offset = track.active_offset_minutes + minutes
-            track.active_offset_minutes = max(-360, min(360, offset))
-            _save(track, ("active_offset_minutes",), self.at)
-        if self.data.get("tell"):
-            push.notify_moved(self.action.pk, moved, wait=UNDO_SECONDS)
-
-    def shift_from_data(self) -> None:
-        try:
-            minutes = int(self.data.get("minutes") or 0)
-        except (TypeError, ValueError) as exc:
-            raise ControlError("bad_action") from exc
-        if not minutes or abs(minutes) > MOST_MINUTES:
-            raise ControlError("bad_action")
-        # Only the Organizer moves a final.
-        finals = bool(self.data.get("finals")) and can_manage_festival(self.actor, self.festival.pk)
-        self.shift(minutes, str(self.data.get("place") or "") or None, finals=finals)
-
-    def pause(self) -> None:
-        day = event_day_number(self.festival, timezone.localdate(self.at, _zone()))
-        breaks = ScheduleBreak.objects.filter(festival=self.festival, day_number=day)
-        if breaks.filter(state=ScheduleBreak.State.ACTIVE).exists():
-            return
-        minutes = max(5, min(240, int(self.data.get("minutes") or 30)))
-        for track in ScheduleTrack.objects.filter(festival=self.festival, day_number=day):
-            self.watch.add(track, "state")
-        row = ScheduleBreak.objects.create(
-            festival=self.festival,
-            day_number=day,
-            title=str(self.data.get("title") or "Break")[:120],
-            title_hi=str(self.data.get("title_hi") or "विराम")[:120],
-            planned_duration_minutes=minutes,
-            display_order=breaks.count(),
-        )
-        apply_schedule_action(
-            self.festival, "start_break", actor=self.actor, break_id=row.pk, at=self.at
-        )
-        self.watch.extra.append(
-            {"model": "NewBreak", "pk": str(row.pk), "fields": {}, "must": True}
-        )
-
-    def go_on(self) -> None:
-        row = ScheduleBreak.objects.filter(
-            festival=self.festival, state=ScheduleBreak.State.ACTIVE
-        ).first()
-        if row is None:
-            return
-        self.watch.add(row, "state", "actual_resumed_at", must=True)
-        for track in ScheduleTrack.objects.filter(
-            festival=self.festival, day_number=row.day_number
-        ):
-            self.watch.add(track, "state")
-        apply_schedule_action(
-            self.festival, "resume_break", actor=self.actor, break_id=row.pk, at=self.at
-        )
-        # Tracks follow the break by themselves; matches with an own time are moved by its length.
-        minutes = round((self.at - (row.actual_started_at or self.at)).total_seconds() / 60)
-        if minutes > 0:
-            delta = timedelta(minutes=minutes)
-            day_end = _night_after(self.festival, self.at)
-            waiting = Match.objects.filter(
-                category__module__festival=self.festival,
-                status=Match.Status.SCHEDULED,
-                scheduled_at__gte=row.actual_started_at,
-            )
-            if day_end:
-                waiting = waiting.filter(scheduled_at__lt=day_end)
-            for match in waiting:
-                self.watch.add(match, "scheduled_at")
-                match.scheduled_at += delta
-                _save(match, ("scheduled_at",), self.at)
-
 
 _DO: dict[str, Callable[[_Run], None]] = {
     Kind.READY: _Run.ready,
@@ -824,9 +688,6 @@ _DO: dict[str, Callable[[_Run], None]] = {
     Kind.PODIUM: _Run.podium,
     Kind.PUBLISH: _Run.publish,
     Kind.CALL_BOTH: _Run.call_both,
-    Kind.SHIFT: _Run.shift_from_data,
-    Kind.BREAK: _Run.pause,
-    Kind.GO_ON: _Run.go_on,
 }
 
 
@@ -851,21 +712,6 @@ def _count_undone(action: ControlAction) -> None:
         volunteer_work.undone("race", action.category_id, (works.RESULT,))
     elif action.performance_id:
         volunteer_work.undone("performance", action.performance_id, (works.PERFORMANCE,))
-
-
-def _zone() -> Any:
-    from zoneinfo import ZoneInfo
-
-    from django.conf import settings
-
-    return ZoneInfo(settings.COMMUNITY_TIME_ZONE)
-
-
-def _night_after(festival: Festival, at: datetime) -> datetime | None:
-    """The end of this day, 4 in the morning, so that a late program still belongs to it."""
-    local = timezone.localtime(at, _zone())
-    end = local.replace(hour=4, minute=0, second=0, microsecond=0)
-    return end if local < end else end + timedelta(days=1)
 
 
 def _next_ones(match: Match) -> list[Match]:
@@ -953,6 +799,8 @@ def _others_live(change: dict[str, Any], festival: Festival) -> bool:
 
 
 def _undo(action: ControlAction, actor: MemberProfile, when: datetime) -> None:
+    if action.kind not in _DO:
+        raise ControlError("bad_action")  # A tap of before: times are not moved any more.
     match = action.match
     if match is not None:
         if action.kind in (Kind.RESULT, Kind.NOT_HERE) and match.status in FINISHED:
@@ -982,13 +830,6 @@ def _undo(action: ControlAction, actor: MemberProfile, when: datetime) -> None:
             continue
         if change["model"] == "OtherResults":
             other_results.unsettle(change["fields"]["settled"][1])
-            continue
-        if change["model"] == "NewBreak":
-            row = ScheduleBreak.objects.filter(pk=change["pk"]).first()
-            if row is not None and row.state != ScheduleBreak.State.ACTIVE:
-                raise ControlError("changed_since")
-            if row is not None:
-                row.delete()
             continue
         row, same = _current(change)
         if not same:
@@ -1044,14 +885,12 @@ class ControlActionSyncHandler:
         """The action as the phone sent it, with everything it points to, or a plain refusal."""
         festival = _find(Festival, payload.get("festival_id"))
         kind = str(payload.get("kind") or "")
-        if festival is None or festival.is_casual_bucket or kind not in Kind.values:
+        if festival is None or festival.is_casual_bucket or kind not in _DO:
             raise ForbiddenSyncError("bad_action")
         data = payload.get("data")
         action = ControlAction(
             festival=festival, kind=kind, data=data if isinstance(data, dict) else {}
         )
-        if kind in TIMES:
-            return action
         found: list[tuple[Any, ActivityModule]] = []
         for name in TARGETS[Kind(kind)]:
             pk = payload.get(f"{name}_id")
@@ -1091,10 +930,6 @@ class ControlActionSyncHandler:
         if can_manage_festival(actor, festival.pk):
             return
         phase = event_admin_phase(actor, festival.pk)
-        if action.kind in TIMES:
-            if not can_move_times(actor, festival.pk):
-                raise ForbiddenSyncError("forbidden")
-            return
         if action.kind == Kind.REOPEN and phase not in (LIVE, CORRECT):
             raise ForbiddenSyncError("ask_event_admin")
         module = self._module(action)

@@ -1,6 +1,11 @@
-import { AdminsPage } from "@/components/domain/control/admins-page";
+import { redirect } from "@/i18n/routing";
 
-export default async function EventAdminsPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params;
-  return <AdminsPage slug={slug} />;
+/** An address from before spec 060, still in alerts on phones and in saved links. */
+export default async function OldPageRedirect({
+  params,
+}: {
+  params: Promise<{ locale: string; slug: string }>;
+}) {
+  const { locale, slug } = await params;
+  redirect({ href: `/work/events/${slug}/roles`, locale });
 }

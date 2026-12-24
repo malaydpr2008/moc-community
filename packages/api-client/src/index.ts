@@ -88,6 +88,7 @@ export type SquadPlayer = components["schemas"]["SquadPlayer"];
 export type TeamList = components["schemas"]["TeamList"];
 export type TeamPerson = components["schemas"]["TeamPerson"];
 export type TeamEntryState = components["schemas"]["TeamEntryState"];
+export type TeamsByNameResult = components["schemas"]["TeamsByNameResult"];
 export type EntryTeam = components["schemas"]["EntryTeam"];
 export type EntryPlayer = components["schemas"]["EntryPlayer"];
 export type EntryMatch = components["schemas"]["EntryMatch"];

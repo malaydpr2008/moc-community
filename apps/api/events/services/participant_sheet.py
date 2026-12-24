@@ -47,7 +47,7 @@ from events.services.excel_io import (
 from events.services.final_lists import need_unlocked
 from events.services.intake import ACTIVE_STATUSES, IntakeError, parse_dob
 from events.services.pairing import carry_into_pair
-from events.services.team_people import profile_for_team_member
+from events.services.team_people import has_own_name, profile_for_team_member, team_label_hi
 
 ALLOWED_PUBLIC_CHANGE_KEYS = frozenset(
     {
@@ -539,10 +539,8 @@ def build_festival_participant_sheet(
             )
             player_name = (team.name if team is not None and team.name else "") or member_names
             player_name_hi = (
-                (team.name_hi if team is not None and team.name_hi else "")
-                or member_names_hi
-                or player_name
-            )
+                team_label_hi(team, team_members, cat.entry_type) if team is not None else ""
+            ) or player_name
             partner_team = member_names or (team.name if team is not None else "")
             partner_team_hi = (
                 member_names_hi
@@ -795,21 +793,9 @@ def _registration_player_name_hi(
     if reg.member is not None:
         return reg.member.full_name_hi or reg.member.full_name
     if reg.team is not None:
-        if reg.team.name_hi:
-            return reg.team.name_hi
-        team_members = list(reg.team.members.all())
-        sep = " & " if reg.category.entry_type == EventCategory.EntryType.DOUBLES else ", "
-        joined = sep.join(
-            (tm.member.full_name_hi or tm.member.full_name)
-            if tm.member is not None
-            else tm.guest_name
-            for tm in team_members
-            if tm.display_name
-        )
-        if joined:
-            return joined
-        if reg.team.name:
-            return reg.team.name
+        label = team_label_hi(reg.team, list(reg.team.members.all()), reg.category.entry_type)
+        if label:
+            return label
     if before_snapshot:
         return str(before_snapshot.get("full_name_hi") or before_snapshot.get("full_name") or "")
     return ""
@@ -1592,7 +1578,11 @@ def _refresh_team_name_after_member_rename(
             for tm in team_members
             if tm.display_name or tm.member_id == renamed_member.id
         )
-        if not old_team_name_hi or old_team_name_hi in (old_joined_hi, effective_old_hi):
+        # A team with a name of its own is not named after its players (spec 065).
+        own_name = has_own_name(team, team_members, reg.category.entry_type)
+        if (not old_team_name_hi and not own_name) or (
+            old_team_name_hi and old_team_name_hi in (old_joined_hi, effective_old_hi)
+        ):
             if new_joined_hi and new_joined_hi[:120] != old_team_name_hi:
                 team.name_hi = new_joined_hi[:120]
                 update_fields.append("name_hi")

@@ -191,6 +191,7 @@ from events.views_stage import StageProgrammeView
 from events.views_teams import (
     CategoryTeamEntryView,
     CategoryTeamLinkView,
+    CategoryTeamsByNameView,
     PublicTeamView,
     RegistrationSquadAddView,
     RegistrationSquadView,
@@ -408,6 +409,11 @@ urlpatterns = [
         "categories/<uuid:category_id>/team-entry/",
         CategoryTeamEntryView.as_view(),
         name="team-entry",
+    ),
+    path(
+        "categories/<uuid:category_id>/team-entry/by-name/",
+        CategoryTeamsByNameView.as_view(),
+        name="team-entry-by-name",
     ),
     path(
         "registrations/<uuid:registration_id>/squad/",

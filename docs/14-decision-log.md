@@ -106,6 +106,13 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 93 | How much space the disk of the home server has for photos | 100 entries with 30 photos each are about 2 GB | Open: the owner looks | [064](../specs/064-photos-of-participants/spec.md) |
 | 94 | Drawing, rangoli, mehndi, singing, dance, poetry and the like have one common list each, without age groups. The photo pages then show only the name of the programme | Owner; the second sentence is our choice | Built 2026-12-24 | [064](../specs/064-photos-of-participants/spec.md) |
 | 95 | A new event gives each of these programmes its one list "Open to all" by itself, as fun games have it already. Events that exist do not change | An admin had to add the group by hand to each | Proposed by us, agreed by the owner. Built 2026-12-24 | [064](../specs/064-photos-of-participants/spec.md) |
+| 96 | The owner picks the partners and the places in the draws by hand. Nothing is paired or drawn by lots without the owner | Owner: "let we pick teams to draft manually" | Decided. The draw page already allows it | This log |
+| 97 | The order is: settle who plays in each game, lock the lists, then make the draws | Owner: "after that we'll lock entries and draft them" | Decided; same order as [0017](adr/0017-final-lists-locked.md) | This log |
+| 98 | An admin can enter a team with only its name, and form it later: players, captain and vice-captain | Most teams on the lists have no player names yet, and the site needed at least one player | Owner. Built 2026-12-24 | [065](../specs/065-teams-by-name/spec.md) |
+| 99 | Only site admins add and fill such teams, also after the lists are locked. People who enter their own team still name its players | Same rule as for all entries of the event | Our choice | [065](../specs/065-teams-by-name/spec.md) |
+| 100 | A team name that is in the group already is left out, and the page says so | A list pasted twice must not make teams twice | Our choice | [065](../specs/065-teams-by-name/spec.md) |
+| 101 | The page asks once for each game how many of a team play in a match, and then makes the roles captain and vice-captain | The site cannot know it, and the admin need not set up a team game first | Our choice | [065](../specs/065-teams-by-name/spec.md) |
+| 102 | The public page of a team game lists the teams by name, each opening to its players | Teams without players were not shown at all | Our choice | [065](../specs/065-teams-by-name/spec.md) |
 
 ## 2026-12-23
 

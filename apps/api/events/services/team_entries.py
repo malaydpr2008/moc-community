@@ -112,15 +112,18 @@ def _check(
     team: LastingTeam,
     member_ids: list[Any],
     exclude_team: Team | None = None,
+    *,
+    forming: bool = False,
 ) -> None:
+    """``forming`` (spec 065): the team is filled little by little, so too few is no problem yet."""
     if len(set(member_ids)) != len(member_ids):
         raise TeamError("bad_players")
     lim = limits(category, team)
     if lim["squad_max"] and len(member_ids) > lim["squad_max"]:
         raise TeamError("squad_too_big", value=lim["squad_max"])
-    if lim["squad_min"] and len(member_ids) < lim["squad_min"]:
+    if not forming and lim["squad_min"] and len(member_ids) < lim["squad_min"]:
         raise TeamError("squad_too_small", value=lim["squad_min"])
-    if not member_ids:
+    if not forming and not member_ids:
         raise TeamError("squad_too_small", value=1)
     clash = clashes(category, member_ids, exclude_team)
     if clash:
@@ -285,7 +288,7 @@ def change_entry_squad(
     if lasting is None:
         raise TeamError("not_team_entry")
     category = registration.category
-    _need(actor, category, lasting)
+    staff = _need(actor, category, lasting)
     allowed = {p.member_id: p.member for p in squad(lasting)}
     for row in entry_team.members.select_related("member"):
         if row.member_id:
@@ -300,7 +303,7 @@ def change_entry_squad(
         if any(c not in known for c in roles):
             raise TeamError("bad_role")
         rows.append((allowed[member_id], roles))
-    _check(category, lasting, [m.pk for m, _ in rows], exclude_team=entry_team)
+    _check(category, lasting, [m.pk for m, _ in rows], exclude_team=entry_team, forming=staff)
     _enforce_squad_caps(
         actor,
         category,
@@ -474,7 +477,13 @@ def add_entry_player(
     if entry_team.members.filter(member=member).exists():
         raise TeamError("already_in", value=member.full_name)
     current = [m.member for m in entry_team.members.select_related("member") if m.member_id]
-    _check(category, lasting, [m.pk for m in current] + [member.pk], exclude_team=entry_team)
+    _check(
+        category,
+        lasting,
+        [m.pk for m in current] + [member.pk],
+        exclude_team=entry_team,
+        forming=True,
+    )
     _enforce_squad_caps(actor, category, lasting, [member], override_cap=override_cap)
     if not lasting.players.filter(member=member, left_at__isnull=True).exists():
         LastingTeamPlayer.objects.create(team=lasting, member=member)
@@ -490,6 +499,156 @@ def add_entry_player(
         {"group": str(category.pk), "player": member.full_name},
     )
     return member
+
+
+def _same(name: str) -> str:
+    """Two spellings that differ only in spaces or capitals are one name."""
+    return " ".join((name or "").split()).casefold()
+
+
+@transaction.atomic
+def add_entry_players(
+    actor: MemberProfile, registration: EventRegistration, names: list[str]
+) -> int:
+    """Spec 065: a whole list of names at once. All of them are added, or none.
+
+    Names that are in the team already are left out, so sending the list again after a lost
+    answer does not make anybody twice.
+    """
+    # One list at a time for each entry, also when two phones send together.
+    locked = (
+        EventRegistration.objects.select_for_update(of=("self",))
+        .select_related("category__module__festival", "team__lasting_team__game")
+        .get(pk=registration.pk)
+    )
+    if locked.team is None or locked.team.lasting_team is None:
+        raise TeamError("not_team_entry")
+    _need(actor, locked.category, locked.team.lasting_team)
+    have = set()
+    for m in locked.team.members.select_related("member"):
+        have.add(_same(m.display_name))
+        if m.member is not None:
+            have.add(_same(m.member.full_name_hi))
+    added = 0
+    for name in names:
+        key = _same(name)
+        if not key or key in have:
+            continue
+        have.add(key)
+        add_entry_player(actor, locked, name=" ".join(name.split()))
+        added += 1
+    return added
+
+
+# --- Spec 065: a team is entered by its name; its players come later ---------------------------
+
+
+def _games_named_like(category: EventCategory) -> list[TeamGame]:
+    names = {n.strip().lower() for n in (category.module.name, category.module.name_hi) if n}
+    return [
+        g
+        for g in TeamGame.objects.order_by("display_order", "created_at")
+        if {g.name.strip().lower(), g.name_hi.strip().lower()} & names
+    ]
+
+
+def needs_playing(category: EventCategory) -> bool:
+    """Nobody has said yet how many of a team play here: asked with the first team."""
+    return not category.playing and not _games_named_like(category)
+
+
+def _game_of(actor: MemberProfile, category: EventCategory, playing: int | None) -> TeamGame:
+    """The team game named like this activity. The first team of an activity makes it."""
+    found = _games_named_like(category)
+    active = [g for g in found if g.active]
+    if active:
+        return active[0]
+    if found:
+        raise TeamError("game_hidden")
+    size = category.playing or playing
+    if not size:
+        raise TeamError("playing_needed")
+    module = category.module
+    game = TeamGame.objects.create(
+        name=module.name,
+        name_hi=module.name_hi,
+        playing=size,
+        squad_max=max(15, size + 4),
+        roles=[
+            {"code": "captain", "en": "Captain", "hi": "कप्तान", "one": True},
+            {"code": "vice_captain", "en": "Vice-captain", "hi": "उप-कप्तान", "one": True},
+        ],
+    )
+    record(actor, "team_game.create", "team_game", game.pk, str(game), {"playing": size})
+    return game
+
+
+@transaction.atomic
+def add_teams_by_name(
+    actor: MemberProfile,
+    category: EventCategory,
+    names: list[str],
+    playing: int | None = None,
+) -> tuple[int, list[str]]:
+    """Enter teams that have only a name so far, each with its team page and no players.
+
+    A name that is in the group already is left out and returned, so a repeated request makes no
+    second team. A team page of the same name that is not entered here is used again.
+    """
+    if not runs_event(actor, category):
+        raise TeamError("forbidden")
+    if is_locked_for(actor, category.module.festival):
+        raise TeamError(LOCKED)
+    if category.entry_type != EventCategory.EntryType.TEAM:
+        raise TeamError("not_team_group")
+    wanted = [n for n in (" ".join(name.split())[:120] for name in names) if n]
+    if not wanted:
+        raise TeamError("name_needed")
+    # Two people may send the same list in the same moment.
+    Festival.objects.select_for_update().filter(pk=category.module.festival_id).first()
+    game = _game_of(actor, category, playing)
+    entered = EventRegistration.objects.filter(
+        category=category, status__in=ACTIVE, team__isnull=False
+    ).values_list("team__name", "team__name_hi", "team__lasting_team_id")
+    have = {_same(n) for row in entered for n in row[:2] if n}
+    taken = {row[2] for row in entered if row[2]}
+    pages: dict[str, LastingTeam] = {}
+    for page in LastingTeam.objects.filter(game=game, active=True).order_by("created_at"):
+        if page.pk not in taken:
+            pages.setdefault(_same(page.name), page)
+    now = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    added: list[str] = []
+    skipped: list[str] = []
+    for name in wanted:
+        key = _same(name)
+        if key in have:
+            skipped.append(name)
+            continue
+        have.add(key)
+        lasting = pages.get(key) or LastingTeam.objects.create(
+            game=game, name=name, created_by=actor
+        )
+        team = Team.objects.create(
+            category=category, name=name, name_hi=lasting.name_hi, lasting_team=lasting
+        )
+        EventRegistration.objects.create(
+            category=category,
+            team=team,
+            registered_by=actor,
+            version=1,
+            field_updated_at={"status": now},
+        )
+        added.append(name)
+    if added:
+        record(
+            actor,
+            "team.enter_by_name",
+            "category",
+            category.pk,
+            category.display_name,
+            {"teams": added},
+        )
+    return len(added), skipped
 
 
 class TeamEntryPlayerSyncHandler:

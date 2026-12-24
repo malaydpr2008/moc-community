@@ -1958,6 +1958,61 @@ paths:
               schema:
                 $ref: '#/components/schemas/TeamProblem'
           description: ''
+  /api/v1/categories/{category_id}/team-entry/by-name/:
+    post:
+      operationId: addTeamsByName
+      description: 'Spec 065: enter teams that have only a name so far; their players
+        come later.'
+      summary: Enter teams by name only, one or many (who runs the event)
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Teams
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeamsByNameInput'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TeamsByNameInput'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TeamsByNameInput'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamsByNameResult'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamProblem'
+          description: ''
   /api/v1/categories/{category_id}/team-entry/link/:
     post:
       operationId: linkImportedTeams
@@ -11643,6 +11698,14 @@ components:
         name:
           type: string
           maxLength: 150
+        names:
+          type: array
+          items:
+            type: string
+            maxLength: 150
+          description: 'Spec 065: many new players at once; names already in the team
+            are left out.'
+          maxItems: 60
         override_cap:
           type: boolean
           default: false
@@ -23419,6 +23482,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/EntryTeam'
+        needs_playing:
+          type: boolean
+          description: The first team here must say how many of a team play in a match.
         unlinked_entries:
           type: integer
           description: Team entries in this group with no team page yet (imported
@@ -23436,6 +23502,7 @@ components:
       - group_id
       - intake_prompts
       - limits
+      - needs_playing
       - rules_declaration_required
       - rules_declaration_text
       - rules_declaration_text_hi
@@ -23659,6 +23726,39 @@ components:
         role_label:
           type: string
           maxLength: 60
+    TeamsByNameInput:
+      type: object
+      properties:
+        names:
+          type: array
+          items:
+            type: string
+            maxLength: 120
+          maxItems: 64
+          minItems: 1
+        playing:
+          type: integer
+          maximum: 60
+          minimum: 1
+          nullable: true
+      required:
+      - names
+    TeamsByNameResult:
+      type: object
+      properties:
+        added:
+          type: integer
+        skipped:
+          type: array
+          items:
+            type: string
+          description: Names that were in the group already.
+        state:
+          $ref: '#/components/schemas/TeamEntryState'
+      required:
+      - added
+      - skipped
+      - state
     TemplateTypeEnum:
       enum:
       - SETS_POINTS

@@ -78,6 +78,23 @@ def check(festival: Festival) -> dict[str, Any]:
     contacts = info.contacts if info is not None and isinstance(info.contacts, list) else []
     if not any(isinstance(c, dict) and c.get("show_phone") and c.get("phone") for c in contacts):
         items.append(_item("no_contact", WARN, "contacts"))
+    # Spec 065: teams that were entered by their name and still have no players.
+    empty = (
+        EventRegistration.objects.filter(
+            category__module__festival=festival,
+            category__entry_type=EventCategory.EntryType.TEAM,
+            status__in=ACTIVE,
+            team__isnull=False,
+            team__members__isnull=True,
+        )
+        .values("category__module")
+        .annotate(n=Count("id"))
+    )
+    waiting = {row["category__module"]: row["n"] for row in empty}
+    for module in festival.modules.filter(pk__in=waiting):
+        items.append(
+            _item("teams_no_players", WARN, "games", module, value=str(waiting[module.pk]))
+        )
     # Spec 033: settle these before the final lists are printed.
     people = open_questions(festival)
     for code, key in (("people_same", "maybe_same"), ("people_over_limit", "over_limit")):

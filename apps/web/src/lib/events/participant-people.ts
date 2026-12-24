@@ -67,6 +67,42 @@ export function peopleFromRows(rows: readonly ParticipantSheetRow[]): SheetPerso
   return [...people.values()];
 }
 
+export interface SheetTeam {
+  registrationId: string;
+  name: string;
+  name_hi: string;
+  isMine: boolean;
+  isLocked: boolean;
+  people: SheetPerson[];
+}
+
+/**
+ * The teams of one group by name (spec 065), each with its players. A team without players is
+ * there too: it is entered and can be drawn.
+ */
+export function teamsOf(
+  rows: readonly ParticipantSheetRow[],
+  people: readonly SheetPerson[],
+  categoryId: string,
+  locale: string,
+): SheetTeam[] {
+  const collator = new Intl.Collator(locale === "hi" ? "hi" : "en", { sensitivity: "base", numeric: true });
+  return rows
+    .filter((r) => r.category_id === categoryId && r.entry_type === "TEAM" && !GONE.has(r.status))
+    .map((r) => {
+      const mine = people.filter((p) => p.entries.some((e) => e.registrationId === r.registration_id));
+      return {
+        registrationId: r.registration_id,
+        name: r.player_name,
+        name_hi: r.player_name_hi ?? "",
+        isMine: mine.some((p) => p.isMe),
+        isLocked: r.is_locked_for_draw,
+        people: sortPeople(mine, locale),
+      };
+    })
+    .sort((a, b) => collator.compare(pickField(locale, a, "name"), pickField(locale, b, "name")));
+}
+
 export function sortPeople(people: readonly SheetPerson[], locale: string): SheetPerson[] {
   const collator = new Intl.Collator(locale === "hi" ? "hi" : "en", { sensitivity: "base" });
   const name = (p: SheetPerson) => pickField(locale, p, "name");

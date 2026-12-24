@@ -566,9 +566,9 @@ class TeamPeopleView(APIView):
         if len(q) < 2:
             return Response([])
         in_squad = {p.member_id for p in svc.squad(team)}
-        qs = MemberProfile.objects.filter(deleted_at__isnull=True, full_name__icontains=q).order_by(
-            "full_name"
-        )[:20]
+        qs = MemberProfile.objects.filter(
+            Q(full_name__icontains=q) | Q(full_name_hi__icontains=q), deleted_at__isnull=True
+        ).order_by("full_name")[:20]
         return Response(
             [
                 {
@@ -755,12 +755,30 @@ class TeamEntryStateSerializer(serializers.Serializer):
     rules_declaration_text = serializers.CharField(allow_blank=True)
     rules_declaration_text_hi = serializers.CharField(allow_blank=True)
     teams = EntryTeamSerializer(many=True)
+    needs_playing = serializers.BooleanField(
+        help_text="The first team here must say how many of a team play in a match."
+    )
     unlinked_entries = serializers.IntegerField(
         help_text="Team entries in this group with no team page yet (imported or added by hand)."
     )
     suggested_game_id = serializers.UUIDField(
         allow_null=True, help_text="The one active team game named like this activity."
     )
+
+
+class TeamsByNameInputSerializer(serializers.Serializer):
+    names = serializers.ListField(
+        child=serializers.CharField(max_length=120), min_length=1, max_length=64
+    )
+    playing = serializers.IntegerField(required=False, allow_null=True, min_value=1, max_value=60)
+
+
+class TeamsByNameResultSerializer(serializers.Serializer):
+    added = serializers.IntegerField()
+    skipped = serializers.ListField(
+        child=serializers.CharField(), help_text="Names that were in the group already."
+    )
+    state = TeamEntryStateSerializer()
 
 
 class LinkTeamsInputSerializer(serializers.Serializer):
@@ -770,6 +788,12 @@ class LinkTeamsInputSerializer(serializers.Serializer):
 class EntryPlayerAddInputSerializer(serializers.Serializer):
     member_id = serializers.UUIDField(required=False, allow_null=True)
     name = serializers.CharField(required=False, allow_blank=True, max_length=150)
+    names = serializers.ListField(
+        child=serializers.CharField(max_length=150, allow_blank=True),
+        required=False,
+        max_length=60,
+        help_text="Spec 065: many new players at once; names already in the team are left out.",
+    )
     override_cap = serializers.BooleanField(required=False, default=False)
 
 
@@ -822,10 +846,12 @@ def _entry_team(category: EventCategory, team: LastingTeam) -> dict[str, Any]:
         for mid, r in rows.items()
     ]
     players.sort(key=lambda p: p["full_name"].lower())
+    # The name may have been put right in this event only.
+    renamed = entry is not None and entry.team.name != team.name
     return {
         "id": team.pk,
-        "name": team.name,
-        "name_hi": team.name_hi,
+        "name": entry.team.name if renamed else team.name,
+        "name_hi": entry.team.name_hi if renamed else team.name_hi,
         "colour": team.colour,
         "logo_url": _url(team.logo),
         "game_name": team.game.name,
@@ -917,6 +943,7 @@ class CategoryTeamEntryView(APIView):
                 "rules_declaration_text": module.rules_declaration_text,
                 "rules_declaration_text_hi": module.rules_declaration_text_hi,
                 "teams": [_entry_team(category, t) for t in teams],
+                "needs_playing": runs and te.needs_playing(category),
                 "unlinked_entries": te.unlinked_entries(category) if runs else 0,
                 "suggested_game_id": getattr(te.suggested_game(category), "pk", None)
                 if runs
@@ -1038,6 +1065,42 @@ class CategoryTeamLinkView(APIView):
         return CategoryTeamEntryView().get(request, category_id)
 
 
+class CategoryTeamsByNameView(APIView):
+    """Spec 065: enter teams that have only a name so far; their players come later."""
+
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="addTeamsByName",
+        summary="Enter teams by name only, one or many (who runs the event)",
+        tags=["Teams"],
+        request=TeamsByNameInputSerializer,
+        responses={
+            200: TeamsByNameResultSerializer,
+            400: TeamProblemSerializer,
+            403: TeamProblemSerializer,
+            409: TeamProblemSerializer,
+        },
+    )
+    def post(self, request: Request, category_id: str) -> Response:
+        member, denied = _signed_in(request)
+        if denied:
+            return denied
+        category = get_object_or_404(
+            EventCategory.objects.select_related("module__festival"), pk=category_id
+        )
+        s = TeamsByNameInputSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        try:
+            added, skipped = te.add_teams_by_name(
+                member, category, s.validated_data["names"], s.validated_data.get("playing")
+            )
+        except TeamError as exc:
+            return _problem(exc)
+        state = CategoryTeamEntryView().get(request, category_id).data
+        return Response({"added": added, "skipped": skipped, "state": state})
+
+
 class RegistrationSquadAddView(APIView):
     """Spec 031: add one player to a team entry (and its squad); a new name gets a card."""
 
@@ -1073,14 +1136,18 @@ class RegistrationSquadAddView(APIView):
         who = None
         if s.validated_data.get("member_id"):
             who = get_object_or_404(MemberProfile, pk=s.validated_data["member_id"])
+        names = s.validated_data.get("names")
         try:
-            te.add_entry_player(
-                member,
-                registration,
-                member=who,
-                name=s.validated_data.get("name") or "",
-                override_cap=override_cap,
-            )
+            if names:
+                te.add_entry_players(member, registration, names)
+            else:
+                te.add_entry_player(
+                    member,
+                    registration,
+                    member=who,
+                    name=s.validated_data.get("name") or "",
+                    override_cap=override_cap,
+                )
         except TeamError as exc:
             return _problem(exc)
         return Response(_entry_team(registration.category, registration.team.lasting_team))

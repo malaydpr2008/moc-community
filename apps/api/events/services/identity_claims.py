@@ -26,6 +26,7 @@ from events.models import (
 )
 from events.services.intake import ACTIVE_STATUSES
 from events.services.participant_sheet import project_custom_intake_responses
+from events.services.team_people import team_label_hi
 
 ANSWER_SHOWN_FOR = timedelta(days=3)
 AUTO_REJECT_AFTER_MERGE_NOTE = "Already claimed and verified"
@@ -723,19 +724,10 @@ def build_my_sheet_status(festival: Festival, actor: MemberProfile) -> dict[str,
             team_members = list(team.members.all()) if team is not None else []
             sep = " & " if cat.entry_type == EventCategory.EntryType.DOUBLES else ", "
             member_names = sep.join(tm.display_name for tm in team_members if tm.display_name)
-            member_names_hi = sep.join(
-                (tm.member.full_name_hi or tm.member.full_name)
-                if tm.member is not None
-                else tm.guest_name
-                for tm in team_members
-                if tm.display_name
-            )
             partner_team = (team.name if team is not None and team.name else "") or member_names
             partner_team_hi = (
-                (team.name_hi if team is not None and team.name_hi else "")
-                or member_names_hi
-                or partner_team
-            )
+                team_label_hi(team, team_members, cat.entry_type) if team is not None else ""
+            ) or partner_team
         my_entries.append(
             {
                 "registration_id": str(reg.id),

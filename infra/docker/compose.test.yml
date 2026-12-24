@@ -1,0 +1,20 @@
+# The database of the server tests: PostgreSQL 17, like the home server. `just test-db` starts it.
+# It holds nothing that has to be kept: it lives in memory and is empty after a restart.
+name: moc-community-test
+services:
+  postgres:
+    image: postgres:17-alpine
+    command: postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off
+    environment:
+      POSTGRES_USER: moc_test
+      POSTGRES_PASSWORD: test-only
+    ports:
+      - "127.0.0.1:55432:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: while the image sets itself up, it answers only on its own socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U moc_test"]
+      interval: 1s
+      timeout: 3s
+      retries: 60

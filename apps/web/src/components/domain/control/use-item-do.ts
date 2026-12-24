@@ -10,6 +10,7 @@ import type { Control, Target } from "@/components/domain/control/use-control";
 import { orOffline } from "@/lib/connection";
 import { announcedFor } from "@/lib/control-matches";
 import { drawAction } from "@/lib/events/api";
+import { takeBackFromLive } from "@/lib/events/control-api";
 import { pickField } from "@/lib/pick";
 
 export interface LastTap {
@@ -63,8 +64,21 @@ export function useItemDo(control: Control, open: (view: string) => void, close:
   };
 
   const leads = Boolean(control.board && (control.board.rights.manages || control.board.rights.phase));
+  const rights = control.board?.rights;
+  const notLive: ItemDo["notLive"] = (item, place) => {
+    setTrouble(null);
+    setLast(null);
+    void orOffline(takeBackFromLive(control.slug, item.id, item.version)).then((res) => {
+      const code = String(res.errorBody?.code ?? "");
+      if (res.ok) {
+        setLast({ id: null, text: t("said.NOT_LIVE", { what: names.item(item, place) }), what: "" });
+      } else setTrouble(res.status === 0 ? "needsNet" : code === "changed_meanwhile" ? "pointsCame" : code === "already_done" ? "matchOver" : "notLiveFailed");
+      void control.reload();
+    });
+  };
   const act: ItemDo = {
     leads,
+    notLive: rights?.manages || rights?.phase === "LIVE" ? notLive : undefined,
     games: control.board?.games ?? [],
     open,
     soon: (item, place, minutes) => {

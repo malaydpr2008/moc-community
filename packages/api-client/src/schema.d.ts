@@ -1395,6 +1395,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/control/matches/{match_id}/not-live/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Not live, started by mistake (event admins on their days, site admins always)
+         * @description Spec 068: a match was started by mistake. Its points are cleared and it is not live.
+         */
+        post: operations["takeMatchBackFromLive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/control/matches/{match_id}/players/": {
         parameters: {
             query?: never;
@@ -7824,6 +7844,10 @@ export interface components {
             name: string;
             name_hi: string;
         };
+        NotLive: {
+            /** @description Of the match as this phone shows it. Refused if points came in since. */
+            version: number;
+        };
         /** @enum {unknown} */
         NullEnum: null;
         OfferHelp: {
@@ -13246,6 +13270,33 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ChangedResult"];
                 };
+            };
+        };
+    };
+    takeMatchBackFromLive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                match_id: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotLive"];
+                "application/x-www-form-urlencoded": components["schemas"]["NotLive"];
+                "multipart/form-data": components["schemas"]["NotLive"];
+            };
+        };
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

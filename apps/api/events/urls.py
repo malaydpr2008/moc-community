@@ -73,6 +73,7 @@ from events.views_control import (
     EventAdminView,
     LatePlayerView,
     MatchPlayersView,
+    NotLiveView,
 )
 from events.views_draws import (
     DrawAdvanceView,
@@ -890,6 +891,11 @@ urlpatterns = [
         "festivals/<slug:slug>/control/matches/<uuid:match_id>/change/",
         ChangeResultView.as_view(),
         name="festival-control-change-result",
+    ),
+    path(
+        "festivals/<slug:slug>/control/matches/<uuid:match_id>/not-live/",
+        NotLiveView.as_view(),
+        name="festival-control-not-live",
     ),
     path(
         "festivals/<slug:slug>/control/matches/<uuid:match_id>/players/",

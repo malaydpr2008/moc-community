@@ -30,6 +30,7 @@ export interface Refusal {
 }
 
 export interface Control {
+  slug: string;
   board: ShownBoard | null;
   /** All matches of the event, once a page asked for them. */
   matches: (Pick<ControlMatches, "games"> & { matches: ShownMatch[] }) | null;
@@ -168,6 +169,7 @@ export function useControl(slug: string, ready: boolean, allMatches = false): Co
   );
 
   return {
+    slug,
     board,
     matches,
     problem,

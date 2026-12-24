@@ -20,7 +20,10 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 7 | There too it is one match, chosen by the admin, and the right ends with it. There is no switch "Scorer" that stays on | 8 and 16 of 2026-12-24 stay as they are | Our choice, told to the owner | [067](../specs/067-scorer-from-give-a-role/spec.md) |
 | 8 | An admin may choose somebody who never offered to score. That person joins the team of volunteers | The admin speaks with them anyway | Our choice, told to the owner | [067](../specs/067-scorer-from-give-a-role/spec.md) |
 | 9 | Event admins may do it too, not only site admins | They give matches already | Our choice | [067](../specs/067-scorer-from-give-a-role/spec.md) |
-| 10 | The cricket game was started by mistake on the live site and cannot be set back | Owner: "we'll solve that later. no hurry" | Open | This log |
+| 10 | Admins can take back a match that was started by mistake, also when points are in it. The points are cleared after one question | Owner: "yes, build this button and clear the points". Until now "Undo" was refused then, and the game stayed live | Built 2026-12-25 | [068](../specs/068-not-live-by-mistake/spec.md) |
+| 11 | Event admins may do it on the event days and site admins always, but not scorers | It deletes points | Our choice, told to the owner | [068](../specs/068-not-live-by-mistake/spec.md) |
+| 12 | Volunteers keep their points for a start that did not count, and the scorer keeps the match | Trial work counts too, and the match will be played | Our choice | [068](../specs/068-not-live-by-mistake/spec.md) |
+| 13 | The history keeps the cleared score in words, not every ball | A wrong start is not played on | Our choice | [068](../specs/068-not-live-by-mistake/spec.md) |
 
 ## 2026-12-24
 

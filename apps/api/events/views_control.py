@@ -47,6 +47,7 @@ from events.serializers_control import (
     ControlBoardSerializer,
     ControlCountSerializer,
     ControlMatchesSerializer,
+    NotLiveSerializer,
 )
 from events.services import (
     change_result,
@@ -55,6 +56,7 @@ from events.services import (
     match_steps,
     needs,
     news,
+    not_live,
     scoring_jobs,
     volunteers,
 )
@@ -303,6 +305,32 @@ class ChangeResultView(APIView):
         except change_result.ChangeError as exc:
             return _refused(exc)
         return _private(ChangedResultSerializer(answer).data)
+
+
+class NotLiveView(APIView):
+    """Spec 068: a match was started by mistake. Its points are cleared and it is not live."""
+
+    permission_classes = [IsAuthenticatedMember]
+
+    @extend_schema(
+        operation_id="takeMatchBackFromLive",
+        summary="Not live, started by mistake (event admins on their days, site admins always)",
+        tags=["Control"],
+        request=NotLiveSerializer,
+        responses={204: None},
+    )
+    def post(self, request: Request, slug: str, match_id: UUID) -> Response:
+        festival = _event(slug)
+        member = _request_profile(request)
+        if member is None or not can_run_event(member, festival.pk):
+            return _forbidden()
+        body = NotLiveSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        try:
+            not_live.take_back(festival, match_id, member, body.validated_data["version"])
+        except not_live.NotLiveError as exc:
+            return _refused(exc)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class ControlCountView(APIView):

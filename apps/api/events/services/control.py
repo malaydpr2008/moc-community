@@ -714,6 +714,60 @@ def _others_live(change: dict[str, Any], festival: Festival) -> bool:
     return False
 
 
+def rest(module: ActivityModule, actor: MemberProfile, when: datetime, *, sure: bool) -> None:
+    """Nothing of this game runs or is over any more, so it is not live either, and neither is the
+    event if the first tap made it live. Without `sure` only a game that a tap made live: whoever
+    marked it by hand meant it."""
+    module.refresh_from_db()
+    if module.live_status == ActivityModule.LiveStatus.LIVE:
+        ran = (
+            Match.objects.filter(category__module=module)
+            .exclude(status__in=(Match.Status.SCHEDULED, Match.Status.CANCELLED))
+            .exclude(score_payload__has_key="bye")
+            .exists()
+        )
+        groups = EventCategory.objects.filter(module=module)
+        if ran or groups.filter(stage_started_at__isnull=False).exists():
+            return
+        if groups.filter(winners_published=True).exists():
+            return
+        if not sure and not _tapped_live(module):
+            return
+        set_module_live_status(module, ActivityModule.LiveStatus.UPCOMING, actor=actor)
+    festival = Festival.objects.get(pk=module.festival_id)
+    status = _tap_changed(festival, festival, "status")
+    if (
+        status is not None
+        and festival.status == Festival.Status.LIVE
+        and not festival.modules.exclude(live_status=ActivityModule.LiveStatus.UPCOMING).exists()
+    ):
+        festival.status = status
+        _save(festival, ("status",), when)
+
+
+def _tap_changed(festival: Festival, row: models.Model, name: str) -> Any:
+    """What stood there before the last start that changed it, if it still is as that left it."""
+    model, pk = type(row).__name__, str(row.pk)
+    last = (
+        ControlAction.objects.filter(
+            festival=festival,
+            kind=Kind.START,
+            changes__contains=[{"model": model, "pk": pk}],
+        )
+        .order_by("-made_at")
+        .first()
+    )
+    for change in last.changes if last else []:
+        if change["model"] == model and change["pk"] == pk and name in change["fields"]:
+            before, after = change["fields"][name]
+            return before if after == _plain(row, name) else None
+    return None
+
+
+def _tapped_live(module: ActivityModule) -> bool:
+    return _tap_changed(module.festival, module, "live_status") is not None
+
+
 def _undo(action: ControlAction, actor: MemberProfile, when: datetime) -> None:
     if action.kind not in _DO:
         raise ControlError("bad_action")  # A tap of before: times are not moved any more.
@@ -755,6 +809,9 @@ def _undo(action: ControlAction, actor: MemberProfile, when: datetime) -> None:
         assert row is not None
         if not _others_live(change, action.festival):
             _put_back(row, change, when)
+    if action.kind == Kind.START and match is not None:
+        # Two matches were started, and the one that made the game live was undone first.
+        rest(match.category.module, actor, when, sure=False)
 
 
 # ---- The sync queue ----------------------------------------------------------------------------

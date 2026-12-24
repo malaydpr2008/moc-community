@@ -35,6 +35,7 @@ from events.models import (
     PushSent,
     PushSubscription,
 )
+from events.services import match_steps
 from events.services.final_score import is_missing
 
 logger = logging.getLogger(__name__)
@@ -267,6 +268,7 @@ def notify_match(match_id: Any, kind: str, *, wait: int = 0, key: str = "") -> N
             again = match.steps.filter(kind=MatchStep.Kind.REOPEN).count()
             alert += f":{again}" if again else ""
         if kind == "live":
+            alert += match_steps.starts_anew(match)
             # First these: their alert opens the match itself. Nobody gets two.
             deliver(
                 waiting_for(match),

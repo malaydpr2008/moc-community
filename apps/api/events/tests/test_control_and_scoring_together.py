@@ -1,5 +1,5 @@
 """An admin taps in Control in the same moment in which a scorer saves. Neither may undo the other.
-Only PostgreSQL has the row locks this is about. Made-up people only."""
+Made-up people only."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from threading import Barrier, Event
 from typing import Any
 
 import pytest
-from django.db import connection, connections
+from django.db import connections
 
 from events import models as m
 from events.services import control, match_steps
@@ -17,10 +17,7 @@ from events.tests.control_client import make_admin, make_event, make_game, make_
 from events.tests.match_saving import save_match
 from events.tests.test_quick_control import act, code_of
 
-pytestmark = [
-    pytest.mark.django_db(transaction=True),
-    pytest.mark.skipif(connection.vendor != "postgresql", reason="SQLite has no row locks"),
-]
+pytestmark = pytest.mark.django_db(transaction=True)
 SETUP = {"points_to": 21, "win_by": 2, "best_of": 3, "serves": ["A"]}
 
 

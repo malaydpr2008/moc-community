@@ -8700,9 +8700,8 @@ components:
           maxLength: 300
         display_order:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
         live_status:
           allOf:
           - $ref: '#/components/schemas/ActivityLiveStatusEnum'
@@ -8818,9 +8817,8 @@ components:
           type: boolean
         display_order:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
         uses:
           type: integer
           readOnly: true
@@ -9605,15 +9603,13 @@ components:
           maxLength: 32
         age_min:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         age_max:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         module_signature:
           type: string
@@ -9635,27 +9631,23 @@ components:
           readOnly: true
         max_participants:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         squad_min:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         squad_max:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         playing:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         registration_open:
           type: boolean
@@ -9860,15 +9852,13 @@ components:
           - $ref: '#/components/schemas/BlankEnum'
         age_min:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         age_max:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         is_default_neutral:
           type: boolean
@@ -9876,9 +9866,8 @@ components:
           type: boolean
         display_order:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
         uses:
           type: integer
           readOnly: true
@@ -11550,15 +11539,13 @@ components:
           maxLength: 120
         age_min:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         age_max:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         gender:
           oneOf:
@@ -11568,9 +11555,8 @@ components:
           type: boolean
         display_order:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
         uses:
           type: integer
           readOnly: true
@@ -12164,9 +12150,8 @@ components:
           type: boolean
         order:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
       required:
       - id
       - winner_name
@@ -12223,15 +12208,13 @@ components:
           maxLength: 32
         age_min:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         age_max:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         module_signature:
           type: string
@@ -12253,27 +12236,23 @@ components:
           readOnly: true
         max_participants:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         squad_min:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         squad_max:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         playing:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         registration_open:
           type: boolean
@@ -12902,9 +12881,8 @@ components:
           $ref: '#/components/schemas/RegistrationStatusEnum'
         seed_number:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         performance_title:
           type: string
@@ -12916,9 +12894,8 @@ components:
           readOnly: true
         version:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
         updated_at:
           type: string
           format: date-time
@@ -13015,9 +12992,8 @@ components:
           $ref: '#/components/schemas/RegistrationStatusEnum'
         seed_number:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         performance_title:
           type: string
@@ -13029,9 +13005,8 @@ components:
           readOnly: true
         version:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
         updated_at:
           type: string
           format: date-time
@@ -13137,9 +13112,8 @@ components:
           $ref: '#/components/schemas/RegistrationStatusEnum'
         seed_number:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         performance_title:
           type: string
@@ -13151,9 +13125,8 @@ components:
           readOnly: true
         version:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
         updated_at:
           type: string
           format: date-time
@@ -13206,9 +13179,8 @@ components:
           type: boolean
         display_order:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
         uses:
           type: integer
           readOnly: true
@@ -13445,9 +13417,8 @@ components:
         nomination_categories: {}
         setup_step:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 32767
           minimum: 0
-          format: int64
         modules_count:
           type: integer
           readOnly: true
@@ -13624,9 +13595,8 @@ components:
         nomination_categories: {}
         setup_step:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 32767
           minimum: 0
-          format: int64
         modules_count:
           type: integer
           readOnly: true
@@ -15443,9 +15413,8 @@ components:
           type: boolean
         version:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
         updated_at:
           type: string
           format: date-time
@@ -16379,14 +16348,12 @@ components:
           maxLength: 8
         round_number:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
         bracket_position:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         next_match_id:
           type: string
@@ -16466,9 +16433,8 @@ components:
           readOnly: true
         version:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
         updated_at:
           type: string
           format: date-time
@@ -17850,9 +17816,8 @@ components:
           type: boolean
         version:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
         updated_at:
           type: string
           format: date-time
@@ -19032,9 +18997,8 @@ components:
           maxLength: 300
         display_order:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
         live_status:
           allOf:
           - $ref: '#/components/schemas/ActivityLiveStatusEnum'
@@ -19134,9 +19098,8 @@ components:
           type: boolean
         display_order:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
         uses:
           type: integer
           readOnly: true
@@ -19287,15 +19250,13 @@ components:
           - $ref: '#/components/schemas/BlankEnum'
         age_min:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         age_max:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         is_default_neutral:
           type: boolean
@@ -19303,9 +19264,8 @@ components:
           type: boolean
         display_order:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
         uses:
           type: integer
           readOnly: true
@@ -19355,15 +19315,13 @@ components:
           maxLength: 120
         age_min:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         age_max:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         gender:
           oneOf:
@@ -19373,9 +19331,8 @@ components:
           type: boolean
         display_order:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
         uses:
           type: integer
           readOnly: true
@@ -19429,9 +19386,8 @@ components:
           type: boolean
         order:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
     PatchedEventCategory:
       type: object
       properties:
@@ -19461,15 +19417,13 @@ components:
           maxLength: 32
         age_min:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         age_max:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         module_signature:
           type: string
@@ -19491,27 +19445,23 @@ components:
           readOnly: true
         max_participants:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         squad_min:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         squad_max:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         playing:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
           nullable: true
         registration_open:
           type: boolean
@@ -19644,9 +19594,8 @@ components:
           type: boolean
         display_order:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
         uses:
           type: integer
           readOnly: true
@@ -19777,9 +19726,8 @@ components:
         nomination_categories: {}
         setup_step:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 32767
           minimum: 0
-          format: int64
         modules_count:
           type: integer
           readOnly: true
@@ -20227,9 +20175,8 @@ components:
           maxLength: 200
         order_number:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
         status:
           $ref: '#/components/schemas/PerformanceEntryStatusEnum'
         computed_total_score:
@@ -20255,9 +20202,8 @@ components:
           readOnly: true
         version:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 2147483647
           minimum: 0
-          format: int64
         updated_at:
           type: string
           format: date-time
@@ -24518,9 +24464,8 @@ components:
           maxLength: 200
         points:
           type: integer
-          maximum: 9223372036854775807
+          maximum: 32767
           minimum: 0
-          format: int64
         undone:
           type: boolean
         done_at:

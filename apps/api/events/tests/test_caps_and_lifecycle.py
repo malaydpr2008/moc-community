@@ -1987,7 +1987,7 @@ def test_t097_matched_member_unlinked_waiting_requests_checked_in_member_import_
     # Unlinked WAITING request matching existing member adds 2nd sport.
     RegistrationRequest.objects.create(
         festival=fest,
-        reference_code="REG-T097-MATCH",
+        reference_code="REG-T097-ONE",
         request_type=RegistrationRequest.RequestType.ADD_EVENTS,
         status=RegistrationRequest.Status.WAITING,
         matched_member=None,
@@ -2000,7 +2000,7 @@ def test_t097_matched_member_unlinked_waiting_requests_checked_in_member_import_
     # Unlinked WAITING request for a namesake (different father+village+phone) fills cultural.
     RegistrationRequest.objects.create(
         festival=fest,
-        reference_code="REG-T097-NAME",
+        reference_code="REG-T097-TWO",
         request_type=RegistrationRequest.RequestType.NEW,
         status=RegistrationRequest.Status.WAITING,
         matched_member=None,

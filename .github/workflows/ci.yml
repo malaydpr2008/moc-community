@@ -21,6 +21,20 @@ jobs:
     name: API
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # The same as infra/docker/compose.test.yml: the tests run on PostgreSQL, like the home server.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: moc_test
+          POSTGRES_PASSWORD: test-only
+        ports:
+          - "55432:5432"
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U moc_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
     defaults:
       run:
         working-directory: apps/api

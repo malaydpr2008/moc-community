@@ -60,6 +60,7 @@ just dev-up          # local stack: http://localhost:8090, Mailpit http://127.0.
 just migrate         # apply migrations in the dev stack
 just seed            # demo event with made-up people in the dev stack
 just api-schema      # regenerate packages/api-client after any API change
+just test-db         # PostgreSQL for the server tests (in memory, port 55432)
 just ci-api          # ruff, format, migration check, pytest
 just ci-web          # types, i18n parity, lint, tests, production build
 just ci              # everything GitHub CI checks, except the image builds
@@ -76,9 +77,13 @@ pnpm --filter web check:i18n
 ```
 
 - `just ci` ends with a `git diff` on `packages/api-client`, so it fails while regenerated client files are uncommitted.
-- API tests use in-memory SQLite; dev and production use PostgreSQL 17. Check PostgreSQL-specific behaviour in the dev
-  stack. SQLite ignores row locks: a `select_for_update()` together with `select_related()` over an empty link
-  fails only on PostgreSQL, so write `select_for_update(of=("self",))`.
+- API tests run on PostgreSQL 17, like dev and production; nothing uses SQLite. `just test-db` starts their database
+  (Docker must be running), and `just ci-api` does that by itself. Two runs at the same time need different names:
+  `TEST_POSTGRES_DB=test_two uv run pytest`.
+- A `select_for_update()` together with `select_related()` over an empty link fails: write
+  `select_for_update(of=("self",))`.
+- Test saves in the same moment with `django_db(transaction=True)` and threads, as in
+  `events/tests/test_control_and_scoring_together.py`.
 - `scripts/check-fixed-names.sh` searches tracked files only, so it misses new files until they are added to git.
 
 ## Rules that are easy to break

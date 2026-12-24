@@ -49,6 +49,7 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 36 | A tap in Control (also its undo) and a score of the same match go one after the other | Tapped in the same moment, points that the scorer had seen as saved were lost | Decided, built | [0022](adr/0022-online-only.md) |
 | 37 | The old address to change a match (`PATCH /matches/<id>/`) is gone. A match changes only by a score (`sync/push`) and in Control | No page used it, and it had neither the lock nor the check of 33. "Move match" on a page still open since before 2026-12-23 gives an error until it is opened again | Decided, built | [0022](adr/0022-online-only.md) |
 | 38 | No large rebuild of the code before the event. After it, in small steps: one place that writes a result, the old offline parts go, one shared way to save and show the answer | It would change the scoring days before it is needed | Our advice; the owner asked for 36 and 37 only | This log |
+| 39 | PostgreSQL is the only database, also for the tests. SQLite is gone | Owner: two databases lead to faults. SQLite has no row locks and does not check lengths, so it hid lost points | Decided, built | `apps/api/config/settings/test.py`, `infra/docker/compose.test.yml` |
 
 ## 2026-12-23
 
@@ -134,7 +135,7 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 78 | During a break nothing counts as late | No alerts about what everybody knows | Our choice | 054 plan |
 | 79 | The owner's page says "All fine" while the event admins still have time to answer, and says how many things they have | The owner should be disturbed last, but not be misled | Our choice | 054 |
 | 80 | One change that makes the server fail no longer holds up the others. It stays on the phone and is tried again | A single fault must not stop a phone on match day | Our choice | 046 plan |
-| 81 | When something locks rows in the database, it is also tried on PostgreSQL | Our tests use SQLite, which hid a fault in calling the next performer | Our choice | 046 plan |
+| 81 | When something locks rows in the database, it is also tried on PostgreSQL | Our tests use SQLite, which hid a fault in calling the next performer | Replaced by 39 of 2026-12-24 | 046 plan |
 | 82 | Event admins and quick control go live | The owner said yes after the checks | Decided | PR 73 |
 | 83 | A hidden practice event is prepared on this PC first and shown to the owner before it goes live | The owner said yes to it | Decided | 054 story 5 |
 | 84 | Practice uses the same pages and rules as the real event; only its people and matches are made up | Every upgrade is there by itself, and people learn the real buttons | Our choice | [054 plan](../specs/054-event-admins/plan.md) |

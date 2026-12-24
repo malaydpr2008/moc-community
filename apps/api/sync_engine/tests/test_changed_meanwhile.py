@@ -8,7 +8,6 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from django.db import connection
 from django.utils import timezone
 
 from accounts.models import MemberProfile, RoleAssignment
@@ -375,7 +374,6 @@ def test_two_people_pick_the_playing_side() -> None:
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.skipif(connection.vendor != "postgresql", reason="SQLite has no row locks")
 def test_two_saves_in_the_same_moment_do_not_both_count() -> None:
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier

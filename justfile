@@ -38,8 +38,16 @@ health:
 api-schema:
     bash scripts/api-schema.sh
 
+# Start the PostgreSQL of the server tests (127.0.0.1:55432, in memory; Docker must be running)
+test-db:
+    docker compose -f infra/docker/compose.test.yml up -d --wait
+
+# Stop it
+test-db-down:
+    docker compose -f infra/docker/compose.test.yml down
+
 # Back end: lint, format, migrations complete, tests
-ci-api:
+ci-api: test-db
     cd apps/api && uv run ruff check . && uv run ruff format --check . && DJANGO_SETTINGS_MODULE=config.settings.test uv run python manage.py makemigrations --check --dry-run && uv run pytest
 
 # Front end: client types, i18n parity, lint, types, production build

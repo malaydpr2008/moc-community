@@ -60,9 +60,9 @@ def _make_jpeg_with_gps_exif(size: tuple[int, int] = (2400, 1200)) -> bytes:
 
 def _read_and_close(response: Any) -> None:
     """Read a streamed file to the end: the test client hides the open file, and Windows cannot
-    delete the temporary media folder while it is still open."""
+    delete the temporary media folder while it is still open. The last piece closes the file;
+    `close()` after that would also close the database connection of the test."""
     assert b"".join(response.streaming_content)
-    response.close()
 
 
 @pytest.fixture(autouse=True)

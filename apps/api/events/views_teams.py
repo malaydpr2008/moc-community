@@ -918,6 +918,10 @@ class CategoryTeamEntryView(APIView):
         qs = LastingTeam.objects.select_related("game").filter(active=True)
         if not runs:
             qs = qs.filter(pk__in=svc.managed_team_ids(member))
+        entered = EventRegistration.objects.filter(
+            category=category, status__in=te.ACTIVE, team__lasting_team__isnull=False
+        ).values("team__lasting_team")
+        qs = qs.exclude(Q(game__in=te.of_other_games(category)) & ~Q(pk__in=entered))
         module_names = {
             n.strip().lower() for n in (category.module.name, category.module.name_hi) if n
         }

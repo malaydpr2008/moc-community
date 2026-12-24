@@ -24,6 +24,8 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 11 | Event admins may do it on the event days and site admins always, but not scorers | It deletes points | Our choice, told to the owner | [068](../specs/068-not-live-by-mistake/spec.md) |
 | 12 | Volunteers keep their points for a start that did not count, and the scorer keeps the match | Trial work counts too, and the match will be played | Our choice | [068](../specs/068-not-live-by-mistake/spec.md) |
 | 13 | The history keeps the cleared score in words, not every ball | A wrong start is not played on | Our choice | [068](../specs/068-not-live-by-mistake/spec.md) |
+| 14 | The page "Team entries" offers no teams of another game of the event. Each game has its own teams, also when two have the same name | Owner saw the cricket teams while entering volleyball teams | Built 2026-12-25 | [065](../specs/065-teams-by-name/spec.md) |
+| 15 | The site does not remove commas from pasted team names. Each line is one team, and staff leave the commas out | Owner: every line is one team, so there is no problem | Decided 2026-12-25, nothing to build | [065](../specs/065-teams-by-name/spec.md) |
 
 ## 2026-12-24
 

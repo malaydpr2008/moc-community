@@ -322,3 +322,24 @@ def test_a_named_team_keeps_its_name_in_hindi_when_it_gets_players():
     rename("आशा", "आशा एक")
     reg.team.refresh_from_db()
     assert reg.team.name_hi == "आशा एक, Binu Two"
+
+
+@pytest.mark.django_db
+def test_teams_of_another_game_of_the_event_are_not_offered():
+    fest, _, group, org, _ = _setup()
+    assert _add(org, group, "River Side").status_code == 200
+    # A team game that is named like no activity: only a person knows where it belongs.
+    own = TeamGame.objects.create(name="Something else", playing=5)
+    LastingTeam.objects.create(game=own, name="Free Team")
+    net = ActivityModule.objects.create(festival=fest, name="Net", template_type="SETS_POINTS")
+    other = EventCategory.objects.create(module=net, name="Men", entry_type="TEAM")
+
+    state = org.get(f"/api/v1/categories/{other.id}/team-entry/").json()
+    assert [t["name"] for t in state["teams"]] == ["Free Team"]
+    assert state["needs_playing"] is True
+    # A team of the same name in the other game is a team of its own.
+    assert _add(org, other, "River Side").json()["added"] == 1
+    assert LastingTeam.objects.filter(name="River Side").count() == 2
+    here = org.get(f"/api/v1/categories/{group.id}/team-entry/").json()["teams"]
+    assert [t["name"] for t in here if t["registration_id"]] == ["River Side"]
+    assert len(here) == 2

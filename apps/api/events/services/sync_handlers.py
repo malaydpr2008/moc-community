@@ -85,6 +85,7 @@ REGISTRATION_UPDATE_FIELDS = {
 
 class MatchSyncHandler:
     entity_type = "Match"
+    together = ({"score_payload", "status", "winner_side", "is_draw"},)
 
     def get_instance(self, entity_id: UUID) -> Match | None:
         return (
@@ -397,6 +398,50 @@ class MatchSyncHandler:
             mark_linked_blocks_completed(match_id=instance.id, ended_at=timezone.now())
 
         return instance
+
+    def as_kept(self, instance: Match, values: dict[str, Any]) -> dict[str, Any]:
+        """The values as they would be stored, so that the same score is never taken for another."""
+        if not isinstance(values.get("score_payload"), dict):
+            return values
+        score = dict(values["score_payload"])
+        for key in ("balls", "points"):
+            # Lists of matches leave the single points out and say so. All the rest must be equal.
+            if score.get(f"{key}_omitted") and not score.get(key):
+                rest = {k: v for k, v in score.items() if k != f"{key}_omitted"}
+                stored = instance.score_payload or {}
+                if {**rest, key: stored.get(key)} != stored:
+                    return values
+                score = dict(stored)
+        try:
+            score, winner, draw = validate_and_normalize_score_payload(
+                template_type=instance.category.module.template_type,
+                template_config=instance.category.module.template_config,
+                score_payload=score,
+                side_a_name=instance.side_a_name,
+                side_b_name=instance.side_b_name,
+                status=values.get("status") or instance.status,
+                explicit_winner_side=values.get("winner_side") or "",
+                explicit_is_draw=bool(values.get("is_draw")),
+                lineups=lineups_of(instance),
+                must_be_final=False,
+            )
+        except (DjangoValidationError, TypeError, ValueError, KeyError):
+            return {**values, "score_payload": score}
+        kept = {"score_payload": score, "winner_side": winner, "is_draw": draw}
+        return {**values, **{k: v for k, v in kept.items() if k in values}}
+
+    def builds_on(self, name: str, old: Any, new: Any) -> bool:
+        """Points were added to the ones the server has. So it is with a save whose answer was lost:
+        the scorer goes on from there."""
+        if name != "score_payload" or not isinstance(old, dict) or not isinstance(new, dict):
+            return False
+        for key in ("balls", "points"):
+            before, after = old.get(key), new.get(key)
+            if before and isinstance(before, list) and isinstance(after, list):
+                ids = [p.get("id") for p in before if isinstance(p, dict)]
+                longer = [p.get("id") for p in after[: len(before)] if isinstance(p, dict)]
+                return None not in ids and ids == longer
+        return False
 
     def stands_against(self, actor: MemberProfile, instance: Match, payload: dict[str, Any]) -> str:
         """The phone did not know that this match has a result. Another winner is kept for the
@@ -828,6 +873,7 @@ class PerformanceEntrySyncHandler:
 
 class JudgeScoreSyncHandler:
     entity_type = "JudgeScore"
+    together = ({"criterion_scores", "comment", "is_submitted"},)
 
     def get_instance(self, entity_id: UUID) -> JudgeScore | None:
         return (
@@ -2376,6 +2422,7 @@ class CategoryPodiumSyncHandler:
     """
 
     entity_type = "CategoryPodium"
+    together = ({"podium_places", "winners_published"},)
 
     def get_instance(self, entity_id: UUID) -> EventCategory | None:
         return (

@@ -24,6 +24,7 @@ from sync_engine.handlers import (
     InvalidSyncPayloadError,
     get_sync_handler,
 )
+from sync_engine.meanwhile import CHANGED_MEANWHILE, compare, lock_row
 from sync_engine.models import SyncConflict, SyncMutationLog
 
 logger = logging.getLogger(__name__)
@@ -117,6 +118,20 @@ def _apply_single_mutation(actor: MemberProfile, mut: dict[str, Any]) -> dict[st
         instance = handler.resolve_instance(entity_id, payload, actor)
     else:
         instance = handler.get_instance(entity_id)
+
+    if instance is not None and not hasattr(handler, "apply_command"):
+        lock_row(instance)
+        instance = handler.get_instance(instance.pk)
+        if SyncMutationLog.objects.filter(mutation_id=mutation_id).exists():
+            # The same save came twice, and the first one finished while this one waited.
+            return {
+                "mutation_id": str(mutation_id),
+                "status": "ALREADY_APPLIED",
+                "entity_id": str(entity_id),
+                "server_version": None,
+                "conflict_id": None,
+                "detail": "",
+            }
 
     # 2. RBAC check
     try:
@@ -222,6 +237,23 @@ def _apply_single_mutation(actor: MemberProfile, mut: dict[str, Any]) -> dict[st
             "conflict_id": None,
             "detail": str(exc),
         }
+
+    if mut.get("seen") is not None:
+        # ADR 0022: the values decide, not the clock of a phone.
+        found = compare(handler, instance, validated_incoming, mut["seen"])
+        if found.refused:
+            return {
+                "mutation_id": str(mutation_id),
+                "status": "REJECTED_INVALID",
+                "entity_id": str(instance.pk),
+                "server_version": instance.version,
+                "conflict_id": None,
+                "detail": CHANGED_MEANWHILE,
+                "error_code": CHANGED_MEANWHILE,
+                "current": {k: _serialize_val(v) for k, v in found.current.items()},
+            }
+        validated_incoming = found.fields
+        base_version = instance.version
 
     if entity_type in ("EventRegistration", "DirectPodiumHeat", "CategoryPodium") and (
         instance is not None
@@ -347,6 +379,18 @@ def _made_at(mut: dict[str, Any]) -> datetime | None:
     return max(times, default=None)
 
 
+def _by_server_time(mut: dict[str, Any]) -> dict[str, Any]:
+    """A save that says what the person saw was made now. The clock of the phone may be wrong."""
+    if mut.get("seen") is None:
+        return mut  # From an older app: it may have waited on the phone.
+    now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    return {
+        **mut,
+        "payload": {k: v for k, v in mut["payload"].items() if k != "made_at"},
+        "field_timestamps": dict.fromkeys(mut["payload"], now_iso),
+    }
+
+
 def process_push_batch(
     actor: MemberProfile, mutations: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
@@ -357,8 +401,9 @@ def process_push_batch(
             # It builds on a change that has to be sent again, so it keeps its place behind it.
             results.append(_try_again(mut))
             continue
+        mut = _by_server_time(mut)
         try:
-            with acting_at(_made_at(mut)):
+            with acting_at(_made_at(mut) if mut.get("seen") is None else None):
                 results.append(_apply_single_mutation(actor, mut))
         except IntegrityError:
             # On a weak signal a phone sends again before the first try has finished. The first

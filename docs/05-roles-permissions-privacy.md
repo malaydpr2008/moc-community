@@ -1,5 +1,8 @@
 # 05 — Roles, Permissions, Profiles & Privacy
 
+> **Changed on 2026-12-24:** the site works online only ([ADR 0022](adr/0022-online-only.md)). Where this page says that something is saved
+> on the phone first, works offline or is sent later, that is no longer so.
+
 ## 1. Roles & Scopes
 
 Roles are stored in `RoleAssignment` (never set Django `is_staff`/`is_superuser` manually — they follow roles, matching `malay-online-classes`).

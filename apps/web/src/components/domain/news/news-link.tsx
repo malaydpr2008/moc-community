@@ -7,7 +7,6 @@ import * as React from "react";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
 import { fetchNewsDesk } from "@/lib/events/news-api";
-import { getMeta } from "@/lib/offline/sync-client";
 
 /** For everybody who may send news of this event: the way to it, with the number that waits. */
 export function NewsLink({ slug }: { slug: string }) {
@@ -16,16 +15,8 @@ export function NewsLink({ slug }: { slug: string }) {
 
   React.useEffect(() => {
     let active = true;
-    void orOffline(fetchNewsDesk(slug)).then(async (res) => {
-      // Without internet: whoever could write before still can.
-      const count =
-        res.ok && res.data
-          ? res.data.can_post
-            ? res.data.waiting
-            : 0
-          : res.status === 0 && (await getMeta<unknown>(`news_write:${slug}`, null))
-            ? 0
-            : null;
+    void orOffline(fetchNewsDesk(slug)).then((res) => {
+      const count = res.ok && res.data ? (res.data.can_post ? res.data.waiting : 0) : null;
       if (active) setWaiting(count);
     });
     return () => {

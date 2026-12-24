@@ -8,15 +8,13 @@ import * as React from "react";
 import { useAuth } from "@/components/domain/auth-provider";
 import { BUTTON, DARK, DONE, INPUT, LINE, PROBLEM, troubleOf, useSignedIn, type Trouble } from "@/components/domain/news/bits";
 import { ShareButton } from "@/components/domain/ShareButton";
-import { useSync } from "@/components/domain/sync-provider";
 import { Switch } from "@/components/ui/switch";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
 import { compressReceiptImage } from "@/lib/events/image-compress";
-import { ABOUT, BODY_MAX, HEADING_MAX, KINDS, headline, linesFor, missing, subjectsFor } from "@/lib/events/news";
-import { fetchNewsWriting } from "@/lib/events/news-api";
-import { localDb } from "@/lib/offline/db";
-import { generateUuidV4, getMeta, setMeta } from "@/lib/offline/sync-client";
+import { ABOUT, BODY_MAX, HEADING_MAX, KINDS, afterSending, headline, linesFor, missing, subjectsFor } from "@/lib/events/news";
+import { fetchNewsWriting, sendNews } from "@/lib/events/news-api";
+import { generateUuidV4 } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
@@ -45,7 +43,7 @@ function readDraft(key: string): Words {
   }
 }
 
-type Outcome = { id: string; state: "posted" | "waits" | "phone"; title: string; text: string };
+type Outcome = { id: string; state: "posted" | "waits"; title: string; text: string };
 
 /** Spec 013 story 7: tap, photo, tap, send. */
 export function NewsWriter({ slug }: { slug: string }) {
@@ -53,7 +51,6 @@ export function NewsWriter({ slug }: { slug: string }) {
   const locale = useLocale();
   const signedIn = useSignedIn(`/work/events/${slug}/news/new`);
   const { session } = useAuth();
-  const { sendNewsNow } = useSync();
   const [data, setData] = React.useState<NewsWriting | null>(null);
   const [trouble, setTrouble] = React.useState<Trouble | null>(null);
   const [words, setWords] = React.useState<Words>(EMPTY);
@@ -64,27 +61,18 @@ export function NewsWriter({ slug }: { slug: string }) {
   const [problem, setProblem] = React.useState("");
   const [done, setDone] = React.useState<Outcome | null>(null);
   const draftKey = `news-draft:${slug}`;
+  const sending = React.useRef<string | null>(null);
   const topRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
     if (!signedIn) return;
     let active = true;
     setWords(readDraft(draftKey));
-    const key = `news_write:${slug}`;
     void (async () => {
-      // What was there last time comes first, so the page also works without internet.
-      const saved = await getMeta<NewsWriting | null>(key, null);
-      if (active && saved) setData((now) => now ?? saved);
       const res = await orOffline(fetchNewsWriting(slug));
       if (!active) return;
-      if (res.ok && res.data) {
-        setData(res.data);
-        setTrouble(null);
-        void setMeta(key, res.data);
-      } else if (!saved || troubleOf(res.status) === "denied") {
-        setData(null);
-        setTrouble(troubleOf(res.status));
-      }
+      setData(res.ok ? res.data : null);
+      setTrouble(res.ok ? null : troubleOf(res.status));
     })();
     return () => {
       active = false;
@@ -142,43 +130,30 @@ export function NewsWriter({ slug }: { slug: string }) {
     if (lack || !line || !session.profile?.id) return;
     setBusy(true);
     setProblem("");
-    const id = generateUuidV4();
-    try {
-      // Always on the phone first (constitution, principle 1). It leaves the phone when it has arrived.
-      await localDb.news_outbox.add({
-        id,
-        festival_slug: slug,
-        author_id: session.profile.id,
-        kind,
-        line: line.id,
-        subject_type: subject?.type ?? "",
-        subject_id: subject?.id ?? "",
-        heading: words.heading.trim(),
-        body: words.body.trim(),
-        photo_public: Boolean(data?.can_post) && everyone && photo !== null,
-        photo: photo ? await photo.file.arrayBuffer() : null,
-        photo_type: photo?.file.type ?? "",
-        title: shown.title,
-        created_at: new Date().toISOString(),
-        status: "QUEUED",
-        error: "",
-      });
-    } catch {
-      setBusy(false);
-      setProblem("phone_full");
-      return;
-    }
-    await sendNewsNow();
-    const left = await localDb.news_outbox.get(id);
+    // The same id when it is sent again: after a lost answer the site knows it, and posts it once.
+    const id = (sending.current ??= generateUuidV4());
+    const form = new FormData();
+    const parts = {
+      id,
+      kind,
+      line: line.id,
+      subject_type: subject?.type ?? "",
+      subject_id: subject?.id ?? "",
+      heading: words.heading.trim(),
+      body: words.body.trim(),
+    };
+    for (const [key, value] of Object.entries(parts)) if (value) form.set(key, value);
+    form.set("photo_public", String(Boolean(data?.can_post) && everyone && photo !== null));
+    if (photo) form.set("photo", photo.file, "photo.jpg");
+    const res = await orOffline(sendNews(slug, form));
     setBusy(false);
-    if (left?.status === "REFUSED") {
-      // The writer is still here and can put it right, so it need not wait on the phone.
-      await localDb.news_outbox.delete(id);
-      await sendNewsNow();
-      setProblem(left.error);
+    const next = afterSending(res.status, typeof res.errorBody?.code === "string" ? res.errorBody.code : undefined);
+    if (next !== "sent") {
+      setProblem(typeof next === "object" ? next.refused : "not_sent");
       return;
     }
-    setDone({ id, state: left ? "phone" : data?.can_post || data?.at_once ? "posted" : "waits", title: shown.title, text: shown.small });
+    sending.current = null;
+    setDone({ id, state: data?.can_post || data?.at_once ? "posted" : "waits", title: shown.title, text: shown.small });
     setWords(EMPTY);
     setPhoto(null);
     setEveryone(false);
@@ -398,7 +373,6 @@ export function NewsWriter({ slug }: { slug: string }) {
             >
               {t(busy ? "sending" : lack ? `lack.${lack}` : data.can_post || data.at_once ? "post" : "send")}
             </button>
-            <p className="text-muted-foreground">{t("offlineHint")}</p>
           </div>
         </>
       )}

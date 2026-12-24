@@ -14,7 +14,7 @@ A match keeps the rules it started with, even if you change the settings later.
 
 ## During the match (Scorer)
 
-1. While you still have internet, sign in and open your matches once. The phone then keeps them.
+1. Check that the phone has internet where you play, and sign in.
 2. Open the match and tap **Score point by point**.
 3. After the toss, choose who serves first.
 4. Tap the side that won the point. Serve, sets and the result are worked out for you.
@@ -27,8 +27,8 @@ If a side does not come or stops playing, tap **Walkover** and choose the winner
 
 ## No internet
 
-Keep scoring. Every point is saved on the phone and sent when the internet is back. Do not sign out or clear the browser before the
-screen says **Everything is saved and sent**.
+Nothing can be saved without internet, and tapping stops. The last points stay on the page: keep it open, and tap **Save the last
+points** when you are connected. If the internet stays away, go on with the paper score sheet.
 
 ## Changing the Scorer
 

@@ -13,23 +13,23 @@ interface SyncStatusPillProps {
 
 export function SyncStatusPill({ onClick }: SyncStatusPillProps) {
   const t = useTranslations("sync");
-  const { isOnline, pendingCount, openConflictsCount, isSyncing } = useSync();
+  const { isOnline, leftHere, openConflictsCount } = useSync();
 
   let pillClass =
     "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300";
   let dotClass = "bg-emerald-500";
-  let label = t("synced");
+  let label = t("onlineValue");
 
   if (!isOnline) {
     pillClass =
       "border-stone-300 bg-stone-100 text-stone-700 hover:bg-stone-200 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-200";
     dotClass = "bg-stone-500";
-    label = pendingCount > 0 ? `${t("offline")} (${pendingCount})` : t("offline");
-  } else if (pendingCount > 0 || isSyncing) {
+    label = t("offline");
+  } else if (leftHere > 0) {
     pillClass =
       "border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300";
     dotClass = "bg-amber-500 animate-pulse";
-    label = isSyncing ? t("syncing") : `${t("pending")} (${pendingCount})`;
+    label = `${t("pending")} (${leftHere})`;
   }
 
   return (
@@ -46,7 +46,7 @@ export function SyncStatusPill({ onClick }: SyncStatusPillProps) {
         <span aria-hidden="true" className={cn("h-2.5 w-2.5 rounded-full", dotClass)} />
         {/* On a phone the event's name needs the room: a dot, and the number that waits. */}
         <span className="hidden tabular-nums sm:inline">{label}</span>
-        {pendingCount > 0 && <span className="tabular-nums sm:hidden">{pendingCount}</span>}
+        {leftHere > 0 && <span className="tabular-nums sm:hidden">{leftHere}</span>}
       </button>
 
       {openConflictsCount > 0 && (

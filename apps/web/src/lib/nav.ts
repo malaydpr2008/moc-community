@@ -111,13 +111,12 @@ export function buildNavigation(input: NavInput): Navigation {
   return { main, bottom: [...main, me], more, profile };
 }
 
-/** The sync badge: staff always; everyone else only when something waits to be sent or they are offline. */
+/** The badge: only without internet, or when a change is left on this phone or was refused (ADR 0022). */
 export function showSyncBadge(input: {
-  isStaff: boolean;
   isOnline: boolean;
-  pendingCount: number;
+  leftCount: number;
 }): boolean {
-  return input.isStaff || !input.isOnline || input.pendingCount > 0;
+  return !input.isOnline || input.leftCount > 0;
 }
 
 export function isActivePath(pathname: string, href: string): boolean {

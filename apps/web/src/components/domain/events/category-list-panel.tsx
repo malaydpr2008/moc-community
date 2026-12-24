@@ -8,7 +8,7 @@ import type {
 } from "@moc-community/api-client";
 import { ChevronUp, Download, Lock, Pencil, Plus, Printer, Trash2, Upload, UserPlus, Users } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { Do, Go, Mark, SMALL } from "@/components/domain/event-desk/bits";
@@ -18,6 +18,7 @@ import { PairEntrySheet } from "@/components/domain/events/pair-entry-sheet";
 import { TeamBuilder } from "@/components/domain/events/team-builder";
 import { isTeamType } from "@/lib/events/signup";
 import { useSync } from "@/components/domain/sync-provider";
+import { useSaveProblem } from "@/components/domain/use-save-problem";
 import { Link } from "@/i18n/routing";
 import type { EntryGroup, EntryPerson } from "@/lib/entries";
 import {
@@ -33,7 +34,9 @@ import {
   enqueueMemberMutation,
   enqueueRegistrationMutation,
   generateUuidV4,
+  saveAnswer,
 } from "@/lib/offline/sync-client";
+import { CHANGED_MEANWHILE } from "@/lib/seen";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 import { mediaPath } from "@/lib/site/shared";
@@ -126,10 +129,11 @@ export function CategoryListPanel({
   const tListBuilder = useTranslations("listBuilder");
   const tRegExcel = useTranslations("registrationExcel");
   const tSchedule = useTranslations("schedule");
-  const tLifecycle = useTranslations("lifecycle");
   const locale = useLocale();
   const { session, isLoading: authLoading } = useAuth();
-  const { isOnline, syncNow, refreshLocalState } = useSync();
+  const { syncNow, refreshLocalState } = useSync();
+  const saveProblem = useSaveProblem();
+  const newGuest = useRef<{ name: string; member: string; entry: string } | null>(null);
   const canManageNotes =
     showStaffNotes && canManageNotesForSession(session, festivalId);
   // The same people may enter others (can_enter_people in the API); the rest only read the list.
@@ -335,10 +339,14 @@ export function CategoryListPanel({
 
     if (entryType === "SOLO") {
       try {
-        const guestMemberId = generateUuidV4();
-        const regId = generateUuidV4();
+        // The same ids when a save is tried again, so that a lost answer never makes two.
+        if (newGuest.current?.name !== clean) {
+          newGuest.current = { name: clean, member: generateUuidV4(), entry: generateUuidV4() };
+        }
+        const { member: guestMemberId, entry: regId } = newGuest.current;
         const memberQueued = await enqueueMemberMutation({
           entityId: guestMemberId,
+          shown: null,
           baseVersion: 0,
           payload: { full_name: clean, is_guest_profile: true },
           localRecord: {
@@ -352,6 +360,7 @@ export function CategoryListPanel({
         });
         const queued = await enqueueRegistrationMutation({
           entityId: regId,
+          shown: null,
           baseVersion: 0,
           payload: {
             category_id: category.id,
@@ -371,27 +380,16 @@ export function CategoryListPanel({
           } as StaffRegistrationRecord,
           summary: `${clean} (${listName})`,
         });
+        await syncNow().catch(() => null);
+        const refused = [await saveAnswer(memberQueued.mutation_id), await saveAnswer(queued.mutation_id)].find(Boolean);
         await refreshLocalState();
-        setGuestName("");
-        setGuestNotes("");
-        if (isOnline) {
-          await syncNow();
-          const [remainingMember, remainingItem] = await Promise.all([
-            localDb.sync_outbox.get(memberQueued.mutation_id).catch(() => undefined),
-            localDb.sync_outbox.get(queued.mutation_id).catch(() => undefined),
-          ]);
-          if (
-            remainingItem?.status === "REJECTED" ||
-            remainingMember?.status === "REJECTED"
-          ) {
-            setError(t("addError"));
-          } else if (remainingItem || remainingMember) {
-            setNotice(tLifecycle("queuedOffline"));
-          } else {
-            setNotice(t("guestAddedSynced", { name: clean }));
-          }
+        if (refused) {
+          setError(refused === "generic" ? t("addError") : saveProblem(refused));
         } else {
-          setNotice(t("guestAddedOffline", { name: clean }));
+          newGuest.current = null;
+          setGuestName("");
+          setGuestNotes("");
+          setNotice(t("guestAddedSynced", { name: clean }));
         }
         await refreshAll();
       } catch {
@@ -435,6 +433,7 @@ export function CategoryListPanel({
     try {
       const queued = await enqueueRegistrationMutation({
         entityId: editingNotesReg.id,
+        shown: editingNotesReg,
         baseVersion: editingNotesReg.version ?? 0,
         payload: {
           category_id: category.id,
@@ -443,35 +442,22 @@ export function CategoryListPanel({
         localRecord: nextLocal,
         summary: `${editingNotesReg.display_name} (${listName})`,
       });
-      setLocalRegs((prev) => {
-        const idx = prev.findIndex((r) => r.id === nextLocal.id);
-        if (idx >= 0) {
-          const copy = [...prev];
-          copy[idx] = nextLocal;
-          return copy;
-        }
-        return [...prev, nextLocal];
-      });
+      await syncNow().catch(() => null);
+      const refused = await saveAnswer(queued.mutation_id);
       await refreshLocalState();
+      if (refused) {
+        const now = refused === CHANGED_MEANWHILE ? await localDb.registrations.get(editingNotesReg.id) : undefined;
+        if (now) {
+          setEditingNotesReg({ ...editingNotesReg, notes: now.notes, version: now.version });
+          setEditingNotesValue(now.notes ?? "");
+        }
+        setError(refused === "generic" ? tManager("saveError") : saveProblem(refused));
+        return;
+      }
       setEditingNotesReg(null);
       setEditingNotesValue("");
-      if (isOnline) {
-        await syncNow();
-        const remainingItem = await localDb.sync_outbox
-          .get(queued.mutation_id)
-          .catch(() => undefined);
-        if (remainingItem?.status === "REJECTED") {
-          setError(tManager("saveError"));
-        } else if (remainingItem) {
-          setNotice(tLifecycle("queuedOffline"));
-        } else {
-          setNotice(tManager("saved"));
-        }
-        await refreshAll();
-      } else {
-        setNotice(tLifecycle("queuedOffline"));
-        await onChanged?.();
-      }
+      setNotice(tManager("saved"));
+      await refreshAll();
     } catch {
       setError(tManager("saveError"));
     } finally {

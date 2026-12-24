@@ -123,6 +123,7 @@ def _match(match_id: Any) -> Match | None:
 
 class MatchLineupSyncHandler:
     entity_type = "MatchLineup"
+    together = (set(LINEUP_FIELDS),)
 
     def get_instance(self, entity_id: UUID) -> MatchLineup | None:
         return MatchLineup.objects.select_related("match").filter(pk=entity_id).first()

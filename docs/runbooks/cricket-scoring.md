@@ -24,14 +24,14 @@ Pages used:
 5. **Paper.** Print the paper set: fixtures, a team sheet per side, a score sheet per innings, and a few super over
    sheets. For one match only, choose it under "Which match?" on the innings sheets. This is the backup if a phone or
    the server fails.
-6. **Phones.** Each Scorer signs in on their phone, opens the event once while online (this saves it for offline use),
-   and checks the battery.
+6. **Phones.** Each Scorer signs in on their phone, opens the event, and checks the battery and
+   the signal at the ground. Scoring needs internet.
 
 ## 2. At the toss
 
 1. Each side picks its **Playing XI** (captain and keeper marked). A side may start short and add players later, up to
    the players per side. If someone is missing from the squad, an Organizer or the team's manager uses
-   "Add player" on the XI page. It works without internet too; the card is made when the phone is online again.
+   "Add player" on the XI page.
 2. The Scorer opens **Score ball by ball**, records who won the toss and what they chose, then picks the two openers and the first bowler.
 3. Only one phone scores a match. If another Scorer has to take over, they take over on their phone; the first phone
    is then refused and says so.
@@ -50,8 +50,8 @@ Pages used:
 
 ## 4. Internet or server down
 
-- **Keep scoring.** Balls save on the phone first and go to the server when the connection comes back. Don't sign out
-  and don't clear the browser data until the phone shows nothing waiting to send.
+- **Nothing can be saved without internet.** The page says at once when a ball was not saved. When the connection is back,
+  enter that ball again. If it stays away, go on with the paper score sheet from the last ball that was saved.
 - The public match page keeps the last score and says "Last updated N minutes ago".
 - If the phone itself fails, carry on on the paper score sheet from the last ball that was saved.
 

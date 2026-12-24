@@ -33,8 +33,10 @@ import { localDb, type LocalPerformanceRecord } from "@/lib/offline/db";
 import {
   enqueuePerformanceStageStatus,
   runSyncNow,
+  saveAnswer,
   type PerformanceStageStatusValue,
 } from "@/lib/offline/sync-client";
+import { CHANGED_MEANWHILE } from "@/lib/seen";
 import { pick } from "@/lib/pick";
 import { LoadingBox } from "@/components/ui/loading-box";
 
@@ -498,43 +500,25 @@ export function StageCallingQueuePanel({
     setPerformances(optimistic);
 
     try {
-      await enqueuePerformanceStageStatus({
+      const items = await enqueuePerformanceStageStatus({
         entryId: entry.id,
+        shown: entry.status,
         status: nextStatus,
         autoCompleteCurrent: nextStatus === "PERFORMING" && autoCompleteCurrent,
         summary: `#${entry.order_number} ${entry.performer_name} → ${nextStatus}`,
       });
-      setHasQueuedMutations(true);
 
-      if (typeof navigator === "undefined" || !navigator.onLine) {
-        setIsOffline(true);
-        setNotice(t("offlineStatusQueued"));
+      await runSyncNow().catch(() => null);
+      let refused: string | null = null;
+      for (const item of items) refused = (await saveAnswer(item.mutation_id)) ?? refused;
+      await refreshPendingCount();
+      if (refused) {
+        const now = refused === CHANGED_MEANWHILE ? await localDb.performances.bulkGet(prevList.map((p) => p.id)) : [];
+        setPerformances(prevList.map((p, i) => ({ ...p, status: now[i]?.status ?? p.status, version: now[i]?.version ?? p.version })));
+        setError(replyError(syncRejectionReply({ status: "REJECTED", error_code: refused, detail: refused }), t("statusUpdateError")));
         return;
       }
-
-      // The status is already saved on this device; if the site cannot be reached it syncs later.
-      const outcome = await runSyncNow().catch(() => null);
-      if (!outcome) {
-        setIsOffline(true);
-        setNotice(t("offlineStatusQueued"));
-        await refreshPendingCount();
-        return;
-      }
-      const rejected = outcome.rejected.find(
-        (r) => r.entity_type === "PerformanceEntry" && r.entity_id === entry.id,
-      );
-      if (rejected) {
-        setPerformances(prevList);
-        setError(replyError(syncRejectionReply(rejected), t("statusUpdateError")));
-        return;
-      }
-
-      const stillPending = await refreshPendingCount();
-      if (stillPending > 0 || !outcome.pulled) {
-        setNotice(t("offlineStatusQueued"));
-      } else {
-        setNotice(t("statusUpdated"));
-      }
+      setNotice(t("statusUpdated"));
     } catch {
       setPerformances(prevList);
       setError(t("statusUpdateError"));
@@ -709,7 +693,7 @@ export function StageCallingQueuePanel({
           >
             <WifiOff className="mt-0.5 h-5 w-5 shrink-0 text-amber-700 dark:text-amber-300" />
             <span>
-              {activeMode === "setup"
+              {isOffline
                 ? t("offlineSetupNotice")
                 : t("offlineStatusQueued")}
             </span>

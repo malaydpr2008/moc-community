@@ -202,7 +202,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const tSync = useTranslations("sync");
   const { session } = useAuth();
   const { site, current, viewed } = useSite();
-  const { isOnline, authExpired, pendingCount } = useSync();
+  const { isOnline, authExpired, pendingCount, leftHere } = useSync();
   const alerts = useMyAlerts();
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const [moreOpen, setMoreOpen] = React.useState(false);
@@ -234,9 +234,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const active = activeNavKey(pathname, event);
   const back = backHref(pathname, event);
   const syncVisible = showSyncBadge({
-    isStaff: session.has_workspace_access,
     isOnline,
-    pendingCount,
+    // A save on its way is not "left": the badge must not flash with every tap.
+    leftCount: leftHere,
   });
   const inWork = isActivePath(pathname, "/work");
   // One event in the workspace has its own bar, menu and phone bar, from edge to edge (spec 039).

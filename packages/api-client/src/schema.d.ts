@@ -10211,6 +10211,10 @@ export interface components {
             field_timestamps: {
                 [key: string]: string;
             };
+            /** @description The values the person saw. If somebody changed them since, nothing is saved. */
+            seen?: {
+                [key: string]: unknown;
+            } | null;
         };
         SyncMutationResult: {
             /** Format: uuid */
@@ -10224,6 +10228,10 @@ export interface components {
             detail: string;
             /** @default  */
             error_code: string;
+            /** @description With `changed_meanwhile`: the values that count now. */
+            current?: {
+                [key: string]: unknown;
+            };
         };
         /**
          * @description * `APPLIED` - APPLIED

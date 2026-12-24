@@ -26,6 +26,8 @@ import {
 } from "./db";
 import { withLocalBalls } from "../balls";
 import { savedKeysToDrop } from "../saved-copies";
+import { NOT_REACHED, sendNow, type DirectResult } from "../direct-save";
+import { CHANGED_MEANWHILE, seenValues, withCurrent, type Shown } from "../seen";
 import { ENTRY_PLAYER, pushOrder, withWaitingPlayers } from "../entry-players";
 
 let inFlightSync: Promise<SyncRunOutcome> | null = null;
@@ -137,6 +139,7 @@ async function rollbackRejectedEntity(
   sent: LocalOutboxItem,
   errorMessage: string,
   forceFullPullOnConflict: boolean,
+  answer?: DirectResult,
 ): Promise<boolean> {
   const prevKey = outboxPrevKey(sent.mutation_id);
   const metaRow = await localDb.sync_meta.get(prevKey);
@@ -159,6 +162,19 @@ async function rollbackRejectedEntity(
       const team_members = (reg.team_members ?? []).filter((m) => m.member_id !== sent.entity_id);
       await localDb.registrations.put({ ...reg, team_members });
     }
+    return true;
+  }
+  if (errorMessage === CHANGED_MEANWHILE && answer?.current) {
+    // Not back to the old copy: the page shows what somebody else has saved.
+    const target = getEntityTableAndKey(sent.entity_type, sent.entity_id, sent.payload);
+    if (!target) return false;
+    const table = localDb.table<Record<string, unknown>, string>(target.tableName);
+    const before = metaRow?.value as OutboxSnapshot | undefined;
+    const old = before?.existed ? before.record : await table.get(target.key);
+    if (!old) return false;
+    const now = withCurrent(old, answer.current, { id: answer.entity_id, version: answer.server_version });
+    if ("id" in old && old.id !== now.id) await table.delete(target.key);
+    await table.put(now);
     return true;
   }
   if (forceFullPullOnConflict) {
@@ -214,6 +230,8 @@ export async function setMeta(key: string, value: unknown): Promise<void> {
 
 export async function enqueueMemberMutation(params: {
   entityId: string;
+  /** What the page showed when the person began, or null for something new. */
+  shown: Shown;
   baseVersion: number;
   payload: Record<string, unknown>;
   localRecord: LocalMemberRecord;
@@ -237,6 +255,8 @@ export async function enqueueMemberMutation(params: {
     created_at: nowIso,
     retry_count: 0,
     status: "QUEUED",
+    direct_at: Date.now(),
+    seen: seenValues(params.payload, params.shown),
   };
 
   await localDb.transaction(
@@ -257,6 +277,8 @@ export async function enqueueMemberMutation(params: {
 
 export async function enqueueMatchMutation(params: {
   entityId: string;
+  /** What the page showed when the person began, or null for something new. */
+  shown: Shown;
   baseVersion: number;
   payload: Record<string, unknown>;
   localRecord: LocalMatchRecord;
@@ -280,6 +302,8 @@ export async function enqueueMatchMutation(params: {
     created_at: nowIso,
     retry_count: 0,
     status: "QUEUED",
+    direct_at: Date.now(),
+    seen: seenValues(params.payload, params.shown),
   };
 
   await localDb.transaction(
@@ -305,6 +329,8 @@ export async function enqueueMatchMutation(params: {
  */
 export async function enqueueMatchBallsMutation(params: {
   entityId: string;
+  /** What the page showed when the person began, or null for something new. */
+  shown: Shown;
   payload: Record<string, unknown>;
   localRecord: LocalMatchRecord;
   summary: string;
@@ -333,6 +359,9 @@ export async function enqueueMatchBallsMutation(params: {
       created_at: waiting[0]?.created_at ?? nowIso,
       retry_count: 0,
       status: "QUEUED",
+      direct_at: Date.now(),
+      // Several taps in one go: what counts is what was there before the first of them.
+      seen: waiting[0]?.seen ?? seenValues(params.payload, params.shown),
       coalesce_key: key,
     };
     if (waiting.length > 0) {
@@ -366,7 +395,10 @@ async function rebaseWaitingMatchLists(sent: LocalOutboxItem, serverVersion: num
       .filter((i) => i.coalesce_key === sent.coalesce_key && (i.status === "QUEUED" || i.status === "RETRYING"))
       .toArray();
     for (const item of waiting) {
-      await localDb.sync_outbox.update(item.mutation_id, { base_version: serverVersion });
+      await localDb.sync_outbox.update(item.mutation_id, {
+        base_version: serverVersion,
+        ...(item.seen ? { seen: { ...item.seen, ...seenValues(item.payload, sent.payload) } } : {}),
+      });
       const key = outboxPrevKey(item.mutation_id);
       const before = (await localDb.sync_meta.get(key))?.value as OutboxSnapshot | undefined;
       if (before?.existed) {
@@ -379,6 +411,8 @@ async function rebaseWaitingMatchLists(sent: LocalOutboxItem, serverVersion: num
 
 export async function enqueueRegistrationMutation(params: {
   entityId: string;
+  /** What the page showed when the person began, or null for something new. */
+  shown: Shown;
   baseVersion: number;
   payload: Record<string, unknown>;
   localRecord: LocalRegistrationRecord;
@@ -402,6 +436,8 @@ export async function enqueueRegistrationMutation(params: {
     created_at: nowIso,
     retry_count: 0,
     status: "QUEUED",
+    direct_at: Date.now(),
+    seen: seenValues(params.payload, params.shown),
   };
 
   await localDb.transaction(
@@ -443,6 +479,8 @@ export async function enqueueEntryPlayer(params: {
     created_at: nowIso,
     retry_count: 0,
     status: "QUEUED",
+    direct_at: Date.now(),
+    seen: {},
   };
   await localDb.transaction("rw", localDb.registrations, localDb.sync_outbox, async () => {
     const reg = (await localDb.registrations.get(params.registration.id)) ?? params.registration;
@@ -468,126 +506,6 @@ export async function localRegistration(id: string): Promise<LocalRegistrationRe
   return waiting.length > 0 ? { ...reg, team_members: withWaitingPlayers(id, reg.team_members, waiting) } : reg;
 }
 
-/** Spec 024: queue an offline Festival lifecycle or participation-cap update. */
-export async function enqueueFestivalUpdate(params: {
-  festivalId: string;
-  baseVersion: number;
-  payload: Partial<{
-    status: string;
-    is_published: boolean;
-    public_intake_open: boolean;
-    max_sports_per_person: number | null;
-    max_cultural_per_person: number | null;
-    max_total_per_person: number | null;
-  }>;
-  summary: string;
-}): Promise<LocalOutboxItem> {
-  const nowIso = new Date().toISOString();
-  const cleanPayload: Record<string, unknown> = {};
-  const fieldTimestamps: Record<string, string> = {};
-  for (const [key, value] of Object.entries(params.payload)) {
-    if (value !== undefined) {
-      cleanPayload[key] = value;
-      fieldTimestamps[key] = nowIso;
-    }
-  }
-
-  const item: LocalOutboxItem = {
-    mutation_id: generateUuidV4(),
-    entity_type: "Festival",
-    entity_id: params.festivalId,
-    operation: "UPSERT",
-    base_version: params.baseVersion,
-    payload: cleanPayload,
-    field_timestamps: fieldTimestamps,
-    summary: params.summary,
-    created_at: nowIso,
-    retry_count: 0,
-    status: "QUEUED",
-  };
-
-  await localDb.transaction(
-    "rw",
-    localDb.festivals,
-    localDb.sync_outbox,
-    localDb.sync_meta,
-    async () => {
-      const existing = await localDb.festivals.get(params.festivalId);
-      await saveOutboxSnapshot(item.mutation_id, existing);
-      if (existing) {
-        const next: Record<string, unknown> = {
-          ...existing,
-          ...(params.payload as Partial<LocalFestivalRecord>),
-          updated_at: nowIso,
-        };
-        delete next.sync_error;
-        await localDb.festivals.put(next as unknown as LocalFestivalRecord);
-      }
-      await localDb.sync_outbox.put(item);
-    },
-  );
-
-  return item;
-}
-
-/** Spec 024 (Wave 2): queue an offline ActivityModule live_status update. */
-export async function enqueueModuleLiveStatus(params: {
-  moduleId: string;
-  baseVersion: number;
-  liveStatus: "UPCOMING" | "LIVE" | "COMPLETED";
-  summary: string;
-}): Promise<LocalOutboxItem> {
-  const nowIso = new Date().toISOString();
-  const payload: Record<string, unknown> = { live_status: params.liveStatus };
-  const fieldTimestamps: Record<string, string> = { live_status: nowIso };
-  if (params.liveStatus === "LIVE") {
-    payload.live_started_at = nowIso;
-    fieldTimestamps.live_started_at = nowIso;
-  } else if (params.liveStatus === "COMPLETED") {
-    payload.live_ended_at = nowIso;
-    fieldTimestamps.live_ended_at = nowIso;
-  }
-
-  const item: LocalOutboxItem = {
-    mutation_id: generateUuidV4(),
-    entity_type: "ActivityModule",
-    entity_id: params.moduleId,
-    operation: "UPSERT",
-    base_version: params.baseVersion,
-    payload,
-    field_timestamps: fieldTimestamps,
-    summary: params.summary,
-    created_at: nowIso,
-    retry_count: 0,
-    status: "QUEUED",
-  };
-
-  await localDb.transaction(
-    "rw",
-    localDb.modules,
-    localDb.sync_outbox,
-    localDb.sync_meta,
-    async () => {
-      const existing = await localDb.modules.get(params.moduleId);
-      await saveOutboxSnapshot(item.mutation_id, existing);
-      if (existing) {
-        const next: Record<string, unknown> = {
-          ...existing,
-          live_status: params.liveStatus,
-          ...(params.liveStatus === "LIVE" ? { live_started_at: nowIso } : {}),
-          ...(params.liveStatus === "COMPLETED" ? { live_ended_at: nowIso } : {}),
-          updated_at: nowIso,
-        };
-        delete next.sync_error;
-        await localDb.modules.put(next as unknown as LocalModuleRecord);
-      }
-      await localDb.sync_outbox.put(item);
-    },
-  );
-
-  return item;
-}
-
 /**
  * Spec 046: one tap in Control, or its Undo. Control shows what waits by itself (`withWaiting`), so
  * no local table changes here; what the tap did comes back with the next pull.
@@ -610,324 +528,18 @@ export async function enqueueControlAction(params: {
     created_at: nowIso,
     retry_count: 0,
     status: "QUEUED",
+    direct_at: Date.now(),
+    seen: {},
   };
   await localDb.sync_outbox.put(item);
-  return item;
-}
-
-/** Spec 024 (Wave 2): queue an offline ScheduleTrack create/update. */
-export async function enqueueScheduleTrackUpdate(params: {
-  trackId: string;
-  baseVersion: number;
-  payload: Record<string, unknown>;
-  localRecord?: LocalScheduleTrackRecord;
-  summary: string;
-}): Promise<LocalOutboxItem> {
-  const nowIso = new Date().toISOString();
-  const fieldTimestamps: Record<string, string> = {};
-  for (const key of Object.keys(params.payload)) {
-    fieldTimestamps[key] = nowIso;
-  }
-
-  const item: LocalOutboxItem = {
-    mutation_id: generateUuidV4(),
-    entity_type: "ScheduleTrack",
-    entity_id: params.trackId,
-    operation: "UPSERT",
-    base_version: params.baseVersion,
-    payload: params.payload,
-    field_timestamps: fieldTimestamps,
-    summary: params.summary,
-    created_at: nowIso,
-    retry_count: 0,
-    status: "QUEUED",
-  };
-
-  await localDb.transaction(
-    "rw",
-    localDb.schedule_tracks,
-    localDb.sync_outbox,
-    localDb.sync_meta,
-    async () => {
-      const existing = await localDb.schedule_tracks.get(params.trackId);
-      await saveOutboxSnapshot(item.mutation_id, existing);
-      if (params.localRecord) {
-        const next: Record<string, unknown> = {
-          ...params.localRecord,
-          ...(params.payload as Partial<LocalScheduleTrackRecord>),
-          updated_at: nowIso,
-        };
-        delete next.sync_error;
-        await localDb.schedule_tracks.put(next as unknown as LocalScheduleTrackRecord);
-      } else if (existing) {
-        const next: Record<string, unknown> = {
-          ...existing,
-          ...(params.payload as Partial<LocalScheduleTrackRecord>),
-          updated_at: nowIso,
-        };
-        delete next.sync_error;
-        await localDb.schedule_tracks.put(next as unknown as LocalScheduleTrackRecord);
-      }
-      await localDb.sync_outbox.put(item);
-    },
-  );
-
-  return item;
-}
-
-/** Spec 024 (Wave 2): queue an offline ScheduleBlock create/update. */
-export async function enqueueScheduleBlockUpdate(params: {
-  blockId: string;
-  baseVersion: number;
-  payload: Record<string, unknown>;
-  localRecord?: LocalScheduleBlockRecord;
-  summary: string;
-}): Promise<LocalOutboxItem> {
-  const nowIso = new Date().toISOString();
-  const fieldTimestamps: Record<string, string> = {};
-  for (const key of Object.keys(params.payload)) {
-    fieldTimestamps[key] = nowIso;
-  }
-
-  const item: LocalOutboxItem = {
-    mutation_id: generateUuidV4(),
-    entity_type: "ScheduleBlock",
-    entity_id: params.blockId,
-    operation: "UPSERT",
-    base_version: params.baseVersion,
-    payload: params.payload,
-    field_timestamps: fieldTimestamps,
-    summary: params.summary,
-    created_at: nowIso,
-    retry_count: 0,
-    status: "QUEUED",
-  };
-
-  await localDb.transaction(
-    "rw",
-    localDb.schedule_blocks,
-    localDb.sync_outbox,
-    localDb.sync_meta,
-    async () => {
-      const existing = await localDb.schedule_blocks.get(params.blockId);
-      await saveOutboxSnapshot(item.mutation_id, existing);
-      if (params.localRecord) {
-        const next: Record<string, unknown> = {
-          ...params.localRecord,
-          ...(params.payload as Partial<LocalScheduleBlockRecord>),
-          updated_at: nowIso,
-        };
-        delete next.sync_error;
-        await localDb.schedule_blocks.put(next as unknown as LocalScheduleBlockRecord);
-      } else if (existing) {
-        const next: Record<string, unknown> = {
-          ...existing,
-          ...(params.payload as Partial<LocalScheduleBlockRecord>),
-          updated_at: nowIso,
-        };
-        delete next.sync_error;
-        await localDb.schedule_blocks.put(next as unknown as LocalScheduleBlockRecord);
-      }
-      await localDb.sync_outbox.put(item);
-    },
-  );
-
-  return item;
-}
-
-/** Spec 024 (Wave 2): queue an offline ScheduleBreak create/update. */
-export async function enqueueScheduleBreakUpdate(params: {
-  breakId: string;
-  baseVersion: number;
-  payload: Record<string, unknown>;
-  localRecord?: LocalScheduleBreakRecord;
-  summary: string;
-}): Promise<LocalOutboxItem> {
-  const nowIso = new Date().toISOString();
-  const fieldTimestamps: Record<string, string> = {};
-  for (const key of Object.keys(params.payload)) {
-    fieldTimestamps[key] = nowIso;
-  }
-
-  const item: LocalOutboxItem = {
-    mutation_id: generateUuidV4(),
-    entity_type: "ScheduleBreak",
-    entity_id: params.breakId,
-    operation: "UPSERT",
-    base_version: params.baseVersion,
-    payload: params.payload,
-    field_timestamps: fieldTimestamps,
-    summary: params.summary,
-    created_at: nowIso,
-    retry_count: 0,
-    status: "QUEUED",
-  };
-
-  await localDb.transaction(
-    "rw",
-    localDb.schedule_breaks,
-    localDb.sync_outbox,
-    localDb.sync_meta,
-    async () => {
-      const existing = await localDb.schedule_breaks.get(params.breakId);
-      await saveOutboxSnapshot(item.mutation_id, existing);
-      if (params.localRecord) {
-        const next: Record<string, unknown> = {
-          ...params.localRecord,
-          ...(params.payload as Partial<LocalScheduleBreakRecord>),
-          updated_at: nowIso,
-        };
-        delete next.sync_error;
-        await localDb.schedule_breaks.put(next as unknown as LocalScheduleBreakRecord);
-      } else if (existing) {
-        const next: Record<string, unknown> = {
-          ...existing,
-          ...(params.payload as Partial<LocalScheduleBreakRecord>),
-          updated_at: nowIso,
-        };
-        delete next.sync_error;
-        await localDb.schedule_breaks.put(next as unknown as LocalScheduleBreakRecord);
-      }
-      await localDb.sync_outbox.put(item);
-    },
-  );
-
-  return item;
-}
-
-/** Spec 030: queue an offline DirectPodiumHeat creation using a client-generated UUIDv4. */
-export async function enqueueDirectPodiumHeatCreate(params: {
-  heatId?: string;
-  categoryId: string;
-  roundNumber: number;
-  heatNumber: number;
-  label?: string;
-  isFinal?: boolean;
-  status?: "PENDING" | "IN_PROGRESS" | "COMPLETED";
-  participantRegistrationIds?: string[];
-  qualifierRegistrationIds?: string[];
-  notes?: string;
-  recordedById?: string | null;
-  summary: string;
-}): Promise<{ item: LocalOutboxItem; record: LocalDirectPodiumHeatRecord }> {
-  const nowIso = new Date().toISOString();
-  const id = params.heatId || generateUuidV4();
-  const payload: Record<string, unknown> = {
-    category_id: params.categoryId,
-    round_number: params.roundNumber,
-    heat_number: params.heatNumber,
-    label: params.label ?? "",
-    is_final: Boolean(params.isFinal),
-    status: params.status ?? "PENDING",
-    participant_registration_ids: [...(params.participantRegistrationIds ?? [])],
-    qualifier_registration_ids: [...(params.qualifierRegistrationIds ?? [])],
-    notes: params.notes ?? "",
-  };
-  const fieldTimestamps: Record<string, string> = {};
-  for (const key of Object.keys(payload)) {
-    fieldTimestamps[key] = nowIso;
-  }
-  const record: LocalDirectPodiumHeatRecord = {
-    id,
-    category_id: params.categoryId,
-    round_number: params.roundNumber,
-    heat_number: params.heatNumber,
-    label: params.label ?? "",
-    is_final: Boolean(params.isFinal),
-    status: params.status ?? "PENDING",
-    participant_registration_ids: [...(params.participantRegistrationIds ?? [])],
-    qualifier_registration_ids: [...(params.qualifierRegistrationIds ?? [])],
-    notes: params.notes ?? "",
-    recorded_by_id: params.recordedById ?? null,
-    version: 0,
-    field_updated_at: fieldTimestamps,
-    created_at: nowIso,
-    updated_at: nowIso,
-  };
-  const item: LocalOutboxItem = {
-    mutation_id: generateUuidV4(),
-    entity_type: "DirectPodiumHeat",
-    entity_id: id,
-    operation: "UPSERT",
-    base_version: 0,
-    payload,
-    field_timestamps: fieldTimestamps,
-    summary: params.summary,
-    created_at: nowIso,
-    retry_count: 0,
-    status: "QUEUED",
-  };
-  await localDb.transaction(
-    "rw",
-    localDb.podium_heats,
-    localDb.sync_outbox,
-    localDb.sync_meta,
-    async () => {
-      const existing = await localDb.podium_heats.get(id);
-      await saveOutboxSnapshot(item.mutation_id, existing);
-      await localDb.podium_heats.put(record);
-      await localDb.sync_outbox.put(item);
-    },
-  );
-  return { item, record };
-}
-
-/** Spec 030: queue an offline DirectPodiumHeat update (status, participants, qualifiers, etc.). */
-export async function enqueueDirectPodiumHeatUpdate(params: {
-  heatId: string;
-  baseVersion: number;
-  payload: Record<string, unknown>;
-  localRecord?: LocalDirectPodiumHeatRecord;
-  summary: string;
-}): Promise<LocalOutboxItem> {
-  const nowIso = new Date().toISOString();
-  const fieldTimestamps: Record<string, string> = {};
-  for (const key of Object.keys(params.payload)) {
-    fieldTimestamps[key] = nowIso;
-  }
-
-  const item: LocalOutboxItem = {
-    mutation_id: generateUuidV4(),
-    entity_type: "DirectPodiumHeat",
-    entity_id: params.heatId,
-    operation: "UPSERT",
-    base_version: params.baseVersion,
-    payload: params.payload,
-    field_timestamps: fieldTimestamps,
-    summary: params.summary,
-    created_at: nowIso,
-    retry_count: 0,
-    status: "QUEUED",
-  };
-
-  await localDb.transaction(
-    "rw",
-    localDb.podium_heats,
-    localDb.sync_outbox,
-    localDb.sync_meta,
-    async () => {
-      const existing = await localDb.podium_heats.get(params.heatId);
-      await saveOutboxSnapshot(item.mutation_id, existing);
-      const base = params.localRecord ?? existing;
-      if (base) {
-        const next: Record<string, unknown> = {
-          ...base,
-          ...(params.payload as Partial<LocalDirectPodiumHeatRecord>),
-          updated_at: nowIso,
-        };
-        delete next.sync_error;
-        await localDb.podium_heats.put(next as unknown as LocalDirectPodiumHeatRecord);
-      }
-      await localDb.sync_outbox.put(item);
-    },
-  );
-
   return item;
 }
 
 /** Spec 030: queue an offline CategoryPodium save keyed by category_id. */
 export async function enqueueCategoryPodiumSave(params: {
   categoryId: string;
+  /** What the page showed when the person began, or null for something new. */
+  shown: Shown;
   baseVersion: number;
   podiumPlaces: LocalCategoryPodiumPlaceRecord[];
   winnersPublished: boolean;
@@ -963,6 +575,8 @@ export async function enqueueCategoryPodiumSave(params: {
     created_at: nowIso,
     retry_count: 0,
     status: "QUEUED",
+    direct_at: Date.now(),
+    seen: seenValues(payload, params.shown, true),
   };
 
   const localRecord: LocalCategoryPodiumRecord = {
@@ -1045,49 +659,6 @@ export async function hydratePodiumCacheSafely(params: {
   );
 }
 
-export async function enqueuePerformanceMutation(params: {
-  entryId: string;
-  baseVersion: number;
-  payload: Record<string, unknown>;
-  localRecord: LocalPerformanceRecord;
-  summary: string;
-}): Promise<LocalOutboxItem> {
-  const nowIso = new Date().toISOString();
-  const fieldTimestamps: Record<string, string> = {};
-  for (const key of Object.keys(params.payload)) {
-    fieldTimestamps[key] = nowIso;
-  }
-
-  const item: LocalOutboxItem = {
-    mutation_id: generateUuidV4(),
-    entity_type: "PerformanceEntry",
-    entity_id: params.entryId,
-    operation: "UPSERT",
-    base_version: params.baseVersion,
-    payload: params.payload,
-    field_timestamps: fieldTimestamps,
-    summary: params.summary,
-    created_at: nowIso,
-    retry_count: 0,
-    status: "QUEUED",
-  };
-
-  await localDb.transaction(
-    "rw",
-    localDb.performances,
-    localDb.sync_outbox,
-    localDb.sync_meta,
-    async () => {
-      const existing = await localDb.performances.get(params.entryId);
-      await saveOutboxSnapshot(item.mutation_id, existing);
-      await localDb.performances.put({ ...params.localRecord, updated_at: nowIso });
-      await localDb.sync_outbox.put(item);
-    },
-  );
-
-  return item;
-}
-
 export type PerformanceStageStatusValue =
   | "SCHEDULED"
   | "UP_NEXT"
@@ -1102,6 +673,8 @@ export type PerformanceStageStatusValue =
  */
 export async function enqueuePerformanceStageStatus(params: {
   entryId: string;
+  /** The status the page showed. */
+  shown: string;
   status: PerformanceStageStatusValue;
   autoCompleteCurrent?: boolean;
   summary: string;
@@ -1135,6 +708,8 @@ export async function enqueuePerformanceStageStatus(params: {
             created_at: nowIso,
             retry_count: 0,
             status: "QUEUED",
+            direct_at: Date.now(),
+            seen: { status: other.status },
           };
           await saveOutboxSnapshot(otherItem.mutation_id, other);
           await localDb.performances.put({
@@ -1159,6 +734,8 @@ export async function enqueuePerformanceStageStatus(params: {
         created_at: nowIso,
         retry_count: 0,
         status: "QUEUED",
+        direct_at: Date.now(),
+        seen: { status: params.shown },
       };
       await saveOutboxSnapshot(item.mutation_id, target);
       if (target) {
@@ -1178,6 +755,8 @@ export async function enqueuePerformanceStageStatus(params: {
 
 export async function enqueueJudgeScoreMutation(params: {
   scoreId: string;
+  /** What the page showed when the person began, or null for something new. */
+  shown: Shown;
   baseVersion: number;
   payload: Record<string, unknown>;
   localRecord: LocalJudgeScoreRecord;
@@ -1201,6 +780,8 @@ export async function enqueueJudgeScoreMutation(params: {
     created_at: nowIso,
     retry_count: 0,
     status: "QUEUED",
+    direct_at: Date.now(),
+    seen: seenValues(params.payload, params.shown, true),
   };
 
   await localDb.transaction(
@@ -1236,6 +817,8 @@ async function getUnsyncedFieldsByEntity(): Promise<Map<string, Set<string>>> {
 /** Spec 017: save a side's XI on this phone and queue it (match_id and side always travel along). */
 export async function enqueueLineupMutation(params: {
   record: LocalLineupRecord;
+  /** What the page showed when the person began, or null for something new. */
+  shown: Shown;
   changed: Array<"players" | "captain" | "keeper">;
   summary: string;
 }): Promise<LocalOutboxItem> {
@@ -1259,6 +842,8 @@ export async function enqueueLineupMutation(params: {
     created_at: nowIso,
     retry_count: 0,
     status: "QUEUED",
+    direct_at: Date.now(),
+    seen: seenValues(payload, params.shown, true),
   };
   await localDb.transaction(
     "rw",
@@ -1299,52 +884,6 @@ async function pruneScheduleTable(
   if (toDelete.length > 0) {
     await table.bulkDelete(toDelete);
   }
-}
-
-/** Spec 023: queue an offline staff review action without fabricating server-created record IDs. */
-export async function enqueueRequestAction(params: {
-  requestId: string;
-  baseVersion: number;
-  action: "approve" | "merge" | "apply_correction" | "reject" | "undo";
-  payload: Record<string, unknown>;
-  optimisticStatus?: LocalRegistrationRequestRecord["status"];
-  summary: string;
-}): Promise<LocalOutboxItem> {
-  const nowIso = new Date().toISOString();
-  const fullPayload = { ...params.payload, action: params.action };
-  const item: LocalOutboxItem = {
-    mutation_id: generateUuidV4(),
-    entity_type: "RegistrationRequest",
-    entity_id: params.requestId,
-    operation: "UPSERT",
-    base_version: params.baseVersion,
-    payload: fullPayload,
-    field_timestamps: { status: nowIso },
-    summary: params.summary,
-    created_at: nowIso,
-    retry_count: 0,
-    status: "QUEUED",
-  };
-  await localDb.transaction(
-    "rw",
-    localDb.registration_requests,
-    localDb.sync_outbox,
-    async () => {
-      const existing = await localDb.registration_requests.get(params.requestId);
-      if (existing) {
-        await localDb.registration_requests.put({
-          ...existing,
-          previous_status: existing.previous_status ?? existing.status,
-          status: params.optimisticStatus ?? existing.status,
-          sync_pending: true,
-          sync_error: undefined,
-          updated_at: nowIso,
-        });
-      }
-      await localDb.sync_outbox.put(item);
-    },
-  );
-  return item;
 }
 
 /** Fields of a side's XI still waiting to sync, by `${match_id}:${side}`. */
@@ -1395,7 +934,7 @@ interface PullOutcome {
 
 /** A first download on slow mobile internet may take long; what is waiting to be sent may not. */
 const PULL_LIMIT_MS = 120_000;
-const PUSH_LIMIT_MS = 30_000;
+const PUSH_LIMIT_MS = 12_000;
 /** A tab in the background can be put to sleep while it holds the turn. Then go on without it. */
 const TURN_LIMIT_MS = 20_000;
 
@@ -1856,17 +1395,7 @@ async function pullNow(options?: { fullPull?: boolean }): Promise<PullOutcome> {
 }
 
 async function _executeSyncNow(onlySend = false): Promise<SyncRunOutcome> {
-  if (typeof navigator !== "undefined" && !navigator.onLine) {
-    return {
-      authExpired: false,
-      pushed: 0,
-      pulled: false,
-      openConflictsCount: await getMeta<number>("open_conflicts_count", 0),
-      lastSyncedAt: await getMeta<string | null>("last_synced_at", null),
-      rejected: [],
-    };
-  }
-
+  const isOnline = () => typeof navigator === "undefined" || navigator.onLine;
   let pushed = 0;
   let needsFullPull = false;
   const rejected: SyncRejectedItem[] = [];
@@ -1882,56 +1411,33 @@ async function _executeSyncNow(onlySend = false): Promise<SyncRunOutcome> {
     if (pending.length === 0) break;
 
     const batch = pending.slice(0, 50);
-    const res = await apiFetch<SyncPushResponse>("/api/v1/sync/push/", {
-      method: "POST",
-      limitMs: PUSH_LIMIT_MS,
-      body: JSON.stringify({
-        mutations: batch.map((m) => ({
-          mutation_id: m.mutation_id,
-          entity_type: m.entity_type,
-          entity_id: m.entity_id,
-          operation: m.operation,
-          base_version: m.base_version,
-          payload: m.payload,
-          field_timestamps: m.field_timestamps,
-        })),
-      }),
-    });
-
-    if (res.status === 401 || res.status === 403) {
-      // Preserve 100% of sync_outbox intact and surface re-login prompt
-      return {
-        authExpired: true,
-        pushed,
-        pulled: false,
-        openConflictsCount: await getMeta<number>("open_conflicts_count", 0),
-        lastSyncedAt: await getMeta<string | null>("last_synced_at", null),
-        rejected,
-      };
-    }
-
-    if (!res.ok || !res.data) {
-      for (const item of batch) {
-        await localDb.sync_outbox.update(item.mutation_id, {
-          status: "RETRYING",
-          retry_count: item.retry_count + 1,
-          error_message: res.error || "Network error",
-        });
-      }
-      return {
-        authExpired: false,
-        pushed,
-        pulled: false,
-        openConflictsCount: await getMeta<number>("open_conflicts_count", 0),
-        lastSyncedAt: await getMeta<string | null>("last_synced_at", null),
-        rejected,
-      };
-    }
+    const sentNow = await sendNow(
+      batch,
+      (items) =>
+        apiFetch<SyncPushResponse>("/api/v1/sync/push/", {
+          method: "POST",
+          limitMs: PUSH_LIMIT_MS,
+          body: JSON.stringify({
+            mutations: items.map((m) => ({
+              mutation_id: m.mutation_id,
+              entity_type: m.entity_type,
+              entity_id: m.entity_id,
+              operation: m.operation,
+              base_version: m.base_version,
+              payload: m.payload,
+              field_timestamps: m.field_timestamps,
+              // Changes of an older app may have waited for days, so they do not say what was seen.
+              ...(m.direct_at !== undefined && m.seen ? { seen: m.seen } : {}),
+            })),
+          }),
+        }),
+      { online: isOnline },
+    );
 
     const appliedEntityKeys = new Set<string>();
-    const rejectedInBatch: Array<{ sent: LocalOutboxItem | undefined; errorMessage: string }> = [];
+    const rejectedInBatch: Array<{ sent: LocalOutboxItem | undefined; errorMessage: string; answer: DirectResult }> = [];
 
-    for (const r of res.data.results) {
+    for (const r of sentNow.results) {
       const sent = batch.find((b) => b.mutation_id === r.mutation_id);
       if (
         r.status === "APPLIED" ||
@@ -1984,7 +1490,7 @@ async function _executeSyncNow(onlySend = false): Promise<SyncRunOutcome> {
           error_code: errorCode,
           detail,
         });
-        rejectedInBatch.push({ sent, errorMessage });
+        rejectedInBatch.push({ sent, errorMessage, answer: r });
       }
     }
 
@@ -1996,7 +1502,7 @@ async function _executeSyncNow(onlySend = false): Promise<SyncRunOutcome> {
         (b.sent ? (batchIndex.get(b.sent.mutation_id) ?? -1) : -1) -
         (a.sent ? (batchIndex.get(a.sent.mutation_id) ?? -1) : -1),
     );
-    for (const { sent, errorMessage } of orderedRejected) {
+    for (const { sent, errorMessage, answer } of orderedRejected) {
       if (!sent) {
         needsFullPull = true;
         continue;
@@ -2017,6 +1523,7 @@ async function _executeSyncNow(onlySend = false): Promise<SyncRunOutcome> {
           sent,
           errorMessage,
           appliedEntityKeys.has(`${sent.entity_type}:${sent.entity_id}`),
+          answer,
         );
         if (!rolledBack) {
           needsFullPull = true;
@@ -2024,10 +1531,22 @@ async function _executeSyncNow(onlySend = false): Promise<SyncRunOutcome> {
       }
     }
 
+    if (sentNow.signInAgain || sentNow.notReached) {
+      // Without a copy to go back to, the next download brings everything again.
+      if (needsFullPull) await localDb.sync_meta.delete("last_pull_cursor");
+      return {
+        authExpired: sentNow.signInAgain,
+        pushed,
+        pulled: false,
+        openConflictsCount: await getMeta<number>("open_conflicts_count", 0),
+        lastSyncedAt: await getMeta<string | null>("last_synced_at", null),
+        rejected,
+      };
+    }
     if (batch.length < 50) break;
   }
 
-  if (again.size > 0 || onlySend) {
+  if (again.size > 0 || onlySend || !isOnline()) {
     // As after a failed push: a pull now could put old values over what still waits here.
     return {
       authExpired: false,
@@ -2050,14 +1569,17 @@ async function _executeSyncNow(onlySend = false): Promise<SyncRunOutcome> {
   };
 }
 
-/** Something saved while a sync was already past its sending part goes out right after it, and not
- * only at the next round. What the server could not take (RETRYING) waits for that round. */
-async function _syncUntilSent(): Promise<SyncRunOutcome> {
-  const first = await _executeSyncNow();
-  const missed = await localDb.sync_outbox.where("status").equals("QUEUED").count();
-  if (missed === 0 || first.authExpired || !navigator.onLine) return first;
-  const second = await _executeSyncNow();
-  return { ...second, pushed: first.pushed + second.pushed, rejected: [...first.rejected, ...second.rejected] };
+/** Something saved while a sync was already past its sending part goes out right after it, so that
+ * whoever waits for this always gets the answer to their own save. */
+async function _syncUntilSent(onlySend = false): Promise<SyncRunOutcome> {
+  let all = await _executeSyncNow(onlySend);
+  for (let i = 0; i < 5; i += 1) {
+    const missed = await localDb.sync_outbox.where("status").equals("QUEUED").count();
+    if (missed === 0) break;
+    const next = await _executeSyncNow(onlySend);
+    all = { ...next, pushed: all.pushed + next.pushed, rejected: [...all.rejected, ...next.rejected] };
+  }
+  return all;
 }
 
 /**
@@ -2066,7 +1588,7 @@ async function _syncUntilSent(): Promise<SyncRunOutcome> {
  */
 export function runSyncNow(): Promise<SyncRunOutcome> {
   if (inFlightSync && firstDownload) {
-    inFlightPush ??= _executeSyncNow(true).finally(() => {
+    inFlightPush ??= _syncUntilSent(true).finally(() => {
       inFlightPush = null;
     });
     return inFlightPush;
@@ -2077,6 +1599,30 @@ export function runSyncNow(): Promise<SyncRunOutcome> {
     });
   }
   return inFlightSync;
+}
+
+/**
+ * After a sync: did the server take this save? Gives null, or why not. A refused save has been taken
+ * back on the phone already and leaves the list here, because whoever asks shows the reason.
+ */
+export async function saveAnswer(mutationId: string): Promise<string | null> {
+  const item = await localDb.sync_outbox.get(mutationId);
+  if (!item) return null;
+  if (item.status !== "REJECTED") await rollbackRejectedEntity(item, NOT_REACHED, false);
+  await dismissRejectedMutation(mutationId);
+  return item.status === "REJECTED" ? (item.error_message ?? "").trim() || "generic" : NOT_REACHED;
+}
+
+/** After a refusal: the match to show. Normally it is the one from before the save. */
+export async function matchAfterRefusal(before: LocalMatchRecord, code: string): Promise<LocalMatchRecord> {
+  if (code === CHANGED_MEANWHILE) return (await localDb.matches.get(before.id).catch(() => undefined)) ?? before;
+  await localDb.matches.put(before).catch(() => {});
+  return before;
+}
+
+/** Saves of this version of the app that have no answer yet. */
+export async function savesWithoutAnswer(): Promise<number> {
+  return localDb.sync_outbox.where("status").equals("QUEUED").filter((i) => i.direct_at !== undefined).count();
 }
 
 export async function dismissRejectedMutation(mutationId: string): Promise<void> {
@@ -2094,6 +1640,7 @@ export async function retryRejectedMutation(mutationId: string): Promise<void> {
     status: "QUEUED",
     error_message: undefined,
     retry_count: 0,
+    direct_at: Date.now(),
   });
   if (item?.entity_type === "RegistrationRequest") {
     await localDb.registration_requests.update(item.entity_id, {

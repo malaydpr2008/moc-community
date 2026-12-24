@@ -9,9 +9,8 @@ import { orOffline } from "@/lib/connection";
 import { matchesWithWaiting, type ShownMatch } from "@/lib/control-matches";
 import { withWaiting, type ShownBoard, type WaitingTap } from "@/lib/control";
 import { fetchControl, fetchControlMatches } from "@/lib/events/control-api";
-import { keepControlPage } from "@/lib/offline-copies";
 import { localDb, type LocalOutboxItem } from "@/lib/offline/db";
-import { enqueueControlAction, generateUuidV4, getMeta, setMeta } from "@/lib/offline/sync-client";
+import { enqueueControlAction, generateUuidV4 } from "@/lib/offline/sync-client";
 
 const AGAIN_MS = 15_000;
 
@@ -35,11 +34,11 @@ export interface Control {
   /** All matches of the event, once a page asked for them. */
   matches: (Pick<ControlMatches, "games"> & { matches: ShownMatch[] }) | null;
   problem: Trouble | null;
-  /** The time of the copy on this phone, while there is no fresh one. */
+  /** The time of what is on the screen, while there is nothing newer. */
   copyOf: string | null;
   /** The time by the server's clock, also when the phone's clock is wrong. */
   now: number;
-  /** Saves the tap on the phone first and sends it when it can. Gives its id, for Undo. */
+  /** Sends the tap at once; if the server does not take it, it is in `refused`. Gives its id, for Undo. */
   act: (kind: ControlKind, target: Target, data: Record<string, unknown>, what: string) => Promise<string>;
   undo: (id: string, what: string) => Promise<void>;
   isWaiting: (id: string) => boolean;
@@ -56,7 +55,7 @@ export function useSendTaps(): () => Promise<void> {
   const { syncNow, refreshLocalState } = useSync();
   return React.useCallback(async () => {
     await refreshLocalState();
-    for (let i = 0; i < 2 && navigator.onLine; i += 1) {
+    for (let i = 0; i < 2; i += 1) {
       await syncNow().catch(() => {});
       const open = await localDb.sync_outbox.where("entity_type").equals("ControlAction").filter(isOpen).count();
       if (!open) break;
@@ -74,8 +73,7 @@ export function useControl(slug: string, ready: boolean, allMatches = false): Co
   // Sent already, but not yet in the board that is shown: otherwise a tap would jump back for a moment.
   const [mine, setMine] = React.useState<WaitingTap[]>([]);
   const [list, setList] = React.useState<ControlMatches | null>(null);
-  const key = `control:${slug}`;
-  const listKey = `${key}:matches`;
+  const shownAt = React.useRef<string | null>(null);
 
   const reload = React.useCallback(async () => {
     const waited = new Set((await localDb.sync_outbox.where("entity_type").equals("ControlAction").toArray()).map((i) => i.mutation_id));
@@ -84,10 +82,6 @@ export function useControl(slug: string, ready: boolean, allMatches = false): Co
     const [res, all] = await Promise.all([orOffline(fetchControl(slug)), allMatches ? orOffline(fetchControlMatches(slug)) : null]);
     if (all?.ok && all.data) {
       setList(all.data);
-      await setMeta(listKey, all.data).catch(() => {});
-    } else if (all) {
-      const kept = await getMeta<ControlMatches | null>(listKey, null).catch(() => null);
-      if (kept) setList((old) => old ?? kept);
     }
     if (res.ok && res.data) {
       const board = res.data;
@@ -95,7 +89,7 @@ export function useControl(slug: string, ready: boolean, allMatches = false): Co
       setProblem(null);
       setCopyOf(null);
       setMine((old) => old.filter((x) => waited.has(x.mutation_id) || Date.parse(x.created_at) > asked));
-      await setMeta(key, board).catch(() => {});
+      shownAt.current = board.server_now;
       return;
     }
     const trouble = troubleOf(res.status);
@@ -103,19 +97,12 @@ export function useControl(slug: string, ready: boolean, allMatches = false): Co
     if (trouble === "denied") {
       setBase(null);
       setList(null);
-      await localDb.sync_meta.bulkDelete([key, listKey]).catch(() => {});
+      shownAt.current = null;
       return;
     }
-    const kept = await getMeta<ControlBoard | null>(key, null).catch(() => null);
-    if (kept) {
-      setBase((old) => old ?? { board: kept, ahead: 0 });
-      setCopyOf(kept.server_now);
-    }
-  }, [slug, key, listKey, allMatches]);
-
-  React.useEffect(() => {
-    if (ready) void keepControlPage(window.location.pathname);
-  }, [ready]);
+    // What is on the screen stays there, with its time. Nothing is kept on the phone (ADR 0022).
+    setCopyOf(shownAt.current);
+  }, [slug, allMatches]);
 
   React.useEffect(() => {
     if (!ready) return;
@@ -155,7 +142,7 @@ export function useControl(slug: string, ready: boolean, allMatches = false): Co
       const item = await enqueueControlAction({ entityId, payload, summary: what });
       setMine((old) => [...old, item]);
       setTick(Date.now());
-      // The tap is safe on the phone now; the page goes on while it is sent.
+      // The page goes on while it is sent.
       void send().then(reload);
     },
     [send, reload],

@@ -13,13 +13,14 @@ import {
 import { Link, useRouter } from "@/i18n/routing";
 import { useAuth } from "@/components/domain/auth-provider";
 import { useSync } from "@/components/domain/sync-provider";
+import { useSaveProblem } from "@/components/domain/use-save-problem";
 import { generateLocalClaimCode } from "@/lib/offline/claim-code";
 import { orOffline, plainError } from "@/lib/connection";
 import { fetchFestivals } from "@/lib/events/api";
 import { localDb } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
 import { isMemberStaff } from "@/lib/roles";
-import { enqueueMemberMutation, generateUuidV4 } from "@/lib/offline/sync-client";
+import { enqueueMemberMutation, generateUuidV4, saveAnswer } from "@/lib/offline/sync-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -36,6 +37,9 @@ export default function WorkMembersPage() {
   const router = useRouter();
   const { session, isLoading } = useAuth();
   const { isOnline, syncNow, refreshLocalState } = useSync();
+  const saveProblem = useSaveProblem();
+  // The same card when a save is tried again, so that a lost answer never makes two.
+  const newCard = React.useRef<{ id: string; code: string } | null>(null);
 
   const [members, setMembers] = React.useState<AdminMemberProfile[]>([]);
   const [guestsOnly, setGuestsOnly] = React.useState<ScorerGuest[]>([]);
@@ -163,8 +167,8 @@ export default function WorkMembersPage() {
     setError(null);
     setCreatedCode(null);
 
-    const guestId = generateUuidV4();
-    const localCode = generateLocalClaimCode();
+    newCard.current ??= { id: generateUuidV4(), code: generateLocalClaimCode() };
+    const { id: guestId, code: localCode } = newCard.current;
     const payload = {
       full_name: guestName.trim(),
       phone: guestPhone.trim(),
@@ -174,8 +178,9 @@ export default function WorkMembersPage() {
       claim_code: localCode,
     };
 
-    await enqueueMemberMutation({
+    const item = await enqueueMemberMutation({
       entityId: guestId,
+      shown: null,
       baseVersion: 0,
       payload,
       localRecord: {
@@ -188,16 +193,17 @@ export default function WorkMembersPage() {
       summary: `${payload.full_name} (Guest ${localCode})`,
     });
 
+    await syncNow().catch(() => null);
+    const refused = await saveAnswer(item.mutation_id);
     await refreshLocalState();
+    if (refused) return setError(saveProblem(refused));
+    newCard.current = null;
     setCreatedCode(localCode);
     setGuestName("");
     setGuestPhone("");
     setGuestAgeGroup("");
     setGuestGender("");
 
-    if (isOnline) {
-      await syncNow();
-    }
     await loadData();
   };
 

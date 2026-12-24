@@ -1,19 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { RefreshCw, Wifi, WifiOff, HardDrive, Clock, Trash2, AlertTriangle, X } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { RefreshCw, Wifi, WifiOff, Clock, Trash2, AlertTriangle, X } from "lucide-react";
+import { useTranslations } from "next-intl";
 import type { HealthStatusResponse } from "@moc-community/api-client";
 
 import { Link } from "@/i18n/routing";
 import { WaitingNewsList } from "@/components/domain/news/waiting-news-list";
 import { useSync } from "@/components/domain/sync-provider";
-import {
-  downloadFestivalOffline,
-  listOfflineFestivals,
-  removeOfflineFestival,
-  type OfflineFestivalMeta,
-} from "@/lib/events/offline-bundle";
+import { useSaveProblem } from "@/components/domain/use-save-problem";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -25,7 +20,6 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { ENTRY_PLAYER } from "@/lib/entry-players";
-import { pickField } from "@/lib/pick";
 
 interface SyncDrawerProps {
   open: boolean;
@@ -37,10 +31,8 @@ export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
   const t = useTranslations("sync");
   const tReply = useTranslations("replyErrorCode");
   const tLineup = useTranslations("teams.lineup");
-  const locale = useLocale();
   const {
     isOnline,
-    shellCached,
     isSyncing,
     authExpired,
     outboxItems,
@@ -54,28 +46,8 @@ export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
     retryRejected,
   } = useSync();
 
+  const saveProblem = useSaveProblem();
   const [clearNotice, setClearNotice] = React.useState<string | null>(null);
-  const [offlineFestivals, setOfflineFestivals] = React.useState<OfflineFestivalMeta[]>([]);
-  const [refreshingSlug, setRefreshingSlug] = React.useState<string | null>(null);
-
-  React.useEffect(() => {
-    if (open) {
-      void listOfflineFestivals().then(setOfflineFestivals);
-    }
-  }, [open]);
-
-  const handleRefreshFestival = async (slug: string) => {
-    setRefreshingSlug(slug);
-    await downloadFestivalOffline(slug);
-    setOfflineFestivals(await listOfflineFestivals());
-    setRefreshingSlug(null);
-  };
-
-  const handleRemoveFestival = async (slug: string) => {
-    await removeOfflineFestival(slug);
-    setOfflineFestivals(await listOfflineFestivals());
-  };
-
   const handleClearCache = async () => {
     setClearNotice(null);
     const res = await clearLocalCache();
@@ -126,18 +98,6 @@ export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
             </span>
           </div>
 
-          <div className="flex items-center justify-between rounded-xl border border-border bg-background p-3">
-            <div className="flex items-center gap-2">
-              <HardDrive className="h-4 w-4 text-primary" />
-              <span className="text-base font-medium text-muted-foreground">
-                {t("shellCacheLabel")}
-              </span>
-            </div>
-            <span className="text-base font-semibold tabular-nums">
-              {shellCached ? t("shellCached") : t("shellPending")}
-            </span>
-          </div>
-
           {lastSyncedAt && (
             <div className="flex items-center gap-2 text-base text-muted-foreground">
               <Clock className="h-5 w-5" />
@@ -177,7 +137,7 @@ export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
                               : ""
                           }
                         >
-                          {item.status}
+                          {t(item.status === "REJECTED" ? "itemNotSaved" : "itemWaits")}
                         </Badge>
                         <span className="truncate font-semibold">{item.summary}</span>
                       </div>
@@ -187,7 +147,7 @@ export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
                             ? tLineup(`addProblem.${item.error_message}`)
                             : item.error_message === "lists_locked"
                               ? tReply("lists_locked")
-                              : item.error_message}
+                              : saveProblem(item.error_message)}
                         </p>
                       )}
                     </div>
@@ -226,50 +186,6 @@ export function SyncDrawer({ open, onOpenChange }: SyncDrawerProps) {
             </p>
           )}
 
-          {/* Offline Festivals */}
-          <div className="rounded-xl border border-border bg-background p-3 space-y-2">
-            <div className="flex items-center justify-between text-base">
-              <span className="font-bold">{t("offlineFestivalsLabel")}</span>
-              <span className="font-mono font-bold tabular-nums">{offlineFestivals.length}</span>
-            </div>
-            {offlineFestivals.length === 0 ? (
-              <p className="text-base text-muted-foreground">{t("offlineFestivalsEmpty")}</p>
-            ) : (
-              <div className="space-y-2">
-                {offlineFestivals.map((fest) => (
-                  <div
-                    key={fest.slug}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card p-2 text-base"
-                  >
-                    <div className="min-w-0">
-                      <div className="truncate font-semibold">{pickField(locale, fest, "title")}</div>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        disabled={!isOnline || refreshingSlug === fest.slug}
-                        onClick={() => void handleRefreshFestival(fest.slug)}
-                        aria-label={t("refreshCacheButton")}
-                        className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground disabled:opacity-40"
-                      >
-                        <RefreshCw
-                          className={`h-5 w-5 ${refreshingSlug === fest.slug ? "animate-spin" : ""}`}
-                        />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleRemoveFestival(fest.slug)}
-                        aria-label={t("clearCacheButton")}
-                        className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-rose-600"
-                      >
-                        <Trash2 className="h-5 w-5" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
         </div>
 
         <div className="mt-auto space-y-2 pt-4">

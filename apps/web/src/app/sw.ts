@@ -1,16 +1,8 @@
 import { defaultCache } from "@serwist/next/worker";
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
-import { ExpirationPlugin, NetworkFirst, Serwist } from "serwist";
+import { NetworkOnly, Serwist } from "serwist";
 
-import {
-  CONTROL_PAGE_CACHE,
-  isControlPage,
-  mayKeepAnswer,
-  offlinePageRequest,
-  PUBLIC_ANSWERS_CACHE,
-  removeOldAnswers,
-  renewControlPages,
-} from "../lib/offline-copies";
+import { offlinePageRequest, removeKeptCopies } from "../lib/offline-copies";
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -29,27 +21,16 @@ const serwist = new Serwist({
   clientsClaim: true,
   navigationPreload: true,
   runtimeCaching: [
+    // These come first: the default rules would keep answers and pages. Everything is asked from the
+    // server (ADR 0022); only files of the app itself, such as scripts and pictures, are kept.
     {
-      // Must come first: the default rules store every API answer, private ones too.
       matcher: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith("/api/"),
       method: "GET",
-      handler: new NetworkFirst({
-        cacheName: PUBLIC_ANSWERS_CACHE,
-        networkTimeoutSeconds: 10,
-        plugins: [
-          { cacheWillUpdate: async ({ response }) => (mayKeepAnswer(response) ? response : null) },
-          new ExpirationPlugin({ maxEntries: 32, maxAgeSeconds: 24 * 60 * 60 }),
-        ],
-      }),
+      handler: new NetworkOnly(),
     },
     {
-      matcher: ({ sameOrigin, url, request }) =>
-        sameOrigin && request.mode === "navigate" && isControlPage(url.pathname),
-      handler: new NetworkFirst({
-        cacheName: CONTROL_PAGE_CACHE,
-        networkTimeoutSeconds: 6,
-        matchOptions: { ignoreVary: true, ignoreSearch: true },
-      }),
+      matcher: ({ sameOrigin, request }) => sameOrigin && (request.mode === "navigate" || request.headers.get("RSC") === "1"),
+      handler: new NetworkOnly(),
     },
     ...defaultCache,
   ],
@@ -85,7 +66,7 @@ self.addEventListener("fetch", (event: FetchEvent) => {
 serwist.addEventListeners();
 
 self.addEventListener("activate", (event: ExtendableEvent) => {
-  event.waitUntil(removeOldAnswers(self.caches).then(() => renewControlPages(self.caches)));
+  event.waitUntil(removeKeptCopies(self.caches));
 });
 
 // Phone alerts (spec 019, Part C): show what the server sent and open the event when tapped.

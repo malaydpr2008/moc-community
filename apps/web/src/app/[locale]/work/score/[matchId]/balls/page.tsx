@@ -28,6 +28,7 @@ import {
   type Side,
   type Toss,
 } from "@/lib/balls";
+import { NOT_REACHED } from "@/lib/direct-save";
 import { sideName } from "@/lib/draw";
 import { fetchMatchDetail, releaseMatchScoring, takeMatchScoring } from "@/lib/events/api";
 import { decisionFrom, deriveResult, num } from "@/lib/innings";
@@ -67,7 +68,7 @@ export default function BallByBallPage() {
   const matchId = String(params?.matchId ?? "");
   const { session, isLoading } = useAuth();
   const [finishedAt, setFinishedAt] = useState<string | null>(null);
-  const { isOnline, syncNow, refreshLocalState, lastSyncedAt } = useSync();
+  const { syncNow, refreshLocalState, lastSyncedAt } = useSync();
 
   const [match, setMatch] = useState<LocalMatchRecord | null>(null);
   const [regs, setRegs] = useState<Record<Side, LocalRegistrationRecord | undefined>>({ A: undefined, B: undefined });
@@ -301,6 +302,7 @@ export default function BallByBallPage() {
       const updated = { ...prev, ...change } as LocalMatchRecord;
       const item = await enqueueMatchBallsMutation({
         entityId: prev.id,
+        shown: prev,
         payload: change,
         localRecord: updated,
         summary: `${prev.module_name || "Match"}: ${prev.side_a_name} vs ${prev.side_b_name} (${t("title")})`,
@@ -309,19 +311,10 @@ export default function BallByBallPage() {
       setCrease({});
       setExtra("");
       await refreshLocalState();
-      if (!isOnline) {
-        setToast(t("savedOffline"));
-        return;
-      }
-      try {
-        await syncNow();
-      } catch {
-        setToast(t("savedOffline"));
-        return;
-      }
+      await syncNow().catch(() => null);
       const after2 = await localDb.sync_outbox.get(item.mutation_id);
-      if (after2?.status === "REJECTED") {
-        const code = (after2.error_message ?? "").trim();
+      if (after2) {
+        const code = after2.status === "REJECTED" ? (after2.error_message ?? "").trim() : NOT_REACHED;
         await dismissRejectedMutation(item.mutation_id).catch(() => {});
         const back = (await localDb.matches.get(prev.id)) ?? prev;
         setMatch(back);
@@ -340,11 +333,8 @@ export default function BallByBallPage() {
         );
         return;
       }
-      if (after2) setToast(t("savedOffline"));
-      else {
-        const fresh = await localDb.matches.get(prev.id);
-        if (fresh) setMatch(fresh);
-      }
+      const fresh = await localDb.matches.get(prev.id);
+      if (fresh) setMatch(fresh);
     } finally {
       busy.current = false;
       setSaving(false);

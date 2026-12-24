@@ -300,6 +300,7 @@ export default function JudgeCategoryPage({ params }: PageProps) {
           retry_count: 0,
           error_message: undefined,
           created_at: nowIso,
+          direct_at: Date.now(),
         });
       });
       await refreshLocalState();

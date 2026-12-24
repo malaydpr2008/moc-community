@@ -23369,6 +23369,12 @@ components:
           type: object
           additionalProperties:
             type: string
+        seen:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          description: The values the person saw. If somebody changed them since,
+            nothing is saved.
       required:
       - base_version
       - entity_id
@@ -23400,6 +23406,10 @@ components:
         error_code:
           type: string
           default: ''
+        current:
+          type: object
+          additionalProperties: {}
+          description: 'With `changed_meanwhile`: the values that count now.'
       required:
       - conflict_id
       - detail

@@ -6,12 +6,10 @@ import { useEffect, useState } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { MatchScorerPanel } from "@/components/domain/MatchScorerPanel";
-import { useSync } from "@/components/domain/sync-provider";
 import { Link, useRouter } from "@/i18n/routing";
 import { createCasualMatchApi, fetchLibrary } from "@/lib/events/api";
 import { type ActivityType, casualGames, readCasualList, saveCasualList } from "@/lib/library";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
-import { enqueueMatchMutation, generateUuidV4 } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 import { plainError } from "@/lib/connection";
 
@@ -20,7 +18,6 @@ export default function NewCasualMatchPage() {
   const locale = useLocale();
   const router = useRouter();
   const { session } = useAuth();
-  const { isOnline, syncNow, refreshLocalState } = useSync();
 
   const [games, setGames] = useState<ActivityType[]>([]);
   const [presetKey, setPresetKey] = useState("");
@@ -99,68 +96,20 @@ export default function NewCasualMatchPage() {
     setSaving(true);
     try {
       const targetStatus = result.status === "WALKOVER" ? "COMPLETED" : result.status;
-      if (isOnline) {
-        const res = await createCasualMatchApi({
-          game_preset: presetKey,
-          opponent_member_id: opponentMemberId || null,
-          opponent_name: opponentMemberId ? "" : opponentName.trim(),
-          score_payload: result.score_payload,
-          winner_side: result.winner_side,
-          status: targetStatus,
-          notes: result.notes,
-        });
-        if (res.ok && res.data) {
-          await localDb.matches.put(res.data as unknown as LocalMatchRecord).catch(() => {});
-          router.push("/stats");
-          return;
-        }
-        if (res.status >= 400 && res.status < 500) {
-          setError(plainError(res) || t("saveFailed"));
-          return;
-        }
-      }
-
-      // Offline-first fallback: enqueue via MatchSyncHandler with casual_preset
-      const matchId = generateUuidV4();
-      const localRecord: LocalMatchRecord = {
-        id: matchId,
-        category_id: "",
-        module_name: activePreset.name ?? "",
-        module_name_hi: activePreset.name_hi ?? "",
-        module_slug: activePreset.slug,
-        module_template_type: String(activePreset.template_type ?? ""),
-        module_template_config: presetConfig,
-        is_casual: true,
-        round_label: "Casual",
-        round_number: 1,
-        side_a_name: sideAName,
-        side_b_name: sideBName,
+      const res = await createCasualMatchApi({
+        game_preset: presetKey,
+        opponent_member_id: opponentMemberId || null,
+        opponent_name: opponentMemberId ? "" : opponentName.trim(),
         score_payload: result.score_payload,
         winner_side: result.winner_side,
-        is_draw: result.is_draw,
         status: targetStatus,
         notes: result.notes,
-        version: 0,
-      };
-      await enqueueMatchMutation({
-        entityId: matchId,
-        baseVersion: 0,
-        payload: {
-          is_casual: true,
-          casual_preset: presetKey,
-          opponent_member_id: opponentMemberId || null,
-          opponent_name: opponentMemberId ? "" : opponentName.trim(),
-          score_payload: result.score_payload,
-          winner_side: result.winner_side,
-          status: targetStatus,
-          notes: result.notes,
-        },
-        localRecord,
-        summary: `Casual ${activePreset.name}: ${sideAName} vs ${sideBName}`,
       });
-      await refreshLocalState();
-      if (isOnline) void syncNow();
-      setNotice(t("savedOfflineNotice"));
+      if (!res.ok || !res.data) {
+        setError(plainError(res) || t("saveFailed"));
+        return;
+      }
+      await localDb.matches.put(res.data as unknown as LocalMatchRecord).catch(() => {});
       router.push("/stats");
     } finally {
       setSaving(false);

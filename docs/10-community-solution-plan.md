@@ -1,5 +1,8 @@
 # 10 — The complete community site: plan (specs 010–015)
 
+> **Changed on 2026-12-24:** the site works online only ([ADR 0022](adr/0022-online-only.md)). Where this page says that something is saved
+> on the phone first, works offline or is sent later, that is no longer so.
+
 **Status**: Draft, waiting for the owner's yes (2026-12-19). **Updated the same day**: the community site is the
 **parent**, each event a **child mini-site**; the layout (spec 015) is designed and built **first** (see § 1a).
 **Owner's request (2026-12-19)**: "analyze the site and develop site workflow for a complete community solution. I dont

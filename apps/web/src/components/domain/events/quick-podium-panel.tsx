@@ -12,7 +12,8 @@ import {
   localDb,
   type LocalCategoryPodiumPlaceRecord,
 } from "@/lib/offline/db";
-import { dismissRejectedMutation, enqueueCategoryPodiumSave, runSyncNow } from "@/lib/offline/sync-client";
+import { enqueueCategoryPodiumSave, runSyncNow, saveAnswer } from "@/lib/offline/sync-client";
+import { CHANGED_MEANWHILE } from "@/lib/seen";
 import { cn } from "@/lib/utils";
 import { pick } from "@/lib/pick";
 import { LoadingBox } from "@/components/ui/loading-box";
@@ -227,6 +228,8 @@ export function QuickPodiumPanel({
   const [slots, setSlots] = useState<PodiumSlotDraft[]>(() => makeDefaultSlots([]));
   // Not a state: a new version must not start the loading again, which sets the version itself.
   const baseVersion = useRef<number>(initialBaseVersion ?? 1);
+  // The places as they were filled in here, to notice when somebody else changes them meanwhile.
+  const shown = useRef<{ podium_places: unknown[]; winners_published: boolean } | null>(null);
   const [published, setPublished] = useState(false);
   const [isOffline, setIsOffline] = useState(
     typeof navigator !== "undefined" ? !navigator.onLine : false,
@@ -308,6 +311,10 @@ export function QuickPodiumPanel({
       if (localPod) {
         setPublished(Boolean(localPod.winners_published));
         setSlots(makeDefaultSlots(localPod.podium_places ?? []));
+        shown.current = {
+          podium_places: localPod.podium_places ?? [],
+          winners_published: Boolean(localPod.winners_published),
+        };
         if (localPod.version && localPod.version > 0) {
           baseVersion.current = localPod.version;
         }
@@ -377,6 +384,7 @@ export function QuickPodiumPanel({
       setPublished(Boolean(podData.winners_published));
       const places = podData.places ?? [];
       setSlots(makeDefaultSlots(places));
+      shown.current = { podium_places: places, winners_published: Boolean(podData.winners_published) };
       if (typeof podData.category_version === "number" && podData.category_version > 0) {
         baseVersion.current = podData.category_version;
       }
@@ -528,6 +536,7 @@ export function QuickPodiumPanel({
     try {
       const queued = await enqueueCategoryPodiumSave({
         categoryId,
+        shown: shown.current,
         baseVersion: baseVersion.current,
         podiumPlaces,
         winnersPublished: publish,
@@ -535,54 +544,30 @@ export function QuickPodiumPanel({
         overrideNotLive: notLive,
       });
       setPublished(publish);
-      setHasQueuedEdit(true);
 
-      if (typeof navigator !== "undefined" && !navigator.onLine) {
-        setIsOffline(true);
-        setNotice(t("queuedOffline"));
-        setBusy(false);
-        await onChanged?.();
-        return;
-      }
-
-      // The podium is already saved on this device; if the site cannot be reached it syncs later.
-      const syncOutcome = await runSyncNow().catch(() => null);
-      if (!syncOutcome) {
-        setIsOffline(true);
-        setNotice(t("queuedOffline"));
-        await onChanged?.();
-        return;
-      }
-      const rejected = syncOutcome.rejected.find(
-        (r) => r.entity_type === "CategoryPodium" && r.entity_id === categoryId,
-      );
-      if (rejected) {
-        // Refused is not waiting: what was public before is public still.
+      await runSyncNow().catch(() => null);
+      const refused = await saveAnswer(queued.mutation_id);
+      if (refused) {
+        // What was public before is public still.
         setPublished(before);
-        setHasQueuedEdit(false);
-        if (rejected.error_code === "activity_not_live_confirm_override") {
-          await dismissRejectedMutation(queued.mutation_id);
+        if (refused === "activity_not_live_confirm_override") {
           setConfirmNotLive(publish);
           return;
         }
-        setError(replyError(syncRejectionReply(rejected), t("saveError")));
+        if (refused === CHANGED_MEANWHILE) await loadLocal();
+        setError(replyError(syncRejectionReply({ status: "REJECTED", error_code: refused, detail: refused }), t("saveError")));
         setBusy(false);
         return;
       }
 
-      const stillPending = await localDb.sync_outbox
-        .where("status")
-        .anyOf("QUEUED", "RETRYING")
-        .filter((i) => i.entity_type === "CategoryPodium" && i.entity_id === categoryId)
-        .count();
-      setHasQueuedEdit(stillPending > 0);
-      if (stillPending > 0 || !syncOutcome.pulled) {
-        setNotice(t("queuedOffline"));
-      } else {
-        const refreshed = await localDb.category_podiums.get(categoryId);
-        if (refreshed?.version) baseVersion.current = refreshed.version;
-        setNotice(publish ? t("publishedNote") : t("draftSavedNote"));
-      }
+      setHasQueuedEdit(false);
+      const refreshed = await localDb.category_podiums.get(categoryId);
+      if (refreshed?.version) baseVersion.current = refreshed.version;
+      shown.current = {
+        podium_places: refreshed?.podium_places ?? podiumPlaces,
+        winners_published: refreshed?.winners_published ?? publish,
+      };
+      setNotice(publish ? t("publishedNote") : t("draftSavedNote"));
       await onChanged?.();
     } catch {
       setError(t("saveError"));
@@ -607,6 +592,7 @@ export function QuickPodiumPanel({
       return;
     }
     setSlots(makeDefaultSlots([]));
+    shown.current = null;
     setPublished(false);
     setHasQueuedEdit(false);
     try {
@@ -645,7 +631,7 @@ export function QuickPodiumPanel({
           {(isOffline || hasQueuedEdit) && (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-base font-semibold text-amber-950 dark:bg-amber-950/60 dark:text-amber-200">
               <WifiOff className="h-4 w-4 shrink-0" />
-              {t("queuedOffline")}
+              {t(isOffline ? "offlineStatus" : "queuedOffline")}
             </span>
           )}
           {published && (

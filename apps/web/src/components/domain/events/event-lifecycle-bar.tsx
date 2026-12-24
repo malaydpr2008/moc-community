@@ -16,7 +16,7 @@ import { eventState } from "@/lib/events/dates";
 import { fetchVerificationSummary } from "@/lib/events/intake-api";
 import { setFestivalRegistrationState } from "@/lib/events/ops-api";
 import { localDb } from "@/lib/offline/db";
-import { enqueueFestivalUpdate } from "@/lib/offline/sync-client";
+import { plainError } from "@/lib/connection";
 import { pick } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
@@ -82,7 +82,7 @@ export function EventLifecycleBar({
 }: EventLifecycleBarProps) {
   const t = useTranslations("lifecycle");
   const locale = useLocale();
-  const { isOnline, refreshLocalState } = useSync();
+  const { isOnline } = useSync();
 
   const slug = festival.slug ?? "";
   const localePrefix = locale === "hi" ? "/hi" : "";
@@ -234,50 +234,10 @@ export function EventLifecycleBar({
     if (!slug) return;
     setBusy(true);
     setCloseModalOpen(false);
-    const nextStatus = action === "open" ? "OPEN_FOR_REGISTRATION" : "REGISTRATION_CLOSED";
-    const nextPublicOpen = action === "open";
-
-    if (!isOnline) {
-      try {
-        const existingLocal = await localDb.festivals.get(festival.id).catch(() => undefined);
-        if (!existingLocal) {
-          await localDb.festivals.put({
-            id: festival.id,
-            slug,
-            title: "",
-            is_published: Boolean(festival.is_published),
-            status: festival.status ?? "DRAFT",
-            public_intake_open: Boolean(festival.public_intake_open),
-            max_sports_per_person: festival.max_sports_per_person ?? null,
-            max_cultural_per_person: festival.max_cultural_per_person ?? null,
-            max_total_per_person: festival.max_total_per_person ?? null,
-            version: festival.version ?? 0,
-            updated_at: new Date().toISOString(),
-          });
-        }
-        await enqueueFestivalUpdate({
-          festivalId: festival.id,
-          baseVersion: existingLocal?.version ?? festival.version ?? 0,
-          payload: {
-            status: nextStatus,
-            public_intake_open: nextPublicOpen,
-            ...(action === "open" && !festival.is_published ? { is_published: true } : {}),
-          },
-          summary: `${action} registration`,
-        });
-        await refreshLocalState();
-        await onChanged(t("queuedOffline"));
-      } catch {
-        await onChanged(null, t("actionFailed"));
-      } finally {
-        setBusy(false);
-      }
-      return;
-    }
-
     try {
       const res = await setFestivalRegistrationState(slug, action, true);
       if (!res.ok || !res.data) {
+        if (res.status === 0) return await onChanged(null, plainError(res));
         const games = Array.isArray(res.errorBody?.games) ? res.errorBody.games : [];
         const names = games
           .map((g: { name?: string; name_hi?: string }) => pick(locale, g.name, g.name_hi))

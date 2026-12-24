@@ -15,6 +15,7 @@ import { ballId, ballsLeftOut } from "@/lib/balls";
 import { sideName } from "@/lib/draw";
 import { leadsEvent } from "@/lib/leads";
 import { fetchMatchDetail, releaseMatchScoring, takeMatchScoring } from "@/lib/events/api";
+import { NOT_REACHED, SIGN_IN_AGAIN } from "@/lib/direct-save";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 import { dismissRejectedMutation, enqueueMatchBallsMutation, pullBriefly } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
@@ -67,6 +68,8 @@ export default function PointByPointPage() {
   const [problem, setProblem] = useState<string | null>(null);
   const [askWalkover, setAskWalkover] = useState(false);
   const [refused, setRefused] = useState<Change | null>(null);
+  // Points that did not reach the site: they stay here to be saved again, never by themselves.
+  const [unsaved, setUnsaved] = useState<Change | null>(null);
   const [finishedAt, setFinishedAt] = useState<string | null>(null);
 
   // The match as it is after the last tap: the next tap builds on it, not on what was drawn.
@@ -146,8 +149,13 @@ export default function PointByPointPage() {
     const code = (last.error_message ?? "").trim();
     for (const item of rejected) await dismissRejectedMutation(item.mutation_id).catch(() => {});
     show((await localDb.matches.get(matchId)) ?? latest.current);
+    await refreshLocalState();
     if (code === "activity_not_live_confirm_override") {
       setRefused(last.payload as unknown as Change);
+      return;
+    }
+    if (code === NOT_REACHED || code === SIGN_IN_AGAIN) {
+      setUnsaved(last.payload as unknown as Change);
       return;
     }
     if (code === "scoring_taken_over") await take(false);
@@ -166,7 +174,7 @@ export default function PointByPointPage() {
     if (sending.current) return;
     sending.current = true;
     try {
-      for (let round = 0; navigator.onLine && (unsent.current || round < 2); round += 1) {
+      for (let round = 0; unsent.current || round < 2; round += 1) {
         unsent.current = false;
         await saves.current; // the last tap is on the phone before it is sent
         await syncNow().catch(() => null);
@@ -178,7 +186,7 @@ export default function PointByPointPage() {
     } finally {
       sending.current = false;
     }
-    if (unsent.current && navigator.onLine) void send();
+    if (unsent.current) void send();
   };
 
   useBackOnline(async () => {
@@ -202,7 +210,7 @@ export default function PointByPointPage() {
   // Typed set scores without points: starting here would replace them.
   const typedSets = !setup && Array.isArray(payload.sets) && payload.sets.length > 0;
   const leftOut = ballsLeftOut(payload);
-  const blocked = finished || leftOut || hold.state === "other";
+  const blocked = finished || leftOut || hold.state === "other" || unsaved !== null;
   const setStart = setup !== null && !live.match_over && live.a === 0 && live.b === 0;
   const deciding = setup !== null && setup.best_of > 1 && live.set === setup.best_of;
 
@@ -219,6 +227,7 @@ export default function PointByPointPage() {
         const stored = (await localDb.matches.get(matchId)) ?? now;
         await enqueueMatchBallsMutation({
           entityId: matchId,
+          shown: now,
           payload: body,
           localRecord: { ...stored, ...change } as LocalMatchRecord,
           summary: `${now.module_name || "Match"}: ${now.side_a_name} vs ${now.side_b_name} (${t("title")})`,
@@ -318,6 +327,26 @@ export default function PointByPointPage() {
           <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" />
           {problem}
         </p>
+      )}
+
+      {unsaved && (
+        <div role="alert" className="space-y-3 rounded-xl border-2 border-destructive bg-card p-4 text-base">
+          <p className="font-semibold">{t("unsaved")}</p>
+          <button
+            type="button"
+            className={primary}
+            onClick={() => {
+              const { score_payload, status, winner_side, is_draw } = unsaved;
+              setUnsaved(null);
+              save({ score_payload, status, winner_side, is_draw });
+            }}
+          >
+            {t("saveAgain")}
+          </button>
+          <button type="button" className={cn(small, "w-full")} onClick={() => setUnsaved(null)}>
+            {t("leaveOut")}
+          </button>
+        </div>
       )}
 
       {!setup && !finished && (

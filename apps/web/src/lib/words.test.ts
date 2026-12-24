@@ -67,3 +67,16 @@ test("no fixed text or link in the code speaks of registration", () => {
     [],
   );
 });
+
+// Nothing waits on the phone any more (ADR 0022), so no text may promise it. Only what an older version
+// of the app left behind still does, in the list behind the connection badge.
+const WAITS = /sent (?:later|when)|sends? when|saved? on this (?:phone|device)|saves on this phone|will sync|when online|goes out by itself when|works? without internet|opens without|बाद में भेज|इंटरनेट आने पर भेज दिया|इंटरनेट मिलने पर|सिंक हो/i;
+const LEFT_BEHIND = /^sync\.(?:authExpired|clear)/;
+
+for (const language of ["en", "hi"]) {
+  test(`no text of ${language}.json promises that something is sent later`, () => {
+    const file = new URL(`../../messages/${language}.json`, import.meta.url);
+    const found = texts(JSON.parse(readFileSync(file, "utf8"))).filter(([key, text]) => WAITS.test(text) && !LEFT_BEHIND.test(key));
+    assert.deepEqual(found, []);
+  });
+}

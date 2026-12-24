@@ -7,15 +7,18 @@ import { apiFetch } from "@moc-community/api-client";
 
 import { BirthDateField } from "@/components/domain/birth-date-field";
 import { useSync } from "@/components/domain/sync-provider";
+import { useSaveProblem } from "@/components/domain/use-save-problem";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Link } from "@/i18n/routing";
 import { EMPTY_MEMBER, changedFields, normalizePhone, type MemberDraft, type MemberField } from "@/lib/members";
+import { NOT_REACHED } from "@/lib/direct-save";
 import { generateLocalClaimCode } from "@/lib/offline/claim-code";
 import { localDb, type LocalMemberRecord } from "@/lib/offline/db";
-import { enqueueMemberMutation, generateUuidV4 } from "@/lib/offline/sync-client";
+import { enqueueMemberMutation, generateUuidV4, saveAnswer } from "@/lib/offline/sync-client";
+import { CHANGED_MEANWHILE } from "@/lib/seen";
 
 type Match = {
   id: string;
@@ -30,16 +33,22 @@ type Match = {
 
 export type SavedCard = { id: string; full_name: string };
 
-/** Spec 010: one short form to add or edit a member card. Saves on the phone first (works offline). */
+/** Spec 010: one short form to add or edit a member card. Saved only when the server has it (ADR 0022). */
 export function MemberForm({
-  card,
+  card: given,
   onSaved,
 }: {
   card?: LocalMemberRecord | null;
   onSaved?: (saved: SavedCard, addNext: boolean) => void;
 }) {
   const t = useTranslations("register");
-  const { isOnline, syncNow } = useSync();
+  const { syncNow } = useSync();
+  const saveProblem = useSaveProblem();
+  // The same card when a save is tried again, so that a lost answer never makes two.
+  const newCard = React.useRef<{ id: string; code: string } | null>(null);
+  // Somebody else changed this card while the form was open: then their values are shown.
+  const [newer, setNewer] = React.useState<LocalMemberRecord | null>(null);
+  const card = newer && newer.id === given?.id && (newer.version ?? 0) > (given.version ?? 0) ? newer : given;
   const initial = React.useMemo<MemberDraft>(() => {
     if (!card) return EMPTY_MEMBER;
     return {
@@ -83,59 +92,26 @@ export function MemberForm({
     (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
       change(key, e.target.value);
 
-  function normalizeMatchText(value: string | null | undefined): string {
-    return (value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
-  }
-
-  async function findMatches(phone: string): Promise<Match[]> {
+  /** Cards that may be the same person, or null when the site could not be asked. */
+  async function findMatches(phone: string): Promise<Match[] | null> {
     const name = draft.full_name.trim();
     const dob = draft.date_of_birth;
     const father = draft.father_or_spouse_name.trim();
     const village = draft.village_unit.trim();
     const district = draft.district.trim();
-    if (isOnline) {
-      const qs = new URLSearchParams();
-      if (phone) qs.set("phone", phone);
-      if (name && (dob || father || village || district)) {
-        qs.set("name", name);
-        if (dob) qs.set("date_of_birth", dob);
-        if (father) qs.set("father_or_spouse_name", father);
-        if (village) qs.set("village_unit", village);
-        if (district) qs.set("district", district);
-      }
-      if (card?.id) qs.set("exclude", card.id);
-      if (!qs.has("phone") && !qs.has("name")) return [];
-      const res = await apiFetch<Match[]>(`/api/v1/admin/members/check/?${qs.toString()}`);
-      if (res.ok && res.data) return res.data;
+    const qs = new URLSearchParams();
+    if (phone) qs.set("phone", phone);
+    if (name && (dob || father || village || district)) {
+      qs.set("name", name);
+      if (dob) qs.set("date_of_birth", dob);
+      if (father) qs.set("father_or_spouse_name", father);
+      if (village) qs.set("village_unit", village);
+      if (district) qs.set("district", district);
     }
-    // Offline: look in the cards this phone has downloaded.
-    const normName = normalizeMatchText(name);
-    const normFather = normalizeMatchText(father);
-    const normVillage = normalizeMatchText(village);
-    const normDistrict = normalizeMatchText(district);
-    const all = await localDb.members.toArray();
-    return all
-      .filter((m) => m.id !== card?.id)
-      .filter((m) => {
-        if (phone && m.phone === phone) return true;
-        if (!normName || normalizeMatchText(m.full_name) !== normName) return false;
-        if (dob && m.date_of_birth === dob) return true;
-        if (normFather && normalizeMatchText(m.father_or_spouse_name) === normFather) return true;
-        if (normVillage && normalizeMatchText(m.village_unit) === normVillage) return true;
-        if (normDistrict && normalizeMatchText(m.district) === normDistrict) return true;
-        return false;
-      })
-      .slice(0, 5)
-      .map((m) => ({
-        id: m.id,
-        full_name: m.full_name,
-        father_or_spouse_name: m.father_or_spouse_name,
-        village_unit: m.village_unit,
-        district: m.district,
-        phone: m.phone,
-        date_of_birth: m.date_of_birth,
-        address: m.address,
-      }));
+    if (card?.id) qs.set("exclude", card.id);
+    if (!qs.has("phone") && !qs.has("name")) return [];
+    const res = await apiFetch<Match[]>(`/api/v1/admin/members/check/?${qs.toString()}`);
+    return res.ok ? (res.data ?? []) : null;
   }
 
   async function save(addNext: boolean, anyway = false) {
@@ -172,6 +148,7 @@ export function MemberForm({
       };
       if (!anyway) {
         const found = await findMatches(phone);
+        if (!found) return setProblem(saveProblem(NOT_REACHED));
         if (found.length) {
           setMatches(found);
           setPendingNext(addNext);
@@ -179,26 +156,31 @@ export function MemberForm({
         }
       }
       let saved: SavedCard;
+      let sent: string | null = null;
       if (card) {
         const payload = changedFields(initial, clean);
         if (Object.keys(payload).length) {
-          await enqueueMemberMutation({
+          const item = await enqueueMemberMutation({
             entityId: card.id,
+            shown: card,
             baseVersion: card.version ?? 1,
             payload,
             localRecord: { ...card, ...localPatch },
             summary: t("form.summaryEdit", { name }),
           });
+          sent = item.mutation_id;
         }
         saved = { id: card.id, full_name: name };
       } else {
-        const id = generateUuidV4();
-        const payload: Record<string, unknown> = { is_guest_profile: true, claim_code: generateLocalClaimCode() };
+        newCard.current ??= { id: generateUuidV4(), code: generateLocalClaimCode() };
+        const { id, code } = newCard.current;
+        const payload: Record<string, unknown> = { is_guest_profile: true, claim_code: code };
         for (const [key, value] of Object.entries(clean)) {
           if (value) payload[key] = key === "approx_age" ? Number(value) : value;
         }
-        await enqueueMemberMutation({
+        const item = await enqueueMemberMutation({
           entityId: id,
+          shown: null,
           baseVersion: 0,
           payload,
           localRecord: {
@@ -212,9 +194,16 @@ export function MemberForm({
           },
           summary: t("form.summaryAdd", { name }),
         });
+        sent = item.mutation_id;
         saved = { id, full_name: name };
       }
-      if (isOnline) void syncNow();
+      if (sent) {
+        await syncNow().catch(() => null);
+        const refused = await saveAnswer(sent);
+        if (card && refused === CHANGED_MEANWHILE) setNewer((await localDb.members.get(card.id)) ?? null);
+        if (refused) return setProblem(saveProblem(refused));
+      }
+      newCard.current = null;
       setMatches(null);
       if (addNext && !card) {
         setDraft(EMPTY_MEMBER);

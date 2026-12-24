@@ -79,11 +79,10 @@ test("a member gets a profile menu; only staff get Workspace", () => {
   assert.equal(staff.bottom.at(-1)?.href, "/me");
 });
 
-test("sync badge: staff always, others only when waiting or offline", () => {
-  assert.equal(showSyncBadge({ isStaff: true, isOnline: true, pendingCount: 0 }), true);
-  assert.equal(showSyncBadge({ isStaff: false, isOnline: true, pendingCount: 0 }), false);
-  assert.equal(showSyncBadge({ isStaff: false, isOnline: false, pendingCount: 0 }), true);
-  assert.equal(showSyncBadge({ isStaff: false, isOnline: true, pendingCount: 2 }), true);
+test("connection badge: only without internet or when something is left on the phone", () => {
+  assert.equal(showSyncBadge({ isOnline: true, leftCount: 0 }), false);
+  assert.equal(showSyncBadge({ isOnline: false, leftCount: 0 }), true);
+  assert.equal(showSyncBadge({ isOnline: true, leftCount: 2 }), true);
 });
 
 test("the place in the menu follows the address", () => {

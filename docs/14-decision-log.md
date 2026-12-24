@@ -37,6 +37,15 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 24 | "Approve" on a page that is still open gives nothing if the person changed or took back the request, and says so | Otherwise they get the match they just left | Our choice | [058](../specs/058-scoring-by-match/spec.md) story 6 |
 | 25 | An alert on the admins' phones about a request that is gone is replaced by what is true now, at most every 30 seconds. Who opens an old one reads that the request was changed or taken back | An alert must not lead to nothing | Our choice | [058](../specs/058-scoring-by-match/spec.md) story 6 |
 | 26 | A started match that is given back is free for the next scorer at once; its points stay | It was held for the old scorer for up to 30 minutes | Our choice | [058](../specs/058-scoring-by-match/spec.md) story 6 |
+| 27 | No offline work any more. During the event everybody works online on the PostgreSQL database of the home server | Owner: that database is the source of truth, so that information does not conflict | Decided, built | [0022](adr/0022-online-only.md) |
+| 28 | "Saved" means the server has it. Without an answer the page says it is not saved, and nothing goes out later by itself | An old score must not arrive in a later match | Our choice, follows from 27 | [059](../specs/059-online-only/spec.md) |
+| 29 | Two steps: the behaviour changes before the event, the unused parts (queue, phone database, page for comparing changes) are deleted after it | About 60 files would change days before the event | Our choice, told to the owner | [0022](adr/0022-online-only.md) |
+| 30 | What an older app left on a phone is still sent | No score may be lost with the update | Our choice | [059](../specs/059-online-only/spec.md) |
+| 31 | Point by point, points that were not saved stay on the open page behind a button | The scorer need not remember them | Our choice | [059](../specs/059-online-only/spec.md) |
+| 32 | If the home server or its internet fails during the event: paper lists. Whether a second internet line or a battery is wanted at home | Nobody can score without the server now | Open | [0022](adr/0022-online-only.md) |
+| 33 | A save also says what the person saw. If somebody changed that meanwhile, nothing is saved and the page shows what counts now. The clock of the phone decides nothing | Until now an old copy could overwrite a newer score, and a phone with a slow clock was told "saved" when it was not | Decided: approved by the owner, built | [0022](adr/0022-online-only.md) |
+| 34 | A score with its state and winner counts as one thing. Time and place of the match are another | One person may move a match while another scores it, but nobody finishes it with a score they have not seen | Our choice | [059](../specs/059-online-only/spec.md) |
+| 35 | Forms with their own address (event settings, notices, plan of the days) get the rule of 33 after the event | They are used by one or two organizers, not by many scorers | Our choice, told to the owner | [059 tasks](../specs/059-online-only/tasks.md) |
 
 ## 2026-12-23
 

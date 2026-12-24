@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
+import { NOT_REACHED } from "@/lib/direct-save";
 import { localDb, type LocalJudgeScoreRecord, type LocalPerformanceRecord } from "@/lib/offline/db";
 import {
   computeJudgeTotal,
@@ -13,6 +14,7 @@ import {
   enqueueJudgeScoreMutation,
   generateUuidV4,
 } from "@/lib/offline/sync-client";
+import { CHANGED_MEANWHILE } from "@/lib/seen";
 import { useSync } from "@/components/domain/sync-provider";
 
 interface Props {
@@ -66,7 +68,7 @@ export function JudgeRubricSheet({
 
   const [selectedId, setSelectedId] = useState<string>(sortedPerformances[0]?.id ?? "");
   const [localDrafts, setLocalDrafts] = useState<
-    Record<string, { criterion_scores: Record<string, number>; comment: string }>
+    Record<string, { criterion_scores: Record<string, number>; comment: string; shown?: LocalJudgeScoreRecord }>
   >({});
   const [toast, setToast] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -109,6 +111,7 @@ export function JudgeRubricSheet({
           [key]: clamped,
         },
         comment: activeDraft.comment,
+        shown: prev[activePerf.id] ? prev[activePerf.id].shown : existingScore,
       },
     }));
   };
@@ -120,9 +123,17 @@ export function JudgeRubricSheet({
       [activePerf.id]: {
         criterion_scores: activeDraft.criterion_scores,
         comment: val,
+        shown: prev[activePerf.id] ? prev[activePerf.id].shown : existingScore,
       },
     }));
   };
+
+  const dropDraft = (entryId: string) =>
+    setLocalDrafts((prev) => {
+      const next = { ...prev };
+      delete next[entryId];
+      return next;
+    });
 
   const handleSave = async (isSubmitted: boolean) => {
     if (!activePerf || isLocked) return;
@@ -142,6 +153,9 @@ export function JudgeRubricSheet({
 
     setSaving(true);
     const prevScore = existingScore;
+    // The marks the draft began with. A newer copy may have come in since.
+    const draft = localDrafts[activePerf.id];
+    const shown = draft ? draft.shown : existingScore;
     const scoreId = existingScore?.id ?? generateUuidV4();
     const baseVersion = existingScore?.version ?? 0;
     const totalScore = computeJudgeTotal(rubricConfig, activeDraft.criterion_scores);
@@ -161,6 +175,7 @@ export function JudgeRubricSheet({
 
     const outboxItem = await enqueueJudgeScoreMutation({
       scoreId,
+      shown: shown ?? null,
       baseVersion,
       payload: {
         entry_id: activePerf.id,
@@ -175,35 +190,13 @@ export function JudgeRubricSheet({
 
     onScoreSaved(localRecord);
     await refreshLocalState();
-    setToast(t("savedLocallyToast"));
 
-    if (typeof navigator === "undefined" || navigator.onLine) {
-      try {
-        await syncNow();
-        const afterOutbox = await localDb.sync_outbox.get(outboxItem.mutation_id);
-        if (afterOutbox?.status === "REJECTED") {
-          setToast(null);
-          const code = (afterOutbox.error_message ?? "").trim();
-          if (code === "activity_not_live_confirm_override") {
-            onSyncRejected?.({
-              entryId: activePerf.id,
-              scoreId,
-              mutationId: outboxItem.mutation_id,
-              errorCode: code,
-              prevScore,
-            });
-            await refreshLocalState();
-            setSaving(false);
-            return;
-          }
-          await dismissRejectedMutation(outboxItem.mutation_id).catch(() => {});
-          if (prevScore) {
-            await localDb.judge_scores.put(prevScore).catch(() => {});
-            onScoreSaved(prevScore);
-          } else {
-            await localDb.judge_scores.delete(scoreId).catch(() => {});
-            onScoreRemoved?.(activePerf.id);
-          }
+    try {
+      await syncNow();
+      const afterOutbox = await localDb.sync_outbox.get(outboxItem.mutation_id);
+      if (afterOutbox) {
+        const code = afterOutbox.status === "REJECTED" ? (afterOutbox.error_message ?? "").trim() : NOT_REACHED;
+        if (code === "activity_not_live_confirm_override") {
           onSyncRejected?.({
             entryId: activePerf.id,
             scoreId,
@@ -211,27 +204,51 @@ export function JudgeRubricSheet({
             errorCode: code,
             prevScore,
           });
-          if (code !== "activity_not_live") {
-            const msg =
-              /^[a-z0-9_]+$/i.test(code) && tReq.has(`syncErrorCode.${code}`)
-                ? tReq(`syncErrorCode.${code}`)
-                : tReq("syncErrorCode.generic");
-            setErrorMsg(msg);
-          }
           await refreshLocalState();
           setSaving(false);
           return;
         }
-        if (afterOutbox) {
-          setToast(t("savedLocallyToast"));
+        await dismissRejectedMutation(outboxItem.mutation_id).catch(() => {});
+        const now =
+          code === CHANGED_MEANWHILE
+            ? await localDb.judge_scores
+                .filter((s) => s.entry_id === activePerf.id && s.judge_member_id === judgeMemberId)
+                .first()
+            : undefined;
+        if (now) {
+          dropDraft(activePerf.id);
+          onScoreSaved(now);
+        } else if (prevScore) {
+          await localDb.judge_scores.put(prevScore).catch(() => {});
+          onScoreSaved(prevScore);
         } else {
-          const refreshed = await localDb.judge_scores.get(scoreId);
-          if (refreshed) onScoreSaved(refreshed);
-          setToast(t("scoreSyncedToast"));
+          await localDb.judge_scores.delete(scoreId).catch(() => {});
+          onScoreRemoved?.(activePerf.id);
         }
-      } catch {
-        // Keep savedLocallyToast if network failed mid-sync
+        onSyncRejected?.({
+          entryId: activePerf.id,
+          scoreId,
+          mutationId: outboxItem.mutation_id,
+          errorCode: code,
+          prevScore,
+        });
+        if (code !== "activity_not_live") {
+          const msg =
+            /^[a-z0-9_]+$/i.test(code) && tReq.has(`syncErrorCode.${code}`)
+              ? tReq(`syncErrorCode.${code}`)
+              : tReq("syncErrorCode.generic");
+          setErrorMsg(msg);
+        }
+        await refreshLocalState();
+        setSaving(false);
+        return;
       }
+      const refreshed = await localDb.judge_scores.get(scoreId);
+      if (refreshed) onScoreSaved(refreshed);
+      dropDraft(activePerf.id);
+      setToast(t("scoreSyncedToast"));
+    } catch {
+      setErrorMsg(tReq("syncErrorCode.not_reached"));
     }
 
     setSaving(false);

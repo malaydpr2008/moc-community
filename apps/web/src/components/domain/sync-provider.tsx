@@ -12,17 +12,19 @@ import {
   pullDeltaFromServer,
   retryRejectedMutation,
   runSyncNow,
+  savesWithoutAnswer,
 } from "@/lib/offline/sync-client";
 
 interface SyncContextValue {
   isOnline: boolean;
-  shellCached: boolean;
   isSyncing: boolean;
   authExpired: boolean;
   outboxItems: LocalOutboxItem[];
   /** News with photos that waits on this phone, of the person who is signed in (spec 013). */
   newsItems: WaitingNews[];
   pendingCount: number;
+  /** Left here by an older app, or refused and not yet looked at. Not a save that is on its way. */
+  leftHere: number;
   openConflictsCount: number;
   lastSyncedAt: string | null;
   cachedMemberCount: number;
@@ -40,12 +42,12 @@ interface SyncContextValue {
 
 const SyncContext = React.createContext<SyncContextValue>({
   isOnline: true,
-  shellCached: false,
   isSyncing: false,
   authExpired: false,
   outboxItems: [],
   newsItems: [],
   pendingCount: 0,
+  leftHere: 0,
   openConflictsCount: 0,
   lastSyncedAt: null,
   cachedMemberCount: 0,
@@ -63,7 +65,6 @@ const SyncContext = React.createContext<SyncContextValue>({
 export function SyncProvider({ children }: { children: React.ReactNode }) {
   const { session, refreshSession } = useAuth();
   const [isOnline, setIsOnline] = React.useState(true);
-  const [shellCached, setShellCached] = React.useState(false);
   const [isSyncing, setIsSyncing] = React.useState(false);
   const [authExpired, setAuthExpired] = React.useState(false);
   const [outboxItems, setOutboxItems] = React.useState<LocalOutboxItem[]>([]);
@@ -99,7 +100,8 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   }, [profileId, refreshLocalState]);
 
   const syncNow = React.useCallback(async () => {
-    if (!session.authenticated) return;
+    // Signed out meanwhile: a save must still get its answer.
+    if (!session.authenticated && !(await savesWithoutAnswer().catch(() => 0))) return;
     setIsSyncing(true);
     try {
       const outcome = await runSyncNow();
@@ -169,15 +171,10 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     [refreshLocalState],
   );
 
-  // Track online/offline & Service Worker controller
+  // Is there a connection?
   React.useEffect(() => {
     const updateConnectivity = () => {
       setIsOnline(typeof navigator !== "undefined" ? navigator.onLine : true);
-      setShellCached(
-        typeof navigator !== "undefined" &&
-          "serviceWorker" in navigator &&
-          Boolean(navigator.serviceWorker.controller),
-      );
     };
     updateConnectivity();
     void refreshLocalState();
@@ -222,6 +219,8 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     outboxItems.filter((i) => i.status === "QUEUED" || i.status === "RETRYING").length +
     newsItems.filter((n) => n.status === "QUEUED").length;
 
+  const leftHere = outboxItems.filter((i) => i.status === "REJECTED" || i.direct_at === undefined).length + newsItems.length;
+
   React.useEffect(() => {
     if (!session.authenticated || !isOnline || pendingCount === 0) return;
     const timer = setInterval(() => {
@@ -234,12 +233,12 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     <SyncContext.Provider
       value={{
         isOnline,
-        shellCached,
         isSyncing,
         authExpired,
         outboxItems,
         newsItems,
         pendingCount,
+        leftHere,
         openConflictsCount,
         lastSyncedAt,
         cachedMemberCount,

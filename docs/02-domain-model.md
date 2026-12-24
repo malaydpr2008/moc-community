@@ -1,5 +1,8 @@
 # 02 — Domain Model
 
+> **Changed on 2026-12-24:** the site works online only ([ADR 0022](adr/0022-online-only.md)). Where this page says that something is saved
+> on the phone first, works offline or is sent later, that is no longer so.
+
 All primary keys are client-generatable **UUIDv4** values so records created offline in IndexedDB can be synced to PostgreSQL without ID collisions. Every mutable domain entity includes `version` (monotonic integer) and `field_updated_at` (JSONB map of field name → ISO timestamp) to support offline-first sync and conflict detection.
 
 ## Entity Relationship Diagram

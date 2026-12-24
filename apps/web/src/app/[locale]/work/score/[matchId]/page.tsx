@@ -4,7 +4,7 @@ import type { AuthSession } from "@moc-community/api-client";
 import { ArrowLeft, Lock, ShieldAlert } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { ScoredByMe } from "@/components/domain/scored-by-me";
@@ -14,13 +14,16 @@ import { Link } from "@/i18n/routing";
 import { fetchFestivalDetail, fetchMatchDetail } from "@/lib/events/api";
 import { startWaits } from "@/lib/control";
 import { leadsEvent } from "@/lib/leads";
+import { NOT_REACHED } from "@/lib/direct-save";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 import {
   dismissRejectedMutation,
   enqueueMatchMutation,
+  matchAfterRefusal,
 } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 import { usesRally } from "@/lib/rally";
+import { CHANGED_MEANWHILE } from "@/lib/seen";
 import { LoadingBox } from "@/components/ui/loading-box";
 
 type SavePayload = {
@@ -56,7 +59,7 @@ export default function MatchScorerPage() {
   const tReq = useTranslations("requests");
   const locale = useLocale();
   const { session } = useAuth();
-  const { isOnline, syncNow, refreshLocalState, outboxItems } = useSync();
+  const { syncNow, refreshLocalState, outboxItems } = useSync();
 
   const [match, setMatch] = useState<LocalMatchRecord | null>(null);
   const [moduleLiveStatus, setModuleLiveStatus] = useState<string | null>(null);
@@ -68,6 +71,17 @@ export default function MatchScorerPage() {
   const [toast, setToast] = useState<string | null>(null);
   const [lockNotice, setLockNotice] = useState<string | null>(null);
   const [pendingOverride, setPendingOverride] = useState<PendingOverride | null>(null);
+
+  // The form is filled once. What it was filled from is what the person saw, also when a newer copy
+  // of the match comes in later. As long as nothing was typed, the form takes the newer one.
+  const [filledFrom, setFilledFrom] = useState<LocalMatchRecord | null>(null);
+  const typed = useRef(false);
+  const [formRound, setFormRound] = useState(0);
+  const fill = (m: LocalMatchRecord) => {
+    setFilledFrom(m);
+    typed.current = false;
+    setFormRound((n) => n + 1);
+  };
 
   const rejectedText = (code: string) =>
     /^[a-z0-9_]+$/i.test(code) && tReq.has(`syncErrorCode.${code}`)
@@ -117,6 +131,7 @@ export default function MatchScorerPage() {
     async function load() {
       const cached = await localDb.matches.get(matchId);
       if (active && cached) {
+        if (!typed.current) fill(cached);
         setMatch(cached);
         setLoading(false);
         void resolveModuleState(cached);
@@ -133,6 +148,7 @@ export default function MatchScorerPage() {
             .filter((i) => i.status !== "REJECTED")
             .count();
           if (pending === 0) {
+            if (!typed.current) fill(rec);
             setMatch(rec);
             await localDb.matches.put(rec).catch(() => {});
           }
@@ -219,44 +235,41 @@ export default function MatchScorerPage() {
       };
       const outboxItem = await enqueueMatchMutation({
         entityId: prevMatch.id,
-        baseVersion: prevMatch.version ?? 1,
+        shown: filledFrom ?? prevMatch,
+        baseVersion: (filledFrom ?? prevMatch).version ?? 1,
         payload,
         localRecord: updatedLocal,
         summary: `${prevMatch.module_name || "Match"}: ${prevMatch.side_a_name} vs ${prevMatch.side_b_name} (${result.status})`,
       });
-      setMatch(updatedLocal);
+      // The form stays as it was typed until the server has the score.
       await refreshLocalState();
 
-      if (isOnline) {
-        await syncNow();
-        const afterOutbox = await localDb.sync_outbox.get(outboxItem.mutation_id);
-        if (afterOutbox?.status === "REJECTED") {
-          const code = (afterOutbox.error_message ?? "").trim();
-          if (code === "activity_not_live_confirm_override") {
-            setPendingOverride({
-              result,
-              prevMatch,
-              rejectedMutationId: outboxItem.mutation_id,
-            });
-            return;
-          }
-          await dismissRejectedMutation(outboxItem.mutation_id).catch(() => {});
-          await localDb.matches.put(prevMatch).catch(() => {});
-          setMatch(prevMatch);
-          setLockNotice(code === "activity_not_live" ? nonLiveMessage : rejectedText(code));
-          await refreshLocalState();
+      await syncNow().catch(() => null);
+      const afterOutbox = await localDb.sync_outbox.get(outboxItem.mutation_id);
+      if (afterOutbox) {
+        const code = afterOutbox.status === "REJECTED" ? (afterOutbox.error_message ?? "").trim() : NOT_REACHED;
+        if (code === "activity_not_live_confirm_override") {
+          setPendingOverride({
+            result,
+            prevMatch,
+            rejectedMutationId: outboxItem.mutation_id,
+          });
           return;
         }
-        if (afterOutbox) {
-          setToast(t("savedLocallyPending"));
-          return;
-        }
-        const refreshed = await localDb.matches.get(prevMatch.id);
-        if (refreshed) setMatch(refreshed);
-        setToast(t("savedAndSynced"));
-      } else {
-        setToast(t("savedLocallyPending"));
+        await dismissRejectedMutation(outboxItem.mutation_id).catch(() => {});
+        const now = await matchAfterRefusal(prevMatch, code);
+        if (code === CHANGED_MEANWHILE) fill(now);
+        setMatch(now);
+        setLockNotice(code === "activity_not_live" ? nonLiveMessage : rejectedText(code));
+        await refreshLocalState();
+        return;
       }
+      const refreshed = await localDb.matches.get(prevMatch.id);
+      setFilledFrom(refreshed ?? updatedLocal);
+      typed.current = false;
+      setMatch(refreshed ?? updatedLocal);
+      setCorrecting(false);
+      setToast(t("savedAndSynced"));
     } finally {
       setSaving(false);
     }
@@ -384,14 +397,20 @@ export default function MatchScorerPage() {
           )}
         </div>
       ) : (
-      <div className={lockedForUser ? "pointer-events-none opacity-60" : undefined} aria-disabled={lockedForUser}>
+      <div
+        className={lockedForUser ? "pointer-events-none opacity-60" : undefined}
+        aria-disabled={lockedForUser}
+        onClickCapture={() => (typed.current = true)}
+        onInputCapture={() => (typed.current = true)}
+      >
         <MatchScorerPanel
+          key={formRound}
           templateType={match.module_template_type || "SETS_POINTS"}
           templateConfig={match.module_template_config || {}}
           sideAName={match.side_a_name}
           sideBName={match.side_b_name}
-          initialPayload={match.score_payload || {}}
-          initialNotes={match.notes || ""}
+          initialPayload={(filledFrom ?? match).score_payload || {}}
+          initialNotes={(filledFrom ?? match).notes || ""}
           isKnockout={
             match.category_format === "KNOCKOUT" ||
             (match.category_format === "GROUPS_KNOCKOUT" && match.stage !== "GROUP")
@@ -402,7 +421,6 @@ export default function MatchScorerPage() {
           finished={finished}
           onSave={(result) => {
             if (result.status !== "IN_PROGRESS") setFinishedAt(new Date().toISOString());
-            setCorrecting(false);
             return persistScore(result, false);
           }}
         />

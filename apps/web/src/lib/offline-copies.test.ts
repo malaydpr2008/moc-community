@@ -1,20 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {
-  CONTROL_PAGE_CACHE,
-  forgetAnswers,
-  isControlPage,
-  keepControlPage,
-  mayKeepAnswer,
-  offlinePageRequest,
-  PUBLIC_ANSWERS_CACHE,
-  removeOldAnswers,
-  renewControlPages,
-} from "./offline-copies.ts";
-
-const answer = (rule: string | null, status = 200) =>
-  new Response("{}", { status, headers: rule === null ? {} : { "Cache-Control": rule } });
+import { forgetAnswers, offlinePageRequest, removeKeptCopies } from "./offline-copies.ts";
 
 function fakeStore(content: Record<string, string[]>) {
   const data = new Map(Object.entries(content).map(([k, urls]) => [k, new Set(urls)]));
@@ -29,15 +16,6 @@ function fakeStore(content: Record<string, string[]>) {
   const left = () => Object.fromEntries([...data].map(([k, urls]) => [k, [...urls]]));
   return { store, left };
 }
-
-test("only an answer the server marks public is kept", () => {
-  assert.equal(mayKeepAnswer(answer("public, no-cache")), true);
-  assert.equal(mayKeepAnswer(answer(null)), false);
-  assert.equal(mayKeepAnswer(answer("private, no-store")), false);
-  assert.equal(mayKeepAnswer(answer("public, no-store")), false);
-  assert.equal(mayKeepAnswer(answer("no-cache")), false);
-  assert.equal(mayKeepAnswer(answer("public, no-cache", 403)), false);
-});
 
 const site = "https://example.test";
 
@@ -54,59 +32,26 @@ test("the offline pages are asked for without cookies, each in its own language"
 
 const stored = () =>
   fakeStore({
-    apis: [`${site}/api/v1/payment-receipts/1/image/`],
-    others: [`${site}/events/meet`, `${site}/api/v1/me/`],
-    [PUBLIC_ANSWERS_CACHE]: [`${site}/api/v1/home/`],
+    apis: [`${site}/api/v1/people/1/`],
+    "public-answers": [`${site}/api/v1/home/`],
+    "control-page": [`${site}/work/events/fair/control`],
+    pages: [`${site}/events/meet`],
+    others: [`${site}/icons/icon-192.png`, `${site}/api/v1/me/`],
   });
 
-test("a new version removes what old versions stored and keeps pages", async () => {
+test("a new version removes every kept answer and page, and leaves the files of the app", async () => {
   const { store, left } = stored();
-  await removeOldAnswers(store);
-  assert.deepEqual(left(), {
-    others: [`${site}/events/meet`],
-    [PUBLIC_ANSWERS_CACHE]: [`${site}/api/v1/home/`],
-  });
+  await removeKeptCopies(store);
+  assert.deepEqual(left(), { others: [`${site}/icons/icon-192.png`] });
 });
 
-test("sign-out forgets every stored answer and never fails", async () => {
+test("sign-out does the same and never fails", async () => {
   const { store, left } = stored();
   await forgetAnswers(store);
-  assert.deepEqual(left(), { others: [`${site}/events/meet`] });
+  assert.deepEqual(left(), { others: [`${site}/icons/icon-192.png`] });
   await forgetAnswers({
     keys: async () => {
       throw new Error("blocked");
     },
-    delete: async () => {
-      throw new Error("blocked");
-    },
   } as unknown as CacheStorage);
-});
-
-test("the page of Control is kept, and fetched again after an update", async () => {
-  assert.equal(isControlPage("/work/events/fair/control"), true);
-  assert.equal(isControlPage("/hi/work/events/fair/control"), true);
-  assert.equal(isControlPage("/work/events/fair/admins"), false);
-
-  const kept = new Map<string, string>();
-  const store = {
-    open: async (name: string) => {
-      assert.equal(name, CONTROL_PAGE_CACHE);
-      return {
-        keys: async () => [...kept.keys()].map((path) => ({ url: `https://example.test${path}` })),
-        delete: async (request: { url: string }) => kept.delete(new URL(request.url).pathname),
-        put: async (path: string, answer: Response) => void kept.set(path, await answer.text()),
-      };
-    },
-  } as unknown as CacheStorage;
-  const page = "/work/events/fair/control";
-  await keepControlPage("/work/people", store, async () => new Response("other"));
-  await keepControlPage(page, store, async () => new Response("no", { status: 500 }));
-  assert.equal(kept.size, 0);
-  await keepControlPage(page, store, async () => new Response("old"));
-  await keepControlPage(page, store, async () => {
-    throw new TypeError("no internet");
-  });
-  assert.equal(kept.get(page), "old");
-  await renewControlPages(store, async () => new Response("new"));
-  assert.equal(kept.get(page), "new");
 });

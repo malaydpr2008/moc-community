@@ -52,12 +52,6 @@ import {
   type LocalScheduleBreakRecord,
   type LocalScheduleTrackRecord,
 } from "@/lib/offline/db";
-import {
-  enqueueModuleLiveStatus,
-  enqueueScheduleBlockUpdate,
-  enqueueScheduleBreakUpdate,
-  enqueueScheduleTrackUpdate,
-} from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
@@ -227,37 +221,10 @@ function mergeScheduleForDays(
   };
 }
 
-function toLocalModule(mod: ModuleWithLive): LocalModuleRecord {
-  return {
-    id: mod.id,
-    festival_id: mod.festival_id,
-    name: mod.name ?? "",
-    name_hi: mod.name_hi,
-    slug: mod.slug ?? "",
-    kind: mod.kind ?? "",
-    entry_kind: mod.entry_kind,
-    template_type: mod.template_type ?? "",
-    template_config:
-      mod.template_config && typeof mod.template_config === "object"
-        ? (mod.template_config as Record<string, unknown>)
-        : {},
-    rules_summary: mod.rules_summary,
-    rules_summary_hi: mod.rules_summary_hi,
-    display_order: mod.display_order,
-    live_status: mod.live_status ?? "UPCOMING",
-    live_started_at: mod.live_started_at ?? null,
-    live_ended_at: mod.live_ended_at ?? null,
-    categories_count: mod.categories_count,
-    registrations_count: mod.registrations_count,
-    version: mod.version ?? 0,
-    updated_at: new Date().toISOString(),
-  };
-}
-
 /**
  * Spec 024 (T034 + T040): Parallel duration-based dynamic event-day schedule
  * management, Lunch Break live trigger, track shifts, block reorder/duration,
- * and per-activity Mark Live / End Live switches with offline outbox fallback.
+ * and per-activity Mark Live / End Live switches.
  */
 export function ScheduleLiveTab({
   festivalId,
@@ -276,7 +243,7 @@ export function ScheduleLiveTab({
   const tLive = useTranslations("live");
   const tPlan = useTranslations("dayPlan");
   const locale = useLocale();
-  const { isOnline, refreshLocalState } = useSync();
+  const { isOnline } = useSync();
 
   const [schedule, setSchedule] = useState<FestivalScheduleResponse | null>(null);
   const [selectedDay, setSelectedDay] = useState<number>(1);
@@ -515,35 +482,6 @@ export function ScheduleLiveTab({
     setBusy(true);
     setError(null);
     setNotice(null);
-    if (!isOnline) {
-      try {
-        const existingMod = await localDb.modules.get(mod.id).catch(() => undefined);
-        if (!existingMod) {
-          await localDb.modules.put(toLocalModule(mod));
-        }
-        await enqueueModuleLiveStatus({
-          moduleId: mod.id,
-          baseVersion: existingMod?.version ?? mod.version ?? 0,
-          liveStatus: nextStatus,
-          summary: `${pickField(locale, mod, "name")}: ${nextStatus}`,
-        });
-        await refreshLocalState();
-        const updatedMods = await localDb.modules
-          .where("festival_id")
-          .equals(festivalId)
-          .toArray()
-          .catch(() => []);
-        setLocalModules(updatedMods);
-        await loadOffline();
-        setNotice(tLive("liveStatusQueued"));
-        await onFestivalChanged();
-      } catch {
-        setError(tLive("liveStatusFailed"));
-      } finally {
-        setBusy(false);
-      }
-      return;
-    }
     const res = await setModuleLiveStatus(mod.id, nextStatus, mod.version);
     setBusy(false);
     if (!res.ok) {
@@ -582,107 +520,6 @@ export function ScheduleLiveTab({
     setBusy(true);
     setError(null);
     setNotice(null);
-    const nowIso = new Date().toISOString();
-
-    if (!isOnline) {
-      try {
-        let queuedAny = false;
-        if (action === "start_event") {
-          for (const tr of dayTracks) {
-            if (tr.state === "NOT_STARTED") {
-              await enqueueScheduleTrackUpdate({
-                trackId: tr.id,
-                baseVersion: tr.version,
-                payload: { state: "RUNNING", anchor_started_at: nowIso },
-                localRecord: toLocalTrack(tr),
-                summary: `Start ${tr.title}`,
-              });
-              queuedAny = true;
-            }
-          }
-        } else if (action === "start_track" && opts?.track_id) {
-          const tr = dayTracks.find((x) => x.id === opts.track_id);
-          if (tr) {
-            await enqueueScheduleTrackUpdate({
-              trackId: tr.id,
-              baseVersion: tr.version,
-              payload: { state: "RUNNING", anchor_started_at: nowIso },
-              localRecord: toLocalTrack(tr),
-              summary: `Start ${tr.title}`,
-            });
-            queuedAny = true;
-          }
-        } else if (action === "shift_track" && opts?.track_id && opts.delta_minutes) {
-          const tr = dayTracks.find((x) => x.id === opts.track_id);
-          if (tr) {
-            const nextOffset = Math.max(-360, Math.min(360, tr.active_offset_minutes + opts.delta_minutes));
-            await enqueueScheduleTrackUpdate({
-              trackId: tr.id,
-              baseVersion: tr.version,
-              payload: { active_offset_minutes: nextOffset },
-              localRecord: toLocalTrack(tr),
-              summary: `Shift ${tr.title} ${opts.delta_minutes}m`,
-            });
-            queuedAny = true;
-          }
-        } else if (action === "start_break" && opts?.break_id) {
-          const br = dayBreaks.find((x) => x.id === opts.break_id);
-          if (br) {
-            await enqueueScheduleBreakUpdate({
-              breakId: br.id,
-              baseVersion: br.version,
-              payload: { state: "ACTIVE", actual_started_at: nowIso },
-              localRecord: toLocalBreak(br),
-              summary: `Start ${br.title}`,
-            });
-            queuedAny = true;
-            for (const tr of dayTracks) {
-              if (tr.state === "RUNNING") {
-                await enqueueScheduleTrackUpdate({
-                  trackId: tr.id,
-                  baseVersion: tr.version,
-                  payload: { state: "PAUSED_BREAK" },
-                  localRecord: toLocalTrack(tr),
-                  summary: `Pause ${tr.title}`,
-                });
-              }
-            }
-          }
-        } else if (action === "resume_break" && opts?.break_id) {
-          const br = dayBreaks.find((x) => x.id === opts.break_id);
-          if (br) {
-            await enqueueScheduleBreakUpdate({
-              breakId: br.id,
-              baseVersion: br.version,
-              payload: { state: "RESUMED", actual_resumed_at: nowIso },
-              localRecord: toLocalBreak(br),
-              summary: `Resume ${br.title}`,
-            });
-            queuedAny = true;
-            for (const tr of dayTracks) {
-              if (tr.state === "PAUSED_BREAK") {
-                await enqueueScheduleTrackUpdate({
-                  trackId: tr.id,
-                  baseVersion: tr.version,
-                  payload: { state: "RUNNING" },
-                  localRecord: toLocalTrack(tr),
-                  summary: `Resume ${tr.title}`,
-                });
-              }
-            }
-          }
-        }
-        await refreshLocalState();
-        await loadOffline();
-        if (queuedAny) setNotice(t("queuedOffline"));
-      } catch {
-        setNotice(null);
-        setError(t("actionFailed"));
-      } finally {
-        setBusy(false);
-      }
-      return;
-    }
 
     const res = await runScheduleAction(slug, {
       action,
@@ -819,31 +656,6 @@ export function ScheduleLiveTab({
     setBusy(true);
     setError(null);
     setNotice(null);
-    if (!isOnline) {
-      try {
-        await enqueueScheduleBlockUpdate({
-          blockId: block.id,
-          baseVersion: block.version,
-          payload: { duration_minutes: mins },
-          localRecord: toLocalBlock(block),
-          summary: `${block.title}: ${mins}m`,
-        });
-        await refreshLocalState();
-        await loadOffline();
-        setDurationDrafts((prev) => {
-          const next = { ...prev };
-          delete next[block.id];
-          return next;
-        });
-        setNotice(t("queuedOffline"));
-      } catch {
-        setNotice(null);
-        setError(t("actionFailed"));
-      } finally {
-        setBusy(false);
-      }
-      return;
-    }
     const res = await updateScheduleBlock(block.id, { duration_minutes: mins });
     setBusy(false);
     if (!res.ok) {
@@ -890,28 +702,6 @@ export function ScheduleLiveTab({
     setBusy(true);
     setError(null);
     setNotice(null);
-    if (!isOnline) {
-      try {
-        for (const u of updates) {
-          await enqueueScheduleBlockUpdate({
-            blockId: u.block.id,
-            baseVersion: u.block.version,
-            payload: { order_index: u.orderIndex },
-            localRecord: toLocalBlock(u.block),
-            summary: `Reorder ${u.block.title}`,
-          });
-        }
-        await refreshLocalState();
-        await loadOffline();
-        setNotice(t("queuedOffline"));
-      } catch {
-        setNotice(null);
-        setError(t("actionFailed"));
-      } finally {
-        setBusy(false);
-      }
-      return;
-    }
     const results = await Promise.all(
       updates.map((u) => updateScheduleBlock(u.block.id, { order_index: u.orderIndex })),
     );
@@ -928,36 +718,6 @@ export function ScheduleLiveTab({
     setBusy(true);
     setError(null);
     setNotice(null);
-    if (!isOnline) {
-      try {
-        await enqueueScheduleBlockUpdate({
-          blockId: block.id,
-          baseVersion: block.version,
-          payload: { state: "COMPLETED", actual_ended_at: nowIso },
-          localRecord: toLocalBlock(block),
-          summary: `Complete ${block.title}`,
-        });
-        const parentTrack = schedule?.tracks.find((tr) => tr.id === block.track_id);
-        if (parentTrack && parentTrack.active_offset_minutes !== 0) {
-          await enqueueScheduleTrackUpdate({
-            trackId: parentTrack.id,
-            baseVersion: parentTrack.version,
-            payload: { active_offset_minutes: 0 },
-            localRecord: toLocalTrack(parentTrack),
-            summary: `Reset offset ${parentTrack.title}`,
-          });
-        }
-        await refreshLocalState();
-        await loadOffline();
-        setNotice(t("queuedOffline"));
-      } catch {
-        setNotice(null);
-        setError(t("actionFailed"));
-      } finally {
-        setBusy(false);
-      }
-      return;
-    }
     const res = await updateScheduleBlock(block.id, {
       state: "COMPLETED",
       actual_ended_at: nowIso,

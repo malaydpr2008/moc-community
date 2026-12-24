@@ -6,21 +6,19 @@ import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
 import { BUTTON, LINE, PROBLEM } from "@/components/domain/news/bits";
-import { SearchBox } from "@/components/domain/search-box";
 import { SECTION_TITLE } from "@/components/domain/site/plain-list";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
 import { sideName } from "@/lib/draw";
 import { askForMatch, fetchMyScoring, giveUpMatch } from "@/lib/events/control-api";
 import { timeInWords } from "@/lib/events/event-home";
-import { findToScore } from "@/lib/events/scoring";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
 
 const CARD = "space-y-3 rounded-xl border border-border bg-card p-3.5";
 const FEW = 5;
-const PROBLEMS = ["too_many", "already_given", "already_done", "not_a_scorer"];
+const PROBLEMS = ["asked_other", "scores_other", "already_given", "already_done", "not_a_scorer"];
 
 /** For a volunteer who scores: my matches, and matches that still need somebody (spec 055, stories 2 and 5). */
 export function MyScoringBox({ slug }: { slug: string }) {
@@ -30,7 +28,6 @@ export function MyScoringBox({ slug }: { slug: string }) {
   const [problem, setProblem] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [all, setAll] = React.useState(false);
-  const [text, setText] = React.useState("");
 
   const load = React.useCallback(async () => {
     const res = await orOffline(fetchMyScoring(slug));
@@ -86,7 +83,8 @@ export function MyScoringBox({ slug }: { slug: string }) {
   );
   if (!data) return problemBox || <LoadingBox className="h-24 rounded-xl bg-secondary" />;
   if (!data.approved && data.mine.length === 0) return null;
-  const found = findToScore(data.free, text);
+  // Matches are found on the schedule. Here stands only what this person asked for.
+  const found = data.practice && data.may_ask ? data.free : data.free.filter((m) => m.asked_by_me);
   const free = all ? found : found.slice(0, FEW);
 
   return (
@@ -127,12 +125,11 @@ export function MyScoringBox({ slug }: { slug: string }) {
         <section className="space-y-3">
           <h2 className={SECTION_TITLE}>{t("free")}</h2>
           {data.somebody_else && <p className="rounded-xl bg-secondary p-3.5">{t("somebodyElse")}</p>}
-          <p className="text-muted-foreground">{t(data.free.length ? "freeHint" : "noneFree")}</p>
-          {data.free.length > FEW && <SearchBox label={t("find")} value={text} onChange={setText} />}
-          {data.free.length > 0 && found.length === 0 && (
-            <p role="status" className="rounded-xl bg-secondary p-3.5">
-              {t("notFound")}
-            </p>
+          <p className="text-muted-foreground">{t(data.mine.length ? "firstFinish" : !data.may_ask ? "oneAsked" : data.free.length ? "freeHint" : "noneFree")}</p>
+          {!data.practice && data.may_ask && data.free.length > 0 && (
+            <Link href={`/events/${slug}/schedule?scorer=free`} className={cn(BUTTON, "w-full bg-primary text-primary-foreground hover:bg-primary-strong")}>
+              {t("find", { count: data.free.length })}
+            </Link>
           )}
           <ul className="space-y-3">
             {free.map((m) => (

@@ -165,7 +165,7 @@ def test_strict_judge_isolation_aggregation_ties_publish_lock_and_privacy():
         member=j2_profile, role=RoleAssignment.Role.JUDGE, scope_module_id=mod.id
     )
     RoleAssignment.objects.create(
-        member=scorer_profile, role=RoleAssignment.Role.SCORER, scope_festival_id=fest.id
+        member=scorer_profile, role=RoleAssignment.Role.STAGE, scope_festival_id=fest.id
     )
 
     r1 = EventRegistration.objects.create(category=cat, member=p1)
@@ -177,7 +177,7 @@ def test_strict_judge_isolation_aggregation_ties_publish_lock_and_privacy():
         category=cat, registration=r3, order_number=3, status=PerformanceEntry.Status.ABSENT
     )
 
-    # Scorer cannot access judge sheet or submit judge scores
+    # Whoever keeps the stage list cannot access judge sheet or submit judge scores
     scorer_client = _client_for(scorer_user)
     assert scorer_client.get(f"/api/v1/categories/{cat.id}/judge-sheet/").status_code == 403
     assert (

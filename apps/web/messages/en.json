@@ -1001,10 +1001,6 @@
         "name": "Organizer",
         "what": "Runs events: games, groups, draws, matches, results and notices. Can be limited to one event."
       },
-      "SCORER": {
-        "name": "Scorer",
-        "what": "Enters match scores, even without internet. Can be limited to one event."
-      },
       "JUDGE": {
         "name": "Judge",
         "what": "Gives marks for performances on the judge sheet. Can be limited to one event."
@@ -1023,7 +1019,7 @@
       },
       "MATCH_STARTER": {
         "name": "Match starter",
-        "what": "Starts matches and enters who won. A task with an end."
+        "what": "Starts matches. Enters no results. A task with an end."
       },
       "MATCH_SCORER": {
         "name": "Scorer of one match",
@@ -4727,8 +4723,7 @@
       "free": "Matches that need a scorer",
       "freeHint": "Tap the matches you can score. An admin talks to you and gives you the match.",
       "noneFree": "No match needs a scorer right now.",
-      "find": "Find a match by name, game or place",
-      "notFound": "No free match fits. Somebody may score it already.",
+      "find": "{count, plural, one {Find a match: # needs a scorer} other {Find a match: # need a scorer}}",
       "iCan": "I can score this",
       "asked": "Asked. An admin decides.",
       "takeBack": "Take back",
@@ -4741,11 +4736,14 @@
       "problem": {
         "offline": "No internet right now. Please try again when you are connected.",
         "failed": "That did not work. Please try again.",
-        "too_many": "You can ask for 3 matches at a time.",
         "already_given": "Somebody else has this match now.",
         "already_done": "This match is already over.",
-        "not_a_scorer": "First choose scoring on this page."
-      }
+        "not_a_scorer": "First choose scoring on this page.",
+        "asked_other": "You already asked for another match. Take that request back first.",
+        "scores_other": "You score another match now. Finish it first."
+      },
+      "firstFinish": "One match at a time. When yours is finished, you can ask for the next one here.",
+      "oneAsked": "You asked for one match. When an admin has answered and the match is finished, you can ask for the next one."
     }
   },
   "volunteers": {
@@ -4829,7 +4827,7 @@
       "MATCH_STARTER": "match starter",
       "JOURNALIST": "journalist"
     },
-    "scorerNext": "For scoring: give a match in Control, under “Scorers”. That approves the person too.",
+    "scorerNext": "For scoring: approve them on the schedule, with the filter “Needs approval”. That approves the person too.",
     "approveChoose": "Approve and choose",
     "approvedWith": "{name} is in the team: {list}.",
     "controls": "What they may do",
@@ -4849,7 +4847,7 @@
     "controlAbout": {
       "JOURNALIST": "An admin reads it before it is posted.",
       "TRUSTED_WRITER": "Their own news waits for nobody.",
-      "MATCH_STARTER": "Taps when a match starts and who won.",
+      "MATCH_STARTER": "Taps when a match starts. Enters no results.",
       "STAGE": "The order, and who is on stage now."
     }
   },
@@ -5289,15 +5287,10 @@
     "endMoves": "The last match then ends at about {then}, not {now}.",
     "countLive": "Count points live",
     "scorer": {
-      "title": "Scorers",
       "who": "Who scores this match?",
       "choose": "Choose a scorer",
       "is": "Scorer: {name}",
       "asked": "{count, plural, one {# person wants to score} other {# people want to score}}",
-      "free": "Free · {count}",
-      "all": "All",
-      "noneFree": "Every match has a scorer.",
-      "noMatches": "No match is planned yet.",
       "nobody": "Nobody scores this match yet.",
       "has": "{name} scores this match.",
       "youHave": "You score this match.",
@@ -5308,25 +5301,19 @@
       "giveTo": "Give it to",
       "giveElse": "Give it to somebody else",
       "give": "Give",
-      "wants": "Wants to score this match",
+      "wants": "Wants to score: {what}",
       "playsThen": "Plays at that time",
-      "scoresThen": "Scores another match at that time",
-      "hasMatches": "{count, plural, one {has # match} other {has # matches}}",
-      "alsoNext": "The next matches here too",
-      "alsoNextHint": "Up to 5 matches at this place that have no scorer.",
       "noPeople": "Nobody has volunteered for scoring yet.",
       "noOther": "Nobody else has volunteered for scoring.",
-      "given": "{count, plural, one {{name} scores this match.} other {{name} scores # matches.}}",
-      "givenMe": "{count, plural, one {You score this match.} other {You score # matches.}}",
+      "given": "{name} scores this match.",
+      "givenMe": "You score this match.",
       "tookBack": "Taken back from {name}. The match needs a scorer.",
       "keep": "Leave it with {name}",
       "keepMe": "I keep it",
       "insteadName": "Give it to {name} instead",
       "insteadMe": "I score it myself instead",
       "otherMatch": "Show another match without a scorer",
-      "busy_then": "{name} scores another match at that time.",
       "plays_then": "{name} plays at that time.",
-      "busy_then_me": "You score another match at that time.",
       "plays_then_me": "You play at that time.",
       "somebodyElse": "Choose somebody else",
       "allTheSame": "Give it all the same",
@@ -5341,7 +5328,6 @@
       "codeShare": "Can you score this match?",
       "codeAsked": "Who scanned it",
       "codeNobody": "Nobody yet. This page looks again by itself.",
-      "printCodes": "Print the codes of all matches",
       "moreMatches": "Matches that need a scorer",
       "problem": {
         "offline": "No internet right now. Nothing was changed.",
@@ -5349,13 +5335,18 @@
         "failed": "That did not work. Please try again.",
         "not_a_scorer": "This person does not want to score any more."
       },
-      "titleCount": "Scorers · {count}",
-      "askedTab": "Asked · {count}",
-      "noneAsked": "Nobody has asked for a match right now.",
-      "noMatchYet": "{count, plural, one {# person wants to score but has not chosen a free match yet.} other {# people want to score but have not chosen a free match yet.}}",
-      "seeThem": "See who",
       "under18": "Under 18",
-      "approve": "Approve"
+      "approve": "Approve",
+      "waiting": "Wants to score · {count}",
+      "nextMatches": "Back to the matches",
+      "wantsOther": "Asked for another match: {what}",
+      "scoresOther": "Scores another match now: {what}",
+      "scoresNow": "{name} scores another match now.",
+      "oneAtATime": "One person scores one match at a time. They are free again when its result is in.",
+      "showThat": "Show that match",
+      "anotherMatch": "another match",
+      "requestLeft": "{name} does not ask for this match any more. They changed or took back the request. Nothing was given.",
+      "nobodyAsks": "Nobody asks for this match right now. If an alert brought you here, the request was changed or taken back."
     },
     "two": {
       "shown": "On the site now",
@@ -5415,7 +5406,8 @@
       "clear": "Show all matches",
       "more": "{count, plural, one {Show # more} other {Show # more}}",
       "noCopy": "This list needs internet once. Then it also opens without.",
-      "about": "about {time}"
+      "about": "about {time}",
+      "asked": "Needs approval · {count}"
     },
     "step": {
       "SOON": "“Starts soon” by {name}, {time}",
@@ -5439,7 +5431,9 @@
       "waiting": "Your tap waits for internet",
       "all": "All steps of this match",
       "admins": "Change the event admins"
-    }
+    },
+    "onlyStarts": "Only the scorer or an admin enters the result.",
+    "missingAsk": "If only one side has come, tell an event admin. They decide who wins."
   },
   "eventAdmins": {
     "title": "Event admins",
@@ -5775,8 +5769,14 @@
       "print": "Print",
       "none": "No match to print yet. First put the matches in the schedule.",
       "scan": "Scan to score this match",
-      "back": "Back to the scorers"
-    }
+      "back": "Back to the schedule"
+    },
+    "youScore": "You score another match now",
+    "youAsked": "You already asked for another match",
+    "finishFirst": "Finish that match first. Then you can ask for this one.",
+    "oneAtATime": "You can ask for one match at a time.",
+    "instead": "Ask for this match instead",
+    "keepOther": "Keep my first request"
   },
   "dayPlan": {
     "title": "Plan the days",
@@ -5923,7 +5923,8 @@
       "day": "On all days: {count}",
       "game": "In all games: {count}",
       "group": "In all groups: {count}",
-      "mine": "Not only mine: {count}"
+      "mine": "Not only mine: {count}",
+      "scorer": "With and without a scorer: {count}"
     },
     "about": "about",
     "soon": "Starts soon",
@@ -5931,7 +5932,22 @@
     "won": "{name} won",
     "notKnown": "Not known yet",
     "sidesNotKnown": "Who plays is not known yet",
-    "showMore": "Show more ({count})"
+    "showMore": "Show more ({count})",
+    "scorer": "Scorer",
+    "scorerFilter": {
+      "asked": "Needs approval",
+      "free": "No scorer yet"
+    },
+    "wantToScore": "{count, plural, one {# person wants to score} other {# people want to score}}",
+    "chooseScorer": "Choose a scorer",
+    "whoScores": "Who scores this match?",
+    "iCan": "I can score this match",
+    "youAsked": "You asked. An admin will answer",
+    "signInScorer": "Sign in to see which matches need a scorer.",
+    "seeThem": "See who",
+    "printCodes": "Print the codes of all matches",
+    "noMatchYet": "{count, plural, one {# person wants to score but has not chosen a free match yet.} other {# people want to score but have not chosen a free match yet.}}",
+    "oneAtATime": "One match at a time. You can ask for the next one when your match is finished. If you are still waiting for an answer, you can change your request."
   },
   "desk": {
     "loading": "Loading…",

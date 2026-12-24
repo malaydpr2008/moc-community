@@ -29,7 +29,7 @@ from accounts.permissions import (
     IsAuthenticatedMember,
     IsGlobalAdmin,
     IsMemberStaff,
-    IsScorerOrAbove,
+    IsOrganizerOrAbove,
 )
 from accounts.serializers import (
     AdminMemberProfileSerializer,
@@ -251,11 +251,11 @@ class DirectoryListView(APIView):
 
 
 class GuestListCreateView(APIView):
-    permission_classes = [IsScorerOrAbove]
+    permission_classes = [IsOrganizerOrAbove]
 
     @extend_schema(
         operation_id="listWalkInGuests",
-        summary="List unclaimed Guest profiles (Admin, Organizer, or Scorer)",
+        summary="List unclaimed Guest profiles (Admin or Organizer)",
         tags=["Guests"],
         responses={200: ScorerGuestSerializer(many=True)},
     )
@@ -356,7 +356,6 @@ EVENT_SCOPED_ROLES = {
     # Spec 013: limited to one event, an Editor only sends news, which waits for an organizer.
     RoleAssignment.Role.EDITOR,
     RoleAssignment.Role.ORGANIZER,
-    RoleAssignment.Role.SCORER,
     RoleAssignment.Role.JUDGE,
 }
 

@@ -22,7 +22,7 @@ def test_offline_match_sync_idempotency_knockout_advance_and_conflict():
 
     scorer2_user = User.objects.create_user(email="sync-scorer2@samaj.test")
     scorer2_profile = MemberProfile.objects.create(user=scorer2_user, full_name="Scorer Two")
-    assign_role(scorer2_profile, RoleAssignment.Role.SCORER)
+    assign_role(scorer2_profile, RoleAssignment.Role.ORGANIZER)
 
     fest = Festival.objects.create(title="Offline Sync Fest", is_published=True)
     mod = ActivityModule.objects.create(
@@ -159,7 +159,7 @@ def test_offline_match_sync_idempotency_knockout_advance_and_conflict():
 def test_offline_walkin_registration_sync_and_forbidden_member():
     scorer_user = User.objects.create_user(email="reg-scorer@samaj.test")
     scorer_profile = MemberProfile.objects.create(user=scorer_user, full_name="Walkin Scorer")
-    assign_role(scorer_profile, RoleAssignment.Role.SCORER)
+    assign_role(scorer_profile, RoleAssignment.Role.ORGANIZER)
 
     regular_user = User.objects.create_user(email="reg-regular@samaj.test")
     MemberProfile.objects.create(user=regular_user, full_name="Regular Member")

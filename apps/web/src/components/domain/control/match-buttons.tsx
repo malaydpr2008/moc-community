@@ -9,6 +9,7 @@ import { MAIN, useNames, type ItemDo } from "@/components/domain/control/bits";
 import { FinishPanel } from "@/components/domain/control/finish-panel";
 import { BUTTON, DARK, LINE } from "@/components/domain/news/bits";
 import { Link } from "@/i18n/routing";
+import { mayFinish } from "@/lib/control";
 import type { ShownMatch } from "@/lib/control-matches";
 import { cn } from "@/lib/utils";
 
@@ -38,6 +39,7 @@ export function MatchButtons({
   const names = useNames();
   const [panel, setPanel] = React.useState<"" | "soon" | "finish" | "open">("");
   const about = names.item(item, place);
+  const finishes = mayFinish(item);
   const close = () => setPanel("");
   // Another phone moved the match meanwhile: what was asked does not fit any more.
   React.useEffect(() => setPanel(""), [item.status, item.id]);
@@ -136,9 +138,11 @@ export function MatchButtons({
     return (
       <div className="grid gap-2">
         {button(t("bothHere"), () => act.back(item, place), LINE)}
-        <button type="button" onClick={() => setPanel("finish")} aria-label={`${t("alreadyPlayed")}: ${about}`} className={TEXT}>
-          {t("alreadyPlayed")}
-        </button>
+        {finishes && (
+          <button type="button" onClick={() => setPanel("finish")} aria-label={`${t("alreadyPlayed")}: ${about}`} className={TEXT}>
+            {t("alreadyPlayed")}
+          </button>
+        )}
       </div>
     );
   }
@@ -146,10 +150,11 @@ export function MatchButtons({
     const final = item.state === "RESULTS";
     // Whoever scores without the rights of an event admin finishes on the score page, once somebody has won.
     const game = act.games.find((g) => g.id === place.module_id);
-    const here = act.leads || final || (item.state === "LIVE" && game?.style !== "CRICKET_INNINGS");
+    const here = act.leads || (finishes && final) || (finishes && item.state === "LIVE" && game?.style !== "CRICKET_INNINGS");
     return (
       <>
-        {final && <p className="font-semibold">{t("scoreFinal")}</p>}
+        {final && finishes && <p className="font-semibold">{t("scoreFinal")}</p>}
+        {!finishes && <p className="text-muted-foreground">{t("onlyStarts")}</p>}
         {here && button(t("finish"), () => (final ? act.finish(item, place, null) : setPanel("finish")), cn(DARK, "w-full"), check)}
         {item.may_count && (
           <Link href={`/work/score/${item.id}`} aria-label={`${t("countLive")}: ${about}`} className={cn(BUTTON, LINE, "w-full")}>
@@ -166,9 +171,11 @@ export function MatchButtons({
         {soon}
         {button(t("start"), () => act.start(item, place), MAIN, <Play className="h-5 w-5 shrink-0" aria-hidden="true" />)}
       </div>
-      <button type="button" onClick={() => setPanel("finish")} aria-label={`${t("alreadyPlayed")}: ${about}`} className={TEXT}>
-        {t("alreadyPlayed")}
-      </button>
+      {finishes && (
+        <button type="button" onClick={() => setPanel("finish")} aria-label={`${t("alreadyPlayed")}: ${about}`} className={TEXT}>
+          {t("alreadyPlayed")}
+        </button>
+      )}
     </>
   );
 }

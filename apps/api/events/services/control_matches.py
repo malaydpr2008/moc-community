@@ -92,6 +92,7 @@ def matches_of(festival: Festival, member: MemberProfile) -> dict[str, Any]:
                 "scorer": scoring_jobs.person(taken[key].member) if key in taken else None,
                 "asked": len(asked.get(key, [])),
                 "may_count": match.category.module_id in may_count or key in jobs,
+                "may_finish": True,  # Only the admins read this list.
                 "last": match_steps.last_of(steps[match.pk]),
                 "module_id": match.category.module_id,
                 "place_key": place_key(match, plan),

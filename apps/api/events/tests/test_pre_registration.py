@@ -332,7 +332,7 @@ def test_staff_review_merge_undo_rbac_conflict_and_offline_sync():
     org, org_profile = _user_client("org@test.com", "Org", RoleAssignment.Role.ORGANIZER)
     helper, _ = _user_client("helper@test.com", "Helper", RoleAssignment.Role.ORGANIZER)
     scorer, _ = _user_client(
-        "scorer@test.com", "Scorer", RoleAssignment.Role.SCORER, scope_festival_id=fest.id
+        "scorer@test.com", "Scorer", RoleAssignment.Role.JUDGE, scope_festival_id=fest.id
     )
     member, _ = _user_client("member@test.com", "Member", RoleAssignment.Role.MEMBER)
 

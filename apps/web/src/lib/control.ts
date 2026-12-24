@@ -70,6 +70,9 @@ export function openMatches(places: readonly ControlPlace[]): { place: ControlPl
     .sort((a, b) => (a.item.planned_at ?? "9").localeCompare(b.item.planned_at ?? "9"));
 }
 
+/** Whoever only starts matches enters no result (ADR 0021). A copy from before has no word about it. */
+export const mayFinish = (item: ControlItem): boolean => item.may_finish !== false;
+
 export function findItem(places: readonly ControlPlace[], id: string) {
   for (const place of places) {
     const item = place.items.find((i) => i.id === id);

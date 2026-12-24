@@ -124,14 +124,14 @@ details, news and photos.
 | **Member manager** *(new)* | Add, edit and import members, families, claim codes, link accounts; see private member details | Whole site |
 | **Editor** *(new)* | Write and publish news, make albums, upload and remove photos | Whole site |
 | **Organizer** | Make and run events: activities, groups, entries, draws, schedule, publish winners | One event or all events |
-| **Scorer** | Enter match scores, check in players, add walk-ins | One event or one activity |
+| **Scorer** | Score the match an admin gave them, until its result ([0021](adr/0021-scoring-is-a-right-for-one-match.md)) | One match |
 | **Judge** | Score performances on their own sheet | One activity |
 | **Team manager** *(new, spec 017)* | Manage one team: squad, team roles (captain, wicket-keeper…), entries, playing lineups | One team |
 | **Member** | Own profile, join activities, see the member list (if they chose to be in it) | Self |
 | **Visitor** | See published events, results, winners, public news and public albums | — |
 
 Giving a role is one screen: find the person → tap the role card (each card says in plain words what it allows) →
-for Organizer, Scorer and Judge, choose the event or "all events" → done. Every change to a member or a role is
+for Organizer and Judge, choose the event or "all events" → done. Every change to a member or a role is
 written to a history that Admins can read.
 
 ## 5. Making it easy (rules for every screen)

@@ -51,7 +51,7 @@ class IsMemberStaff(BasePermission):
         return member_is_member_staff(_get_member_profile(request))
 
 
-class IsScorerOrAbove(BasePermission):
+class IsOrganizerOrAbove(BasePermission):
     def has_permission(self, request: Request, view: APIView) -> bool:
         profile = _get_member_profile(request)
         return profile is not None and member_has_any_role(
@@ -59,6 +59,5 @@ class IsScorerOrAbove(BasePermission):
             {
                 RoleAssignment.Role.ADMIN,
                 RoleAssignment.Role.ORGANIZER,
-                RoleAssignment.Role.SCORER,
             },
         )

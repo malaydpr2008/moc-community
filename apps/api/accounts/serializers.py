@@ -24,12 +24,13 @@ class RoleAssignmentSerializer(serializers.ModelSerializer):
             "scope_festival_id",
             "scope_module_id",
             "scope_team_id",
+            "scope_item_id",
             "area",
             "starts_at",
             "ends_at",
             "created_at",
         ]
-        read_only_fields = ["id", "area", "starts_at", "ends_at", "created_at"]
+        read_only_fields = ["id", "scope_item_id", "area", "starts_at", "ends_at", "created_at"]
 
 
 class SelfMemberProfileSerializer(serializers.ModelSerializer):

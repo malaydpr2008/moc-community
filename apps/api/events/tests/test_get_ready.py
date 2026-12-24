@@ -95,6 +95,7 @@ def test_get_ready_looks_for_a_scorer_and_is_not_live(event, games, boss, sender
     line = lines(ravi)["CAN_SCORE"]
     assert (line["item_id"], line["event"]) == (str(games["one"].pk), "fair")
     told = sender(lambda: ask(ravi, games["one"]))
+    assert [len(told[k]) for k in told] == [1]  # One request, one alert.
     assert set(told) == {"boss"}  # Whoever called hears it, and one tap opens this match.
     assert told["boss"][0]["url"].endswith(f"/control#scorer/{games['one'].pk}")
     assert "Ravi" not in json.dumps(told)

@@ -126,7 +126,7 @@ def test_the_schedule_has_every_match_once_with_its_place_and_time(fest: Festiva
     # A scorer of one game gets that game only, not the event's own lines.
     scorer, member = _client("Score Person")
     RoleAssignment.objects.create(
-        member=member, role="SCORER", scope_festival_id=fest.id, scope_module_id=net.module_id
+        member=member, role="JUDGE", scope_festival_id=fest.id, scope_module_id=net.module_id
     )
     rows = _pack(scorer, fest, "schedule")["schedule"]
     assert {r["kind"] for r in rows} == {"MATCH"}

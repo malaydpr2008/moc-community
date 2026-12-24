@@ -913,7 +913,7 @@ def test_registration_state_lifecycle_rbac_audit_and_festival_sync():
     scorer_client, _ = _user_client(
         "life-scorer@samaj.test",
         "Scorer",
-        RoleAssignment.Role.SCORER,
+        RoleAssignment.Role.JUDGE,
         scope_festival_id=fest.id,
     )
     member_client, _ = _user_client("life-member@samaj.test", "Member", RoleAssignment.Role.MEMBER)
@@ -1064,7 +1064,7 @@ def test_registrations_excel_export_privacy_staff_columns_and_rbac():
         "exp-mm@samaj.test", "Global MM", RoleAssignment.Role.MEMBER_MANAGER
     )
     scorer_client, _ = _user_client(
-        "exp-sc@samaj.test", "Scorer", RoleAssignment.Role.SCORER, scope_festival_id=fest.id
+        "exp-sc@samaj.test", "Scorer", RoleAssignment.Role.JUDGE, scope_festival_id=fest.id
     )
     judge_client, _ = _user_client(
         "exp-jg@samaj.test", "Judge", RoleAssignment.Role.JUDGE, scope_festival_id=fest.id
@@ -1231,9 +1231,8 @@ def test_t050_and_t052_reactivation_cap_and_override_cap_rbac():
     )
     scorer_client, _ = _user_client(
         "t050-sc@samaj.test",
-        "Scorer",
-        RoleAssignment.Role.SCORER,
-        scope_festival_id=fest.id,
+        "Second Member Mgr",
+        RoleAssignment.Role.MEMBER_MANAGER,
     )
     mm_client, _ = _user_client(
         "t050-mm@samaj.test", "Member Mgr", RoleAssignment.Role.MEMBER_MANAGER
@@ -1247,7 +1246,7 @@ def test_t050_and_t052_reactivation_cap_and_override_cap_rbac():
         status=EventRegistration.Status.WITHDRAWN,
     )
 
-    # T052: SCORER and MEMBER_MANAGER cannot pass override_cap=True on manual/pair/bulk/update.
+    # T052: a MEMBER_MANAGER cannot pass override_cap=True on manual/pair/bulk/update.
     sport_d_dbl = EventCategory.objects.create(
         module=env["sport_d"], name="Pair", entry_type=EventCategory.EntryType.DOUBLES
     )
@@ -1282,7 +1281,7 @@ def test_t050_and_t052_reactivation_cap_and_override_cap_rbac():
         assert r_bulk.status_code == 403
         assert r_bulk.json()["code"] == "override_cap_forbidden"
 
-    # Scorer also cannot override on reactivation PATCH or sync push.
+    # A member manager also cannot override on reactivation PATCH or sync push.
     r_patch_sc = scorer_client.patch(
         f"/api/v1/registrations/{withdrawn_reg.id}/",
         {"status": EventRegistration.Status.REGISTERED, "override_cap": True},
@@ -1899,9 +1898,8 @@ def test_t096_registration_update_patch_teammates_caps_newly_added_members():
     )
     scorer_client, _ = _user_client(
         "t096-sc@samaj.test",
-        "Scorer",
-        RoleAssignment.Role.SCORER,
-        scope_festival_id=fest.id,
+        "Second Member Mgr",
+        RoleAssignment.Role.MEMBER_MANAGER,
     )
     p1 = MemberProfile.objects.create(full_name="Mate One")
     p2 = MemberProfile.objects.create(full_name="Mate Two")
@@ -1927,7 +1925,7 @@ def test_t096_registration_update_patch_teammates_caps_newly_added_members():
     assert blocked.json()["code"] == "entry_limit_exceeded"
     assert blocked.json()["member_id"] == str(capped_p3.id)
 
-    # Scorer cannot override.
+    # A member manager cannot override.
     sc_denied = scorer_client.patch(
         f"/api/v1/registrations/{reg.id}/",
         {
@@ -2086,7 +2084,7 @@ def test_t099_team_entry_and_squad_http_409_and_organizer_only_override_cap():
     scorer_client, _ = _user_client(
         "t099-sc@samaj.test",
         "Scorer",
-        RoleAssignment.Role.SCORER,
+        RoleAssignment.Role.JUDGE,
         scope_festival_id=fest.id,
     )
     mgr_client, manager = _user_client(

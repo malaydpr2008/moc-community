@@ -12,6 +12,7 @@ from typing import Any
 from uuid import UUID
 
 from django.conf import settings
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -37,6 +38,7 @@ Task = VolunteerRequest.Task
 Status = VolunteerRequest.Status
 Area = RoleAssignment.Area
 TELL_EVERY = 15 * 60
+RENEW_EVERY = 30  # An alert about a request that is gone is put right at most this often.
 UNDO_SECONDS = 10
 
 TASK_WORDS = {
@@ -58,8 +60,11 @@ TASK_WORDS = {
 TEXTS = {
     "en": {
         "one": "{name} wants to help",
+        "score": "{name} wants to score",
         "many": "{count} people want to help",
         "many_body": "Tap to approve them.",
+        "left": "Nobody waits to score any more",
+        "left_body": "The request was changed or taken back.",
         "yes": "Thank you, you are in the team",
         "yes_body": "You were approved for: {tasks}. The organizer tells you where and when.",
         "gone": "{name} cannot help any more",
@@ -69,8 +74,11 @@ TEXTS = {
     },
     "hi": {
         "one": "{name} सेवा देना चाहते हैं",
+        "score": "{name} स्कोर रखना चाहते हैं",
         "many": "{count} लोग सेवा देना चाहते हैं",
         "many_body": "मंज़ूरी देने के लिए दबाएँ।",
+        "left": "अब स्कोर रखने के लिए कोई इंतज़ार में नहीं है",
+        "left_body": "अनुरोध बदला गया या वापस लिया गया।",
         "yes": "धन्यवाद, आप टीम में हैं",
         "yes_body": "आपको यह काम मिला है: {tasks}। कहाँ और कब, यह आयोजक बताएँगे।",
         "gone": "{name} अब सेवा नहीं दे पाएँगे",
@@ -233,12 +241,13 @@ def offer(
         tell_organizers(festival)
 
 
-def offer_scoring(festival: Festival, member: MemberProfile) -> None:
+def offer_scoring(festival: Festival, member: MemberProfile) -> bool:
     """Somebody scanned the code of a match: scoring joins what they offer already. The code comes
-    from an admin, so it also counts when the event looks for no more people on its page."""
+    from an admin, so it also counts when the event looks for no more people on its page. True when
+    the offer is new: then the admins hear of it already."""
     row = VolunteerRequest.objects.filter(festival=festival, member=member).first()
     if row is not None and row.status != Status.DECLINED and Task.SCORER in row.tasks:
-        return
+        return False
     offer(
         festival,
         member,
@@ -246,6 +255,7 @@ def offer_scoring(festival: Festival, member: MemberProfile) -> None:
         row.half_days if row else [],
         invited=True,
     )
+    return True
 
 
 def listed(festival: Festival, viewer: MemberProfile, *, manages: bool) -> dict[str, Any]:
@@ -418,31 +428,78 @@ def _words(tasks: Iterable[str], language: str) -> str:
 def tell_organizers(festival: Festival) -> None:
     """One alert for all new requests, at most every 15 minutes. The live page calls it too, so
     that requests which came right after an alert are not forgotten."""
-    if not push.time_to_tell("volunteers", festival, TELL_EVERY):
-        return
+    if push.time_to_tell("volunteers", festival, TELL_EVERY):
+        _tell_waiting(festival)
 
+
+def _shown(festival: Festival) -> str:
+    return f"moc_community:volunteers-shown:{festival.pk}"
+
+
+def request_left(festival: Festival, member_id: UUID, items: Iterable[UUID]) -> bool:
+    """Somebody changed or took back a request to score. If the alert on the admins' phones names
+    it, the alert is replaced by what is true now. True when that happens."""
+    named = cache.get(_shown(festival)) or []
+    if not push.enabled() or not any(f"{member_id}:{item}" in named for item in items):
+        return False
+    if not cache.add(f"moc_community:volunteers-renewed:{festival.pk}", 1, RENEW_EVERY):
+        return False
+    cache.add(f"moc_community:volunteers-told:{festival.pk}", 1, TELL_EVERY)
+    _tell_waiting(festival, renew=True)
+    return True
+
+
+def _tell_waiting(festival: Festival, *, renew: bool = False) -> None:
     def job() -> None:
         waiting = list(
             VolunteerRequest.objects.filter(
                 festival=festival, status=Status.WAITING
             ).select_related("member")
         )
-        if not waiting:
-            return
+        # Also who is in the team already and asks for the next match (ADR 0021).
+        wanted = scoring_jobs.wanted_now(festival)
+        chose = {member.pk for member, _, _ in wanted}
+        people = chose | {r.member_id for r in waiting}
+        cache.set(_shown(festival), [f"{p.pk}:{item}" for p, item, _ in wanted], 6 * 3600)
+        if not people:
+            # Nobody was told of anything, so the next request need not wait 15 minutes.
+            cache.delete(f"moc_community:volunteers-told:{festival.pk}")
+            if not renew:
+                return
 
         def build(language: str) -> dict[str, Any]:
             text = TEXTS[language]
-            if len(waiting) == 1:
+            if not people:
+                return {
+                    "title": text["left"],
+                    "body": text["left_body"],
+                    "url": scoring_jobs._url(scoring_jobs.admin_page(festival), language),
+                    "tag": f"volunteers:{festival.pk}",
+                }
+            if len(people) == len(wanted) == 1:
+                member, item_id, match = wanted[0]
+                name = push._pick(language, member.full_name, member.full_name_hi)
+                return {
+                    "title": text["score"].format(name=name),
+                    "body": match,
+                    "url": scoring_jobs._url(scoring_jobs.scorer_page(festival, item_id), language),
+                    "tag": f"volunteers:{festival.pk}",
+                }
+            if len(people) == 1:
                 member = waiting[0].member
                 name = push._pick(language, member.full_name, member.full_name_hi)
                 title = text["one"].format(name=name)
                 body = _words(waiting[0].tasks, language)
             else:
-                title = text["many"].format(count=len(waiting))
-                body = text["many_body"]
+                title = text["many"].format(count=len(people))
+                lines = [
+                    f"{push._pick(language, p.full_name, p.full_name_hi)}: {match}"
+                    for p, _, match in wanted[:3]
+                ]
+                body = "\n".join(lines) or text["many_body"]
             url = _page(festival, language, True)
             if all(set(r.tasks) - set(r.approved_tasks) == {Task.SCORER} for r in waiting):
-                url = url.removesuffix("/volunteers") + "/control#scorers"
+                url = scoring_jobs._url(scoring_jobs.admin_page(festival), language)
             return {
                 "title": title,
                 "body": body,

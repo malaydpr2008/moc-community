@@ -41,7 +41,7 @@ def _client_with_role(email: str, role: str):
 
 def test_identity_fields_visibility_scorer_guard_and_admin_search():
     mm, _ = _client_with_role("mm2@test.com", RoleAssignment.Role.MEMBER_MANAGER)
-    scorer, _ = _client_with_role("sc2@test.com", RoleAssignment.Role.SCORER)
+    scorer, _ = _client_with_role("sc2@test.com", RoleAssignment.Role.ORGANIZER)
     m = MemberProfile.objects.create(
         full_name="Anil Sharma",
         father_or_spouse_name="Raghav Sharma",

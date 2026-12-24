@@ -744,7 +744,7 @@ def test_delete_event_category_guards_and_success():
     anon = APIClient()
     assert anon.delete(f"/api/v1/categories/{cat_empty.id}/").status_code == 401
 
-    scorer_client, _ = _client_with_role("scorer@cleanup.test", RoleAssignment.Role.SCORER, fest)
+    scorer_client, _ = _client_with_role("scorer@cleanup.test", RoleAssignment.Role.JUDGE, fest)
     assert scorer_client.delete(f"/api/v1/categories/{cat_empty.id}/").status_code == 403
 
     other_org, _ = _client_with_role(

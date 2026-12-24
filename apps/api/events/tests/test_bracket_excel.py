@@ -128,7 +128,7 @@ def test_bracket_export_single_multi_sheet_draft_locked_and_zero_pii():
     scorer_client, _ = _user_client(
         "brk-sc@samaj.test",
         "Scorer",
-        RoleAssignment.Role.SCORER,
+        RoleAssignment.Role.ORGANIZER,
         scope_festival_id=fest.id,
     )
     member_client, _ = _user_client(
@@ -724,7 +724,7 @@ def test_t081_scoped_scorer_casual_guard_team_village_and_sheet_title_quotes():
     )
     RoleAssignment.objects.create(
         member=mod_scorer,
-        role=RoleAssignment.Role.SCORER,
+        role=RoleAssignment.Role.ORGANIZER,
         scope_festival_id=fest.id,
         scope_module_id=other_mod.id,
     )
@@ -739,7 +739,7 @@ def test_t081_scoped_scorer_casual_guard_team_village_and_sheet_title_quotes():
     fest_scorer_client, _ = _user_client(
         "t081-fsc@samaj.test",
         "Fest Scorer",
-        RoleAssignment.Role.SCORER,
+        RoleAssignment.Role.ORGANIZER,
         scope_festival_id=fest.id,
     )
     assert (

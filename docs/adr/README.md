@@ -18,13 +18,14 @@ site works across several features, or is hard to undo. One decision per file, o
 | [0011](0011-deleting-for-good.md) | Admins can delete an event for good, and start the site fresh | Accepted 2026-12-22; deleting accounts replaced by 0018 |
 | [0012](0012-no-invoices.md) | The site gives no invoices | Accepted 2026-12-22; its fee parts replaced by 0013 |
 | [0013](0013-no-fees.md) | The site does not mention fees | Accepted 2026-12-22 |
-| [0014](0014-helpers-are-roles-with-a-place-and-an-end.md) | A helper is a role with a place and an end | Proposed 2026-12-22; leaders replaced by 0019 |
+| [0014](0014-helpers-are-roles-with-a-place-and-an-end.md) | A helper is a role with a place and an end | Proposed 2026-12-22; leaders replaced by 0019, scorers by 0021 |
 | [0015](0015-whatsapp-channel-and-group.md) | WhatsApp: a channel for everyone, a group only for approved volunteers | Accepted 2026-12-23 |
 | [0016](0016-event-admins.md) | Three event admins run the event, the owner keeps the site | Accepted 2026-12-23 |
 | [0017](0017-final-lists-locked.md) | Final lists are imported and locked | Accepted 2026-12-23 |
 | [0018](0018-signed-up-members-are-never-deleted.md) | Signed-up members are never deleted | Accepted 2026-12-23 |
 | [0019](0019-volunteer-jobs-levels-and-record.md) | One scorer for one match, permanent controls, and a record only the owner sees | Accepted 2026-12-23 |
 | [0020](0020-people-run-the-schedule.md) | People run the schedule, not the clock | Accepted 2026-12-23; one detail open |
+| [0021](0021-scoring-is-a-right-for-one-match.md) | Scoring is a right for one match, and only an admin gives it | Accepted 2026-12-24 |
 
 ## Rules
 

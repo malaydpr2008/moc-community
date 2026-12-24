@@ -52,6 +52,7 @@ const item = (id: string, more: Partial<ControlItem> = {}): ControlItem => ({
   scorer: null,
   asked: 0,
   may_count: false,
+  may_finish: true,
   ...more,
 });
 

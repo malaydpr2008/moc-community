@@ -129,7 +129,7 @@ Allows Admins to add any new game (e.g., *Volleyball*, *Tug of War*, *Ludo*, *10
 Each `EventCategory` supports three formats:
 
 1. **`MANUAL` (Default / Casual-Friendly):**
-   - Scorers or Organizers create matches on the fly by picking any two registered participants/teams (or any two members in Casual mode), tagging a round label (e.g., *Round 1*, *Semi-Final*, *Final*, *Friendly*), and recording the score.
+   - Organizers create matches on the fly by picking any two registered participants/teams (or any two members in Casual mode), tagging a round label (e.g., *Round 1*, *Semi-Final*, *Final*, *Friendly*), and recording the score.
 2. **`KNOCKOUT` (Auto-Generated Bracket):**
    - Admin clicks **Generate Knockout Bracket** from checked-in/registered entries (supports random draw or seeded order; automatically inserts `BYE` slots when participant count is not a power of 2).
    - Completing a match automatically populates the winner into `next_match_id`.

@@ -43,7 +43,7 @@ export function MatchCodesPrint({ slug }: { slug: string }) {
             <Printer className="h-5 w-5 shrink-0" aria-hidden="true" />
             {t("print")}
           </button>
-          <Link href={`/work/events/${slug}/control#scorers`} className={cn(BUTTON, LINE)}>
+          <Link href={`/events/${slug}/schedule?scorer=free`} className={cn(BUTTON, LINE)}>
             <ArrowLeft className="h-5 w-5 shrink-0" aria-hidden="true" />
             {t("back")}
           </Link>

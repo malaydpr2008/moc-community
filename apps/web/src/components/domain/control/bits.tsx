@@ -13,7 +13,7 @@ import { ScorerLine } from "@/components/domain/control/scorer-line";
 import { Link } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
 import { AlertTriangle } from "lucide-react";
-import { minutesOver, nowAndNext } from "@/lib/control";
+import { mayFinish, minutesOver, nowAndNext } from "@/lib/control";
 import { gameHref } from "@/lib/event-desk";
 import { timeInWords } from "@/lib/events/event-home";
 import { pickField } from "@/lib/pick";
@@ -231,6 +231,9 @@ export function ItemActions(props: { item: ControlItem; place: ControlPlace; act
   return (
     <>
       <AlsoPlaying item={props.item} />
+      {props.item.kind === "RACE" && props.act.myself && (
+        <ScorerLine item={props.item} about={props.place.module_name} onOpen={() => props.act.open(`scorer/${props.item.id}`)} />
+      )}
       {props.item.kind === "MATCH" ? <MatchButtons {...props} /> : <Buttons {...props} />}
     </>
   );
@@ -255,6 +258,7 @@ function Buttons({ item, place, act }: { item: ControlItem; place: ControlPlace;
     return button(t("bothHere"), () => act.back(item, place), cn(LINE, "w-full"));
   }
   if (item.status === "LIVE") {
+    if (item.kind === "RACE" && !mayFinish(item)) return <p className="text-muted-foreground">{t("onlyStarts")}</p>;
     if (item.kind === "RACE") return button(t("enterPlaces"), () => act.open(`places/${item.id}`), cn(DARK, "w-full"), check);
     if (item.kind === "GAME") return button(t("finished"), () => act.done(item, place, false), cn(DARK, "w-full"), check);
     const more = place.items.some((i) => i.status === "READY");
@@ -276,6 +280,7 @@ function Buttons({ item, place, act }: { item: ControlItem; place: ControlPlace;
       </div>
     );
   }
+  if (!mayFinish(item)) return button(t("start"), () => act.start(item, place), cn(MAIN, "w-full"), play);
   return (
     <div className={pair}>
       {button(t("start"), () => act.start(item, place), MAIN, play)}

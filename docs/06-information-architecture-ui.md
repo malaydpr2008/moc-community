@@ -84,7 +84,7 @@ A compact status indicator in the top bar communicates sync state at all times:
 | `/work/people` | Admins | People and roles | 010 |
 | `/work/events/new`, `/work/events/[slug]` | Organizers | New event helper, event dashboard (replaces `/work/festivals`) | 011 |
 | `/work/events/[slug]/draw/[group]` | Organizers | Make the draw (template, placing, lots, lock) | 012 |
-| `/work/events/[slug]/news`, `/work/events/[slug]/news/new` | Organizers, Editors, Scorers, Judges | News to look at; write news | 013 |
+| `/work/events/[slug]/news`, `/work/events/[slug]/news/new` | Organizers, Editors, Judges | News to look at; write news | 013 |
 | `/work/news-lines` | Admins, site-wide Organizers and Editors | Ready lines for news | 013 |
 | `/work/gallery` | Editors | Manage albums | 014 |
 | `/work/settings/*` | Admins | Site, member details, activities, groups, event types, bracket templates | 010–012, 015 |

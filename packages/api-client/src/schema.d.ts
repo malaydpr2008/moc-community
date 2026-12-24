@@ -824,7 +824,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create a manual match in a category (Scoped Organizer or Scorer) */
+        /** Create a manual match in a category (Organizer or event admin) */
         post: operations["createManualMatch"];
         delete?: never;
         options?: never;
@@ -2521,6 +2521,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/scoring/open/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who scores each open match, and how many asked for it (event admins)
+         * @description Beside the schedule, for the admins only. The public schedule never names a scorer.
+         */
+        get: operations["listOpenScoring"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/sections/": {
         parameters: {
             query?: never;
@@ -2795,7 +2815,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List unclaimed Guest profiles (Admin, Organizer, or Scorer) */
+        /** List unclaimed Guest profiles (Admin or Organizer) */
         get: operations["listWalkInGuests"];
         put?: never;
         /** Create a Guest/Offline walk-in profile with auto-generated claim_code */
@@ -4413,6 +4433,13 @@ export interface components {
              */
             confirm_draw_made: boolean;
         };
+        AskByCode: {
+            /**
+             * @description This match, and not the one I asked for before.
+             * @default false
+             */
+            instead: boolean;
+        };
         AskForMatch: {
             /** @default true */
             wants: boolean;
@@ -4963,6 +4990,8 @@ export interface components {
             asked: number;
             /** @description This person may count its points live. */
             may_count: boolean;
+            /** @description This person may enter its result. */
+            may_finish: boolean;
             /** @description Who moved the match last; only for the admins. */
             last: components["schemas"]["ControlLastStep"] | null;
         };
@@ -5059,6 +5088,8 @@ export interface components {
             asked: number;
             /** @description This person may count its points live. */
             may_count: boolean;
+            /** @description This person may enter its result. */
+            may_finish: boolean;
             /** @description Who moved the match last; only for the admins. */
             last: components["schemas"]["ControlLastStep"] | null;
             /** Format: uuid */
@@ -6370,10 +6401,10 @@ export interface components {
             /** @default false */
             sure: boolean;
             /**
-             * @description The next free matches at this place too, five at most.
+             * @description The page showed their request; refused when it is gone.
              * @default false
              */
-            also_next: boolean;
+            asked_for: boolean;
         };
         GiveTask: {
             /**
@@ -7265,6 +7296,8 @@ export interface components {
             planned_at: string | null;
             live: boolean;
             state: components["schemas"]["MatchByCodeStateEnum"];
+            /** @description Why I cannot ask for this one: one match at a time. */
+            other: components["schemas"]["OtherMatch"] | null;
         };
         /**
          * @description * `FREE` - FREE
@@ -7276,6 +7309,7 @@ export interface components {
          */
         MatchByCodeStateEnum: "FREE" | "ASKED" | "YOURS" | "TAKEN" | "OVER";
         MatchGiven: {
+            /** @description One match; pages opened earlier count them. */
             item_ids: string[];
         };
         /**
@@ -7607,7 +7641,7 @@ export interface components {
          *     * `PLAY_NEXT` - My own match begins soon
          *     * `WATCH_NOW` - A match I wait for is live
          *     * `NEEDS` - Things in Control that need me
-         *     * `SCORERS` - People who want to score
+         *     * `SCORERS` - People who want to score, for each match they asked for
          *     * `IN_TEAM` - I am in the team of volunteers
          *     * `CONTROLS` - I may do more now
          *     * `NEWS_POSTED` - My news is on the site
@@ -7657,8 +7691,12 @@ export interface components {
             cards: components["schemas"]["FittingCard"][];
         };
         MyScoring: {
+            /** @description The hidden practice event has no schedule page. */
+            practice: boolean;
             /** @description Volunteered for scoring, and not told no. */
             approved: boolean;
+            /** @description False while I score a match or wait for an answer: one at a time. */
+            may_ask: boolean;
             mine: components["schemas"]["MatchToScore"][];
             free: components["schemas"]["MatchToScore"][];
             /** @description A match I asked for went to somebody else. */
@@ -7956,6 +7994,21 @@ export interface components {
             name_hi: string;
             entry_type: components["schemas"]["EntryTypeEnum"];
         };
+        OpenScoring: {
+            items: components["schemas"]["OpenScoringItem"][];
+            /** @description Who wants to score and chose no match yet. */
+            no_match: number;
+        };
+        OpenScoringItem: {
+            /**
+             * Format: uuid
+             * @description A match, or the group of a race.
+             */
+            id: string;
+            scorer: components["schemas"]["Scorer"] | null;
+            /** @description Volunteers who want to score it. */
+            asked: number;
+        };
         /**
          * @description * `UPSERT` - UPSERT
          * @enum {string}
@@ -7978,6 +8031,13 @@ export interface components {
             version?: number;
             /** Format: date-time */
             readonly updated_at: string;
+        };
+        OtherMatch: {
+            /** @description True: I score it. False: I asked for it. */
+            scores: boolean;
+            /** Format: uuid */
+            id: string;
+            item: components["schemas"]["WhichMatch"] | null;
         };
         PairCombine: {
             /** Format: uuid */
@@ -9660,6 +9720,8 @@ export interface components {
             scope_module_id?: string | null;
             /** Format: uuid */
             scope_team_id?: string | null;
+            /** Format: uuid */
+            readonly scope_item_id: string | null;
             readonly area: components["schemas"]["EventAdminAreaEnum"];
             /** Format: date-time */
             readonly starts_at: string | null;
@@ -9671,7 +9733,6 @@ export interface components {
         /**
          * @description * `ADMIN` - Admin
          *     * `ORGANIZER` - Organizer
-         *     * `SCORER` - Scorer
          *     * `JUDGE` - Judge
          *     * `EDITOR` - Editor
          *     * `MEMBER_MANAGER` - Member manager
@@ -9685,7 +9746,7 @@ export interface components {
          *     * `MEMBER` - Member
          * @enum {string}
          */
-        RoleEnum: "ADMIN" | "ORGANIZER" | "SCORER" | "JUDGE" | "EDITOR" | "MEMBER_MANAGER" | "TEAM_MANAGER" | "EVENT_ADMIN" | "MATCH_STARTER" | "MATCH_SCORER" | "JOURNALIST" | "STAGE" | "TRUSTED_WRITER" | "MEMBER";
+        RoleEnum: "ADMIN" | "ORGANIZER" | "JUDGE" | "EDITOR" | "MEMBER_MANAGER" | "TEAM_MANAGER" | "EVENT_ADMIN" | "MATCH_STARTER" | "MATCH_SCORER" | "JOURNALIST" | "STAGE" | "TRUSTED_WRITER" | "MEMBER";
         RoundName: {
             en: string;
             hi: string;
@@ -9879,12 +9940,13 @@ export interface components {
             village_unit_hi: string;
             /** @description Wants to score this match. */
             asked: boolean;
-            /** @description Scores another match at that time. */
-            scores_then: boolean;
             /** @description Plays at that time. */
             plays_then: boolean;
-            /** @description How many open matches this person has. */
-            has: number;
+            /** @description Scores another match, so this one cannot be given to them yet. */
+            scores: boolean;
+            scores_what: components["schemas"]["WhichMatch"] | null;
+            /** @description Asked for this match instead. */
+            wants_other: components["schemas"]["WhichMatch"] | null;
             under_18: boolean;
         };
         /** @description Walk-in Guest serializer for Scorers — never exposes address or date_of_birth. */
@@ -10679,6 +10741,19 @@ export interface components {
             undone?: boolean;
             /** Format: date-time */
             done_at: string;
+        };
+        /** @description Enough to say which match or race it is. */
+        WhichMatch: {
+            /** Format: uuid */
+            id: string;
+            game: string;
+            game_hi: string;
+            group: string;
+            group_hi: string;
+            side_a: string;
+            side_b: string;
+            /** Format: date-time */
+            planned_at: string | null;
         };
         /**
          * @description * `MEMBERS` - Members join themselves
@@ -15153,6 +15228,27 @@ export interface operations {
             };
         };
     };
+    listOpenScoring: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenScoring"];
+                };
+            };
+        };
+    };
     getFestivalSections: {
         parameters: {
             query?: never;
@@ -17396,7 +17492,13 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AskByCode"];
+                "application/x-www-form-urlencoded": components["schemas"]["AskByCode"];
+                "multipart/form-data": components["schemas"]["AskByCode"];
+            };
+        };
         responses: {
             200: {
                 headers: {

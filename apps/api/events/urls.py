@@ -163,6 +163,7 @@ from events.views_scoring import (
     MatchByCodeView,
     MatchScorerView,
     MyScoringView,
+    OpenScoringView,
     TakeMatchBackView,
 )
 from events.views_sheet import (
@@ -841,6 +842,11 @@ urlpatterns = [
         "festivals/<slug:slug>/scoring/",
         MyScoringView.as_view(),
         name="festival-my-scoring",
+    ),
+    path(
+        "festivals/<slug:slug>/scoring/open/",
+        OpenScoringView.as_view(),
+        name="festival-open-scoring",
     ),
     path(
         "festivals/<slug:slug>/scoring/<uuid:item_id>/",

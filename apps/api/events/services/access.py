@@ -38,7 +38,7 @@ RIGHTS = [
 ]
 SITE_WIDE = (Role.MEMBER_MANAGER, Role.ADMIN)
 # Given elsewhere. They are named, so that nobody thinks the list is complete without them.
-OTHERS = (Role.SCORER, Role.JUDGE, Role.EDITOR, Role.TEAM_MANAGER)
+OTHERS = (Role.JUDGE, Role.EDITOR, Role.TEAM_MANAGER)
 
 
 def _roles(festival: Festival) -> Any:

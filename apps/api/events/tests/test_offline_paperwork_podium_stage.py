@@ -342,7 +342,7 @@ def env() -> dict[str, Any]:
     )
 
     assign_role(org, RoleAssignment.Role.ORGANIZER, scope_festival_id=festival.id)
-    assign_role(scorer, RoleAssignment.Role.SCORER, scope_module_id=mod_a.id)
+    assign_role(scorer, RoleAssignment.Role.JUDGE, scope_module_id=mod_a.id)
     assign_role(judge, RoleAssignment.Role.JUDGE, scope_module_id=mod_c.id)
 
     return {
@@ -1394,14 +1394,19 @@ def test_direct_podium_rbac_and_live_guard(env: dict[str, Any]) -> None:
     participants = _make_podium_participants(cat_f, 3, prefix="rbac")
     r1 = participants[0][1]
 
-    # Assign a dedicated scorer strictly to mod_f
+    # This race is their job, and no other (ADR 0021)
     mod_f_scorer_user, mod_f_scorer = _make_member("s30-scorer-f@example.test", "Scorer F")
-    assign_role(mod_f_scorer, RoleAssignment.Role.SCORER, scope_module_id=mod_f.id)
+    RoleAssignment.objects.create(
+        member=mod_f_scorer,
+        role=RoleAssignment.Role.MATCH_SCORER,
+        scope_festival_id=env["festival"].id,
+        scope_item_id=cat_f.id,
+    )
 
     heats_url = f"/api/v1/categories/{cat_f.id}/heats/"
     podium_url = f"/api/v1/categories/{cat_f.id}/podium/"
 
-    # Forbidden roles: anonymous, plain member, Judge, unassigned Scorer (mod_a)
+    # Forbidden roles: anonymous, plain member, Judge, a judge of another game
     for client in (
         APIClient(),
         _client_for(env["plain_user"]),
@@ -1547,7 +1552,12 @@ def test_sync_push_direct_podium_heat_collisions_and_conflicts(env: dict[str, An
     r1, r2, r3 = [r for _, r in participants]
 
     scorer_f_user, scorer_f = _make_member("s30-sync-scorer@example.test", "Sync Scorer")
-    assign_role(scorer_f, RoleAssignment.Role.SCORER, scope_module_id=env["mod_f"].id)
+    RoleAssignment.objects.create(
+        member=scorer_f,
+        role=RoleAssignment.Role.MATCH_SCORER,
+        scope_festival_id=env["festival"].id,
+        scope_item_id=cat_f.id,
+    )
     scorer_client = _client_for(scorer_f_user)
     org_client = _client_for(env["org_user"])
     push_url = "/api/v1/sync/push/"
@@ -1857,7 +1867,6 @@ def test_calling_slot_duration_staff_gating_and_confirmed_slots(env: dict[str, A
     _set_module_live(env["mod_c"])
     festival = env["festival"]
     cat_c = env["cat_c"]
-    mod_c = env["mod_c"]
     assert cat_c.calling_queue_locked is True
     assert cat_c.calling_slot_duration_minutes == 5
 
@@ -1868,9 +1877,6 @@ def test_calling_slot_duration_staff_gating_and_confirmed_slots(env: dict[str, A
     p1.save(update_fields=["status"])
     p2.status = PerformanceEntry.Status.UP_NEXT
     p2.save(update_fields=["status"])
-
-    scorer_c_user, scorer_c = _make_member("s30-scorer-c@example.test", "Scorer C")
-    assign_role(scorer_c, RoleAssignment.Role.SCORER, scope_module_id=mod_c.id)
 
     cat_url = f"/api/v1/categories/{cat_c.id}/"
     bundle_url = f"/api/v1/festivals/{festival.slug}/offline-bundle/"
@@ -1896,9 +1902,8 @@ def test_calling_slot_duration_staff_gating_and_confirmed_slots(env: dict[str, A
         p_cat = next(c for c in p_res.data["categories"] if c["id"] == str(cat_c.id))
         assert p_cat["calling_slot_duration_minutes"] is None
 
-    # Visible (5) for assigned Scorer, Organizer, and Global Admin
+    # Visible (5) for the Organizer and the Global Admin
     for client in (
-        _client_for(scorer_c_user),
         _client_for(env["org_user"]),
         _client_for(env["admin_user"]),
     ):
@@ -1958,14 +1963,14 @@ def test_stage_status_endpoint_and_offline_scorer_sync_permissions(env: dict[str
     _, _, _, p3 = rows[2]
 
     scorer_c_user, scorer_c = _make_member("s30-stgs-scorer@example.test", "Stage Scorer C")
-    assign_role(scorer_c, RoleAssignment.Role.SCORER, scope_module_id=mod_c.id)
+    assign_role(scorer_c, RoleAssignment.Role.STAGE, scope_festival_id=env["festival"].id)
     scorer_c_client = _client_for(scorer_c_user)
 
     stage_url_1 = f"/api/v1/performances/{p1.id}/stage-status/"
     stage_url_2 = f"/api/v1/performances/{p2.id}/stage-status/"
     stage_url_3 = f"/api/v1/performances/{p3.id}/stage-status/"
 
-    # 403 for Judge, plain member, unassigned Scorer (mod_a), and anonymous
+    # 403 for Judge, plain member, a judge of another game, and anonymous
     for client in (
         APIClient(),
         _client_for(env["plain_user"]),

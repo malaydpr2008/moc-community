@@ -10,7 +10,6 @@ import pytest
 from django.utils import timezone
 
 from accounts.models import RoleAssignment
-from accounts.tests.test_member_register import _person
 from events import models as m
 from events.services import clean_up
 from events.tests.control_client import (
@@ -74,17 +73,26 @@ def send(client: Any, match: m.Match, winner: str, points: tuple[int, int], base
     return code_of(res.json()["results"][0])
 
 
-def starter(event: m.Festival, name: str) -> Any:
+def scorer(event: m.Festival, name: str) -> Any:
+    """Had the first match at the moment of the tap. The match moved from one to the other while
+    a phone was without internet, so both taps count."""
     client, person = volunteer(event, name)
+    match = m.Match.objects.get(
+        category__module__festival=event, bracket_position=1, round_number=1
+    )
     RoleAssignment.objects.create(
-        member=person, role=Role.MATCH_STARTER, scope_festival_id=event.pk
+        member=person,
+        role=Role.MATCH_SCORER,
+        scope_festival_id=event.pk,
+        scope_item_id=match.pk,
+        ends_at=timezone.now() + timedelta(hours=1),
     )
     return client, person
 
 
 def test_the_first_stays_and_the_admin_takes_the_other(event, games, boss) -> None:  # noqa: ANN001
-    ravi, _ = starter(event, "Ravi")
-    sita, _ = starter(event, "Sita")
+    ravi, _ = scorer(event, "Ravi")
+    sita, _ = scorer(event, "Sita")
     assert code_of(act(ravi, "RESULT", games["one"], **won("A"))) == "APPLIED"
     assert code_of(act(sita, "RESULT", games["one"], **won("B"))) == "other_result"
     match = games["one"]
@@ -113,8 +121,8 @@ def test_the_first_stays_and_the_admin_takes_the_other(event, games, boss) -> No
 
 def test_keeping_the_first_ends_the_question(event, games, boss) -> None:  # noqa: ANN001
     other_admin, _ = make_admin(event, "Om")
-    ravi, _ = starter(event, "Ravi")
-    sita, _ = starter(event, "Sita")
+    ravi, _ = scorer(event, "Ravi")
+    sita, _ = scorer(event, "Sita")
     act(ravi, "RESULT", games["one"], **won("A"))
     act(sita, "RESULT", games["one"], **won("B"))
     pk = results(boss[0])[1]["id"]
@@ -130,8 +138,8 @@ def test_keeping_the_first_ends_the_question(event, games, boss) -> None:  # noq
 
 
 def test_the_same_winner_is_no_question(event, games, boss) -> None:  # noqa: ANN001
-    ravi, _ = starter(event, "Ravi")
-    sita, _ = starter(event, "Sita")
+    ravi, _ = scorer(event, "Ravi")
+    sita, _ = scorer(event, "Sita")
     act(ravi, "RESULT", games["one"], **won("A"))
     assert code_of(act(sita, "RESULT", games["one"], **won("A"))) == "APPLIED"
     assert code_of(act(sita, "NOT_HERE", games["one"], side="B")) == "already_done"
@@ -195,14 +203,13 @@ def test_two_admins_who_did_not_know_of_each_other(event, games, boss) -> None: 
 
 def test_the_own_result_put_right_is_no_question(event, games, boss) -> None:  # noqa: ANN001
     match = games["one"]
-    scorer, person = _person("sam@example.test", "Sam")
-    RoleAssignment.objects.create(member=person, role=Role.SCORER, scope_festival_id=event.pk)
-    act(scorer, "START", match)
+    phone, _ = scorer(event, "Sam")
+    act(phone, "START", match)
     match.refresh_from_db()
     base = match.version
-    assert send(scorer, match, "A", (21, 15), base) == "APPLIED"
+    assert send(phone, match, "A", (21, 15), base) == "APPLIED"
     # Both waited on the phone, so the second does not know the first either.
-    assert send(scorer, match, "B", (15, 21), base) != "other_result"
+    assert send(phone, match, "B", (15, 21), base) != "other_result"
     match.refresh_from_db()
     assert match.winner_side == "B" and results(boss[0]) == []
     assert not m.OtherResult.objects.exists()
@@ -210,7 +217,7 @@ def test_the_own_result_put_right_is_no_question(event, games, boss) -> None:  #
 
 def test_one_card_for_many_and_it_goes_with_the_event(event, games, boss) -> None:  # noqa: ANN001
     for n, winner in enumerate("ABB"):
-        phone, _ = starter(event, f"Person{n}")
+        phone, _ = scorer(event, f"Person{n}")
         made = timezone.now() + timedelta(seconds=0)
         act(phone, "RESULT", games["one"], at=made, **won(winner))
         act(phone, "RESULT", games["one"], at=made, **won(winner))

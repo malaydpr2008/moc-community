@@ -11,7 +11,7 @@ import { LimitsView } from "@/components/domain/control/limits-view";
 import { MissingView, PickMatch, PlacesView } from "@/components/domain/control/match-views";
 import { MatchCard, MatchesView } from "@/components/domain/control/matches-view";
 import { ControlNotes, LastActions } from "@/components/domain/control/notes";
-import { ScorersView, ScorerView } from "@/components/domain/control/scorer-views";
+import { ScorerView } from "@/components/domain/control/scorer-views";
 import { DelayView, EarlyView } from "@/components/domain/control/time-views";
 import { useControl } from "@/components/domain/control/use-control";
 import type { ItemDo } from "@/components/domain/control/bits";
@@ -23,7 +23,7 @@ import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
 import { giveMatch } from "@/lib/events/control-api";
 import { placeOf } from "@/lib/control-matches";
-import { daysUntil, findItem, needsFor, startsSoon, type NeedTab } from "@/lib/control";
+import { daysUntil, findItem, mayFinish, needsFor, startsSoon, type NeedTab } from "@/lib/control";
 import { todayIso } from "@/lib/events/dates";
 import { bigDate } from "@/lib/events/event-home";
 import { pickField } from "@/lib/pick";
@@ -32,7 +32,7 @@ import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
 
 /** These pages also show matches that are over, or not among the next ones of their place. */
-const ALL_MATCHES = ["matches", "match", "missing"];
+const ALL_MATCHES = ["matches", "match", "missing", "scorer", "code"];
 
 /** One page for everything that happens at the event (spec 046), for the owner, the event admins
  * and helpers with a task. Each sees only what they may do. */
@@ -44,7 +44,7 @@ export function ControlPage({ slug }: { slug: string }) {
   const ready = useSignedIn(`/work/events/${slug}/control`);
   const view = useView();
   const control = useControl(slug, ready, ALL_MATCHES.includes(view.name));
-  const [gave, setGave] = React.useState("");
+  const [gave, setGave] = React.useState({ id: "", text: "" });
   const { act: taps, start, tap, label, last, waits, setLast, undoLast, trouble } = useItemDo(control, view.open, () => {
     // Whoever works through the list of matches stays in it.
     if (view.name !== "matches") view.close();
@@ -65,7 +65,7 @@ export function ControlPage({ slug }: { slug: string }) {
   const { rights, places } = board;
   // Whoever scores holds the match. If anything speaks against it, the page of the match says so.
   const myself: ItemDo["myself"] = (item, place) =>
-    void orOffline(giveMatch(slug, item.id, { member_id: null, instead_of: null, sure: false, also_next: false })).then((res) => {
+    void orOffline(giveMatch(slug, item.id, { member_id: null, instead_of: null, sure: false, asked_for: false })).then((res) => {
       if (!res.ok) return view.open(`scorer/${item.id}`);
       setLast({ id: null, text: t("said.MYSELF", { what: names.item(item, place) }), what: "" });
       void control.reload();
@@ -97,7 +97,7 @@ export function ControlPage({ slug }: { slug: string }) {
           slug={slug}
           control={control}
           act={act}
-          first={view.id === "missing" ? "missing" : "all"}
+          first={view.id === "missing" || view.id === "asked" ? view.id : "all"}
           sub={[me, role].filter(Boolean).join(", ")}
           onBack={view.close}
         >
@@ -154,24 +154,6 @@ export function ControlPage({ slug }: { slug: string }) {
     if (view.name === "missing" && !view.id) {
       return <PickMatch places={places} onBack={view.close} onPick={(id) => view.open(`missing/${id}`)} />;
     }
-    if (view.name === "scorers" && rights.people) {
-      return (
-        <ScorersView
-          slug={slug}
-          places={places}
-          noMatch={board.scoring.no_match}
-          said={gave}
-          onBack={() => {
-            setGave("");
-            view.close();
-          }}
-          onPick={(id) => {
-            setGave("");
-            view.open(`scorer/${id}`);
-          }}
-        />
-      );
-    }
     if ((view.name === "scorer" || view.name === "code") && rights.people && found) {
       return (
         <ScorerView
@@ -185,12 +167,36 @@ export function ControlPage({ slug }: { slug: string }) {
           onBack={() => window.history.back()}
           onOther={(id) => view.open(`scorer/${id}`)}
           onSaid={(text) => {
-            // Back to the list: the next match is one tap away.
-            setGave(text);
+            setGave({ id: found.item.id, text });
             void control.reload();
-            view.swap("scorers");
+            if (view.name === "code") view.swap(`scorer/${found.item.id}`);
           }}
-        />
+        >
+          {gave.id === found.item.id && (
+            <div className="space-y-2">
+              <Said text={gave.text} />
+              {/* The next match is one tap away. */}
+              {board.practice ? (
+                <button type="button" onClick={() => view.swap("matches")} className={cn(BUTTON, LINE, "w-full")}>
+                  {t("scorer.nextMatches")}
+                </button>
+              ) : (
+                <Link href={`/events/${slug}/schedule?scorer=${board.scoring.waiting ? "asked" : "free"}`} className={cn(BUTTON, LINE, "w-full")}>
+                  {t("scorer.nextMatches")}
+                </Link>
+              )}
+            </div>
+          )}
+        </ScorerView>
+      );
+    }
+    // A match that is not among the next ones of its place comes with the whole list.
+    if ((view.name === "scorer" || view.name === "code") && rights.people && !control.matches && !control.problem) {
+      return (
+        <div className="space-y-4">
+          <Head title={t("scorer.who")} onBack={view.close} />
+          <LoadingBox className="h-72 rounded-xl bg-secondary" />
+        </div>
       );
     }
     const alreadyDone = (
@@ -259,6 +265,7 @@ export function ControlPage({ slug }: { slug: string }) {
           now={now}
           slug={slug}
           mayCall={rights.call}
+          mayFinish={mayFinish(item)}
           onBack={view.close}
           onMissing={(side) => void tap("NOT_HERE", { match_id: item.id }, { side, open: true }, label(item, place), gone(side))}
           onAlert={() => void control.act("CALL_BOTH", { match_id: item.id }, {}, label(item, place))}
@@ -357,7 +364,7 @@ export function ControlPage({ slug }: { slug: string }) {
           {places.length === 0 && (leads ? <li className={SOFT}>{t("noPlaces")}</li> : <li className={cn(SOFT, "space-y-3 sm:col-span-2")}>
             <p className="font-heading text-xl font-bold">{t(has("STAGE") ? "noStage" : confirmed ? "scorer.done" : "scorer.noMatch")}</p>
             {!has("STAGE") && (
-              <Link href={`/events/${slug}/volunteer`} className={cn(BUTTON, LINE, "w-full")}>
+              <Link href={board.practice ? `/events/${slug}/volunteer` : `/events/${slug}/schedule?scorer=free`} className={cn(BUTTON, LINE, "w-full")}>
                 {t("scorer.moreMatches")}
               </Link>
             )}
@@ -417,11 +424,14 @@ export function ControlPage({ slug }: { slug: string }) {
         {rights.times && link("delay", t("runningLate"), <Clock className={icon} aria-hidden="true" />)}
         {rights.manages && link("limits", t("limits"), <AlarmClock className={icon} aria-hidden="true" />)}
         {rights.people &&
-          link(
-            "scorers",
-            board.scoring.waiting ? t("scorer.titleCount", { count: board.scoring.waiting }) : t("scorer.title"),
-            <Pencil className={icon} aria-hidden="true" />,
-          )}
+          board.scoring.waiting > 0 &&
+          (board.practice
+            ? link("matches/asked", t("scorer.waiting", { count: board.scoring.waiting }), <Pencil className={icon} aria-hidden="true" />)
+            : page_(
+                `/events/${slug}/schedule?scorer=asked`,
+                t("scorer.waiting", { count: board.scoring.waiting }),
+                <Pencil className={icon} aria-hidden="true" />,
+              ))}
         {rights.people && page_(`/work/events/${slug}/volunteers`, t("volunteers"), <HandHeart className={icon} aria-hidden="true" />)}
         {rights.news && page_(`/work/events/${slug}/news`, t("news"), <Newspaper className={icon} aria-hidden="true" />)}
         {/* The public pages of the hidden practice event do not open. */}

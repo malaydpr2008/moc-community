@@ -29,6 +29,7 @@ from events.models import (
 from events.permissions import (
     can_edit_match,
     can_enter_people,
+    can_enter_places,
     can_judge_module,
     can_keep_stage,
     can_manage_festival,
@@ -2215,7 +2216,7 @@ class DirectPodiumHeatSyncHandler:
                 category = None
             if category is None:
                 return
-            if not can_score_module(actor, category.module):
+            if not can_enter_places(actor, category):
                 raise ForbiddenSyncError("forbidden")
             try:
                 assert_activity_editable(
@@ -2228,7 +2229,7 @@ class DirectPodiumHeatSyncHandler:
                 raise ForbiddenSyncError(exc.code) from exc
             return
 
-        if not can_score_module(actor, instance.category.module):
+        if not can_enter_places(actor, instance.category):
             raise ForbiddenSyncError("forbidden")
         try:
             assert_activity_editable(
@@ -2397,7 +2398,7 @@ class CategoryPodiumSyncHandler:
     ) -> None:
         if instance is None:
             return  # Caught as invalid in create_instance
-        if not can_score_module(actor, instance.module):
+        if not can_enter_places(actor, instance):
             raise ForbiddenSyncError("forbidden")
         try:
             assert_activity_editable(

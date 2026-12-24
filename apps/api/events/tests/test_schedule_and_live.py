@@ -197,7 +197,7 @@ def test_schedule_bootstrap_parallel_actions_lunch_shift_multiday_and_privacy():
     scorer_client, _ = _user_client(
         "sch-sc@samaj.test",
         "Scorer",
-        RoleAssignment.Role.SCORER,
+        RoleAssignment.Role.JUDGE,
         scope_festival_id=fest.id,
     )
 
@@ -414,9 +414,14 @@ def test_mark_live_parallel_promotion_live_feed_and_q3a_edit_guards():
     scorer_client, scorer_profile = _user_client(
         "ml-sc@samaj.test",
         "Scorer",
-        RoleAssignment.Role.SCORER,
-        scope_festival_id=fest.id,
     )
+    for match in (env["match_a1"], env["match_b1"]):
+        RoleAssignment.objects.create(
+            member=scorer_profile,
+            role=RoleAssignment.Role.MATCH_SCORER,
+            scope_festival_id=fest.id,
+            scope_item_id=match.pk,
+        )
     judge_client, _ = _user_client(
         "ml-jg@samaj.test",
         "Judge",
@@ -552,12 +557,17 @@ def test_offline_sync_live_guard_module_and_schedule_entities():
         RoleAssignment.Role.ORGANIZER,
         scope_festival_id=fest.id,
     )
-    scorer_client, _ = _user_client(
+    scorer_client, scorer_profile = _user_client(
         "sy-sc@samaj.test",
         "Scorer",
-        RoleAssignment.Role.SCORER,
-        scope_festival_id=fest.id,
     )
+    for match in (env["match_a1"],):
+        RoleAssignment.objects.create(
+            member=scorer_profile,
+            role=RoleAssignment.Role.MATCH_SCORER,
+            scope_festival_id=fest.id,
+            scope_item_id=match.pk,
+        )
 
     # C2: Scorer offline match push while Activity Alpha is UPCOMING -> REJECTED_FORBIDDEN
     sc_push = scorer_client.post(
@@ -1181,10 +1191,10 @@ def test_t072_manual_create_match_lineup_and_cultural_q3a_guards():
         RoleAssignment.Role.ORGANIZER,
         scope_festival_id=fest.id,
     )
-    scorer_client, _ = _user_client(
+    scorer_client, scorer_profile = _user_client(
         "t072-sc@samaj.test",
         "Guard Scorer",
-        RoleAssignment.Role.SCORER,
+        RoleAssignment.Role.JUDGE,
         scope_festival_id=fest.id,
     )
     extra_member = MemberProfile.objects.create(full_name="Extra Reg")
@@ -1200,8 +1210,7 @@ def test_t072_manual_create_match_lineup_and_cultural_q3a_guards():
         },
         format="json",
     )
-    assert sc_match.status_code == 409
-    assert sc_match.json()["code"] == "activity_not_live"
+    assert sc_match.status_code == 403  # Only organizers and event admins add matches.
 
     org_match_confirm = org_client.post(
         f"/api/v1/categories/{env['cat_a'].id}/matches/",
@@ -1296,6 +1305,12 @@ def test_t072_manual_create_match_lineup_and_cultural_q3a_guards():
         category=inn_cat, side_a_registration=ir_a, side_b_registration=ir_b
     )
 
+    RoleAssignment.objects.create(
+        member=scorer_profile,
+        role=RoleAssignment.Role.MATCH_SCORER,
+        scope_festival_id=fest.id,
+        scope_item_id=inn_match.pk,
+    )
     lu_sc = scorer_client.post(
         "/api/v1/sync/push/",
         {

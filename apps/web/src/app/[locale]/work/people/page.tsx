@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { plainError } from "@/lib/connection";
 
 /** The roles in the order people think about them; each has one plain sentence. */
-const ROLE_CARDS = ["MEMBER_MANAGER", "EDITOR", "ORGANIZER", "SCORER", "JUDGE", "ADMIN"] as const;
+const ROLE_CARDS = ["MEMBER_MANAGER", "EDITOR", "ORGANIZER", "JUDGE", "ADMIN"] as const;
 
 type Role = AdminMemberProfile["roles"][number];
 

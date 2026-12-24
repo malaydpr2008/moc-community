@@ -105,6 +105,7 @@ export function MissingView({
   now,
   slug,
   mayCall,
+  mayFinish,
   onBack,
   onMissing,
   onAlert,
@@ -113,6 +114,8 @@ export function MissingView({
   now: number;
   slug: string;
   mayCall: boolean;
+  /** Else only "both": saying that one side did not come gives the match to the other. */
+  mayFinish: boolean;
   onMissing: (side: "A" | "B" | "BOTH") => void;
   onAlert: () => void;
   onLate: () => void;
@@ -211,7 +214,7 @@ export function MissingView({
       <section className="space-y-2">
         <h2 className={H2}>{t("whoMissing")}</h2>
         <div className="grid gap-2">
-          {(["A", "B"] as const).map((side) => (
+          {(mayFinish ? (["A", "B"] as const) : []).map((side) => (
             <button key={side} type="button" onClick={() => onMissing(side)} className={cn(BUTTON, LINE, "py-2")}>
               <span className="min-w-0 break-words">{names.side(side === "A" ? item.side_a : item.side_b)}</span>
             </button>
@@ -220,7 +223,7 @@ export function MissingView({
             {t("bothMissing")}
           </button>
         </div>
-        <p className="text-muted-foreground">{t("missingHint")}</p>
+        <p className="text-muted-foreground">{t(mayFinish ? "missingHint" : "missingAsk")}</p>
       </section>
       {mayCall && (
         <>

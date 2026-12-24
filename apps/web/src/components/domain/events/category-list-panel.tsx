@@ -57,7 +57,6 @@ type StaffRegistrationRecord = LocalRegistrationRecord & { notes?: string };
 function canManageNotesForSession(
   session: AuthSession,
   festivalId: string | undefined,
-  moduleId: string | undefined,
 ): boolean {
   if (session.is_global_admin) return true;
   const roles = session.profile?.roles ?? [];
@@ -66,12 +65,8 @@ function canManageNotesForSession(
     const isFest = Boolean(
       festivalId && r.scope_festival_id === festivalId && !r.scope_module_id,
     );
-    const isMod = Boolean(moduleId && r.scope_module_id === moduleId);
     if (r.role === "ADMIN" || r.role === "ORGANIZER") {
       return isGlobal || isFest;
-    }
-    if (r.role === "SCORER") {
-      return isGlobal || isFest || isMod;
     }
     if (r.role === "MEMBER_MANAGER") {
       return isGlobal;
@@ -136,9 +131,9 @@ export function CategoryListPanel({
   const { session, isLoading: authLoading } = useAuth();
   const { isOnline, syncNow, refreshLocalState } = useSync();
   const canManageNotes =
-    showStaffNotes && canManageNotesForSession(session, festivalId, category.module_id);
+    showStaffNotes && canManageNotesForSession(session, festivalId);
   // The same people may enter others (can_enter_people in the API); the rest only read the list.
-  const frozen = listsFrozen || !canManageNotesForSession(session, festivalId, category.module_id);
+  const frozen = listsFrozen || !canManageNotesForSession(session, festivalId);
 
   const [detail, setDetail] = useState<CategoryDetail | null>(null);
   const [localRegs, setLocalRegs] = useState<StaffRegistrationRecord[]>([]);

@@ -12,7 +12,6 @@ from accounts.models import MemberProfile, RoleAssignment, User
 ELEVATED_WORKSPACE_ROLES = {
     RoleAssignment.Role.ADMIN,
     RoleAssignment.Role.ORGANIZER,
-    RoleAssignment.Role.SCORER,
     RoleAssignment.Role.JUDGE,
     RoleAssignment.Role.EDITOR,
     RoleAssignment.Role.MEMBER_MANAGER,

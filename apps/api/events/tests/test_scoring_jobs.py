@@ -179,32 +179,12 @@ def test_only_admins_give_and_only_to_approved_scorers(event, games, boss) -> No
     assert not RoleAssignment.everything.filter(role=Role.MATCH_SCORER).exists()
 
 
-def test_nobody_gets_two_places_at_once_by_accident(event, games, boss) -> None:  # noqa: ANN001
-    _, ravi = volunteer(event, "Ravi")
-    give(boss[0], games["one"], ravi)
-    twice = give(boss[0], games["two"], ravi)
-    assert (twice.status_code, twice.json()["code"]) == (409, "busy_then")
-    assert give(boss[0], games["two"], ravi, sure=True).status_code == 200
+def test_somebody_who_plays_then_is_given_only_on_purpose(event, games, boss) -> None:  # noqa: ANN001
     _, sita = volunteer(event, "Sita")
     m.EventRegistration.objects.filter(pk=games["one"].side_a_registration_id).update(member=sita)
-    plays = give(boss[0], games["one"], sita, instead_of=str(ravi.pk))
-    assert plays.json()["code"] == "plays_then"
-    assert [r.member_id for r in open_jobs(games["one"])] == [ravi.pk]
-
-
-def test_the_next_matches_here_go_to_the_same_person(event, games, boss) -> None:  # noqa: ANN001
-    _, ravi = volunteer(event, "Ravi")
-    _, sita = volunteer(event, "Sita")
-    m.Match.objects.filter(pk=games["two"].pk).update(
-        court_or_table="Court 1", scheduled_at=games["one"].scheduled_at + timedelta(hours=1)
-    )
-    res = give(boss[0], games["one"], ravi, also_next=True)
-    assert res.json()["item_ids"] == [str(games["one"].pk), str(games["two"].pk)]
-    give(boss[0], games["two"], sita, instead_of=str(ravi.pk))
-    # One that somebody else has is left alone.
-    give(boss[0], games["one"], sita, instead_of=str(ravi.pk))
-    give(boss[0], games["one"], ravi, instead_of=str(sita.pk), also_next=True)
-    assert [r.member_id for r in open_jobs(games["two"])] == [sita.pk]
+    assert give(boss[0], games["one"], sita).json()["code"] == "plays_then"
+    assert open_jobs(games["one"]) == []
+    assert give(boss[0], games["one"], sita, sure=True).status_code == 200
 
 
 def test_two_people_ask_and_the_admins_get_one_question(event, games, boss) -> None:  # noqa: ANN001
@@ -270,27 +250,10 @@ def test_who_only_wants_to_score_is_no_card_on_the_main_page(event, games, boss)
     assert give(boss[0], games["one"], ravi).json()["code"] == "not_a_scorer"
 
 
-def test_who_may_ask_and_how_much(event, games) -> None:  # noqa: ANN001
+def test_who_may_ask(event, games) -> None:  # noqa: ANN001
     just, _ = _person("just@example.test", "Just")
     ask = f"{BASE}{games['one'].pk}/ask/"
     assert just.post(ask, {}, format="json").json()["code"] == "not_a_scorer"
-    phone, _ = volunteer(event, "Ravi")
-    more = [
-        m.Match.objects.create(
-            category=games["one"].category,
-            court_or_table=f"Court {n}",
-            side_a_registration=games["one"].side_a_registration,
-            side_b_registration=games["two"].side_b_registration,
-        )
-        for n in range(3, 6)
-    ]
-    answers = [
-        phone.post(f"{BASE}{x.pk}/ask/", {}, format="json") for x in (games["one"], *more[:3])
-    ]
-    assert [a.status_code for a in answers] == [200, 200, 200, 409]
-    assert answers[-1].json()["code"] == "too_many"
-    phone.post(ask, {"wants": False}, format="json")
-    assert phone.post(f"{BASE}{more[2].pk}/ask/", {}, format="json").status_code == 200
 
 
 def test_leaving_the_team_or_scoring_ends_the_jobs(event, games, boss) -> None:  # noqa: ANN001
@@ -355,24 +318,6 @@ def test_a_volunteer_finds_every_free_match(event, boss) -> None:  # noqa: ANN00
     matches = many_matches(event, 25)
     phone, _ = volunteer(event, "Ravi")
     assert {i["id"] for i in phone.get(BASE).json()["free"]} == {str(x.pk) for x in matches}
-
-
-def test_the_next_matches_leave_out_those_the_person_plays(event, boss) -> None:  # noqa: ANN001
-    matches = many_matches(event, 4)
-    m.Match.objects.filter(pk=matches[3].pk).update(
-        scheduled_at=timezone.now() + timedelta(hours=3)
-    )
-    _, ravi = volunteer(event, "Ravi")
-    # He plays the third match, so the second and the fourth are at another time than his own.
-    m.Match.objects.filter(pk=matches[2].pk).update(
-        scheduled_at=timezone.now() + timedelta(hours=1)
-    )
-    side = matches[2].side_a_registration
-    side.member = ravi
-    side.save()
-    given = give(boss[0], matches[0], ravi, also_next=True).json()["item_ids"]
-    assert given == [str(matches[n].pk) for n in (0, 1, 3)]
-    assert open_jobs(matches[2]) == []
 
 
 def test_leaving_ends_the_jobs_also_while_a_new_offer_waits(event, games, boss) -> None:  # noqa: ANN001

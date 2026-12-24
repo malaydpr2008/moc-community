@@ -48,6 +48,7 @@ from events.permissions import (
     can_edit_event_info,
     can_edit_match,
     can_enter_people,
+    can_enter_places,
     can_judge_module,
     can_keep_stage,
     can_manage_festival,
@@ -152,6 +153,7 @@ from events.services import (
     needs,
     news,
     push,
+    scoring_jobs,
     setup,
     volunteer_work,
     volunteers,
@@ -305,7 +307,6 @@ class FestivalListCreateView(APIView):
                     role__in=[
                         RoleAssignment.Role.ADMIN,
                         RoleAssignment.Role.ORGANIZER,
-                        RoleAssignment.Role.SCORER,
                     ],
                 ).values_list("scope_festival_id", flat=True)
                 qs = qs.filter(Q(is_published=True) | Q(id__in=managed_ids))
@@ -538,14 +539,18 @@ class FestivalOfflineBundleView(APIView):
             if profile is not None
             else set()
         )
+        # A race that is this person's job (ADR 0021).
+        own_races = scoring_jobs.items_of(profile, festival) if profile is not None else set()
         podium_heats = list(
-            DirectPodiumHeat.objects.filter(category__module_id__in=scorable_mod_ids).order_by(
-                "round_number", "heat_number", "created_at"
-            )
+            DirectPodiumHeat.objects.filter(
+                Q(category__module_id__in=scorable_mod_ids) | Q(category_id__in=own_races)
+            ).order_by("round_number", "heat_number", "created_at")
         )
         podium_cats = list(
             EventCategory.objects.filter(module__festival=festival)
-            .filter(Q(winners_published=True) | Q(module_id__in=scorable_mod_ids))
+            .filter(
+                Q(winners_published=True) | Q(module_id__in=scorable_mod_ids) | Q(pk__in=own_races)
+            )
             .prefetch_related(
                 "manual_podium__registration__member",
                 "manual_podium__registration__team",
@@ -1895,7 +1900,7 @@ class CategoryMatchCreateView(APIView):
 
     @extend_schema(
         operation_id="createManualMatch",
-        summary="Create a manual match in a category (Scoped Organizer or Scorer)",
+        summary="Create a manual match in a category (Organizer or event admin)",
         tags=["Events"],
         request=ManualMatchCreateSerializer,
         responses={201: MatchPublicSerializer},
@@ -2336,7 +2341,6 @@ class WorkAssignmentsView(APIView):
                 role__in=[
                     RoleAssignment.Role.ADMIN,
                     RoleAssignment.Role.ORGANIZER,
-                    RoleAssignment.Role.SCORER,
                     RoleAssignment.Role.JUDGE,
                     # Only to find the event they send news of (spec 013): no matches come with it.
                     RoleAssignment.Role.EDITOR,
@@ -2349,11 +2353,10 @@ class WorkAssignmentsView(APIView):
                     RoleAssignment.Role.STAGE,
                 ],
             )
-            has_global_scorer = roles.filter(
+            runs_every_event = roles.filter(
                 role__in=[
                     RoleAssignment.Role.ADMIN,
                     RoleAssignment.Role.ORGANIZER,
-                    RoleAssignment.Role.SCORER,
                 ],
                 scope_festival_id__isnull=True,
                 scope_module_id__isnull=True,
@@ -2363,12 +2366,12 @@ class WorkAssignmentsView(APIView):
                 scope_festival_id__isnull=True,
                 scope_module_id__isnull=True,
             ).exists()
-            hide_practice = has_global_scorer or has_global_judge
+            hide_practice = runs_every_event or has_global_judge
             if hide_practice:
                 festivals = Festival.objects.filter(is_casual_bucket=False)
                 matches = (
                     Match.objects.filter(category__module__festival__is_casual_bucket=False)
-                    if has_global_scorer
+                    if runs_every_event
                     else Match.objects.none()
                 )
             else:
@@ -2387,28 +2390,27 @@ class WorkAssignmentsView(APIView):
                     .filter(Q(id__in=fest_ids) | Q(modules__id__in=mod_ids))
                     .distinct()
                 )
-                scorer_roles = roles.filter(
+                manager_roles = roles.filter(
                     role__in=[
                         RoleAssignment.Role.ADMIN,
                         RoleAssignment.Role.ORGANIZER,
-                        RoleAssignment.Role.SCORER,
                     ]
                 )
-                scorer_fest_ids = list(
-                    scorer_roles.filter(scope_festival_id__isnull=False).values_list(
+                manager_fest_ids = list(
+                    manager_roles.filter(scope_festival_id__isnull=False).values_list(
                         "scope_festival_id", flat=True
                     )
                 )
-                scorer_mod_ids = list(
-                    scorer_roles.filter(scope_module_id__isnull=False).values_list(
+                manager_mod_ids = list(
+                    manager_roles.filter(scope_module_id__isnull=False).values_list(
                         "scope_module_id", flat=True
                     )
                 )
                 matches = Match.objects.filter(
                     category__module__festival__is_casual_bucket=False
                 ).filter(
-                    Q(category__module__festival_id__in=scorer_fest_ids)
-                    | Q(category__module_id__in=scorer_mod_ids)
+                    Q(category__module__festival_id__in=manager_fest_ids)
+                    | Q(category__module_id__in=manager_mod_ids)
                 )
 
         if hide_practice:
@@ -4196,7 +4198,7 @@ class CategoryPodiumView(APIView):
         category = get_object_or_404(
             EventCategory.objects.select_related("module__festival"), pk=category_id
         )
-        if not can_score_module(_request_profile(request), category.module):
+        if not can_enter_places(_request_profile(request), category):
             return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
         manual_rows = list(
             category.manual_podium.select_related(
@@ -4231,7 +4233,7 @@ class CategoryPodiumView(APIView):
             EventCategory.objects.select_related("module__festival"), pk=category_id
         )
         profile = _request_profile(request)
-        if not can_score_module(profile, category.module):
+        if not can_enter_places(profile, category):
             return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
         serializer = QuickPodiumWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -4274,7 +4276,7 @@ class CategoryPodiumView(APIView):
             EventCategory.objects.select_related("module__festival"), pk=category_id
         )
         profile = _request_profile(request)
-        if not can_score_module(profile, category.module):
+        if not can_enter_places(profile, category):
             return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
         override_not_live = str(request.query_params.get("override_not_live") or "").lower() in (
             "1",
@@ -4309,7 +4311,7 @@ class CategoryPodiumHeatListCreateView(APIView):
         category = get_object_or_404(
             EventCategory.objects.select_related("module__festival"), pk=category_id
         )
-        if not can_score_module(_request_profile(request), category.module):
+        if not can_enter_places(_request_profile(request), category):
             return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
         heats = list(category.podium_heats.order_by("round_number", "heat_number", "created_at"))
         return Response({"heats": DirectPodiumHeatSerializer(heats, many=True).data})
@@ -4326,7 +4328,7 @@ class CategoryPodiumHeatListCreateView(APIView):
             EventCategory.objects.select_related("module__festival"), pk=category_id
         )
         profile = _request_profile(request)
-        if not can_score_module(profile, category.module):
+        if not can_enter_places(profile, category):
             return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
         serializer = DirectPodiumHeatCreateOrGenerateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -4399,7 +4401,7 @@ class DirectPodiumHeatDetailView(APIView):
             pk=heat_id,
         )
         profile = _request_profile(request)
-        if not can_score_module(profile, heat.category.module):
+        if not can_enter_places(profile, heat.category):
             return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
         serializer = DirectPodiumHeatUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -4435,7 +4437,7 @@ class DirectPodiumHeatDetailView(APIView):
             pk=heat_id,
         )
         profile = _request_profile(request)
-        if not can_score_module(profile, heat.category.module):
+        if not can_enter_places(profile, heat.category):
             return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
         override_not_live = str(request.query_params.get("override_not_live") or "").lower() in (
             "1",
@@ -4472,7 +4474,7 @@ class CategoryPodiumHeatAdvanceView(APIView):
             EventCategory.objects.select_related("module__festival"), pk=category_id
         )
         profile = _request_profile(request)
-        if not can_score_module(profile, category.module):
+        if not can_enter_places(profile, category):
             return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
         serializer = DirectPodiumHeatAdvanceSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

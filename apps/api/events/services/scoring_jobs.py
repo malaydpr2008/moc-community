@@ -33,6 +33,7 @@ from events.models import (
     TeamMember,
     VolunteerRequest,
 )
+from events.permissions import can_decide_volunteers
 from events.services import match_steps, push, volunteer_work
 from events.services.control_board import (
     all_places_of,
@@ -45,8 +46,6 @@ from events.services.control_board import (
 Role = RoleAssignment.Role
 OVER = (Match.Status.COMPLETED, Match.Status.WALKOVER, Match.Status.CANCELLED)
 CLOSE = timedelta(minutes=30)  # Two matches that begin this close together are at the same time.
-MOST_ASKED = 3
-MOST_AT_ONCE = 5
 UNDO_FOR = timedelta(minutes=2)
 # "Starts soon" looks for a scorer this long, also when the match went live meanwhile.
 LOOKS_FOR = timedelta(hours=1)
@@ -129,6 +128,29 @@ def just_done(member: MemberProfile, item_id: UUID | None) -> bool:
     )
 
 
+def jobs_in(festival: Festival) -> dict[UUID, str]:
+    """Who scores something now, and what. A volunteer has one match at a time (ADR 0021)."""
+    rows = _open().filter(scope_festival_id=festival.pk).order_by("-created_at")
+    return {r.member_id: str(r.scope_item_id) for r in rows}
+
+
+def _named(festival: Festival) -> dict[str, dict[str, Any]]:
+    """How to say which match it is, for every open match and race."""
+    return {
+        i["id"]: {
+            "id": i["id"],
+            "game": p["module_name"],
+            "game_hi": p["module_name_hi"],
+            "group": i["group_name"],
+            "group_hi": i["group_name_hi"],
+            "side_a": i["side_a"],
+            "side_b": i["side_b"],
+            "planned_at": i["planned_at"],
+        }
+        for p, i in _open_items(festival)
+    }
+
+
 def person(member: MemberProfile | None) -> dict[str, Any] | None:
     if member is None:
         return None
@@ -172,7 +194,7 @@ def _approve(festival: Festival, member: MemberProfile, actor: MemberProfile) ->
 
 
 def waiting_people(festival: Festival) -> dict[str, int]:
-    """For the button "Scorers": who waits for an answer, and who of them chose no match yet."""
+    """For the alerts and the schedule: who waits, and who of them chose no match yet."""
     chose = {r.member_id for rows in asked(festival).values() for r in rows}
     new = {
         r.member_id
@@ -184,6 +206,49 @@ def waiting_people(festival: Festival) -> dict[str, int]:
         if _may_score(r) and VolunteerRequest.Task.SCORER not in (r.approved_tasks or [])
     }
     return {"waiting": len(chose | new), "no_match": len(new - chose)}
+
+
+def admin_page(festival: Festival) -> str:
+    """Where the admins answer: the schedule, with only the matches somebody asked for (ADR 0021).
+    The hidden practice event has no public pages, so there it is the list in Control."""
+    if festival.is_practice:
+        return f"/work/events/{festival.slug}/control#matches/asked"
+    return f"/events/{festival.slug}/schedule?scorer=asked"
+
+
+def scorer_page(festival: Festival, item_id: Any) -> str:
+    """Where an admin answers for this one match."""
+    return f"/work/events/{festival.slug}/control#scorer/{item_id}"
+
+
+def wanted_now(festival: Festival) -> list[tuple[MemberProfile, str, str]]:
+    """For the alert of the admins: who asks for which match, first asked first."""
+    named, rows = _named(festival), []
+    for key, requests in asked(festival).items():
+        i = named[key]
+        named_group = bool(i["side_a"] or i["side_b"])
+        game = ", ".join(p for p in (i["game"] or i["game_hi"], named_group and i["group"]) if p)
+        what = f"{i['side_a']} – {i['side_b']}" if i["side_a"] or i["side_b"] else i["group"]
+        rows += [(r.asked_at, r.member, key, f"{game}: {what}") for r in requests]
+    rows.sort(key=lambda r: r[0])
+    return [(member, key, match) for _, member, key, match in rows]
+
+
+def overview(festival: Festival) -> dict[str, Any]:
+    """For the admins, beside the public schedule: who scores each open match, and who asks."""
+    rows = [i["id"] for _, i in _open_items(festival)]
+    taken, waiting = holders(rows), asked(festival)
+    return {
+        "no_match": waiting_people(festival)["no_match"],
+        "items": [
+            {
+                "id": pk,
+                "scorer": person(taken[pk].member) if pk in taken else None,
+                "asked": len(waiting.get(pk, [])),
+            }
+            for pk in rows
+        ],
+    }
 
 
 def _target(festival: Festival, item_id: UUID) -> Match | EventCategory:
@@ -220,12 +285,11 @@ def _label(item: Match | EventCategory) -> str:
 
 
 class _Times:
-    """When each open match begins, for "is this person free then"."""
+    """When each open match begins, for "does this person play then"."""
 
     def __init__(self, festival: Festival) -> None:
         plans = planned_items(festival, timezone.now())
         self.start: dict[str, datetime] = {}
-        self.court: dict[str, tuple[Any, str]] = {}
         self.players: dict[UUID, set[str]] = defaultdict(set)
         teams: dict[UUID, set[str]] = defaultdict(set)
         rows = (
@@ -238,7 +302,6 @@ class _Times:
             begins = planned_start(match, plans.get(match.pk))
             if begins:
                 self.start[key] = begins
-            self.court[key] = (match.category.module_id, match.court_or_table)
             for side in (match.side_a_registration, match.side_b_registration):
                 if side and side.member_id:
                     self.players[side.member_id].add(key)
@@ -252,14 +315,6 @@ class _Times:
     def together(self, one: str, two: str) -> bool:
         a, b = self.start.get(one), self.start.get(two)
         return one != two and a is not None and b is not None and abs(a - b) < CLOSE
-
-    def scores_then(self, others: Iterable[str], item: str) -> bool:
-        """Matches one after the other at one place are not at the same time."""
-        return any(
-            self.together(o, item)
-            and not (self.court.get(o) == self.court.get(item) and self.court[item][1])
-            for o in others
-        )
 
     def plays_then(self, member_id: UUID, item: str) -> bool:
         mine = self.players.get(member_id, set())
@@ -319,31 +374,35 @@ def give(
     *,
     instead_of: UUID | None = None,
     sure: bool = False,
-    also_next: bool = False,
-) -> list[str]:
-    """Give a match, or move it from the person the admin saw (`instead_of`). Gives the ids."""
+    asked_for: bool = False,
+) -> None:
+    """Give a match, or move it from the person the admin saw (`instead_of`). `asked_for`: the page
+    showed a request. If the person changed it meanwhile, they must not get the match they left."""
     item = _target(festival, item_id)
     member = _allowed(festival, member_id, actor)
     key = str(item.pk)
     now_has = holders([key]).get(key)
     if now_has and now_has.member_id == member.pk:
-        return [key]  # The same tap again, after a lost connection.
+        return  # The same tap again, after a lost connection.
     if now_has and instead_of is None:
         raise _taken(festival, now_has)
-    if not sure:
-        times = _Times(festival)
-        if times.scores_then(items_of(member, festival), key):
-            raise JobError("busy_then", person=person(member))
-        if times.plays_then(member.pk, key):
-            raise JobError("plays_then", person=person(member))
-    given = [key]
+    if member.pk != actor.pk:
+        _one_at_a_time(festival, member)
+    if not sure and _Times(festival).plays_then(member.pk, key):
+        raise JobError("plays_then", person=person(member))
     with transaction.atomic():
         if member.pk != actor.pk:
             _approve(festival, member, actor)
+            # Two admins may give the same person two matches at this moment.
+            MemberProfile.objects.select_for_update(of=("self",)).get(pk=member.pk)
+            if key in items_of(member, festival):
+                return  # Two taps at the same moment.
+            _one_at_a_time(festival, member)
+            requests = ScoringRequest.objects.filter(festival=festival, member=member)
+            if asked_for and not requests.filter(item_id=item_id).exists():
+                raise JobError("request_gone", person=person(member))
         before = _close(festival, key, instead_of) if instead_of else None
         _create(festival, item, member, actor)
-        if also_next:
-            given += _also_next(festival, key, member, actor)
         if before is not None:
             volunteer_work.job_left(before.member, item, own=before.member_id == actor.pk)
             record(
@@ -358,14 +417,25 @@ def give(
                 transaction.on_commit(lambda: _tell(festival, before.member_id, "gone", key, item))
         else:
             record(actor, "scoring.give", "match", key, _label(item), {"scorer": member.full_name})
-        ScoringRequest.objects.filter(member=member, item_id__in=given).delete()
+        ScoringRequest.objects.filter(festival=festival, member=member).delete()
         if isinstance(item, Match):
-            for match in Match.objects.filter(pk__in=given):
-                match_steps.add(match, match_steps.Kind.SCORER, actor, note=member.full_name)
+            match_steps.add(item, match_steps.Kind.SCORER, actor, note=member.full_name)
         if member.pk != actor.pk:
             transaction.on_commit(lambda: _tell(festival, member.pk, "given", key, item))
         transaction.on_commit(lambda: forget(festival.pk))
-    return given
+
+
+def _one_at_a_time(festival: Festival, member: MemberProfile) -> None:
+    """No "all the same" here: two matches of one person run into each other. The admin reads which
+    match it is. Admins who score themselves are not limited, they may score every match anyway."""
+    has = next(iter(items_of(member, festival)), None)
+    if has:
+        raise JobError(
+            "scores_other",
+            person=person(member),
+            other_id=has,
+            other=_named(festival).get(has),
+        )
 
 
 def _create(
@@ -406,32 +476,16 @@ def _close(festival: Festival, item_id: str, member_id: UUID) -> RoleAssignment:
     if row is None or not ended:
         holder = rows.first()
         raise _taken(festival, holder, "changed") if holder else JobError("changed")
+    _let_go([item_id], member_id)
     return row
 
 
-def _also_next(
-    festival: Festival, item_id: str, member: MemberProfile, actor: MemberProfile
-) -> list[str]:
-    """The next matches at the same place too, but none this person plays in or cannot come to.
-    Each is a job of its own."""
-    rows = _open_items(festival)
-    here = next((p["key"] for p, i in rows if i["id"] == item_id), None)
-    ids = [i["id"] for p, i in rows if p["key"] == here and i["kind"] == "MATCH"]
-    later = ids[ids.index(item_id) + 1 :] if item_id in ids else []
-    times, jobs = _Times(festival), items_of(member, festival)
-    out: list[str] = []
-    for pk in later:
-        if len(out) + 1 >= MOST_AT_ONCE:
-            break
-        if not _is_free(times, jobs, member.pk, pk):
-            continue
-        try:
-            _create(festival, _target(festival, UUID(pk)), member, actor)
-        except JobError:
-            continue  # Somebody has this one already.
-        out.append(pk)
-        jobs.add(pk)
-    return out
+def _let_go(item_ids: Iterable[Any], member_id: UUID) -> None:
+    """The next scorer opens the points at once, and is not asked about the one who left. Nothing
+    else of the match changes: not its state, its points or its time."""
+    Match.objects.filter(pk__in=list(item_ids), scoring_by=member_id).update(
+        scoring_by=None, scoring_at=None
+    )
 
 
 def take_back(festival: Festival, item_id: UUID, member_id: UUID, actor: MemberProfile) -> None:
@@ -456,13 +510,20 @@ def take_back(festival: Festival, item_id: UUID, member_id: UUID, actor: MemberP
 
 def drop_all(festival: Festival, member_id: UUID) -> None:
     """Somebody who is not in the team any more scores nothing either."""
+    from events.services import volunteers
+
+    rows = _open().filter(member_id=member_id, scope_festival_id=festival.pk)
+    _let_go(list(rows.values_list("scope_item_id", flat=True)), member_id)
+    requests = ScoringRequest.objects.filter(festival=festival, member_id=member_id)
+    left = list(requests.values_list("item_id", flat=True))
     RoleAssignment.everything.filter(
         role=Role.MATCH_SCORER,
         member_id=member_id,
         scope_festival_id=festival.pk,
         ends_at__isnull=True,
     ).update(ends_at=timezone.now())
-    ScoringRequest.objects.filter(festival=festival, member_id=member_id).delete()
+    requests.delete()
+    volunteers.request_left(festival, member_id, left)
     forget(festival.pk)
 
 
@@ -476,16 +537,21 @@ def ask(
     member: MemberProfile,
     *,
     wants: bool = True,
-    by_code: bool = False,
+    instead: bool = False,
+    tell: bool = True,
 ) -> None:
-    """It gives no right and reserves nothing (FR-006). `by_code`: an admin stands beside them, so
-    what they asked for before does not stop them."""
+    """It gives no right and reserves nothing (FR-006). One request at a time, and none while they
+    score a match (ADR 0021). `instead`: this match and not the one they asked for before."""
+    from events.services import volunteers
+
     mine = ScoringRequest.objects.filter(festival=festival, member=member)
+    # Two quick taps, or an admin who approves at this moment.
+    MemberProfile.objects.select_for_update().get(pk=member.pk)
     if not wants:
-        mine.filter(item_id=item_id).delete()
+        if mine.filter(item_id=item_id).delete()[0]:
+            volunteers.request_left(festival, member.pk, [item_id])
         transaction.on_commit(lambda: forget(festival.pk))
         return
-    MemberProfile.objects.select_for_update().get(pk=member.pk)  # Two quick taps.
     if member.pk not in {p.pk for p in scorers(festival)}:
         raise JobError("not_a_scorer", 403)
     _target(festival, item_id)
@@ -497,11 +563,17 @@ def ask(
     still = {UUID(i["id"]) for _, i in _open_items(festival)} - {
         UUID(pk) for pk in holders(waiting)
     }
-    if not by_code and len(waiting & still) >= MOST_ASKED:
-        raise JobError("too_many")
-    ScoringRequest.objects.create(festival=festival, item_id=item_id, member=member)
+    if items_of(member, festival):
+        raise JobError("scores_other")
+    if waiting & still and not instead:
+        raise JobError("asked_other")
+    mine.delete()
+    request = ScoringRequest.objects.create(festival=festival, item_id=item_id, member=member)
     transaction.on_commit(lambda: forget(festival.pk))
-    _tell_caller(festival, item_id)
+    renewed = volunteers.request_left(festival, member.pk, waiting)
+    if not _tell_caller(festival, item_id, request.pk) and tell and not renewed:
+        push.something_new("volunteers", festival)
+        volunteers.tell_organizers(festival)
 
 
 def item_event(item_id: UUID) -> Festival | None:
@@ -538,6 +610,7 @@ def by_code(festival: Festival, item_id: UUID, member: MemberProfile | None) -> 
     else:
         state = "FREE"
     return {
+        "other": _other(festival, member) if member and state == "FREE" else None,
         "event": festival.slug,
         "practice": festival.is_practice,
         "is_match": match is not None,
@@ -553,8 +626,25 @@ def by_code(festival: Festival, item_id: UUID, member: MemberProfile | None) -> 
     }
 
 
+def _other(festival: Festival, member: MemberProfile) -> dict[str, Any] | None:
+    """What stops this person from asking for one more match: the one they score or asked for."""
+    named = _named(festival)
+    has = next(iter(items_of(member, festival)), None)
+    if has:
+        return {"scores": True, "id": has, "item": named.get(has)}
+    wants = _wants(festival).get(member.pk)
+    return {"scores": False, "id": wants, "item": named.get(wants)} if wants else None
+
+
+def _wants(festival: Festival) -> dict[UUID, str]:
+    """The match each person waits for."""
+    return {r.member_id: key for key, rows in asked(festival).items() for r in rows}
+
+
 @transaction.atomic
-def ask_by_code(festival: Festival, item_id: UUID, member: MemberProfile) -> None:
+def ask_by_code(
+    festival: Festival, item_id: UUID, member: MemberProfile, *, instead: bool = False
+) -> None:
     """One tap after the scan: offers to score and asks for this match. An admin still decides."""
     from events.services import volunteers
 
@@ -562,19 +652,22 @@ def ask_by_code(festival: Festival, item_id: UUID, member: MemberProfile) -> Non
     if holders([item_id]):
         raise JobError("already_given")
     try:
-        volunteers.offer_scoring(festival, member)
+        told = volunteers.offer_scoring(festival, member)
     except volunteers.VolunteerError as exc:
         raise JobError(exc.code, exc.http_status) from None
-    ask(festival, item_id, member, by_code=True)
+    ask(festival, item_id, member, instead=instead, tell=not told)
 
 
 def asked(festival: Festival) -> dict[str, list[ScoringRequest]]:
-    """Requests for matches that are still without a scorer, first asked first."""
+    """Requests for matches that are still without a scorer, first asked first. Whoever scores a
+    match now waits for nothing."""
+    busy = jobs_in(festival)
     rows: dict[str, list[ScoringRequest]] = defaultdict(list)
     for row in ScoringRequest.objects.filter(
         festival=festival, member__deleted_at__isnull=True
     ).select_related("member"):
-        rows[str(row.item_id)].append(row)
+        if row.member_id not in busy:
+            rows[str(row.item_id)].append(row)
     if not rows:
         return {}
     taken = holders(rows)
@@ -584,7 +677,7 @@ def asked(festival: Festival) -> dict[str, list[ScoringRequest]]:
 
 def looking(festival: Festival, member: MemberProfile) -> list[tuple[Match, bool]]:
     """Matches that begin in a few minutes and still need a scorer, and whether this person asked
-    for them. Not the ones they play in, or while they score or play somewhere else."""
+    for them. Not the ones they play in, nor while they score or wait for another one."""
     rows = list(
         Match.objects.filter(
             category__module__festival=festival,
@@ -594,23 +687,17 @@ def looking(festival: Festival, member: MemberProfile) -> list[tuple[Match, bool
     )
     if not rows or member.pk not in {p.pk for p in scorers(festival)}:
         return []
-    taken = holders(r.pk for r in rows)
-    wanted = {
-        str(pk)
-        for pk in ScoringRequest.objects.filter(festival=festival, member=member).values_list(
-            "item_id", flat=True
-        )
-    }
-    times, jobs = _Times(festival), items_of(member, festival)
+    if items_of(member, festival):
+        return []
+    taken, wants, times = holders(r.pk for r in rows), _wants(festival), _Times(festival)
+    waits_for = wants.get(member.pk)
     return [
-        (r, str(r.pk) in wanted)
+        (r, str(r.pk) == waits_for)
         for r in rows
-        if str(r.pk) not in taken and _is_free(times, jobs, member.pk, str(r.pk))
+        if str(r.pk) not in taken
+        and waits_for in (None, str(r.pk))
+        and not times.plays_then(member.pk, str(r.pk))
     ]
-
-
-def _is_free(times: _Times, jobs: set[str], member_id: UUID, item: str) -> bool:
-    return not times.plays_then(member_id, item) and not times.scores_then(jobs, item)
 
 
 def people_for(festival: Festival, item_id: UUID) -> dict[str, Any]:
@@ -625,18 +712,17 @@ def people_for(festival: Festival, item_id: UUID) -> dict[str, Any]:
         r.member_id: r.asked_at
         for r in ScoringRequest.objects.filter(festival=festival, item_id=item_id)
     }
-    jobs: dict[UUID, set[str]] = defaultdict(set)
-    for row in _open().filter(scope_festival_id=festival.pk):
-        jobs[row.member_id].add(str(row.scope_item_id))
+    named, jobs, wants = _named(festival), jobs_in(festival), _wants(festival)
     rows = [
         {
             **(person(p) or {}),
             "village_unit": p.village_unit,
             "village_unit_hi": p.village_unit_hi or "",
             "asked": p.pk in wanted,
-            "scores_then": times.scores_then(jobs[p.pk], key),
             "plays_then": times.plays_then(p.pk, key),
-            "has": len(jobs[p.pk]),
+            "scores": p.pk in jobs,
+            "scores_what": named.get(jobs.get(p.pk, "")),
+            "wants_other": None if p.pk in wanted else named.get(wants.get(p.pk, "")),
             "under_18": _young(festival, p)[0],
         }
         for p in scorers(festival)
@@ -646,9 +732,9 @@ def people_for(festival: Festival, item_id: UUID) -> dict[str, Any]:
     rows.sort(
         key=lambda r: (
             not r["asked"],
-            r["scores_then"] or r["plays_then"],
+            r["scores"] or r["plays_then"],
             wanted.get(r["id"], last),
-            r["has"],
+            r["wants_other"] is not None,
             r["name"].casefold(),
         )
     )
@@ -691,7 +777,9 @@ def mine_and_free(festival: Festival, member: MemberProfile) -> dict[str, Any]:
         festival=festival, member=member, item_id__in=[UUID(k) for k in taken]
     )
     return {
+        "practice": festival.is_practice,
         "approved": allowed,
+        "may_ask": allowed and not mine and not any(r["asked_by_me"] for r in free),
         "mine": mine,
         "free": free,
         "somebody_else": gone.exists(),
@@ -804,15 +892,14 @@ def tell_ready(match: Match, actor: MemberProfile, *, wait: int = 0) -> None:
                 ScoringRequest.objects.filter(item_id=now.pk).values_list("member_id", flat=True)
             )
             times = _Times(festival)
-            busy: dict[UUID, set[str]] = defaultdict(set)
-            for row in _open().filter(scope_festival_id=festival.pk):
-                busy[row.member_id].add(str(row.scope_item_id))
+            busy = {*jobs_in(festival), *_wants(festival)}
             people = {
                 p.pk
                 for p in scorers(festival)
                 if p.pk not in asked_already
                 and p.pk != actor.pk
-                and _is_free(times, busy[p.pk], p.pk, str(now.pk))
+                and p.pk not in busy
+                and not times.plays_then(p.pk, str(now.pk))
             }
             text, page = "needed", f"/events/{festival.slug}/volunteer"
         push.deliver(
@@ -829,11 +916,12 @@ def tell_ready(match: Match, actor: MemberProfile, *, wait: int = 0) -> None:
     push._run_later(job)
 
 
-def _tell_caller(festival: Festival, item_id: UUID) -> None:
-    """Somebody can score a match that begins soon: whoever announced it hears it, once."""
+def _tell_caller(festival: Festival, item_id: UUID, request_id: UUID) -> bool:
+    """Somebody can score a match that begins soon: whoever announced it hears it, once for each
+    request. True when that is an admin who can answer: then the others are left in peace."""
     match = Match.objects.filter(pk=item_id, ready_at__gte=timezone.now() - LOOKS_FOR).first()
     if match is None or not push.enabled():
-        return
+        return False
     call = (
         ControlAction.objects.filter(
             match=match, kind=ControlAction.Kind.READY, undone_at__isnull=True
@@ -842,13 +930,13 @@ def _tell_caller(festival: Festival, item_id: UUID) -> None:
         .first()
     )
     if call is None or call.made_by_id is None:
-        return
+        return False
     caller, label = call.made_by_id, call.label
-    page = f"/work/events/{festival.slug}/control#scorer/{item_id}"
+    page = scorer_page(festival, item_id)
     push._run_later(
         lambda: push.deliver(
             PushSubscription.objects.filter(festival=festival, member_id=caller),
-            f"can-score:{item_id}",
+            f"can-score:{request_id}",
             lambda language: {
                 "title": TEXTS[language]["can"],
                 "body": label,
@@ -856,6 +944,10 @@ def _tell_caller(festival: Festival, item_id: UUID) -> None:
                 "tag": f"scoring:{item_id}",
             },
         )
+    )
+    return (
+        can_decide_volunteers(call.made_by, festival.pk)
+        and PushSubscription.objects.filter(festival=festival, member_id=caller).exists()
     )
 
 

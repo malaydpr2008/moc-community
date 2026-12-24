@@ -6,7 +6,8 @@ import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 
 import { StaffBar } from "@/components/domain/control/staff-bar";
-import { Row } from "@/components/domain/event-site/match-row";
+import { Row, type RowJob } from "@/components/domain/event-site/match-row";
+import { useScoring } from "@/components/domain/event-site/use-scoring";
 import { useEventSchedule } from "@/components/domain/event-site/use-event-schedule";
 import { useFestivalBundle } from "@/components/domain/event-site/use-festival-bundle";
 import { useOwnEntries } from "@/components/domain/event-site/use-own-entries";
@@ -28,6 +29,7 @@ import {
   whatHelps,
   type RowFilter,
 } from "@/lib/events/find-match";
+import { askedFor } from "@/lib/events/scoring";
 import { dateOfDay, firstDay } from "@/lib/events/schedule-day";
 import { dayLabel, dayOf } from "@/lib/live";
 import { pickField } from "@/lib/pick";
@@ -71,7 +73,10 @@ export function SchedulePage({ slug }: { slug: string }) {
   const { people } = useParticipantList(slug);
   const own = useOwnEntries(slug, people);
   const alerts = useMatchAlerts(slug);
-  const [filter, change] = useFilter();
+  const [asked, change] = useFilter();
+  const { news, admin, signedIn, isLoading } = useScoring(slug, bundle?.festival.id, asked.scorer !== "");
+  // Visitors who open a link of the staff see the whole schedule.
+  const filter = React.useMemo(() => (news ? asked : { ...asked, scorer: "" as const }), [news, asked]);
   const [more, setMore] = React.useState<Record<string, number>>({});
   const search = React.useDeferredValue(filter);
   const today = todayIso();
@@ -96,7 +101,7 @@ export function SchedulePage({ slug }: { slug: string }) {
       }),
     [bundle, data, locale, startDate, entries],
   );
-  const found = React.useMemo(() => findRows(rows, search, own.ids), [rows, search, own.ids]);
+  const found = React.useMemo(() => findRows(rows, search, own.ids, news), [rows, search, own.ids, news]);
   const shown = search.state ? found.filter((r) => r.state === search.state) : found;
   const sections = inSections(shown);
 
@@ -137,6 +142,23 @@ export function SchedulePage({ slug }: { slug: string }) {
   const breaks = (data?.breaks ?? []).filter((b) => b.state === "ACTIVE" || (b.state !== "RESUMED" && b.day_number === breakDay));
   const nothingOwn = filter.mine && own.ids.size === 0;
 
+  const toAnswer = admin ? askedFor(news) : 0;
+  const jobOf = (id: string, state: string): RowJob | null => {
+    const found = state === "finished" || !id ? undefined : news?.items.get(id);
+    if (!found) return null;
+    if (!admin) {
+      if (!found.mine && !news?.mayAsk) return null; // One match at a time.
+      return { href: `/score/${id}`, text: t(found.mine ? "youAsked" : "iCan"), strong: !found.mine };
+    }
+    // Without the filter only what needs an answer: hundreds of black lines help nobody.
+    if (!filter.scorer && !(found.asked > 0 && !found.scorer)) return null;
+    return {
+      href: `/work/events/${slug}/control#scorer/${id}`,
+      text: found.asked ? t("wantToScore", { count: found.asked }) : t("chooseScorer"),
+      strong: found.asked > 0,
+    };
+  };
+
   const select = (key: "day" | "game" | "group", all: string, options: [string, string][]) => (
     <select
       aria-label={t(key)}
@@ -165,6 +187,19 @@ export function SchedulePage({ slug }: { slug: string }) {
     <div className="space-y-4">
       <h1 className={PAGE_TITLE}>{t("title")}</h1>
       <StaffBar slug={slug} festivalId={bundle?.festival.id} />
+
+      {/* The link of a volunteer or an admin, and nobody is signed in on this phone. */}
+      {asked.scorer && !signedIn && !isLoading && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-secondary p-4">
+          <p className="min-w-0 flex-1 basis-56">{t("signInScorer")}</p>
+          <Link
+            href={`/auth/login?next=${encodeURIComponent(`/events/${slug}/schedule?scorer=${asked.scorer}`)}`}
+            className="inline-flex min-h-12 items-center rounded-[10px] bg-primary px-5 font-bold text-primary-foreground"
+          >
+            {t("signIn")}
+          </Link>
+        </div>
+      )}
 
       {data?.offline && (
         <p role="status" className="flex items-start gap-3 rounded-xl bg-secondary px-4 py-3 font-medium">
@@ -224,6 +259,41 @@ export function SchedulePage({ slug }: { slug: string }) {
             </div>
           </div>
 
+          {news && (
+            <div role="group" aria-label={t("scorer")} className="grid grid-cols-2 gap-1.5">
+              {(admin ? (["asked", "free"] as const) : (["free"] as const)).map((by) => (
+                <button
+                  key={by}
+                  type="button"
+                  aria-pressed={filter.scorer === by}
+                  onClick={() => choose({ scorer: filter.scorer === by ? "" : by })}
+                  className={cn(TOGGLE, "min-h-12 px-2 py-1 text-base leading-5", paint(filter.scorer === by), !admin && "col-span-2")}
+                >
+                  {t(`scorerFilter.${by}`)}
+                  {by === "asked" && <span className="tabular-nums"> · {toAnswer}</span>}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {!admin && news && !news.mayAsk && filter.scorer && <p className="rounded-xl bg-secondary p-3.5">{t("oneAtATime")}</p>}
+
+          {admin && news && filter.scorer && (
+            <div className="space-y-2 rounded-xl bg-secondary p-3.5">
+              {news.noMatch > 0 && <p>{t("noMatchYet", { count: news.noMatch })}</p>}
+              <div className="grid gap-2 sm:grid-cols-2">
+                {news.noMatch > 0 && (
+                  <Link href={`/work/events/${slug}/volunteers`} className={cn(TOGGLE, "flex min-h-12 items-center justify-center px-3", paint(false))}>
+                    {t("seeThem")}
+                  </Link>
+                )}
+                <Link href={`/work/events/${slug}/print-match-codes`} className={cn(TOGGLE, "flex min-h-12 items-center justify-center px-3 text-center", paint(false))}>
+                  {t("printCodes")}
+                </Link>
+              </div>
+            </div>
+          )}
+
           {filtered && (
             <div className="flex min-h-12 items-center justify-between gap-3">
               <span role="status" className="text-muted-foreground">
@@ -270,7 +340,7 @@ export function SchedulePage({ slug }: { slug: string }) {
               )}
               {!nothingOwn && (
                 <div className="grid gap-2 sm:flex sm:flex-wrap">
-                  {whatHelps(rows, search, own.ids).map((x) => (
+                  {whatHelps(rows, search, own.ids, news).map((x) => (
                     <button
                       key={x.filter}
                       type="button"
@@ -292,7 +362,7 @@ export function SchedulePage({ slug }: { slug: string }) {
                 <h2 className="pb-2 pt-1 font-heading text-xl font-bold">{t(`section.${state}`)}</h2>
                 <ol>
                   {all.slice(0, limit).map((row) => (
-                    <Row key={row.id} row={row} slug={slug} today={today} alerts={alerts} />
+                    <Row key={row.id} row={row} slug={slug} today={today} alerts={alerts} {...jobOf(row.itemId, row.state)} />
                   ))}
                 </ol>
                 {all.length > limit && (

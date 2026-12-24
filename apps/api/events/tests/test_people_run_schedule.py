@@ -302,13 +302,15 @@ def test_scorers_and_others_cannot_open_or_change_it(event, games, boss) -> None
     act(phone, "START", one)
     done = act(phone, "RESULT", one, **won("A"))
     wide, person = _person("sam@example.test", "Sam")
-    RoleAssignment.objects.create(member=person, role=Role.SCORER, scope_festival_id=event.pk)
+    RoleAssignment.objects.create(
+        member=person, role=Role.MATCH_STARTER, scope_festival_id=event.pk
+    )
     member, _ = _person("x@example.test", "X")
     for client in (phone, wide, member):
         assert code_of(act(client, "REOPEN", one)) in ("ask_event_admin", "forbidden")
-    assert send(wide, one, status="SCHEDULED") == "ask_event_admin"
     score = won("B")["score"]
-    assert send(wide, one, status="COMPLETED", score_payload=score) == "ask_event_admin"
+    for payload in ({"status": "SCHEDULED"}, {"status": "COMPLETED", "score_payload": score}):
+        assert send(wide, one, **payload) not in ("APPLIED", "MERGED_WITH_CONFLICT")
     # The own tap can be taken back for a moment, and not later.
     m.ControlAction.objects.filter(pk=done["entity_id"]).update(
         created_at=timezone.now() - timedelta(minutes=3)

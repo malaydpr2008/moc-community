@@ -88,7 +88,7 @@ def test_unpublished_festival_hidden_and_public_endpoints_zero_pii():
 
 
 @pytest.mark.django_db
-def test_scoped_scorer_cannot_score_outside_assigned_module():
+def test_a_scorer_scores_only_the_match_an_admin_gave_them():
     f1 = Festival.objects.create(title="Fest 1", is_published=True)
     mod_carrom = ActivityModule.objects.create(
         festival=f1, name="Carrom", live_status=ActivityModule.LiveStatus.LIVE
@@ -109,13 +109,6 @@ def test_scoped_scorer_cannot_score_outside_assigned_module():
 
     scorer_user = User.objects.create_user(email="carrom-scorer@samaj.test")
     scorer_profile = MemberProfile.objects.create(user=scorer_user, full_name="Carrom Scorer")
-    assign_role(
-        scorer_profile,
-        RoleAssignment.Role.SCORER,
-        scope_festival_id=f1.id,
-        scope_module_id=mod_carrom.id,
-    )
-
     m_carrom = Match.objects.create(
         category=cat_carrom,
         side_a_registration=EventRegistration.objects.create(category=cat_carrom, member=p1),
@@ -127,10 +120,22 @@ def test_scoped_scorer_cannot_score_outside_assigned_module():
         side_b_registration=EventRegistration.objects.create(category=cat_chess, member=p2),
     )
 
+    m_other = Match.objects.create(
+        category=cat_carrom,
+        side_a_registration=m_carrom.side_a_registration,
+        side_b_registration=m_carrom.side_b_registration,
+    )
+    RoleAssignment.objects.create(
+        member=scorer_profile,
+        role=RoleAssignment.Role.MATCH_SCORER,
+        scope_festival_id=f1.id,
+        scope_item_id=m_carrom.pk,
+    )
+
     client = APIClient()
     client.force_authenticate(user=scorer_user)
 
-    # Allowed on assigned Carrom module (non-innings uses completed/a final score, spec 057)
+    # Allowed for the given match (non-innings uses completed/a final score, spec 057)
     ok_res = client.patch(
         f"/api/v1/matches/{m_carrom.id}/",
         {
@@ -142,13 +147,16 @@ def test_scoped_scorer_cannot_score_outside_assigned_module():
     )
     assert ok_res.status_code == 200
 
-    # Denied on unassigned Chess module
-    denied_res = client.patch(
-        f"/api/v1/matches/{m_chess.id}/",
-        {"status": "COMPLETED", "score_payload": {"result": "1-0"}},
-        format="json",
-    )
-    assert denied_res.status_code == 403
+    # Denied for another match of the same game, and for another game
+    for other in (m_other, m_chess):
+        denied_res = client.patch(
+            f"/api/v1/matches/{other.id}/", {"status": "IN_PROGRESS"}, format="json"
+        )
+        assert denied_res.status_code == 403
+
+    # The result ended the job: the same match is closed to them now.
+    again = client.patch(f"/api/v1/matches/{m_carrom.id}/", {"notes": "late"}, format="json")
+    assert again.status_code == 403
 
 
 @pytest.mark.django_db

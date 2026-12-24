@@ -334,7 +334,8 @@ function AddByName({
       </label>
       {askPlaying && (
         <label className="block space-y-1">
-          <span className="block pb-1 text-base font-semibold">{te("howManyPlay")}</span>
+          <span className="block text-base font-semibold">{te("howManyPlay")}</span>
+          <span className="block pb-1 text-base text-muted-foreground">{te("howManyPlayHint")}</span>
           <input
             className={cn(input, "max-w-32")}
             type="number"

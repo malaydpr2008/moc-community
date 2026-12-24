@@ -1369,7 +1369,8 @@
       "addPlayersPlaceholder": "First player\nSecond player",
       "addPlayers": "Add {count} players",
       "playersAdded": "The players of {team} are saved.",
-      "findOnSite": "Find somebody who is on the site already"
+      "findOnSite": "Find somebody who is on the site already",
+      "howManyPlayHint": "Players of one team on the field at the same time, without substitutes. Asked only once for this game."
     },
     "enterTeams": "Team entries",
     "enterTeamsHint": "Enter teams with their squads",

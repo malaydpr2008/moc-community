@@ -506,6 +506,25 @@ def _same(name: str) -> str:
     return " ".join((name or "").split()).casefold()
 
 
+def of_other_games(category: EventCategory) -> set[UUID]:
+    """Team games that belong to another activity of this event: their teams do not play here. A
+    team game named like no activity stays, because only a person knows where it belongs."""
+    here = {g.pk for g in _games_named_like(category)}
+    names = {
+        n.strip().lower()
+        for row in category.module.festival.modules.exclude(pk=category.module_id).values_list(
+            "name", "name_hi"
+        )
+        for n in row
+        if n and n.strip()
+    }
+    return {
+        g.pk
+        for g in TeamGame.objects.all()
+        if g.pk not in here and {g.name.strip().lower(), g.name_hi.strip().lower()} & names
+    }
+
+
 @transaction.atomic
 def add_entry_players(
     actor: MemberProfile, registration: EventRegistration, names: list[str]

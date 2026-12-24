@@ -32,6 +32,7 @@ entered, and no draw could be made.
 - **FR-009** Today tells the admin how many teams of a game have no players.
 - **FR-010** A sheet that is imported later fills the team of the same name and does not make a second one.
 - **FR-011** The public pages show no private field. A test proves it.
+- **FR-012** (2026-12-25) The page offers no teams that belong to another game of the event.
 
 ## Not part of this
 

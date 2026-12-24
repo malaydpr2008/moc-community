@@ -2,7 +2,7 @@
 
 export const RIGHT_GROUPS = [
   { name: "event", rights: ["EVENT_ADMIN"] },
-  { name: "small", rights: ["MATCH_STARTER", "STAGE", "JOURNALIST", "TRUSTED_WRITER"] },
+  { name: "small", rights: ["JOURNALIST", "TRUSTED_WRITER"] },
   { name: "site", rights: ["ADMIN"] },
 ] as const;
 export type RightName = (typeof RIGHT_GROUPS)[number]["rights"][number];

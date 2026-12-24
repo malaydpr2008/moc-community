@@ -9,6 +9,7 @@ from unittest import mock
 
 import pytest
 from django.core.cache import cache
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import MemberProfile, RoleAssignment
@@ -65,7 +66,7 @@ def test_visitor_sees_the_tasks_but_must_sign_in_to_offer(event) -> None:  # noq
     res = APIClient().get("/api/v1/festivals/fair/volunteer/")
     assert res.status_code == 200
     assert res.json() == {
-        "offered": ["SCORER", "MEDIA", "PLACE", "STAGE", "HELP"],
+        "offered": ["SCORER", "MEDIA", "HELP"],
         "title": "Fair",
         "title_hi": "",
         "start_date": str(event.start_date),
@@ -109,7 +110,7 @@ def test_offer_change_and_take_back(event) -> None:  # noqa: ANN001
 def test_only_organizers_see_and_decide(event, boss) -> None:  # noqa: ANN001
     asha, _ = _person("a@example.test", "Asha")
     _offer(asha, "SCORER")
-    scorer, _ = _person("s@example.test", "Scorer", Role.STAGE)
+    scorer, _ = _person("s@example.test", "Scorer", Role.JOURNALIST)
     other_event = m.Festival.objects.create(title="Other", slug="other")
     elsewhere, person = _person("e@example.test", "Elsewhere")
     assign_role(person, Role.EVENT_ADMIN, scope_festival_id=other_event.pk)
@@ -154,7 +155,7 @@ def test_list_shows_what_is_needed_and_nothing_private(event, boss) -> None:  # 
     gone = m.EventRegistration.objects.create(category=pair, member=profile)
     gone.status = "WITHDRAWN"
     gone.save()
-    _offer(asha, "PLACE")
+    _offer(asha, "HELP")
     res = boss[0].get("/api/v1/festivals/fair/volunteers/")
     [person] = res.json()["people"]
     assert person["village_unit"] == "Green Village"
@@ -220,26 +221,41 @@ def test_new_task_after_approval_waits_and_keeps_the_first_yes(event, boss) -> N
     _decide(boss[0], "APPROVE", _row().pk)
     _offer(asha, "SCORER", half_days=("1M",))  # Another time is not a new question.
     assert _row().status == "APPROVED"
-    _offer(asha, "SCORER", "STAGE")
+    _offer(asha, "SCORER", "MEDIA")
     assert (_row().status, _row().approved_tasks) == ("WAITING", ["SCORER"])
     _offer(asha, "SCORER")  # Taken back: nothing is waiting.
     assert _row().status == "APPROVED"
-    _offer(asha, "SCORER", "STAGE")
+    _offer(asha, "SCORER", "MEDIA")
     _decide(boss[0], "DECLINE", _row().pk)
     assert (_row().status, _row().approved_tasks) == ("APPROVED", ["SCORER"])
 
 
 def test_tasks_nobody_is_needed_for(event, boss) -> None:  # noqa: ANN001
     asha, _ = _person("a@example.test", "Asha")
-    _offer(asha, "STAGE")
+    _offer(asha, "MEDIA")
     url = "/api/v1/festivals/fair/volunteers/tasks/"
-    assert boss[0].put(url, {"tasks_off": ["STAGE"]}, "json").json()["tasks_off"] == ["STAGE"]
-    assert "STAGE" not in asha.get("/api/v1/festivals/fair/volunteer/").json()["offered"]
-    assert _offer(asha, "STAGE", "HELP").status_code == 200  # What was offered before stays.
+    assert boss[0].put(url, {"tasks_off": ["MEDIA"]}, "json").json()["tasks_off"] == ["MEDIA"]
+    assert "MEDIA" not in asha.get("/api/v1/festivals/fair/volunteer/").json()["offered"]
+    assert _offer(asha, "MEDIA", "HELP").status_code == 200  # What was offered before stays.
     ravi, _ = _person("r@example.test", "Ravi")
-    assert _offer(ravi, "STAGE").json()["code"] == "task_closed"
+    assert _offer(ravi, "MEDIA").json()["code"] == "task_closed"
     boss[0].put(url, {"tasks_off": list(volunteers.Task.values)}, "json")
     assert APIClient().get("/api/v1/festivals/fair/").json()["volunteers_open"] is False
+
+
+def test_a_task_of_before_can_be_read_but_not_offered(event, boss) -> None:  # noqa: ANN001
+    asha, person = _person("a@example.test", "Asha")
+    m.VolunteerRequest.objects.create(
+        festival=event, member=person, tasks=["STAGE", "PLACE"], asked_at=timezone.now()
+    )
+    assert asha.get("/api/v1/festivals/fair/volunteer/").json()["tasks"] == ["STAGE", "PLACE"]
+    [listed] = boss[0].get("/api/v1/festivals/fair/volunteers/").json()["people"]
+    assert listed["tasks"] == ["STAGE", "PLACE"]
+    _decide(boss[0], "APPROVE", _row().pk)
+    assert _row().status == "APPROVED"
+    ravi, _ = _person("r@example.test", "Ravi")
+    for task in ("STAGE", "PLACE"):
+        assert _offer(ravi, task).json()["code"] == "task_closed"
 
 
 def test_closed_after_the_event_but_can_be_taken_back(event) -> None:  # noqa: ANN001
@@ -247,7 +263,7 @@ def test_closed_after_the_event_but_can_be_taken_back(event) -> None:  # noqa: A
     _offer(asha, "HELP")
     event.start_date = event.end_date = today() - timedelta(days=1)
     event.save()
-    assert _offer(asha, "HELP", "STAGE").json()["code"] == "task_closed"
+    assert _offer(asha, "HELP", "MEDIA").json()["code"] == "task_closed"
     assert _offer(asha).status_code == 200
     assert not m.VolunteerRequest.objects.exists()
 

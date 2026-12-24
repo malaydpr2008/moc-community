@@ -15,6 +15,7 @@ import { orOffline } from "@/lib/connection";
 import { sideName } from "@/lib/draw";
 import { askByCode, askForMatch, fetchByCode } from "@/lib/events/control-api";
 import { timeInWords } from "@/lib/events/event-home";
+import { stageHref } from "@/lib/events/stage";
 import { missingFields, signInHref, welcomePath } from "@/lib/join";
 import { askAgainIn, askKey, codePath, wantedBefore } from "@/lib/match-code";
 import { pickField } from "@/lib/pick";
@@ -130,7 +131,7 @@ export function MatchCodePage({ itemId }: { itemId: string }) {
   const nameOf = (m: MatchByCode | WhichMatch) =>
     m.side_a || m.side_b
       ? tv("scoring.versus", { a: sideName(m.side_a, locale), b: sideName(m.side_b, locale) })
-      : pickField(locale, m, "game");
+      : [pickField(locale, m, "game"), "place" in m ? pickField(locale, m, "place") : pickField(locale, m, "group")].filter(Boolean).join(" · ");
   const what = data ? nameOf(data) : "";
   const other = data?.other ?? null;
 
@@ -143,8 +144,8 @@ export function MatchCodePage({ itemId }: { itemId: string }) {
             <strong className="block break-words font-heading text-[22px] leading-7">{what}</strong>
             <span className="text-muted-foreground">
               {[
-                pickField(locale, data, "game"),
-                pickField(locale, data, "place"),
+                data.is_match ? pickField(locale, data, "game") : "",
+                data.is_match ? pickField(locale, data, "place") : "",
                 live ? tv("scoring.live") : data.planned_at ? timeInWords(locale, data.planned_at) : "",
               ]
                 .filter(Boolean)
@@ -199,8 +200,8 @@ export function MatchCodePage({ itemId }: { itemId: string }) {
                 <strong className="block text-[17px] leading-6">{nameOf(other.item)}</strong>
                 <span className="text-muted-foreground">
                   {[
-                    pickField(locale, other.item, "game"),
-                    pickField(locale, other.item, "group"),
+                    other.item.side_a || other.item.side_b ? pickField(locale, other.item, "game") : "",
+                    other.item.side_a || other.item.side_b ? pickField(locale, other.item, "group") : "",
                     other.item.planned_at ? timeInWords(locale, other.item.planned_at) : "",
                   ]
                     .filter(Boolean)
@@ -256,9 +257,9 @@ export function MatchCodePage({ itemId }: { itemId: string }) {
               <Check className="h-6 w-6 shrink-0 text-emerald-700 dark:text-emerald-300" strokeWidth={3} aria-hidden="true" />
               {t("yours")}
             </h2>
-            <p>{t(points ? "opening" : data.is_match ? "opensAlone" : "race")}</p>
+            <p>{t(points ? "opening" : data.is_match ? "opensAlone" : data.is_stage ? "stage" : "race")}</p>
             <Link
-              href={points ? `/work/score/${itemId}` : `/work/events/${data.event}/control`}
+              href={points ? `/work/score/${itemId}` : data.is_stage ? stageHref(data.event, itemId) : `/work/events/${data.event}/control`}
               className={cn(BUTTON, MAIN, "w-full")}
             >
               {tv("scoring.open")}

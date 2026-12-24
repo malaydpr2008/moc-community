@@ -38,15 +38,6 @@ WIN = won("A")
 
 
 @pytest.fixture
-def starter(event: m.Festival) -> Any:  # noqa: F811
-    client, person = _person("star@example.test", "Star")
-    RoleAssignment.objects.create(
-        member=person, role=Role.MATCH_STARTER, scope_festival_id=event.pk
-    )
-    return client, person
-
-
-@pytest.fixture
 def race(event: m.Festival) -> m.EventCategory:  # noqa: F811
     found = m.EventCategory.objects.create(
         module=make_game(event, "Run"), name="Open", format="DIRECT_PODIUM"
@@ -55,45 +46,17 @@ def race(event: m.Festival) -> m.EventCategory:  # noqa: F811
     return found
 
 
-def _items(client: Any) -> dict[str, dict[str, Any]]:
-    places = client.get("/api/v1/festivals/fair/control/").json()["places"]
-    return {i["id"]: i for p in places for i in p["items"]}
-
-
-def test_start_matches_enters_no_result(games, starter, boss) -> None:  # noqa: ANN001, F811
-    phone, person = starter
-    one = games["one"]
-    assert _items(phone)[str(one.pk)]["may_finish"] is False
+def test_a_scorer_starts_and_ends_only_their_match(event, games, boss) -> None:  # noqa: ANN001, F811
+    one, two = games["one"], games["two"]
+    phone, ravi = volunteer(event, "Ravi")
+    assert code_of(act(phone, "START", one)) == "forbidden"
+    assert give(boss[0], one, ravi).status_code == 200
+    assert code_of(act(phone, "START", two)) == "forbidden"
     assert code_of(act(phone, "START", one)) == "APPLIED"
-    assert code_of(act(phone, "RESULT", one, **WIN)) == "forbidden"
-    assert code_of(act(phone, "NOT_HERE", one, side="A")) == "forbidden"
-    one.refresh_from_db()
-    assert (one.status, one.winner_side) == ("IN_PROGRESS", "")
-    # Nobody has come yet: the match only waits, and nobody has won.
-    assert code_of(act(phone, "NOT_HERE", games["two"], side="BOTH")) == "APPLIED"
-    assert code_of(act(phone, "BACK", games["two"])) == "APPLIED"
-    # The points are not theirs either, by the page or from a phone without internet.
     done = {"status": "COMPLETED", "winner_side": "A"}
-    assert save_match(phone, one.pk, done).status_code == 403
-    assert _items(boss[0])[str(one.pk)]["may_finish"] is True
-    # With the match as their job they enter its result, and no other.
-    assert give(boss[0], one, instead_of=None).status_code == 200
-    scoring_jobs.take_back(m.Festival.objects.get(slug="fair"), one.pk, boss[1].pk, boss[1])
-    RoleAssignment.objects.create(
-        member=person,
-        role=Role.MATCH_SCORER,
-        scope_festival_id=one.category.module.festival_id,
-        scope_item_id=one.pk,
-    )
-    assert _items(phone)[str(one.pk)]["may_finish"] is True
+    assert save_match(phone, two.pk, done).status_code == 403
+    assert code_of(act(phone, "RESULT", two, **WIN)) == "forbidden"
     assert code_of(act(phone, "RESULT", one, **WIN)) == "APPLIED"
-    assert code_of(act(phone, "RESULT", games["two"], **WIN)) == "forbidden"
-
-
-def test_a_starter_does_not_place_a_race(race, starter) -> None:  # noqa: ANN001
-    entry = race.registrations.first()
-    places = [{"rank": 1, "registration_id": str(entry.pk)}]
-    assert code_of(act(starter[0], "PODIUM", race, places=places)) == "forbidden"
 
 
 def test_the_scorer_of_one_race_does_all_of_it(event, race, boss) -> None:  # noqa: ANN001, F811
@@ -140,7 +103,6 @@ def test_only_admins_read_who_scores_and_who_asks(
     event,  # noqa: ANN001, F811
     games,  # noqa: ANN001, F811
     boss,  # noqa: ANN001, F811
-    starter,  # noqa: ANN001
 ) -> None:
     phone, ravi = volunteer(event, "Ravi")
     MemberProfile.objects.filter(pk=ravi.pk).update(phone="+919876500001", district="Nadia")
@@ -158,7 +120,7 @@ def test_only_admins_read_who_scores_and_who_asks(
     assert (two["scorer"], two["asked"]) == (None, 1)
     assert "98765" not in res.content.decode() and "Nadia" not in res.content.decode()
 
-    for client in (phone, asks, starter[0], APIClient()):
+    for client in (phone, asks, APIClient()):
         assert client.get(f"{BASE}open/").status_code in (401, 403)
     # The public pages name nobody who scores or asks.
     for page in ("offline-bundle", "schedule"):

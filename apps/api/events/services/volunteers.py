@@ -97,6 +97,11 @@ class VolunteerError(Exception):
         self.http_status = http_status
 
 
+# Nobody is asked any more to start matches or to keep the stage list (spec 062). Offers of before
+# stay readable, and nobody gets another job instead without being asked.
+OFFERED = (Task.SCORER, Task.MEDIA, Task.HELP)
+
+
 def offered(festival: Festival) -> list[str]:
     """The tasks people can choose. Empty when the event is over or needs nobody."""
     if phase_of(festival) == "after" or festival.status in (
@@ -105,7 +110,7 @@ def offered(festival: Festival) -> list[str]:
     ):
         return []
     off = set(festival.volunteer_tasks_off or [])
-    return [t for t in Task.values if t not in off]
+    return [t for t in OFFERED if t not in off]
 
 
 def _event(festival: Festival) -> dict[str, Any]:

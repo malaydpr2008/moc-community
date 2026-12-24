@@ -56,12 +56,13 @@ class Planned:
 
 
 def planned_items(festival: Festival, now: datetime) -> dict[UUID, Planned]:
-    """By match, performance and (for games without either) group id."""
+    """By match and (for races and stage programmes) group id. A schedule made before spec 062 has a
+    line for each performance: the first of them says when the programme begins."""
     out: dict[UUID, Planned] = {}
     for track in project_festival_schedule(festival, now=now)["tracks"]:
         for block in track["blocks"]:
-            key = block["match_id"] or block["performance_id"] or block["category_id"]
-            if key is None or block["state"] == ScheduleBlock.State.SKIPPED:
+            key = block["match_id"] or block["category_id"]
+            if key is None or key in out or block["state"] == ScheduleBlock.State.SKIPPED:
                 continue
             out[key] = Planned(
                 start=block["projected_start_at"],
@@ -190,21 +191,22 @@ def _places(festival: Festival, now: datetime) -> tuple[list[dict[str, Any]], di
         .select_related(*MATCH_RELATED)
         .order_by("round_number", "bracket_position", "created_at")
     )
-    performances = list(
-        PerformanceEntry.objects.filter(category__module__festival=festival)
-        .select_related("category__module", "registration__member", "registration__team")
-        .order_by("category__created_at", "order_number", "created_at")
-    )
-    races = list(
-        EventCategory.objects.filter(
-            module__festival=festival, format=EventCategory.Format.DIRECT_PODIUM
-        )
+    groups = list(
+        EventCategory.objects.filter(module__festival=festival)
         .select_related("module")
         .prefetch_related("manual_podium")
     )
+    races = [c for c in groups if c.format == EventCategory.Format.DIRECT_PODIUM]
+    programmes = [c for c in groups if c.is_stage]
+    on_stage = {
+        p.category_id: p
+        for p in PerformanceEntry.objects.filter(
+            category__in=[c.pk for c in programmes], status=PerformanceEntry.Status.PERFORMING
+        ).select_related("registration__member", "registration__team")
+    }
     entries: dict[UUID, list[dict[str, str]]] = defaultdict(list)
     for reg in EventRegistration.objects.filter(
-        category__in=[c.pk for c in races], status__in=ACTIVE_STATUSES
+        category__in=[c.pk for c in (*races, *programmes)], status__in=ACTIVE_STATUSES
     ).select_related("member", "team"):
         entries[reg.category_id].append({"id": str(reg.pk), "name": reg.display_name})
 
@@ -226,9 +228,6 @@ def _places(festival: Festival, now: datetime) -> tuple[list[dict[str, Any]], di
                 "name_hi": name_hi,
                 "items": [],
                 "done": 0,
-                "winners_ready": False,
-                "takes_marks": False,
-                "category_id": None,
             },
         )
 
@@ -248,9 +247,9 @@ def _places(festival: Festival, now: datetime) -> tuple[list[dict[str, Any]], di
             spot["items"].append(_match_item(match, plan))
 
     missing = sum(1 for m in matches if m.status in FINISHED and is_missing(m.score_payload))
-    judged: dict[UUID, bool] = {}
-    for entry in performances:
-        category = entry.category
+    for category in programmes:
+        if not entries[category.pk] and category.stage_started_at is None:
+            continue  # Nobody can go on stage: the first entry brings it back.
         spot = place(
             by_id[category.module_id],
             f"{category.module_id}:{category.pk}",
@@ -258,42 +257,24 @@ def _places(festival: Festival, now: datetime) -> tuple[list[dict[str, Any]], di
             category.name,
             category.name_hi,
         )
-        judged[category.pk] = (
-            category.module.template_type == ActivityModule.TemplateType.JUDGE_RUBRIC
-            and not category.winners_published
-        )
-        if entry.status in (PerformanceEntry.Status.COMPLETED, PerformanceEntry.Status.ABSENT):
+        if category.stage_over_at is not None:
             spot["done"] += 1
             done += 1
             continue
-        plan = plans.get(entry.pk)
-        start = plan.start if plan else None
-        slot = category.calling_slot_duration_minutes
-        if start is None and category.calling_session_starts_at and slot:
-            start = category.calling_session_starts_at + timedelta(
-                minutes=slot * (entry.order_number - 1)
-            )
+        plan, now_on = plans.get(category.pk), on_stage.get(category.pk)
         spot["items"].append(
             _item(
-                "PERFORMANCE",
-                entry.pk,
+                "PROGRAMME",
+                category.pk,
                 category_id=str(category.pk),
                 **_names(category),
-                side_a=entry.performer_name,
-                side_b=entry.title_or_topic,
-                round_label=str(entry.order_number),
-                status="LIVE" if entry.status == PerformanceEntry.Status.PERFORMING else "READY",
-                version=entry.version,
-                planned_at=start,
+                side_a=now_on.performer_name if now_on else "",
+                status="LIVE" if category.stage_started_at else "READY",
+                version=category.version,
+                planned_at=plan.start if plan else None,
+                started_at=category.stage_started_at,
             )
         )
-    for spots in places.values():
-        for spot in spots.values():
-            if spot["kind"] == "STAGE":
-                category_id = UUID(spot["key"].split(":")[1])
-                spot["winners_ready"] = judged.get(category_id, False) and not spot["items"]
-                spot["takes_marks"] = judged.get(category_id, False)
-                spot["category_id"] = str(category_id)
 
     for category in races:
         if not entries[category.pk] and not category.manual_podium.all():
@@ -355,7 +336,7 @@ def _places(festival: Festival, now: datetime) -> tuple[list[dict[str, Any]], di
             spot["left"] = len(spot["items"])
             rows.append(spot)
     regs = {m.pk: (m.side_a_registration, m.side_b_registration) for m in matches}
-    regs |= {p.pk: (p.registration,) for p in performances}
+    regs |= {pk: (p.registration,) for pk, p in on_stage.items()}
     _mark_people_in_two_places(rows, regs)
     return rows, {"done": done, "missing": missing}
 
@@ -364,12 +345,7 @@ def _mark_people_in_two_places(
     rows: list[dict[str, Any]], regs: dict[UUID, tuple[EventRegistration | None, ...]]
 ) -> None:
     """Whoever plays or performs right now, on their other matches: Start works, with a warning."""
-    shown = [
-        (row, item)
-        for row in rows
-        for item in row["items"]
-        if item["kind"] in ("MATCH", "PERFORMANCE")
-    ]
+    shown = [(row, item) for row in rows for item in row["items"] if UUID(item["id"]) in regs]
     if not any(item["status"] == "LIVE" for _, item in shown):
         return
     sides = {item["id"]: [r for r in regs[UUID(item["id"])] if r] for _, item in shown}

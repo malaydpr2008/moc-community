@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from rest_framework import serializers
 
 from accounts.models import RoleAssignment
-from events.models import ActivityModule, ControlAction, MatchStep
+from events.models import ActivityModule, ControlAction, Match, MatchStep
 from events.services.needs import AREAS
 
 ITEM_KINDS = [
     ("MATCH", "Match"),
-    ("PERFORMANCE", "Performance"),
     ("RACE", "Race or fun game"),
+    ("PROGRAMME", "Stage programme"),
     ("GAME", "The game as a whole"),
 ]
 
@@ -58,7 +60,9 @@ class ControlItemSerializer(serializers.Serializer):
     group_name_hi = serializers.CharField(allow_blank=True)
     round_label = serializers.CharField(allow_blank=True)
     round_label_hi = serializers.CharField(allow_blank=True)
-    side_a = serializers.CharField(allow_blank=True)
+    side_a = serializers.CharField(
+        allow_blank=True, help_text="Of a stage programme: who is on stage now."
+    )
     side_b = serializers.CharField(allow_blank=True)
     status = serializers.ChoiceField(
         choices=[("READY", "Ready"), ("LIVE", "Live"), ("ASIDE", "Put aside"), ("DONE", "Done")]
@@ -110,11 +114,6 @@ class ControlPlaceSerializer(serializers.Serializer):
     items = ControlItemSerializer(many=True)
     left = serializers.IntegerField()
     done = serializers.IntegerField()
-    winners_ready = serializers.BooleanField()
-    takes_marks = serializers.BooleanField(
-        help_text="Judges give marks here, and the winners are not posted yet."
-    )
-    category_id = serializers.UUIDField(allow_null=True)
 
 
 class ControlResultSerializer(serializers.Serializer):
@@ -145,6 +144,61 @@ class ControlNeedSerializer(serializers.Serializer):
     results = ControlResultSerializer(
         many=True, help_text="Two different results of one match, the one that counts first."
     )
+
+
+class ChangeResultSerializer(serializers.Serializer):
+    winner = serializers.ChoiceField(choices=[("A", "A"), ("B", "B")], allow_blank=True)
+    score = serializers.DictField(required=False, allow_null=True)
+    words = serializers.CharField(
+        required=False, allow_blank=True, max_length=120, help_text="The result in words, public."
+    )
+    note = serializers.CharField(
+        required=False, allow_blank=True, max_length=120, help_text="Why. Only admins read it."
+    )
+    later = serializers.ChoiceField(
+        choices=[("NAME", "Only the name was wrong"), ("AGAIN", "Play again")],
+        required=False,
+        allow_blank=True,
+        help_text="What really happened in later matches that have begun.",
+    )
+    save = serializers.BooleanField(
+        default=False, help_text="Without it, only what would change is said."
+    )
+    seen = serializers.CharField(required=False, allow_blank=True, max_length=64)
+    id = serializers.UUIDField(
+        required=False, help_text="Made on the phone. Sent twice, saved once."
+    )
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if attrs["save"] and not (attrs.get("id") and attrs.get("seen")):
+            raise serializers.ValidationError("Saving needs `id` and `seen`.")
+        return attrs
+
+
+class ChangedMatchSerializer(serializers.Serializer):
+    id = serializers.UUIDField()
+    round_label = serializers.CharField(allow_blank=True)
+    round_label_hi = serializers.CharField(allow_blank=True)
+    side_a = serializers.CharField(allow_blank=True)
+    side_b = serializers.CharField(allow_blank=True)
+    status = serializers.ChoiceField(choices=Match.Status.choices)
+    winner = serializers.CharField(allow_blank=True)
+    score = serializers.CharField(allow_blank=True)
+
+
+class LaterMatchSerializer(ChangedMatchSerializer):
+    after = ChangedMatchSerializer()
+    again = serializers.BooleanField(help_text="Its result is taken back.")
+
+
+class ChangedResultSerializer(serializers.Serializer):
+    saved = serializers.BooleanField()
+    seen = serializers.CharField(allow_blank=True, help_text="Send it back when saving.")
+    asks = serializers.BooleanField(help_text="A later match has begun: `later` is needed.")
+    may_rename = serializers.BooleanField(
+        help_text="No later scorecard names the players of the wrong side."
+    )
+    later = LaterMatchSerializer(many=True)
 
 
 class ControlDoneSerializer(serializers.Serializer):

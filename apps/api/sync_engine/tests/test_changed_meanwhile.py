@@ -18,7 +18,6 @@ from events.models import (
     EventCategory,
     EventRegistration,
     Festival,
-    JudgeScore,
     Match,
     MatchLineup,
     PerformanceEntry,
@@ -323,31 +322,6 @@ def test_winners_order_marks_and_playing_side() -> None:
     assert _save(one, "PerformanceEntry", entry.pk, {"status": "ABSENT"}, seen)["status"]
     late = _save(two, "PerformanceEntry", entry.pk, {"status": "PERFORMING"}, seen)
     assert (late["error_code"], late["current"]) == ("changed_meanwhile", {"status": "ABSENT"})
-
-
-@pytest.mark.django_db
-def test_marks_of_a_judge_on_two_phones() -> None:
-    config = {"criteria": [{"key": "art", "label": "Art", "max_score": 10}]}
-    category, (a, _, _) = _game(ActivityModule.TemplateType.JUDGE_RUBRIC, template_config=config)
-    entry = PerformanceEntry.objects.create(category=category, registration=a, order_number=1)
-    judge, card = _person("judge-two-phones@samaj.test", "Judge")
-    RoleAssignment.objects.create(member=card, role=RoleAssignment.Role.ADMIN)
-
-    def marks(n: float) -> dict:
-        return {
-            "entry_id": str(entry.pk),
-            "criterion_scores": {"art": n},
-            "comment": "",
-            "is_submitted": True,
-        }
-
-    nothing = {"criterion_scores": None, "comment": None, "is_submitted": None}
-    assert _save(judge, "JudgeScore", uuid.uuid4(), marks(8), nothing, 0)["status"] == "APPLIED"
-    assert _save(judge, "JudgeScore", uuid.uuid4(), marks(8), nothing, 0)["status"] == "APPLIED"
-    late = _save(judge, "JudgeScore", uuid.uuid4(), marks(3), nothing, 0)
-    assert late["error_code"] == "changed_meanwhile"
-    assert late["entity_id"] == str(JudgeScore.objects.get().pk)
-    assert late["current"]["criterion_scores"] == {"art": 8.0}
 
 
 @pytest.mark.django_db

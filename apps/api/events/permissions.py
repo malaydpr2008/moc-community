@@ -45,13 +45,6 @@ def has_control(member: MemberProfile | None, role: str, festival_id: UUID | Non
     )
 
 
-def can_keep_stage(member: MemberProfile | None, module: ActivityModule) -> bool:
-    """The order of the performances, and who is on stage now. Never marks, times or winners."""
-    return can_score_module(member, module) or has_control(
-        member, RoleAssignment.Role.STAGE, module.festival_id
-    )
-
-
 # ADR 0016: an event admin prepares, then runs the event days, then only corrects.
 PREPARE, LIVE, CORRECT = "PREPARE", "LIVE", "CORRECT"
 
@@ -130,48 +123,10 @@ def can_score_module(member: MemberProfile | None, module: ActivityModule) -> bo
 
 
 def can_enter_places(member: MemberProfile | None, race: EventCategory) -> bool:
-    """The heats and places of a race: whoever may score its game, or has this race as a job."""
-    return can_score_module(member, race.module) or scores_item(member, race.pk)
-
-
-def can_start_module(member: MemberProfile | None, module: ActivityModule) -> bool:
-    """Quick control (spec 046): start matches. A volunteer with this control enters no results
-    (ADR 0021): `control.gives_result` refuses them."""
-    if can_score_module(member, module):
-        return True
-    return has_control(member, RoleAssignment.Role.MATCH_STARTER, module.festival_id) or (
-        member is not None
-        and RoleAssignment.objects.filter(
-            member=member, role=RoleAssignment.Role.MATCH_STARTER, scope_module_id=module.id
-        ).exists()
-    )
-
-
-def startable_modules(member: MemberProfile | None, festival: Festival) -> set[UUID]:
-    """The games this person may start matches of in quick control."""
-    if member is None:
-        return set()
-    games = set(festival.modules.values_list("id", flat=True))
-    if can_manage_festival(member, festival.id) or event_admin_phase(member, festival.id):
-        return games
-    roles = RoleAssignment.objects.filter(
-        member=member, role=RoleAssignment.Role.MATCH_STARTER
-    ).values_list("scope_festival_id", "scope_module_id")
-    mine: set[UUID] = set()
-    for event_id, game_id in roles:
-        if game_id is not None:
-            mine.add(game_id)
-        elif event_id in (None, festival.id):
-            return games
-    return mine & games
-
-
-def stage_modules(member: MemberProfile | None, festival: Festival) -> set[UUID]:
-    """The games with performances, for whoever keeps the stage list."""
-    if not has_control(member, RoleAssignment.Role.STAGE, festival.pk):
-        return set()
-    return set(
-        festival.modules.filter(categories__performances__isnull=False).values_list("id", flat=True)
+    """The heats and places of a race: whoever may score its game, or has this race as a job. The
+    scorer of a stage programme only marks who is on stage (spec 062)."""
+    return can_score_module(member, race.module) or (
+        not race.is_stage and scores_item(member, race.pk)
     )
 
 
@@ -192,10 +147,8 @@ def can_view_festival(member: MemberProfile | None, festival: Festival) -> bool:
             member=member,
             role__in=[
                 RoleAssignment.Role.EVENT_ADMIN,
-                RoleAssignment.Role.MATCH_STARTER,
                 RoleAssignment.Role.MATCH_SCORER,
                 RoleAssignment.Role.JOURNALIST,
-                RoleAssignment.Role.STAGE,
                 RoleAssignment.Role.TRUSTED_WRITER,
             ],
         )
@@ -228,12 +181,6 @@ def can_edit_match(member: MemberProfile | None, match: Match) -> bool:
             return True
         return is_global_admin(member)
     return can_score_module(member, match.category.module) or scores_item(member, match.pk)
-
-
-def can_enter_marks(member: MemberProfile | None, module: ActivityModule) -> bool:
-    """The marks of the performances. The judges write on paper; site admins and event admins of the
-    event type them in (spec 061), from the first event day until the corrections are over."""
-    return can_score_module(member, module)
 
 
 def can_print_paperwork(member: MemberProfile | None) -> bool:

@@ -440,47 +440,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/categories/{category_id}/calling-queue/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Configure, reorder, and lock/unlock a category's Stage Calling Queue
-         * @description Spec 030: Organizer/Admin setup, atomic reorder, and lock/unlock of Stage Calling Queue.
-         */
-        put: operations["configureCategoryCallingQueue"];
-        /**
-         * Fit the stage list to the entries, for whoever keeps the order
-         * @description Spec 030: Organizer/Admin setup, atomic reorder, and lock/unlock of Stage Calling Queue.
-         */
-        post: operations["bringEntriesToStage"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/categories/{category_id}/cultural-results/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Organizer/Admin multi-judge tally, tie indicators & suggested rankings */
-        get: operations["getCategoryCulturalResults"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/categories/{category_id}/draw/": {
         parameters: {
             query?: never;
@@ -797,23 +756,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/categories/{category_id}/judge-sheet/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Load category lineup and ONLY the signed-in Judge's own scores (strict isolation) */
-        get: operations["getCategoryJudgeSheet"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/categories/{category_id}/matches/": {
         parameters: {
             query?: never;
@@ -871,24 +813,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/categories/{category_id}/performances/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List privacy-safe stage performance lineup for a cultural/other category */
-        get: operations["listCategoryPerformances"];
-        put?: never;
-        /** Add a performance entry to a cultural/other category lineup */
-        post: operations["createCategoryPerformance"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/categories/{category_id}/podium/": {
         parameters: {
             query?: never;
@@ -912,40 +836,6 @@ export interface paths {
          * @description Spec 022 / Spec 030: pick and publish 1st/2nd/3rd winners (with ties & notes).
          */
         delete: operations["clearCategoryPodium"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/categories/{category_id}/populate-lineup/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Populate stage lineup from active registrations carrying over performance titles */
-        post: operations["populateCategoryLineup"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/categories/{category_id}/publish-winners/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Confirm final ranks/awards and publish winners (locks Judge edits) */
-        post: operations["publishCategoryWinners"];
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1035,23 +925,6 @@ export interface paths {
          * @description Spec 031: give the group's imported team entries team pages, so players can be added.
          */
         post: operations["linkImportedTeams"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/categories/{category_id}/unpublish-winners/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Re-open judging for a cultural category (allows late Judge syncs/edits) */
-        post: operations["unpublishCategoryWinners"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1404,6 +1277,26 @@ export interface paths {
         get: operations["listControlMatches"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/control/matches/{match_id}/change/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change a result, or only say what that would change (site admins)
+         * @description Spec 063: a site admin puts any result right, also when later matches have begun.
+         */
+        post: operations["changeMatchResult"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2526,6 +2419,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/stage/{category_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everybody on the list of a stage programme, and who is on stage now */
+        get: operations["getStageProgramme"];
+        put?: never;
+        /** Start, on stage, done, back, over, open again */
+        post: operations["tapStageProgramme"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/talent-nominations/": {
         parameters: {
             query?: never;
@@ -3385,61 +3296,6 @@ export interface paths {
         head?: never;
         /** Edit a notice */
         patch: operations["updateNotice"];
-        trace?: never;
-    };
-    "/api/v1/performances/{entry_id}/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Remove a performance entry from the lineup */
-        delete: operations["deletePerformanceEntry"];
-        options?: never;
-        head?: never;
-        /** Update performance order, title/topic, stage status, award label, or remarks */
-        patch: operations["updatePerformanceEntry"];
-        trace?: never;
-    };
-    "/api/v1/performances/{entry_id}/judge-score/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Create or update the signed-in Judge's own rubric score for a performance */
-        put: operations["upsertJudgeScore"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/performances/{entry_id}/stage-status/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Update a performance's backstage stage status (Up Next/On Stage/Done/Absent)
-         * @description Spec 030: One-tap backstage stage status stepping for Scorers, Organizers, and Admins.
-         */
-        post: operations["updatePerformanceStageStatus"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/api/v1/podium-heats/{heat_id}/": {
@@ -4370,25 +4226,6 @@ export interface components {
             /** @default true */
             wants: boolean;
         };
-        AssignedCulturalCategory: {
-            /** Format: uuid */
-            category_id: string;
-            category_name: string;
-            category_name_hi: string;
-            /** Format: uuid */
-            module_id: string;
-            module_name: string;
-            module_name_hi: string;
-            module_slug: string;
-            /** Format: uuid */
-            festival_id: string;
-            festival_slug: string;
-            festival_title: string;
-            festival_title_hi: string;
-            winners_published: boolean;
-            scored_count: number;
-            total_performances_count: number;
-        };
         AuthSession: {
             authenticated: boolean;
             has_workspace_access: boolean;
@@ -4509,31 +4346,6 @@ export interface components {
             /** Format: uuid */
             member_id: string;
         };
-        CallingQueueConfig: {
-            ordered_entry_ids?: string[];
-            calling_queue_locked?: boolean;
-            /** Format: date-time */
-            calling_session_starts_at?: string | null;
-            calling_slot_duration_minutes?: number | null;
-            calling_stage_label?: string;
-            calling_stage_label_hi?: string;
-        };
-        CallingQueueResponse: {
-            /** Format: uuid */
-            category_id: string;
-            calling_queue_locked: boolean;
-            /** Format: date-time */
-            calling_queue_locked_at: string | null;
-            /** Format: date-time */
-            calling_session_starts_at: string | null;
-            calling_slot_duration_minutes: number | null;
-            calling_stage_label: string;
-            calling_stage_label_hi: string;
-            now_on_stage_slot: number | null;
-            up_next_slot: number | null;
-            category_version: number;
-            performances: components["schemas"]["PerformanceEntry"][];
-        };
         CardsMade: {
             made: number;
         };
@@ -4557,14 +4369,6 @@ export interface components {
          * @enum {string}
          */
         CasualMatchCreateStatusEnum: "IN_PROGRESS" | "COMPLETED";
-        CategoryCulturalResults: {
-            /** Format: uuid */
-            category_id: string;
-            winners_published: boolean;
-            /** Format: date-time */
-            winners_published_at: string | null;
-            entries: components["schemas"]["CulturalResultEntry"][];
-        };
         CategoryDetail: {
             /** Format: uuid */
             readonly id: string;
@@ -4595,23 +4399,15 @@ export interface components {
             readonly winners_published: boolean;
             /** Format: date-time */
             readonly winners_published_at: string | null;
-            readonly calling_queue_locked: boolean;
-            /** Format: date-time */
-            readonly calling_queue_locked_at: string | null;
-            /** Format: date-time */
-            readonly calling_session_starts_at: string | null;
-            readonly calling_slot_duration_minutes: number | null;
-            readonly calling_stage_label: string;
-            readonly calling_stage_label_hi: string;
             readonly registrations_count: number;
             readonly matches_count: number;
             readonly performances_count: number;
+            /** @description Spec 062: WAITING, LIVE or OVER; empty when it is no stage programme. */
+            readonly stage_state: string;
             readonly version: number;
             /** Format: date-time */
             readonly updated_at: string;
             readonly unpaired_count: number;
-            readonly now_on_stage_slot: number | null;
-            readonly up_next_slot: number | null;
             readonly registrations: {
                 [key: string]: unknown;
             }[];
@@ -4698,6 +4494,55 @@ export interface components {
             activity_icon: string;
             division_slug: string;
             year: number | null;
+        };
+        ChangeResult: {
+            winner: components["schemas"]["WinnerEnum"] | components["schemas"]["BlankEnum"];
+            score?: {
+                [key: string]: unknown;
+            } | null;
+            /** @description The result in words, public. */
+            words?: string;
+            /** @description Why. Only admins read it. */
+            note?: string;
+            /**
+             * @description What really happened in later matches that have begun.
+             *
+             *     * `NAME` - Only the name was wrong
+             *     * `AGAIN` - Play again
+             */
+            later?: components["schemas"]["LaterEnum"] | components["schemas"]["BlankEnum"];
+            /**
+             * @description Without it, only what would change is said.
+             * @default false
+             */
+            save: boolean;
+            seen?: string;
+            /**
+             * Format: uuid
+             * @description Made on the phone. Sent twice, saved once.
+             */
+            id?: string;
+        };
+        ChangedMatch: {
+            /** Format: uuid */
+            id: string;
+            round_label: string;
+            round_label_hi: string;
+            side_a: string;
+            side_b: string;
+            status: components["schemas"]["MatchStatusEnum"];
+            winner: string;
+            score: string;
+        };
+        ChangedResult: {
+            saved: boolean;
+            /** @description Send it back when saving. */
+            seen: string;
+            /** @description A later match has begun: `later` is needed. */
+            asks: boolean;
+            /** @description No later scorecard names the players of the wrong side. */
+            may_rename: boolean;
+            later: components["schemas"]["LaterMatch"][];
         };
         ChooseEventAdmin: {
             /** Format: uuid */
@@ -4841,7 +4686,7 @@ export interface components {
             players: number;
         };
         ControlItem: {
-            kind: components["schemas"]["KindA5bEnum"];
+            kind: components["schemas"]["Kind3e5Enum"];
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -4850,6 +4695,7 @@ export interface components {
             group_name_hi: string;
             round_label: string;
             round_label_hi: string;
+            /** @description Of a stage programme: who is on stage now. */
             side_a: string;
             side_b: string;
             status: components["schemas"]["StatusD36Enum"];
@@ -4911,9 +4757,10 @@ export interface components {
          *     * `SHIFT` - Move times
          *     * `BREAK` - Break
          *     * `GO_ON` - Go on after a break
+         *     * `CHANGE` - Changed a result
          * @enum {string}
          */
-        ControlKindEnum: "READY" | "START" | "RESULT" | "REOPEN" | "NOT_HERE" | "BACK" | "DONE" | "PODIUM" | "PUBLISH" | "CALL_BOTH" | "SHIFT" | "BREAK" | "GO_ON";
+        ControlKindEnum: "READY" | "START" | "RESULT" | "REOPEN" | "NOT_HERE" | "BACK" | "DONE" | "PODIUM" | "PUBLISH" | "CALL_BOTH" | "SHIFT" | "BREAK" | "GO_ON" | "CHANGE";
         ControlLastStep: {
             kind: components["schemas"]["Kind3fdEnum"];
             who: components["schemas"]["ControlScorer"] | null;
@@ -4929,7 +4776,7 @@ export interface components {
             scorers: components["schemas"]["ControlScorer"][];
         };
         ControlMatch: {
-            kind: components["schemas"]["KindA5bEnum"];
+            kind: components["schemas"]["Kind3e5Enum"];
             /** Format: uuid */
             id: string;
             /** Format: uuid */
@@ -4938,6 +4785,7 @@ export interface components {
             group_name_hi: string;
             round_label: string;
             round_label_hi: string;
+            /** @description Of a stage programme: who is on stage now. */
             side_a: string;
             side_b: string;
             status: components["schemas"]["StatusD36Enum"];
@@ -5032,11 +4880,10 @@ export interface components {
          * @description * `VOLUNTEERS` - VOLUNTEERS
          *     * `GROUPS` - GROUPS
          *     * `RESULTS` - RESULTS
-         *     * `WINNERS` - WINNERS
          *     * `NEWS` - NEWS
          * @enum {string}
          */
-        ControlNeedKindEnum: "VOLUNTEERS" | "GROUPS" | "RESULTS" | "WINNERS" | "NEWS";
+        ControlNeedKindEnum: "VOLUNTEERS" | "GROUPS" | "RESULTS" | "NEWS";
         ControlPlace: {
             key: string;
             kind: components["schemas"]["ControlPlaceKindEnum"];
@@ -5051,11 +4898,6 @@ export interface components {
             items: components["schemas"]["ControlItem"][];
             left: number;
             done: number;
-            winners_ready: boolean;
-            /** @description Judges give marks here, and the winners are not posted yet. */
-            takes_marks: boolean;
-            /** Format: uuid */
-            category_id: string | null;
         };
         /**
          * @description * `MATCHES` - Matches
@@ -5143,16 +4985,6 @@ export interface components {
              * @description Later than `made_at` without internet.
              */
             came_at: string;
-        };
-        CulturalResultEntry: {
-            performance: components["schemas"]["PerformanceEntry"];
-            submitted_judges_count: number;
-            draft_judges_count: number;
-            /** Format: double */
-            computed_total_score: number | null;
-            suggested_rank: number | null;
-            is_tied: boolean;
-            judge_scores: components["schemas"]["OrganizerJudgeScoreDetail"][];
         };
         CurrentFestival: {
             festival: components["schemas"]["FestivalList"] | null;
@@ -5619,17 +5451,11 @@ export interface components {
             readonly winners_published: boolean;
             /** Format: date-time */
             readonly winners_published_at: string | null;
-            readonly calling_queue_locked: boolean;
-            /** Format: date-time */
-            readonly calling_queue_locked_at: string | null;
-            /** Format: date-time */
-            readonly calling_session_starts_at: string | null;
-            readonly calling_slot_duration_minutes: number | null;
-            readonly calling_stage_label: string;
-            readonly calling_stage_label_hi: string;
             readonly registrations_count: number;
             readonly matches_count: number;
             readonly performances_count: number;
+            /** @description Spec 062: WAITING, LIVE or OVER; empty when it is no stage programme. */
+            readonly stage_state: string;
             readonly version: number;
             /** Format: date-time */
             readonly updated_at: string;
@@ -6867,26 +6693,6 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
-        JudgeScoreUpsert: {
-            /** Format: uuid */
-            id?: string;
-            criterion_scores?: {
-                [key: string]: number;
-            };
-            /** @default  */
-            comment: string;
-            /** @default false */
-            is_submitted: boolean;
-            /** @default false */
-            override_not_live: boolean;
-        };
-        JudgeSheetResponse: {
-            category: components["schemas"]["EventCategory"];
-            module: components["schemas"]["ActivityModule"];
-            festival: components["schemas"]["FestivalList"];
-            performances: components["schemas"]["PerformanceEntry"][];
-            my_scores: components["schemas"]["JudgeScore"][];
-        };
         /**
          * @description * `entries` - entries
          *     * `draws` - draws
@@ -6906,6 +6712,14 @@ export interface components {
          */
         Kind13cEnum: "MATCH" | "RACE" | "STAGE" | "GUESS";
         /**
+         * @description * `MATCH` - Match
+         *     * `RACE` - Race or fun game
+         *     * `PROGRAMME` - Stage programme
+         *     * `GAME` - The game as a whole
+         * @enum {string}
+         */
+        Kind3e5Enum: "MATCH" | "RACE" | "PROGRAMME" | "GAME";
+        /**
          * @description * `SOON` - Starts soon
          *     * `START` - Started
          *     * `SCORER` - Got a scorer
@@ -6920,14 +6734,6 @@ export interface components {
          * @enum {string}
          */
         Kind3fdEnum: "SOON" | "START" | "SCORER" | "SCORED" | "FINISH" | "RESULT" | "CORRECT" | "ASIDE" | "BACK" | "REOPEN" | "UNDO";
-        /**
-         * @description * `MATCH` - Match
-         *     * `PERFORMANCE` - Performance
-         *     * `RACE` - Race or fun game
-         *     * `GAME` - The game as a whole
-         * @enum {string}
-         */
-        KindA5bEnum: "MATCH" | "PERFORMANCE" | "RACE" | "GAME";
         /**
          * @description * `en` - en
          *     * `hi` - hi
@@ -7000,6 +6806,26 @@ export interface components {
             /** Format: uuid */
             registration_id: string;
             name: string;
+        };
+        /**
+         * @description * `NAME` - Only the name was wrong
+         *     * `AGAIN` - Play again
+         * @enum {string}
+         */
+        LaterEnum: "NAME" | "AGAIN";
+        LaterMatch: {
+            /** Format: uuid */
+            id: string;
+            round_label: string;
+            round_label_hi: string;
+            side_a: string;
+            side_b: string;
+            status: components["schemas"]["MatchStatusEnum"];
+            winner: string;
+            score: string;
+            after: components["schemas"]["ChangedMatch"];
+            /** @description Its result is taken back. */
+            again: boolean;
         };
         Leader: {
             member_id: string;
@@ -7122,8 +6948,10 @@ export interface components {
             /** @description Slug of the event. */
             event: string;
             practice: boolean;
-            /** @description False: a race. */
+            /** @description False: a race or a stage programme. */
             is_match: boolean;
+            /** @description A stage programme. */
+            is_stage: boolean;
             game: string;
             game_hi: string;
             place: string;
@@ -7331,6 +7159,7 @@ export interface components {
         MatchToScore: {
             /** Format: uuid */
             id: string;
+            kind: components["schemas"]["MatchToScoreKindEnum"];
             game: string;
             game_hi: string;
             place: string;
@@ -7343,6 +7172,13 @@ export interface components {
             asked_by_me: boolean;
             asked_by_others: boolean;
         };
+        /**
+         * @description * `MATCH` - MATCH
+         *     * `RACE` - RACE
+         *     * `PROGRAMME` - PROGRAMME
+         * @enum {string}
+         */
+        MatchToScoreKindEnum: "MATCH" | "RACE" | "PROGRAMME";
         MaybeSamePair: {
             one: components["schemas"]["EventPerson"];
             two: components["schemas"]["EventPerson"];
@@ -7511,15 +7347,6 @@ export interface components {
             category_name_hi: string;
             can_withdraw: boolean;
             lists_locked: boolean;
-            calling_slot_number?: number | null;
-            /** Format: date-time */
-            calling_session_starts_at?: string | null;
-            /** @default  */
-            calling_stage_label: string;
-            /** @default  */
-            calling_stage_label_hi: string;
-            calling_entry_status?: (components["schemas"]["PerformanceEntryStatusEnum"] | components["schemas"]["NullEnum"]) | null;
-            calling_now_on_stage_slot?: number | null;
         };
         MyFamily: {
             people: components["schemas"]["FamilyPerson"][];
@@ -7579,15 +7406,6 @@ export interface components {
             custom_intake_responses: components["schemas"]["StaffIntakeResponse"][];
             /** Format: date-time */
             rules_declaration_accepted_at: string | null;
-            calling_slot_number?: number | null;
-            /** Format: date-time */
-            calling_session_starts_at?: string | null;
-            /** @default  */
-            calling_stage_label: string;
-            /** @default  */
-            calling_stage_label_hi: string;
-            calling_entry_status?: (components["schemas"]["PerformanceEntryStatusEnum"] | components["schemas"]["NullEnum"]) | null;
-            calling_now_on_stage_slot?: number | null;
         };
         MySheetStatusResponse: {
             /** Format: uuid */
@@ -7837,7 +7655,7 @@ export interface components {
         OpenScoringItem: {
             /**
              * Format: uuid
-             * @description A match, or the group of a race.
+             * @description A match, or the group of a race or stage programme.
              */
             id: string;
             scorer: components["schemas"]["Scorer"] | null;
@@ -7849,23 +7667,6 @@ export interface components {
          * @enum {string}
          */
         OperationEnum: "UPSERT";
-        OrganizerJudgeScoreDetail: {
-            /** Format: uuid */
-            readonly id: string;
-            /** Format: uuid */
-            readonly entry_id: string;
-            /** Format: uuid */
-            readonly judge_member_id: string;
-            readonly judge_name: string;
-            criterion_scores?: unknown;
-            /** Format: double */
-            readonly total_score: number;
-            comment?: string;
-            is_submitted?: boolean;
-            version?: number;
-            /** Format: date-time */
-            readonly updated_at: string;
-        };
         OtherMatch: {
             /** @description True: I score it. False: I asked for it. */
             scores: boolean;
@@ -7930,9 +7731,8 @@ export interface components {
          * @description * `all` - All
          *     * `brackets` - Brackets
          *     * `scorecards` - Scorecards
-         *     * `rubrics` - Judge Rubrics
          *     * `heats` - Mass-Start Heats
-         *     * `stage_queue` - Stage Calling Queue
+         *     * `stage_queue` - Stage list
          *     * `innings` - Innings game sheets
          *     * `set_points` - Point-by-point set sheets
          *     * `team_sheets` - Team sheets
@@ -7940,7 +7740,7 @@ export interface components {
          *     * `winners` - Winners sheet
          * @enum {string}
          */
-        PaperworkDocTypeEnum: "all" | "brackets" | "scorecards" | "rubrics" | "heats" | "stage_queue" | "innings" | "set_points" | "team_sheets" | "schedule" | "winners";
+        PaperworkDocTypeEnum: "all" | "brackets" | "scorecards" | "heats" | "stage_queue" | "innings" | "set_points" | "team_sheets" | "schedule" | "winners";
         PaperworkPackCategory: {
             /** Format: uuid */
             id: string;
@@ -7949,12 +7749,6 @@ export interface components {
             entry_type: components["schemas"]["EntryTypeEnum"];
             format: components["schemas"]["CategoryFormatEnum"];
             draw_state: string;
-            calling_queue_locked: boolean;
-            /** Format: date-time */
-            calling_session_starts_at: string | null;
-            calling_slot_duration_minutes: number | null;
-            calling_stage_label: string;
-            calling_stage_label_hi: string;
             playing: number | null;
             squad_max: number | null;
             participants: components["schemas"]["PaperworkPackParticipant"][];
@@ -8074,7 +7868,6 @@ export interface components {
             generated_at: string;
             doc_type: components["schemas"]["PaperworkDocTypeEnum"];
             blank_count: number;
-            judge_copies: number;
             modules: components["schemas"]["PaperworkPackModule"][];
             schedule: components["schemas"]["PaperworkPackScheduleRow"][];
         };
@@ -8485,17 +8278,11 @@ export interface components {
             readonly winners_published?: boolean;
             /** Format: date-time */
             readonly winners_published_at?: string | null;
-            readonly calling_queue_locked?: boolean;
-            /** Format: date-time */
-            readonly calling_queue_locked_at?: string | null;
-            /** Format: date-time */
-            readonly calling_session_starts_at?: string | null;
-            readonly calling_slot_duration_minutes?: number | null;
-            readonly calling_stage_label?: string;
-            readonly calling_stage_label_hi?: string;
             readonly registrations_count?: number;
             readonly matches_count?: number;
             readonly performances_count?: number;
+            /** @description Spec 062: WAITING, LIVE or OVER; empty when it is no stage programme. */
+            readonly stage_state?: string;
             readonly version?: number;
             /** Format: date-time */
             readonly updated_at?: string;
@@ -8601,19 +8388,6 @@ export interface components {
             heading?: string;
             body?: string;
             photo_public?: boolean;
-        };
-        PatchedPerformanceEntryWrite: {
-            /** Format: uuid */
-            id?: string;
-            /** Format: uuid */
-            registration_id?: string;
-            title_or_topic?: string;
-            order_number?: number;
-            status?: components["schemas"]["PerformanceEntryStatusEnum"];
-            award_label?: string;
-            remarks?: string;
-            /** @default false */
-            override_not_live: boolean;
         };
         PatchedPunchLineChange: {
             text?: string;
@@ -8753,7 +8527,7 @@ export interface components {
             no_birth_date: number;
             no_phone: number;
         };
-        /** @description Privacy-safe PerformanceEntry projection (zero PII, zero private judge remarks). */
+        /** @description Privacy-safe PerformanceEntry projection (zero PII). */
         PerformanceEntry: {
             /** Format: uuid */
             readonly id: string;
@@ -8768,14 +8542,9 @@ export interface components {
             title_or_topic?: string;
             order_number?: number;
             status?: components["schemas"]["PerformanceEntryStatusEnum"];
-            /** Format: double */
-            readonly computed_total_score: number | null;
             readonly final_rank: number | null;
             award_label?: string;
             readonly remarks: string;
-            readonly public_judge_breakdown: {
-                [key: string]: unknown;
-            }[];
             version?: number;
             /** Format: date-time */
             readonly updated_at: string;
@@ -8789,31 +8558,6 @@ export interface components {
          * @enum {string}
          */
         PerformanceEntryStatusEnum: "SCHEDULED" | "UP_NEXT" | "PERFORMING" | "COMPLETED" | "ABSENT";
-        PerformanceEntryWrite: {
-            /** Format: uuid */
-            id?: string;
-            /** Format: uuid */
-            registration_id?: string;
-            title_or_topic?: string;
-            order_number?: number;
-            status?: components["schemas"]["PerformanceEntryStatusEnum"];
-            award_label?: string;
-            remarks?: string;
-            /** @default false */
-            override_not_live: boolean;
-        };
-        PerformanceStageStatus: {
-            status: components["schemas"]["PerformanceEntryStatusEnum"];
-            /** @default true */
-            auto_complete_current: boolean;
-            /** @default false */
-            override_not_live: boolean;
-        };
-        PerformanceStageStatusResponse: {
-            performance: components["schemas"]["PerformanceEntry"];
-            now_on_stage_slot: number | null;
-            up_next_slot: number | null;
-        };
         Person: {
             /** Format: uuid */
             id: string;
@@ -8858,13 +8602,11 @@ export interface components {
         /**
          * @description * `JOURNALIST` - Journalist
          *     * `TRUSTED_WRITER` - Trusted journalist
-         *     * `MATCH_STARTER` - Match starter
-         *     * `STAGE` - Stage list
          *     * `EVENT_ADMIN` - Event admin
          *     * `ADMIN` - Site admin
          * @enum {string}
          */
-        PersonRightEnum: "JOURNALIST" | "TRUSTED_WRITER" | "MATCH_STARTER" | "STAGE" | "EVENT_ADMIN" | "ADMIN";
+        PersonRightEnum: "JOURNALIST" | "TRUSTED_WRITER" | "EVENT_ADMIN" | "ADMIN";
         /**
          * @description * `PREPARE` - Prepare
          *     * `LIVE` - Event days
@@ -8997,10 +8739,6 @@ export interface components {
             /** @default  */
             result_note: string;
         };
-        PopulateLineupResponse: {
-            created_count: number;
-            performances: components["schemas"]["PerformanceEntry"][];
-        };
         PracticeEvent: {
             slug: string | null;
             /** Format: date */
@@ -9084,16 +8822,6 @@ export interface components {
             full_name: string;
             avatar_url: string | null;
             roles: string[];
-        };
-        PublishWinnerRankItem: {
-            /** Format: uuid */
-            entry_id: string;
-            final_rank?: number | null;
-            award_label?: string;
-            remarks?: string;
-        };
-        PublishWinnersRequest: {
-            rankings: components["schemas"]["PublishWinnerRankItem"][];
         };
         PunchLine: {
             /** Format: uuid */
@@ -9539,15 +9267,13 @@ export interface components {
          * @description * `ADMIN` - Admin
          *     * `TEAM_MANAGER` - Team manager
          *     * `EVENT_ADMIN` - Event admin
-         *     * `MATCH_STARTER` - Match starter
          *     * `MATCH_SCORER` - Scorer of one match
          *     * `JOURNALIST` - Journalist
-         *     * `STAGE` - Stage list
          *     * `TRUSTED_WRITER` - Trusted journalist
          *     * `MEMBER` - Member
          * @enum {string}
          */
-        RoleEnum: "ADMIN" | "TEAM_MANAGER" | "EVENT_ADMIN" | "MATCH_STARTER" | "MATCH_SCORER" | "JOURNALIST" | "STAGE" | "TRUSTED_WRITER" | "MEMBER";
+        RoleEnum: "ADMIN" | "TEAM_MANAGER" | "EVENT_ADMIN" | "MATCH_SCORER" | "JOURNALIST" | "TRUSTED_WRITER" | "MEMBER";
         RoundName: {
             en: string;
             hi: string;
@@ -9563,6 +9289,8 @@ export interface components {
             match_id: string | null;
             /** Format: uuid */
             performance_id: string | null;
+            /** @description Who is on stage now, in the line of a stage programme. */
+            on_stage: string;
             order_index: number;
             title: string;
             title_hi: string;
@@ -9858,12 +9586,64 @@ export interface components {
             value_label_hi: string;
             is_public: boolean;
         };
-        StageListFilled: {
-            added: number;
-            /** @description Entries that a locked order keeps out */
-            waiting: number;
-            performances: components["schemas"]["PerformanceEntry"][];
+        StageEntry: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            name_hi: string;
+            village_unit: string;
+            village_unit_hi: string;
+            /** @description What they perform. */
+            title: string;
+            state: components["schemas"]["StageEntryStateEnum"];
         };
+        /**
+         * @description * `WAITING` - Still to come
+         *     * `LIVE` - On stage
+         *     * `DONE` - Done
+         * @enum {string}
+         */
+        StageEntryStateEnum: "WAITING" | "LIVE" | "DONE";
+        StageProgramme: {
+            /** Format: uuid */
+            id: string;
+            game: string;
+            game_hi: string;
+            name: string;
+            name_hi: string;
+            /** Format: date-time */
+            started_at: string | null;
+            /** Format: date-time */
+            over_at: string | null;
+            /** @description Why this person can change nothing now; empty when they can. */
+            refused: string;
+            entries: components["schemas"]["StageEntry"][];
+        };
+        StageTap: {
+            /**
+             * @description How it should be. The same tap twice changes nothing.
+             *
+             *     * `START` - START
+             *     * `LIVE` - LIVE
+             *     * `DONE` - DONE
+             *     * `BACK` - BACK
+             *     * `OVER` - OVER
+             *     * `REOPEN` - REOPEN
+             */
+            action: components["schemas"]["StageTapActionEnum"];
+            /** Format: uuid */
+            entry_id?: string | null;
+        };
+        /**
+         * @description * `START` - START
+         *     * `LIVE` - LIVE
+         *     * `DONE` - DONE
+         *     * `BACK` - BACK
+         *     * `OVER` - OVER
+         *     * `REOPEN` - REOPEN
+         * @enum {string}
+         */
+        StageTapActionEnum: "START" | "LIVE" | "DONE" | "BACK" | "OVER" | "REOPEN";
         StandingsRow: {
             /** Format: uuid */
             registration_id: string;
@@ -10355,9 +10135,6 @@ export interface components {
             game: string;
             game_hi: string;
         };
-        UnpublishWinnersResponse: {
-            winners_published: boolean;
-        };
         VerificationActivityEntry: {
             display_name: string;
             village_unit: string;
@@ -10419,11 +10196,9 @@ export interface components {
         /**
          * @description * `JOURNALIST` - Journalist
          *     * `TRUSTED_WRITER` - Trusted journalist
-         *     * `MATCH_STARTER` - Match starter
-         *     * `STAGE` - Stage list
          * @enum {string}
          */
-        VolunteerControlEnum: "JOURNALIST" | "TRUSTED_WRITER" | "MATCH_STARTER" | "STAGE";
+        VolunteerControlEnum: "JOURNALIST" | "TRUSTED_WRITER";
         VolunteerGroup: {
             /** @description https://chat.whatsapp.com/… Empty: remove it. */
             link: string;
@@ -10567,7 +10342,6 @@ export interface components {
         WorkAssignmentsResponse: {
             festivals: components["schemas"]["FestivalList"][];
             matches: components["schemas"]["MatchPublic"][];
-            assigned_cultural_categories: components["schemas"]["AssignedCulturalCategory"][];
         };
         /**
          * @description * `STARTED` - Started a match
@@ -11416,75 +11190,6 @@ export interface operations {
             };
         };
     };
-    configureCategoryCallingQueue: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                category_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["CallingQueueConfig"];
-                "application/x-www-form-urlencoded": components["schemas"]["CallingQueueConfig"];
-                "multipart/form-data": components["schemas"]["CallingQueueConfig"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CallingQueueResponse"];
-                };
-            };
-        };
-    };
-    bringEntriesToStage: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                category_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StageListFilled"];
-                };
-            };
-        };
-    };
-    getCategoryCulturalResults: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                category_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CategoryCulturalResults"];
-                };
-            };
-        };
-    };
     getDraw: {
         parameters: {
             query?: never;
@@ -12091,27 +11796,6 @@ export interface operations {
             };
         };
     };
-    getCategoryJudgeSheet: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                category_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JudgeSheetResponse"];
-                };
-            };
-        };
-    };
     createManualMatch: {
         parameters: {
             query?: never;
@@ -12193,54 +11877,6 @@ export interface operations {
             };
         };
     };
-    listCategoryPerformances: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                category_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PerformanceEntry"][];
-                };
-            };
-        };
-    };
-    createCategoryPerformance: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                category_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["PerformanceEntryWrite"];
-                "application/x-www-form-urlencoded": components["schemas"]["PerformanceEntryWrite"];
-                "multipart/form-data": components["schemas"]["PerformanceEntryWrite"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PerformanceEntry"];
-                };
-            };
-        };
-    };
     getCategoryPodium: {
         parameters: {
             query?: never;
@@ -12306,54 +11942,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-        };
-    };
-    populateCategoryLineup: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                category_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PopulateLineupResponse"];
-                };
-            };
-        };
-    };
-    publishCategoryWinners: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                category_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PublishWinnersRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["PublishWinnersRequest"];
-                "multipart/form-data": components["schemas"]["PublishWinnersRequest"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CategoryCulturalResults"];
-                };
             };
         };
     };
@@ -12572,27 +12160,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TeamProblem"];
-                };
-            };
-        };
-    };
-    unpublishCategoryWinners: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                category_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UnpublishWinnersResponse"];
                 };
             };
         };
@@ -13149,6 +12716,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ControlMatches"];
+                };
+            };
+        };
+    };
+    changeMatchResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                match_id: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeResult"];
+                "application/x-www-form-urlencoded": components["schemas"]["ChangeResult"];
+                "multipart/form-data": components["schemas"]["ChangeResult"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangedResult"];
                 };
             };
         };
@@ -14161,9 +13756,7 @@ export interface operations {
                 /** @description Optional repeatable category UUID filter. */
                 category_id?: string[];
                 /** @description Document section filter (default: 'all'). */
-                doc_type?: "all" | "brackets" | "heats" | "innings" | "rubrics" | "schedule" | "scorecards" | "set_points" | "stage_queue" | "team_sheets" | "winners";
-                /** @description Number of judge rubric sheet copies (1..10). */
-                judge_copies?: number;
+                doc_type?: "all" | "brackets" | "heats" | "innings" | "schedule" | "scorecards" | "set_points" | "stage_queue" | "team_sheets" | "winners";
                 /** @description Optional repeatable activity module UUID filter. */
                 module_id?: string[];
             };
@@ -14960,6 +14553,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FestivalSections"];
+                };
+            };
+        };
+    };
+    getStageProgramme: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageProgramme"];
+                };
+            };
+        };
+    };
+    tapStageProgramme: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StageTap"];
+                "application/x-www-form-urlencoded": components["schemas"]["StageTap"];
+                "multipart/form-data": components["schemas"]["StageTap"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StageProgramme"];
                 };
             };
         };
@@ -16392,107 +16035,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventNotice"];
-                };
-            };
-        };
-    };
-    deletePerformanceEntry: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                entry_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description No response body */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    updatePerformanceEntry: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                entry_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["PatchedPerformanceEntryWrite"];
-                "application/x-www-form-urlencoded": components["schemas"]["PatchedPerformanceEntryWrite"];
-                "multipart/form-data": components["schemas"]["PatchedPerformanceEntryWrite"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PerformanceEntry"];
-                };
-            };
-        };
-    };
-    upsertJudgeScore: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                entry_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["JudgeScoreUpsert"];
-                "application/x-www-form-urlencoded": components["schemas"]["JudgeScoreUpsert"];
-                "multipart/form-data": components["schemas"]["JudgeScoreUpsert"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JudgeScore"];
-                };
-            };
-        };
-    };
-    updatePerformanceStageStatus: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                entry_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PerformanceStageStatus"];
-                "application/x-www-form-urlencoded": components["schemas"]["PerformanceStageStatus"];
-                "multipart/form-data": components["schemas"]["PerformanceStageStatus"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PerformanceStageStatusResponse"];
                 };
             };
         };

@@ -75,7 +75,7 @@ def test_nobody_else_sees_or_gives_anything(event, owner) -> None:  # noqa: ANN0
         switch(owner[0], helps, right)
     for client in (helper, APIClient()):
         assert client.get(URL).status_code in (401, 403)
-        assert switch(client, person, "STAGE").status_code in (401, 403)
+        assert switch(client, person, "JOURNALIST").status_code in (401, 403)
     assert not RoleAssignment.everything.filter(member=person).exists()
 
 
@@ -94,9 +94,9 @@ def test_the_roles_of_before_are_written_down_and_nothing_else_is_lost(event, ow
     gone = ("ORGANIZER", "JUDGE", "MEMBER_MANAGER")
     for role in gone:
         RoleAssignment.everything.create(member=person, role=role, scope_festival_id=event.pk)
-    switch(owner[0], person, "STAGE")
+    switch(owner[0], person, "JOURNALIST")
     import_module("accounts.migrations.0019_fewer_roles").remove(apps, None)
-    assert [r.role for r in RoleAssignment.everything.filter(member=person)] == ["STAGE"]
+    assert [r.role for r in RoleAssignment.everything.filter(member=person)] == ["JOURNALIST"]
     assert RoleAssignment.objects.filter(member=owner[1], role=Role.ADMIN).exists()
     kept = HistoryEntry.objects.filter(action="role.remove", target_id=str(person.pk))
     assert {e.changes["role"] for e in kept} == set(gone)
@@ -105,7 +105,7 @@ def test_the_roles_of_before_are_written_down_and_nothing_else_is_lost(event, ow
 
 def test_the_roles_of_before_cannot_be_given(event, owner) -> None:  # noqa: ANN001
     client, person = _person("p@example.test", "Person")
-    for role in ("ORGANIZER", "JUDGE", "MEMBER_MANAGER", "EDITOR"):
+    for role in ("ORGANIZER", "JUDGE", "MEMBER_MANAGER", "EDITOR", "STAGE", "MATCH_STARTER"):
         assert switch(owner[0], person, role).status_code == 400
         body = {"member_id": str(person.pk), "role": role}
         assert owner[0].post("/api/v1/admin/roles/", body, format="json").status_code == 400
@@ -151,14 +151,14 @@ def test_a_role_given_early_says_when_it_begins(owner) -> None:  # noqa: ANN001
     held = switch(owner[0], person, "EVENT_ADMIN").json()["rights"]
     assert datetime.fromisoformat(held[0]["begins_at"]) == event_days(event).prepare_from
     # What a site admin gives for every event is there at once.
-    held = switch(owner[0], person, "STAGE").json()["rights"]
-    assert next(r["begins_at"] for r in held if r["right"] == "STAGE") is None
+    held = switch(owner[0], person, "JOURNALIST").json()["rights"]
+    assert next(r["begins_at"] for r in held if r["right"] == "JOURNALIST") is None
     assert client.get(URL).status_code == 403
 
 
 def test_what_is_refused(event, owner) -> None:  # noqa: ANN001
     guest = MemberProfile.objects.create(full_name="Never signed in")
-    assert switch(owner[0], guest, "STAGE").json()["code"] == "must_sign_in_first"
+    assert switch(owner[0], guest, "JOURNALIST").json()["code"] == "must_sign_in_first"
     assert switch(owner[0], owner[1], "ADMIN", on=False).json()["code"] == "not_yourself"
     assert RoleAssignment.objects.filter(member=owner[1], role=Role.ADMIN).exists()
     assert switch(owner[0], guest, "SCORER").status_code == 400
@@ -173,7 +173,7 @@ def test_the_list_has_who_waits_and_who_has_rights(event, owner) -> None:  # noq
     now = timezone.now()
     for person, tasks in ((asks, ["MEDIA", "SCORER"]), (scores, ["SCORER"])):
         m.VolunteerRequest.objects.create(festival=event, member=person, tasks=tasks, asked_at=now)
-    switch(owner[0], helps, "STAGE")
+    switch(owner[0], helps, "JOURNALIST")
     res = owner[0].get(URL)
     body = res.json()
     # Who only wants to score is answered match by match.

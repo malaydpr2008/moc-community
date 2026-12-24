@@ -478,12 +478,6 @@ def _blocks(track: ScheduleTrack, fact: Fact, placed: Placed, wait: int) -> list
     minutes = placed.end - placed.start
     if fact.kind == MATCH:
         return [_block(track, minutes + wait, match=fact.match, category=fact.category)]
-    if fact.performances:
-        each = minutes // len(fact.performances)
-        return [
-            _block(track, each, performance=entry, category=fact.category)
-            for entry in fact.performances
-        ]
     return _cut(track, minutes + wait, category=fact.category)
 
 

@@ -42,7 +42,7 @@ POINTS = {
     Work.GAVE_BACK: 0,
 }
 Role = RoleAssignment.Role
-LASTING = (Role.JOURNALIST, Role.TRUSTED_WRITER, Role.MATCH_STARTER, Role.STAGE)
+LASTING = (Role.JOURNALIST, Role.TRUSTED_WRITER)
 RESULTS = (Work.RESULT, Work.LIVE)
 FINISHED = (Match.Status.COMPLETED, Match.Status.WALKOVER)
 LINES = 60
@@ -111,6 +111,8 @@ def match_changed(member: MemberProfile, match: Match, before: str) -> None:
 
 @receiver(post_save, sender=Match)
 def _result_undone(sender: type[Match], instance: Match, created: bool, **_kwargs: Any) -> None:
+    if getattr(instance, "_keeps_points", False):
+        return  # Spec 063: played again because of a mistake. Their work still counts.
     if not created and instance.status not in FINISHED:
         _undo(f"match:{instance.pk}", RESULTS)
 

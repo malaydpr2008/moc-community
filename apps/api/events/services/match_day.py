@@ -16,7 +16,6 @@ from events.models import (
     EventRegistration,
     Festival,
     Match,
-    PerformanceEntry,
 )
 from events.services.caps import ACTIVE_STATUSES, evaluate_member_combined_caps, place_limit
 from events.services.eligibility import fits, my_entry
@@ -98,9 +97,9 @@ def _problem(category: EventCategory) -> tuple[str, int | None]:
     """Why nobody can be added any more, and how many places are free (None: no limit)."""
     if category.module.live_status == ActivityModule.LiveStatus.COMPLETED:
         return "over", 0
-    if category.winners_published:
+    if category.winners_published or category.stage_over_at is not None:
         return "over", 0
-    if category.matches.exists() or category.calling_queue_locked:
+    if category.matches.exists():
         return "draw_made", 0
     limit = place_limit(category)
     if limit is None:
@@ -190,11 +189,6 @@ def add_late(festival: Festival, data: dict[str, Any], actor: MemberProfile) -> 
             )
     except IntegrityError as exc:
         raise MatchDayError("already_entered") from exc
-    last = category.performances.order_by("-order_number").first()
-    if last is not None:
-        PerformanceEntry.objects.create(
-            category=category, registration=entry, order_number=last.order_number + 1
-        )
     record(
         actor,
         "entry.late",

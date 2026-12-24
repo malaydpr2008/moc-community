@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from rest_framework import serializers
 
+from events.services.scoring_jobs import SCORED
+
 
 class ScorerSerializer(serializers.Serializer):
     id = serializers.UUIDField()
@@ -64,7 +66,7 @@ class MatchGivenSerializer(serializers.Serializer):
 
 
 class OpenScoringItemSerializer(serializers.Serializer):
-    id = serializers.UUIDField(help_text="A match, or the group of a race.")
+    id = serializers.UUIDField(help_text="A match, or the group of a race or stage programme.")
     scorer = ScorerSerializer(allow_null=True)
     asked = serializers.IntegerField(help_text="Volunteers who want to score it.")
 
@@ -99,7 +101,8 @@ class MatchByCodeSerializer(serializers.Serializer):
 
     event = serializers.CharField(help_text="Slug of the event.")
     practice = serializers.BooleanField()
-    is_match = serializers.BooleanField(help_text="False: a race.")
+    is_match = serializers.BooleanField(help_text="False: a race or a stage programme.")
+    is_stage = serializers.BooleanField(help_text="A stage programme.")
     game = serializers.CharField(allow_blank=True)
     game_hi = serializers.CharField(allow_blank=True)
     place = serializers.CharField(allow_blank=True)
@@ -118,6 +121,7 @@ class MatchByCodeSerializer(serializers.Serializer):
 
 class MatchToScoreSerializer(serializers.Serializer):
     id = serializers.UUIDField()
+    kind = serializers.ChoiceField(choices=[(k, k) for k in SCORED])
     game = serializers.CharField(allow_blank=True)
     game_hi = serializers.CharField(allow_blank=True)
     place = serializers.CharField(allow_blank=True)

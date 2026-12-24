@@ -84,12 +84,14 @@ export function SchedulePage({ slug }: { slug: string }) {
 
   const entries = React.useMemo(() => {
     const words = new Map<string, string[]>();
+    const groups = new Map<string, string[]>();
     for (const p of people) {
       for (const e of p.entries) {
         words.set(e.registrationId, [...(words.get(e.registrationId) ?? []), p.name, p.name_hi, p.village, p.village_hi]);
+        groups.set(e.categoryId, [...(groups.get(e.categoryId) ?? []), e.registrationId]);
       }
     }
-    return words;
+    return { words, groups };
   }, [people]);
   const rows = React.useMemo(
     () =>
@@ -97,7 +99,8 @@ export function SchedulePage({ slug }: { slug: string }) {
         locale,
         dayOf,
         dateOfDay: (day) => (startDate ? dateOfDay(startDate, day) : ""),
-        entries,
+        entries: entries.words,
+        inGroup: entries.groups,
       }),
     [bundle, data, locale, startDate, entries],
   );

@@ -28,9 +28,9 @@ Phone numbers, email addresses, home addresses, dates of birth, approximate ages
 names, and districts MUST NEVER appear on public pages. `MemberProfile.directory_opt_in` MUST default to `false`; even when a member opts into
 the authenticated Community Directory, `address` and `date_of_birth` MUST remain visible solely
 to the member themselves and Admins. Authorization MUST be driven exclusively by
-`RoleAssignment` (`ADMIN`, `EVENT_ADMIN`, `MATCH_STARTER`, `MATCH_SCORER`, `STAGE`, `JOURNALIST`,
-`TRUSTED_WRITER`, `TEAM_MANAGER`, `MEMBER`) with optional festival, module or team scope and an optional begin and end (`EVENT_ADMIN` and `MATCH_STARTER` MUST always have an end); Django `is_staff` and `is_superuser` flags MUST NOT be set manually outside role
-synchronization. Whoever types in the marks of judges MUST only view and edit their own `JudgeScore` entries. Admin-defined member details MUST each carry a visibility (public, members, staff), and
+`RoleAssignment` (`ADMIN`, `EVENT_ADMIN`, `MATCH_SCORER`, `JOURNALIST`,
+`TRUSTED_WRITER`, `TEAM_MANAGER`, `MEMBER`) with optional festival, module or team scope and an optional begin and end (`EVENT_ADMIN` MUST always have an end); Django `is_staff` and `is_superuser` flags MUST NOT be set manually outside role
+synchronization. Marks of judges MUST NOT be taken or shown. Admin-defined member details MUST each carry a visibility (public, members, staff), and
 phone, email, address and date of birth MUST stay never public whatever the settings. Uploaded
 photos MUST have their location data removed; albums and news MUST be members-only unless an
 Admin makes them public, and members-only photos MUST be served only after a permission check.
@@ -189,4 +189,9 @@ feature plan.
   write on paper. "Organizer" elsewhere in this document means an Admin. Migration: accounts 0019 writes each such
   role into the change history and removes it; accounts and all other roles stay.
 
-**Version**: 3.2.0 | **Ratified**: 2026-12-18 | **Last Amended**: 2026-12-24
+- **Amendments:** 3.3.0 (2026-12-24, spec 062, ADR 0024; owner's decision 2026-12-24): II drops the roles `MATCH_STARTER` and
+  `STAGE` and the marks of judges. Event admins start matches; a scorer starts the one that an admin gave them, also a
+  stage programme. Migration: accounts 0020 writes each such role into the change history and removes it; accounts, points
+  of volunteers and all other roles stay. Stored marks stay in the database until after the event of January 2027.
+
+**Version**: 3.3.0 | **Ratified**: 2026-12-18 | **Last Amended**: 2026-12-24

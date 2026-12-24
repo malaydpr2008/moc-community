@@ -1,7 +1,7 @@
 "use client";
 
 import type { ControlGame, ControlItem, ControlNeed, ControlPlace, ControlResult } from "@moc-community/api-client";
-import { ArrowLeft, Check, Pencil, Play } from "lucide-react";
+import { ArrowLeft, Check, Mic2, Pencil, Play } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
@@ -13,8 +13,7 @@ import { ScorerLine } from "@/components/domain/control/scorer-line";
 import { Link } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
 import { AlertTriangle } from "lucide-react";
-import { mayFinish, nowAndNext } from "@/lib/control";
-import { gameHref } from "@/lib/event-desk";
+import { nowAndNext } from "@/lib/control";
 import { timeInWords } from "@/lib/events/event-home";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
@@ -150,9 +149,7 @@ export function useNames() {
         ? known(i.side_a) || known(i.side_b)
           ? t("versus", { a: side(i.side_a), b: side(i.side_b) })
           : t("notKnown")
-        : i.kind === "PERFORMANCE"
-          ? [i.side_a, i.side_b].filter(Boolean).join(", ")
-          : place(p);
+        : place(p);
     const group = (i: ControlItem) =>
       i.kind === "MATCH" ? [pickField(locale, i, "group_name"), pickField(locale, i, "round_label")].filter(Boolean).join(", ") : "";
     const time = (iso: string | null) => (iso ? timeInWords(locale, iso) : "");
@@ -172,18 +169,20 @@ export interface ItemDo {
   /** Finished, and nobody knows the result yet. */
   later: (item: ControlItem, place: ControlPlace) => void;
   reopen: (item: ControlItem, place: ControlPlace) => void;
+  /** Any result, at any time (spec 063). Only for site admins. */
+  change?: (item: ControlItem) => void;
   /** "I will score", for the admins; others have no word in who scores. */
   myself?: (item: ControlItem, place: ControlPlace) => void;
   start: (item: ControlItem, place: ControlPlace) => void;
-  done: (item: ControlItem, place: ControlPlace, next: boolean) => void;
-  absent: (item: ControlItem, place: ControlPlace) => void;
+  done: (item: ControlItem, place: ControlPlace) => void;
   back: (item: ControlItem, place: ControlPlace) => void;
-  publish: (place: ControlPlace) => void;
   /** The groups are done: the best of each go on. This needs the server. */
   groups: (categoryId: string) => void;
   /** Two different results: this one counts. */
   settle: (need: ControlNeed, chosen: ControlResult) => void;
   open: (view: string) => void;
+  /** The page of a stage programme. */
+  stage?: (item: ControlItem) => string;
 }
 
 /** Somebody of this match is live at another place. Start works all the same. */
@@ -228,11 +227,12 @@ export function ReadyPart({ item, place, act }: { item: ControlItem; place: Cont
 
 /** The buttons that fit to what runs or waits: one large one, and what is needed beside it. */
 export function ItemActions(props: { item: ControlItem; place: ControlPlace; act: ItemDo }) {
+  const names = useNames();
   return (
     <>
       <AlsoPlaying item={props.item} />
-      {props.item.kind === "RACE" && props.act.myself && (
-        <ScorerLine item={props.item} about={props.place.module_name} onOpen={() => props.act.open(`scorer/${props.item.id}`)} />
+      {(props.item.kind === "RACE" || props.item.kind === "PROGRAMME") && props.act.myself && (
+        <ScorerLine item={props.item} about={names.place(props.place)} onOpen={() => props.act.open(`scorer/${props.item.id}`)} />
       )}
       {props.item.kind === "MATCH" ? <MatchButtons {...props} /> : <Buttons {...props} />}
     </>
@@ -254,33 +254,23 @@ function Buttons({ item, place, act }: { item: ControlItem; place: ControlPlace;
   const pair = "grid grid-cols-[3fr_2fr] gap-2";
 
   if (!item.sides_known) return <p className="text-muted-foreground">{t("waitsForMatch")}</p>;
+  // A programme has a list of names, and so a page of its own.
+  if (item.kind === "PROGRAMME") {
+    return act.stage ? (
+      <Link href={act.stage(item)} aria-label={`${t("openStage")}: ${about}`} className={cn(BUTTON, item.status === "LIVE" ? DARK : MAIN, "w-full")}>
+        <Mic2 className="h-5 w-5 shrink-0" aria-hidden="true" />
+        {t("openStage")}
+      </Link>
+    ) : null;
+  }
   if (item.status === "ASIDE") {
     return button(t("bothHere"), () => act.back(item, place), cn(LINE, "w-full"));
   }
   if (item.status === "LIVE") {
-    if (item.kind === "RACE" && !mayFinish(item)) return <p className="text-muted-foreground">{t("onlyStarts")}</p>;
     if (item.kind === "RACE") return button(t("enterPlaces"), () => act.open(`places/${item.id}`), cn(DARK, "w-full"), check);
-    if (item.kind === "GAME") return button(t("finished"), () => act.done(item, place, false), cn(DARK, "w-full"), check);
-    const more = place.items.some((i) => i.status === "READY");
-    return more ? (
-      <div className={pair}>
-        {button(t("doneNext"), () => act.done(item, place, true), DARK, check)}
-        {button(t("onlyDone"), () => act.done(item, place, false), LINE)}
-      </div>
-    ) : (
-      button(t("onlyDone"), () => act.done(item, place, false), cn(DARK, "w-full"), check)
-    );
+    if (item.kind === "GAME") return button(t("finished"), () => act.done(item, place), cn(DARK, "w-full"), check);
   }
   if (item.kind === "GAME") return button(t("start"), () => act.start(item, place), cn(MAIN, "w-full"), play);
-  if (item.kind === "PERFORMANCE") {
-    return (
-      <div className={pair}>
-        {button(t("onStage"), () => act.start(item, place), MAIN, play)}
-        {button(t("notHere"), () => act.absent(item, place), LINE)}
-      </div>
-    );
-  }
-  if (!mayFinish(item)) return button(t("start"), () => act.start(item, place), cn(MAIN, "w-full"), play);
   return (
     <div className={pair}>
       {button(t("start"), () => act.start(item, place), MAIN, play)}
@@ -303,20 +293,15 @@ function LiveTag({ item }: { item: ControlItem }) {
 }
 
 export function PlaceCard({
-  slug,
   place,
   may,
-  orders,
-  posts,
+  leads,
   act,
 }: {
-  slug: string;
   place: ControlPlace;
   may: boolean;
-  /** May change the order on the stage. */
-  orders: boolean;
-  /** Whoever only keeps the stage list never posts winners. */
-  posts: boolean;
+  /** An admin; a scorer sees only the buttons of the one match they have. */
+  leads: boolean;
   act: ItemDo;
 }) {
   const t = useTranslations("control");
@@ -331,7 +316,16 @@ export function PlaceCard({
       </div>
       {item ? (
         <>
-          {(item.kind === "MATCH" || item.kind === "PERFORMANCE") && (
+          {item.kind === "PROGRAMME" && item.status === "LIVE" && (
+            <p>
+              <span className="block text-muted-foreground">{t(item.side_a ? "onStage" : "nobodyOnStage")}</span>
+              {item.side_a && <strong className="block break-words text-lg leading-6">{item.side_a}</strong>}
+            </p>
+          )}
+          {item.kind === "PROGRAMME" && item.status === "READY" && item.planned_at && (
+            <p className="text-muted-foreground">{names.time(item.planned_at)}</p>
+          )}
+          {item.kind === "MATCH" && (
             <p>
               <strong className="block break-words text-lg leading-6">{names.item(item, place)}</strong>
               <span className="text-muted-foreground">
@@ -341,41 +335,21 @@ export function PlaceCard({
               </span>
             </p>
           )}
-          {may && posts && <ReadyPart item={item} place={place} act={act} />}
+          {may && leads && <ReadyPart item={item} place={place} act={act} />}
           {may && <ItemActions item={item} place={place} act={act} />}
           <LastStep last={item.last} />
         </>
       ) : (
         aside.length === 0 && <p className="text-muted-foreground">{t(place.done ? "allDoneHere" : "nothingHere")}</p>
       )}
-      {orders && place.category_id && place.items.some((i) => i.kind === "PERFORMANCE") && (
-        <Link href={`/work/stage/${place.category_id}`} className={cn(BUTTON, LINE, "w-full")}>
-          {t("stageOrder")}
-        </Link>
-      )}
-      {place.takes_marks && may && posts && place.category_id && (
-        <Link href={`/work/judge/${place.category_id}`} className={cn(BUTTON, LINE, "w-full")}>
-          {t("writeMarks")}
-        </Link>
-      )}
-      {place.winners_ready && may && posts && (
-        <>
-          <button type="button" onClick={() => act.publish(place)} className={cn(BUTTON, MAIN, "w-full")}>
-            {t("postWinners")}
-          </button>
-          <Link href={gameHref(slug, place.module_id, "winners", place.category_id)} className={cn(BUTTON, LINE, "w-full")}>
-            {t("seeMarks")}
-          </Link>
-        </>
-      )}
-      {next && next.kind !== "RACE" && (
+      {next && next.kind === "MATCH" && (
         <p className="break-words text-muted-foreground">
           {t("next", { what: names.item(next, place) })}
           {place.left > 2 && ` ${t("andMore", { n: place.left - 2 })}`}
         </p>
       )}
       {/* While one match runs, the next one here can already be announced. */}
-      {next?.kind === "MATCH" && item?.status === "LIVE" && may && posts && next.sides_known && (
+      {next?.kind === "MATCH" && item?.status === "LIVE" && may && leads && next.sides_known && (
         <>
           <ReadyPart item={next} place={place} act={act} />
           <MatchButtons item={next} place={place} act={act} onlySoon />
@@ -472,17 +446,6 @@ export function NeedCard({
         <button type="button" onClick={() => act.groups(String(need.item_id))} className={cn(BUTTON, MAIN, "w-full")}>
           {t("need.GROUPS.go")}
         </button>
-      )}
-      {need.kind === "WINNERS" && place && may && (
-        <>
-          <button type="button" onClick={() => act.publish(place)} className={cn(BUTTON, MAIN, "w-full")}>
-            {t("postWinners")}
-          </button>
-          <Link href={gameHref(slug, place.module_id, "winners", place.category_id)} className={cn(BUTTON, LINE, "w-full")}>
-            {t("seeMarks")}
-          </Link>
-          <p className="text-muted-foreground">{t("winnersFromMarks")}</p>
-        </>
       )}
       {children}
     </li>

@@ -101,7 +101,7 @@ def test_feed_unchanged_reply_and_stale_live_match():
 
 
 @pytest.mark.django_db
-def test_performances_hide_ranks_until_winners_are_published():
+def test_who_is_on_stage_is_live_and_has_no_rank():
     from events.services.live import performance_item
 
     admin_user, admin = _member("perf-admin@samaj.test", "Perf Admin", RoleAssignment.Role.ADMIN)
@@ -115,8 +115,9 @@ def test_performances_hide_ranks_until_winners_are_published():
     perf = PerformanceEntry.objects.create(
         category=cat, registration=reg, status="PERFORMING", final_rank=1, computed_total_score=27
     )
-    # Spec 022 FR-007: non-innings performances do not appear in the live scoreboard feed.
-    assert _client().get(f"/api/v1/festivals/{fest.slug}/live/").data["live"] == []
+    [live] = _client().get(f"/api/v1/festivals/{fest.slug}/live/").data["live"]
+    assert (live["kind"], live["performer_name"]) == ("performance", "Singer One")
+    assert "final_rank" not in live or live["final_rank"] is None
     item = performance_item(perf)
     assert item["kind"] == "performance"
     assert item["performer_name"] == "Singer One"

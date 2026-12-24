@@ -12,13 +12,14 @@ import { ControlNotes } from "@/components/domain/control/notes";
 import { useControl } from "@/components/domain/control/use-control";
 import { useItemDo } from "@/components/domain/control/use-item-do";
 import { Do, Go, Mark, Nothing, Pick, Waits, type Mood } from "@/components/domain/event-desk/bits";
-import { isStageGame, useEventDesk } from "@/components/domain/event-desk/use-event-desk";
+import { useEventDesk } from "@/components/domain/event-desk/use-event-desk";
 import { QuickResultSheet } from "@/components/domain/events/quick-result-sheet";
 import { useRouter } from "@/i18n/routing";
 import { inOrder, inTab, placeOf, type MatchTab, type ShownMatch } from "@/lib/control-matches";
 import { sideName } from "@/lib/draw";
 import { gameHref } from "@/lib/event-desk";
 import type { LocalMatchRecord } from "@/lib/offline/db";
+import { stageHref } from "@/lib/events/stage";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
@@ -131,7 +132,7 @@ function OneMatch({
           {!over && <ReadyPart item={match} place={place} act={act} />}
           {!over && <AlsoPlaying item={match} />}
           <MatchButtons item={match} place={place} act={act} match={match} />
-          {over && !match.missing && onCorrect && !innings && (
+          {over && !match.missing && onCorrect && !innings && !act.change && (
             <Do className="w-full" onClick={onCorrect}>
               {t("correct")}
             </Do>
@@ -227,7 +228,8 @@ export function GameMatches({
   const [correcting, setCorrecting] = React.useState<string | null>(null);
   const control = useControl(slug, true, true);
   const toControl = (view: string) => router.push(`/work/events/${slug}/control#${view}`);
-  const { act, last, waits, undoLast, trouble } = useItemDo(control, toControl, () => {});
+  const { act: taps, last, waits, undoLast, trouble } = useItemDo(control, toControl, () => {});
+  const act: ItemDo = { ...taps, change: control.board?.rights.manages ? (item) => toControl(`change/${item.id}`) : undefined };
 
   const mine = React.useMemo(() => inOrder((control.matches?.matches ?? []).filter((m) => m.category_id === group.id)), [control.matches, group.id]);
   // The draw and the winners follow from the matches.
@@ -240,17 +242,19 @@ export function GameMatches({
     onChanged();
   }, [over, onChanged]);
 
-  if (isStageGame(game)) {
+  if (group.stage_state) {
     return (
-      <div className="flex flex-wrap gap-2.5">
-        <Go href={`/work/stage/${group.id}`} look="dark" icon={ListChecks}>
-          {t("stage")}
-        </Go>
-        {game.template_type === "JUDGE_RUBRIC" && <Go href={`/work/judge/${group.id}`}>{t("judge")}</Go>}
+      <div className="space-y-3">
+        <p className="text-muted-foreground">{t(`stageHint.${group.stage_state}`)}</p>
         {may.control && (
-          <Go href={`/work/events/${slug}/control`} icon={SlidersHorizontal}>
-            {t("control")}
-          </Go>
+          <div className="flex flex-wrap gap-2.5">
+            <Go href={stageHref(slug, group.id)} look="dark" icon={ListChecks}>
+              {t("stage")}
+            </Go>
+            <Go href={`/work/events/${slug}/control#scorer/${group.id}`} icon={SlidersHorizontal}>
+              {t("stageScorer")}
+            </Go>
+          </div>
         )}
       </div>
     );

@@ -12,20 +12,16 @@ from accounts.models import MemberProfile, RoleAssignment, User
 ELEVATED_WORKSPACE_ROLES = {
     RoleAssignment.Role.ADMIN,
     RoleAssignment.Role.EVENT_ADMIN,
-    RoleAssignment.Role.MATCH_STARTER,
     RoleAssignment.Role.MATCH_SCORER,
     RoleAssignment.Role.JOURNALIST,
-    RoleAssignment.Role.STAGE,
     RoleAssignment.Role.TRUSTED_WRITER,
 }
 
 # Only the event's pages give these: a person's rights for an event, or a volunteer's controls.
 TIMED_ROLES = {
     RoleAssignment.Role.EVENT_ADMIN,
-    RoleAssignment.Role.MATCH_STARTER,
     RoleAssignment.Role.MATCH_SCORER,
     RoleAssignment.Role.JOURNALIST,
-    RoleAssignment.Role.STAGE,
     RoleAssignment.Role.TRUSTED_WRITER,
 }
 

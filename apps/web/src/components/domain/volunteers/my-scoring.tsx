@@ -12,6 +12,7 @@ import { orOffline } from "@/lib/connection";
 import { sideName } from "@/lib/draw";
 import { askForMatch, fetchMyScoring, giveUpMatch } from "@/lib/events/control-api";
 import { timeInWords } from "@/lib/events/event-home";
+import { stageHref } from "@/lib/events/stage";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
@@ -65,11 +66,11 @@ export function MyScoringBox({ slug }: { slug: string }) {
   const what = (m: MatchToScore) =>
     m.side_a || m.side_b
       ? t("versus", { a: sideName(m.side_a, locale), b: sideName(m.side_b, locale) })
-      : pickField(locale, m, "game");
+      : [pickField(locale, m, "game"), pickField(locale, m, "place")].filter(Boolean).join(" · ");
   const about = (m: MatchToScore) => (
     <p>
       <span className="block break-words text-muted-foreground">
-        {[pickField(locale, m, "game"), pickField(locale, m, "place")].filter(Boolean).join(" · ")}
+        {m.kind === "MATCH" && [pickField(locale, m, "game"), pickField(locale, m, "place")].filter(Boolean).join(" · ")}
       </span>
       <strong className="block break-words text-[17px] leading-6">{what(m)}</strong>
       <span className="font-semibold">{m.live ? t("live") : m.planned_at ? timeInWords(locale, m.planned_at) : t("noTime")}</span>
@@ -97,7 +98,7 @@ export function MyScoringBox({ slug }: { slug: string }) {
               <li key={m.id} className={cn(CARD, "border-2 border-emerald-700")}>
                 {about(m)}
                 <Link
-                  href={`/work/events/${slug}/control`}
+                  href={m.kind === "PROGRAMME" ? stageHref(slug, m.id) : `/work/events/${slug}/control`}
                   aria-label={`${t("open")}: ${what(m)}`}
                   className={cn(BUTTON, "w-full bg-primary text-primary-foreground hover:bg-primary-strong")}
                 >

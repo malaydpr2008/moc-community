@@ -534,7 +534,7 @@ def test_convergence_stale_conflict_sync_and_scoped_organizer_isolation():
 
     org_a, _ = _user_client("orga@test.com", "Org A", RoleAssignment.Role.EVENT_ADMIN)
     org_global, _ = _user_client("orgg@test.com", "Org Global", RoleAssignment.Role.ADMIN)
-    judge, _ = _user_client("judge@test.com", "Judge", RoleAssignment.Role.STAGE)
+    judge, _ = _user_client("judge@test.com", "Judge", RoleAssignment.Role.JOURNALIST)
     writer, _ = _user_client("writer@test.com", "Writer", RoleAssignment.Role.JOURNALIST)
     tm, _ = _user_client("tm@test.com", "TM", RoleAssignment.Role.TEAM_MANAGER)
     anon = IntakeClient()

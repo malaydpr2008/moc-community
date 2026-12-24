@@ -192,8 +192,9 @@ def test_races_and_the_stage_have_their_time_too(event, owner) -> None:  # noqa:
         )
     body = owner.put(URL, chosen(owner), format="json").json()
     assert body["saved_clashes"] == []
-    assert m.ScheduleBlock.objects.filter(performance__isnull=False).count() == 2
-    assert m.ScheduleBlock.objects.filter(category=race).count() == 1
+    assert m.ScheduleBlock.objects.filter(performance__isnull=False).count() == 0
+    for group in (race, song):  # One time for the whole programme: nobody has an order.
+        assert m.ScheduleBlock.objects.filter(category=group).count() == 1
 
 
 def test_two_games_can_share_one_ground(event, owner) -> None:  # noqa: ANN001

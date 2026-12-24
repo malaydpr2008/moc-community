@@ -9,7 +9,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/domain/auth-provider";
 import { BracketTabsMobile } from "@/components/domain/BracketTabsMobile";
 import { BracketTreeDesktop } from "@/components/domain/BracketTreeDesktop";
-import { CulturalLineupView } from "@/components/domain/CulturalLineupView";
+import { CulturalLineupView, wasOnStage } from "@/components/domain/CulturalLineupView";
 import { GamePeople } from "@/components/domain/event-site/game-people";
 import { EventFeedbackSection } from "@/components/domain/events/event-feedback-section";
 import { IntakeExtrasFields } from "@/components/domain/events/intake-extras-fields";
@@ -127,8 +127,6 @@ function ModuleDetailInner() {
   const [standings, setStandings] = useState<StandingsRowView[]>([]);
   const [groupStandings, setGroupStandings] = useState<GroupStandings[]>([]);
   const [podiumPlaces, setPodiumPlaces] = useState<PodiumPlace[]>([]);
-  const [nowOnStageSlot, setNowOnStageSlot] = useState<number | null>(null);
-  const [upNextSlot, setUpNextSlot] = useState<number | null>(null);
   const [drawLocked, setDrawLocked] = useState(false);
   const [sheetCounts, setSheetCounts] = useState<{ entries: number; locked: boolean } | null>(null);
   const [activeTab, setActiveTab] = useState<ModuleTabKey>("participants");
@@ -232,8 +230,6 @@ function ModuleDetailInner() {
         setMatches(ms);
         setPerformances(perfs);
         setGroupStandings(res.data.group_standings ?? []);
-        setNowOnStageSlot(res.data.now_on_stage_slot ?? null);
-        setUpNextSlot(res.data.up_next_slot ?? null);
         setPodiumPlaces(
           res.data.winners_published && Array.isArray(res.data.podium)
             ? res.data.podium
@@ -440,7 +436,7 @@ function ModuleDetailInner() {
 
   // A tab without anything in it is not offered (spec 038, FR-006).
   const tabOrder: ModuleTabKey[] = isCulturalModule
-    ? performances.length > 0
+    ? performances.some(wasOnStage)
       ? ["participants", "lineup"]
       : ["participants"]
     : matches.length > 0
@@ -798,7 +794,7 @@ function ModuleDetailInner() {
                 tabKey === "participants"
                   ? `${t("tabs.participants")} (${participantCount})`
                   : tabKey === "lineup"
-                    ? `${tCultural("tabLineup")} (${performances.length})`
+                    ? tCultural("tabLineup")
                     : tabKey === "matches"
                       ? `${t("tabs.matches")} (${matches.length})`
                       : t(`tabs.${tabKey}`);
@@ -826,13 +822,7 @@ function ModuleDetailInner() {
 
           {isCulturalModule && shownTab === "lineup" && (
             <CulturalLineupView
-              winnersPublished={Boolean(activeCategory.winners_published)}
               performances={performances}
-              callingSessionStartsAt={activeCategory.calling_session_starts_at ?? null}
-              callingStageLabel={activeCategory.calling_stage_label ?? ""}
-              callingStageLabelHi={activeCategory.calling_stage_label_hi ?? ""}
-              nowOnStageSlot={nowOnStageSlot ?? activeCategory.now_on_stage_slot ?? null}
-              upNextSlot={upNextSlot ?? activeCategory.up_next_slot ?? null}
               villageByRegId={Object.fromEntries(
                 registrations.flatMap((r) => {
                   const direct = r.village_unit?.trim();

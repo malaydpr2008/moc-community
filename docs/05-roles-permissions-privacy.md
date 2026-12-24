@@ -11,14 +11,14 @@ Roles are stored in `RoleAssignment` (never set Django `is_staff`/`is_superuser`
 |---|---|---|
 | **Public Visitor** | Unauthenticated | View published festivals, schedules, brackets, points tables, leaderboards, and winners at `community.malayonlineclasses.in`. Cannot view private member data or edit anything. |
 | **Member** | Authenticated | Manage own profile & privacy toggle, register self/team for open categories, view own match/event history, log casual matches in the Casual bucket, browse opt-in Community Directory. |
-| **Scorer of one match** | One match or race | Start it, score it and enter its result (works offline). An admin gives it, and it ends with the result ([0021](adr/0021-scoring-is-a-right-for-one-match.md)). No entries, walk-ins or private details. |
-| **Event admin** | One event | Runs the event on its days: start, results, winners, marks of the judges, volunteers, news. Ends after the corrections ([0016](adr/0016-event-admins.md)). No entries, draws, papers or private details. |
-| **Match starter, Stage list, Journalist, Trusted journalist** | One event | One job each, until the event ends ([0019](adr/0019-volunteer-jobs-levels-and-record.md)). |
+| **Scorer of one match** | One match, race or stage programme | Start it, score it and enter its result; for a stage programme mark who is on stage. An admin gives it, and it ends with the result ([0021](adr/0021-scoring-is-a-right-for-one-match.md), [0024](adr/0024-volunteers-score-admins-start.md)). No entries, walk-ins or private details. |
+| **Event admin** | One event | Runs the event on its days: start, results, winners, volunteers, news. Ends after the corrections ([0016](adr/0016-event-admins.md)). No entries, draws, papers or private details. |
+| **Journalist, Trusted journalist** | One event | One job each, until the event ends ([0019](adr/0019-volunteer-jobs-levels-and-record.md)). |
 | **Team manager** | One team | Manages that team's squad, team roles, event entries and playing lineups. Nothing else. |
-| **Admin** | Whole site | Everything: events, games, draws, entries, people with private details, papers, awards, roles and site settings. |
+| **Admin** | Whole site | Everything: events, games, draws, entries, people with private details, papers, awards, roles and site settings. Only an Admin changes a result after the next match has begun ([0025](adr/0025-admin-overrides-any-result.md)). |
 
-The roles Organizer, Judge, Member manager and Editor were removed on 2026-12-24 ([0023](adr/0023-fewer-roles.md)). Judges write on
-paper; an event admin or Admin types in the marks. "Organizer" further down means an Admin.
+The roles Organizer, Judge, Member manager and Editor were removed on 2026-12-24 ([0023](adr/0023-fewer-roles.md)). Match
+starter and Stage list followed the same day ([0024](adr/0024-volunteers-score-admins-start.md)). The site takes no marks of judges. "Organizer" further down means an Admin.
 
 ---
 

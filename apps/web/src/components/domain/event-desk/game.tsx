@@ -17,7 +17,6 @@ import { Do, Go, Nothing, PageHead, PART, Pick, SOFT, Tabs } from "@/components/
 import { DrawEditor } from "@/components/domain/event-desk/draw-editor";
 import { GameMatches } from "@/components/domain/event-desk/game-matches";
 import { GameQuestions } from "@/components/domain/event-desk/game-questions";
-import { JudgedWinners } from "@/components/domain/event-desk/judge-marks";
 import { isStageGame, useEventDesk } from "@/components/domain/event-desk/use-event-desk";
 import { CategoryCombiner } from "@/components/domain/events/category-combiner";
 import { CategoryListPanel, type AlsoPlays } from "@/components/domain/events/category-list-panel";
@@ -251,7 +250,7 @@ export function GamePage() {
     );
   }
 
-  const stage = isStageGame(game);
+  const stage = Boolean(group?.stage_state);
   const podium = group?.format === "DIRECT_PODIUM";
   const name = pickField(locale, game, "name");
   const counted = (id: string) => groups.find((g) => g.id === id)?.entries ?? 0;
@@ -264,7 +263,7 @@ export function GamePage() {
     { key: "entries", text: t("tab.entries", { count: group ? counted(group.id) || (group.registrations_count ?? 0) : 0 }) },
     ...(stage || podium || !may.manage ? [] : [{ key: "draw" as const, text: t("tab.draw") }]),
     { key: "matches", text: stage ? t("tab.stage") : podium ? t("tab.places") : t("tab.matches", { count: matches }) },
-    ...(may.results ? [{ key: "winners" as const, text: t("tab.winners") }] : []),
+    ...(may.results && !stage ? [{ key: "winners" as const, text: t("tab.winners") }] : []),
   ];
   const settings = view.part === "settings" || (!group && may.manage);
   const on = parts.some((p) => p.key === view.part) ? view.part : "entries";
@@ -310,12 +309,8 @@ export function GamePage() {
           {on === "matches" && <GameMatches key={group.id} game={game} group={group} detail={detail} onChanged={refresh} />}
           {on === "winners" && (
             <div className="space-y-4">
-              <p className="text-muted-foreground">{t(stage && game.template_type === "JUDGE_RUBRIC" ? "winnersFromMarks" : stage || podium ? "winnersNote" : "winnersFromFinal")}</p>
-              {stage && game.template_type === "JUDGE_RUBRIC" ? (
-                <JudgedWinners key={group.id} categoryId={group.id} listName={`${name}, ${pickField(locale, group, "name")}`} onChanged={reload} />
-              ) : (
-                <QuickPodiumPanel key={group.id} plain categoryId={group.id} listName={`${name}, ${pickField(locale, group, "name")}`} onChanged={reload} />
-              )}
+              <p className="text-muted-foreground">{t(podium ? "winnersNote" : "winnersFromFinal")}</p>
+              <QuickPodiumPanel key={group.id} plain categoryId={group.id} listName={`${name}, ${pickField(locale, group, "name")}`} onChanged={reload} />
               <div className="flex flex-wrap gap-2.5">
                 <Go href={`/work/events/${slug}/awards`} icon={Medal}>
                   {t("awards")}

@@ -116,12 +116,6 @@ class FestivalPaperworkPackView(APIView):
                 required=False,
                 description="Number of blank scorecards per module / blank bracket slots (0..50).",
             ),
-            OpenApiParameter(
-                name="judge_copies",
-                type=int,
-                required=False,
-                description="Number of judge rubric sheet copies (1..10).",
-            ),
         ],
         responses={200: PaperworkPackResponseSerializer},
     )
@@ -147,15 +141,6 @@ class FestivalPaperworkPackView(APIView):
         )
         if err is not None:
             return err
-        judge_copies, err = _parse_int_param(
-            request.query_params.get("judge_copies"),
-            name="judge_copies",
-            default=1,
-            min_value=1,
-            max_value=10,
-        )
-        if err is not None:
-            return err
 
         try:
             payload = build_festival_paperwork_pack(
@@ -165,7 +150,6 @@ class FestivalPaperworkPackView(APIView):
                 module_ids=module_ids,
                 category_ids=category_ids,
                 blank_count=blank_count,
-                judge_copies=judge_copies,
             )
         except PaperworkError as exc:
             return Response(exc.to_payload(), status=exc.http_status)

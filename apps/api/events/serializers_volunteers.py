@@ -12,8 +12,6 @@ Task = VolunteerRequest.Task
 CONTROLS = [
     ("JOURNALIST", "Journalist"),
     ("TRUSTED_WRITER", "Trusted journalist"),
-    ("MATCH_STARTER", "Match starter"),
-    ("STAGE", "Stage list"),
 ]
 
 

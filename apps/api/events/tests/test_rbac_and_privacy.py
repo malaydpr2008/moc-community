@@ -236,7 +236,7 @@ def test_only_site_admins_look_at_the_waiting_entries():
     scoped_mod_p = MemberProfile.objects.create(user=scoped_mod_u, full_name="Scoped MM Mod B")
     assign_role(
         scoped_mod_p,
-        RoleAssignment.Role.MATCH_STARTER,
+        RoleAssignment.Role.JOURNALIST,
         scope_festival_id=fest_b.id,
         scope_module_id=mod_b.id,
     )

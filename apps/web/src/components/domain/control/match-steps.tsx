@@ -35,7 +35,7 @@ function useStepText(): (step: ControlStep | ControlLastStep) => string {
     const { key, scorer } = stepWords(step);
     let text = t(key, { name: name(step.who), scorer: scorer ? name(scorer) : step.note, time: when(step.made_at) });
     // A reason is what a person typed; the other notes are already in the sentence.
-    if (step.note && ["FINISH", "BOTH", "TWO", "CORRECT"].includes(key)) text = t("reason", { step: text, reason: step.note });
+    if (step.note && step.note !== "NAMES" && ["FINISH", "BOTH", "TWO", "CORRECT"].includes(key)) text = t("reason", { step: text, reason: step.note });
     const late = Date.parse(step.came_at) - Date.parse(step.made_at) > LATE_MS;
     return late ? t("arrived", { step: text, time: when(step.came_at) }) : text;
   };

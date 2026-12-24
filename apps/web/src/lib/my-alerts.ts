@@ -31,7 +31,7 @@ export function withSeen(seen: readonly string[], items: readonly Alert[]): stri
 
 /** The match that waits for its scorer, for the strip on top of every page. Not where scoring is done. */
 export function liveJob<T extends Alert>(items: readonly T[], pathname: string): T | null {
-  if (/^\/work\/(score|scorecard|podium)\//.test(pathname) || /\/control$/.test(pathname)) return null;
+  if (/^\/work\/(score|scorecard|podium)\//.test(pathname) || /\/control$|\/stage\/[^/]+$/.test(pathname)) return null;
   return items.find((i) => i.kind === "SCORE_NOW") ?? null;
 }
 

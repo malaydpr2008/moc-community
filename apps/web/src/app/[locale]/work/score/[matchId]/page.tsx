@@ -186,6 +186,7 @@ export default function MatchScorerPage() {
   const canOverride = leadsEvent(session, match.festival_id);
   const nonLive = !isCasual && !waits && Boolean(moduleLiveStatus && moduleLiveStatus !== "LIVE");
   const leads = leadsEvent(session, match.festival_id);
+  const siteAdmin = Boolean(session.is_global_admin) || (session.profile?.roles ?? []).some((r) => r.role === "ADMIN");
   const finished = match.status === "COMPLETED" || match.status === "WALKOVER";
   const lockedForUser = nonLive && !canOverride;
   const nonLiveMessage =
@@ -379,6 +380,14 @@ export default function MatchScorerPage() {
               >
                 {t("correctScore")}
               </button>
+              {siteAdmin && match.festival_slug && (
+                <Link
+                  href={`/work/events/${match.festival_slug}/control#change/${match.id}`}
+                  className="inline-flex min-h-12 items-center justify-center rounded-xl border border-border bg-card px-4 text-base font-semibold hover:bg-muted"
+                >
+                  {t("changeResult")}
+                </Link>
+              )}
             </div>
           ) : (
             <ScoredByMe at={finishedAt} />

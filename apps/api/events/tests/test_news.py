@@ -228,7 +228,7 @@ def test_a_journalist_of_one_event_gets_no_other_rights(env) -> None:  # noqa: A
     # The Workspace knows their event, and gives them no match to score.
     work = writer.get("/api/v1/work/assignments/").json()
     assert [f["slug"] for f in work["festivals"]] == ["fair"]
-    assert work["matches"] == work["assigned_cultural_categories"] == []
+    assert work["matches"] == []
 
 
 def test_writers_see_only_their_own_news(env) -> None:  # noqa: ANN001

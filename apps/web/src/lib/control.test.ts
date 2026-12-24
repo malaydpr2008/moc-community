@@ -62,9 +62,6 @@ const place = (key: string, items: ControlItem[], more: Partial<ControlPlace> = 
   items,
   left: items.length,
   done: 0,
-  winners_ready: false,
-  takes_marks: false,
-  category_id: null,
   ...more,
 });
 
@@ -165,16 +162,6 @@ test("one side missing ends the match, both missing puts it aside", () => {
   assert.equal(nowAndNext(aside.places[0]).now?.id, "two");
 });
 
-test("done and next on the stage", () => {
-  const stage = place(
-    "Solo",
-    [item("p1", { kind: "PERFORMANCE", status: "LIVE" }), item("p2", { kind: "PERFORMANCE" })],
-    { kind: "STAGE" },
-  );
-  const shown = withWaiting(board([stage]), [tap("DONE", { performance_id: "p1" }, { next: true })]);
-  assert.deepEqual(shown.places[0].items.map((i) => [i.id, i.status]), [["p2", "LIVE"]]);
-});
-
 test("a race starts with its game", () => {
   const race = place("Kids", [item("kids", { kind: "RACE" })], { kind: "RACE", module_id: "g" });
   const shown = withWaiting(board([race, place("Court 1", [item("one")])]), [tap("START", { module_id: "g" })]);
@@ -217,6 +204,7 @@ test("only free places can start something", () => {
     place("later", [item("c", { planned_at: iso(90) })]),
     place("soon", [item("d", { planned_at: iso(30) })]),
     place("open", [item("e", { sides_known: false })]),
+    place("stage", [item("f", { kind: "PROGRAMME", planned_at: iso(10) })]),
   ];
   assert.deepEqual(canStartNow(places).map((x) => x.item.id), ["d", "c"]);
 });
@@ -233,7 +221,7 @@ test("days until the event", () => {
 
 test("the black button is on every page but where it would be in the way", () => {
   for (const path of ["/", "/events/fair/schedule", "/work", "/me"]) assert.equal(hidesControlButton(path), false);
-  for (const path of ["/work/events/fair/control", "/work/events/fair/roles", "/work/score/1/points", "/work/judge/2"]) assert.equal(hidesControlButton(path), true);
+  for (const path of ["/work/events/fair/control", "/work/events/fair/roles", "/work/score/1/points", "/work/events/fair/stage/2"]) assert.equal(hidesControlButton(path), true);
 });
 
 test("a match started without internet may be scored at once, unless the start was taken back", () => {

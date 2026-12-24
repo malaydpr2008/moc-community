@@ -261,7 +261,7 @@
       "WIN_DRAW_LOSS": "Win / Draw / Loss",
       "CRICKET_INNINGS": "Cricket Innings",
       "GENERIC_SCORE": "Custom Score",
-      "JUDGE_RUBRIC": "Judge Rubric",
+      "JUDGE_RUBRIC": "On stage",
       "PARTICIPATION": "Participation"
     },
     "roundN": "Round {n}",
@@ -313,7 +313,8 @@
     "fullCardNote": "This match has a full scorecard. Change runs and wickets there.",
     "finishedNow": "Finished: {summary}",
     "toMatches": "Back to the matches",
-    "correctScore": "Correct the score"
+    "correctScore": "Correct the score",
+    "changeResult": "Change result"
   },
   "casual": {
     "logCasualMatch": "Add a friendly match",
@@ -417,36 +418,14 @@
     "quickDone": "The bracket is made, filled by seeding."
   },
   "cultural": {
-    "emptyLineup": "No performers in the stage lineup yet. Fill it from the digitized entries to begin.",
+    "emptyLineup": "Nobody has been on stage yet.",
     "titleOrTopicPlaceholder": "Title of the song, poem or talk",
     "performanceTitleOptional": "Title of the song, poem or talk (optional)",
-    "statusScheduled": "Waiting",
-    "statusPerforming": "On Stage",
-    "statusCompleted": "Done",
-    "statusAbsent": "Absent",
-    "judgeWorkspaceTitle": "Marks of the judges",
-    "openJudgeSheet": "Write the marks",
-    "scoredProgress": "{scored} of {total} done",
-    "notJudgeRubricNotice": "Nobody gives marks in this group.",
-    "judgeAccessDenied": "Only site admins and event admins type in the marks. For event admins this begins on the first day of the event.",
-    "winnersLockedBanner": "Winners have been published for this group. Judging is locked — ask an Organizer to re-open judging if changes are needed.",
-    "absentPerformerNotice": "Marked Absent by Organizer — excluded from winner rankings.",
-    "totalScoreLabel": "Total",
-    "privateRemarksLabel": "Your note (never shown to visitors)",
-    "privateRemarksPlaceholder": "Only if you want to",
-    "saveDraftBtn": "Save for later",
-    "submitScoreBtn": "Give the marks",
-    "submittedBadge": "Given",
-    "draftBadge": "Not given yet",
-    "scoreSyncedToast": "Saved.",
-    "scoreRangeError": "Please give a mark for every line first.",
-    "hideBreakdownBtn": "Hide Breakdown",
-    "winnersPublishedBadge": "Winners Published",
-    "tabLineup": "Order on stage",
-    "publicBreakdownTitle": "Anonymized Judge Breakdown",
+    "tabLineup": "On stage",
     "myCulturalHistoryTitle": "Cultural Performances & Awards",
     "rankBadge": "Rank #{rank}",
-    "paperMarks": "The judges write on paper, and you copy the marks here. Several judges? Write their average. If two of you mark the same performer, the website takes your average."
+    "onStageNow": "On stage now",
+    "wereOnStage": "Done ({count})"
   },
   "footer": {
     "whatsapp": "WhatsApp",
@@ -980,11 +959,7 @@
       },
       "EVENT_ADMIN": {
         "name": "Event admin",
-        "what": "Runs one event on its days, and types in the judges’ marks. Chosen on the page of the event."
-      },
-      "MATCH_STARTER": {
-        "name": "Match starter",
-        "what": "Starts matches. Enters no results. A task with an end."
+        "what": "Runs one event on its days. Chosen on the page of the event."
       },
       "MATCH_SCORER": {
         "name": "Scorer of one match",
@@ -997,10 +972,6 @@
       "TRUSTED_WRITER": {
         "name": "Trusted journalist",
         "what": "Posts own news at once. Switched on by the owner."
-      },
-      "STAGE": {
-        "name": "Stage list",
-        "what": "Keeps the order on stage and who is on now. Switched on with the volunteers."
       },
       "TEAM_MANAGER": {
         "name": "Team manager",
@@ -1032,7 +1003,7 @@
     "title": "Make the draw",
     "entries": "{count, plural, one {# entry} other {# entries}}",
     "forbidden": "Only site admins can make the draw.",
-    "noBracket": "This activity is judged or for taking part, so it has a performance order instead of a draw.",
+    "noBracket": "This happens on stage, so it has no draw and no order.",
     "chooseTitle": "Choose the shape",
     "chooseHint": "Only shapes that fit this group's number of entries can be chosen.",
     "knockoutFacts": "{places} places · {byes, plural, =0 {no BYEs} one {# BYE} other {# BYEs}} · {matches} matches",
@@ -1523,7 +1494,7 @@
       "WIN_DRAW_LOSS": "Win / draw / lose",
       "CRICKET_INNINGS": "Cricket innings",
       "GENERIC_SCORE": "Any score",
-      "JUDGE_RUBRIC": "Judges' marks",
+      "JUDGE_RUBRIC": "On stage",
       "PARTICIPATION": "Taking part only"
     },
     "styleHelp": {
@@ -1531,7 +1502,7 @@
       "WIN_DRAW_LOSS": "One result per match: win, draw or lose.",
       "CRICKET_INNINGS": "Runs, wickets and overs for each side.",
       "GENERIC_SCORE": "A score for each side, higher or lower wins.",
-      "JUDGE_RUBRIC": "Judges give marks to each performance.",
+      "JUDGE_RUBRIC": "One after the other on stage. The site shows who is on stage now.",
       "PARTICIPATION": "No scores: people take part and may get a certificate."
     },
     "cfg": {
@@ -1540,8 +1511,7 @@
       "pointsToWin": "Points to win",
       "queen": "Track the queen",
       "overs": "Overs for each side",
-      "scoreUnit": "Score is counted in",
-      "marksLater": "The marking points (for example voice, rhythm) are set for each event's activity."
+      "scoreUnit": "Score is counted in"
     },
     "entryKind": "Who takes part",
     "entry": {
@@ -2613,7 +2583,8 @@
       "bad_action": "Please do this in Control.",
       "not_reached": "No internet, or the site did not answer. This may not be saved. Check it, then try again.",
       "sign_in_again": "Not saved. Please sign in again, then save once more.",
-      "live_innings_only": "This match has not begun. Press “Start” first, then save the score."
+      "live_innings_only": "This match has not begun. Press “Start” first, then save the score.",
+      "no_marks_any_more": "Marks are not given any more. This was not saved."
     },
     "capWarningDetail": "Over {bucket} limit ({current} → {combined} of {limit})",
     "bucketSports": "sports",
@@ -3016,7 +2987,7 @@
     "statusPartialLockedBody": "{unlocked} entries are still open for edit suggestions and {locked} entries are locked for the draw.",
     "statusInfoLabel": "About this participant sheet",
     "statusInfoTitle": "Official source-of-truth list",
-    "statusInfoBody": "Organizers use this list directly to make draws and stage schedules. Private contact and age details stay hidden from public view. If something needs fixing before a draw is locked, tap Suggest an Edit.",
+    "statusInfoBody": "Organizers use this list directly to make draws and stage programmes. Private contact and age details stay hidden from public view. If something needs fixing before a draw is locked, tap Suggest an Edit.",
     "missingAddEntry": "Add Entry / Digitize",
     "staffViewNotice": "Staff view: you can see private phone, age, family, and note columns. These stay hidden from public view.",
     "viewToggleLabel": "Choose how to view the list",
@@ -3388,7 +3359,7 @@
     "districtLabel": "District",
     "emailLabel": "Email",
     "lockedStructuralTitle": "This group is locked for the draw",
-    "lockedStructuralBody": "Changing the category or withdrawing/restoring a locked entry can affect the draw or stage schedule.",
+    "lockedStructuralBody": "Changing the category or withdrawing/restoring a locked entry can affect the draw or the stage programme.",
     "lockedStructuralConfirm": "I understand this group is locked and want to save this change anyway.",
     "saveButton": "Save Changes",
     "saving": "Saving…",
@@ -3734,13 +3705,9 @@
     "no_heats_in_round": "This round has no heats yet.",
     "no_qualifiers": "Mark at least one qualifier before moving to the next round.",
     "next_round_exists": "The next round already has heats. Change those heats instead.",
-    "calling_queue_locked": "The calling order is locked. Unlock it first to change the lineup.",
-    "invalid_slot_duration": "Time per slot must be between 1 and 180 minutes.",
     "invalid_performance_id": "One of the performers is not in this list. Please refresh the page.",
-    "invalid_stage_status": "Please pick a valid stage status.",
     "invalid_doc_type": "Please pick a type of sheet from the list.",
     "invalid_blank_count": "Blank sheets must be between 0 and 50.",
-    "invalid_judge_copies": "Judge copies must be between 1 and 10.",
     "paperwork_forbidden": "You are not allowed to print sheets for this event.",
     "paperwork_module_forbidden": "You can print sheets only for the games or activities given to you.",
     "activity_not_live": "This game or activity is not live yet. Ask the organizer to mark it Live.",
@@ -3749,7 +3716,8 @@
     "withdraw_not_available": "An entry cannot be withdrawn here. Please ask the organizer.",
     "lists_locked": "The final lists are locked. Only a site admin can change them.",
     "not_reached": "No internet, or the site did not answer. This may not be saved. Check it, then try again.",
-    "sign_in_again": "Not saved. Please sign in again, then save once more."
+    "sign_in_again": "Not saved. Please sign in again, then save once more.",
+    "no_marks_any_more": "Marks are not given any more. This was not saved."
   },
   "paperworkPack": {
     "title": "Print papers",
@@ -3777,10 +3745,8 @@
     "allCategories": "All groups",
     "blankCountLabel": "Blank sheets per activity",
     "blankCountHint": "0 to 50. Adds empty copies to fill in by hand.",
-    "judgeCopiesLabel": "Judge copies",
-    "judgeCopiesHint": "1 to 10 numbered sheets (Judge 1..N) for each rubric activity.",
-    "invalidOptionsHint": "Enter blank sheets from 0 to 50 and judge copies from 1 to 10.",
-    "privacyNotice": "Papers for the grounds, judges and stage never show phone numbers, ages, family names or notes.",
+    "invalidOptionsHint": "Enter blank sheets from 0 to 50.",
+    "privacyNotice": "Papers for the grounds and the stage never show phone numbers, ages, family names or notes.",
     "summaryActivities": "{count, plural, one {# activity} other {# activities}}",
     "summaryGroups": "{count, plural, one {# group} other {# groups}}",
     "summaryGeneratedAt": "Prepared on {time}",
@@ -3814,8 +3780,7 @@
       "set_points": "Point-by-point set sheets",
       "innings": "Innings sheets",
       "heats": "Rounds and places",
-      "rubrics": "Judge sheets",
-      "stage_queue": "Stage calling list",
+      "stage_queue": "Stage list",
       "winners": "Winners sheet"
     },
     "group": {
@@ -3848,76 +3813,6 @@
     "rankSecond": "2nd",
     "rankThird": "3rd",
     "tiedBadge": "Tied"
-  },
-  "callingQueue": {
-    "title": "Stage list",
-    "subtitle": "Set the confirmed calling order, publish the session start time, and step performers through backstage in real time.",
-    "backToWorkspace": "Back to workspace",
-    "backToEvent": "Back to the event",
-    "loadError": "Could not load the stage list. Please try again.",
-    "notFound": "Group not found.",
-    "accessDeniedTitle": "Only for volunteers of the stage",
-    "accessDeniedBody": "Ask an event admin to give you the stage list.",
-    "offlineTitle": "No internet",
-    "offlineBody": "This page needs internet.",
-    "offlineSetupNotice": "No internet. Nothing can be saved until it is back.",
-    "offlineStatusQueued": "An earlier change on this phone is not sent yet.",
-    "openPanel": "Open the stage list",
-    "setupTitle": "Order",
-    "setupDesc": "Everybody who is entered is on the list. Move people up or down, then lock the order. After that everyone sees it.",
-    "backstageTitle": "Call to the stage",
-    "backstageDesc": "Tap who is next, on stage, done or absent.",
-    "unlockLabel": "Open the order again",
-    "lockedBadge": "Locked",
-    "unlockedBadge": "Not locked yet",
-    "sessionStartsLabel": "Starts at",
-    "sessionStartsHint": "Everyone sees this.",
-    "slotDurationLabel": "Minutes for one performance",
-    "slotDurationHint": "Only on the printed list for the announcer.",
-    "stageLabelEn": "Name of the stage (English)",
-    "stageLabelHi": "Name of the stage (Hindi)",
-    "stageLabelPlaceholderEn": "For example: Main Stage",
-    "stageLabelPlaceholderHi": "जैसे: मुख्य मंच",
-    "saveAndLock": "Lock the order",
-    "saveOrder": "Save without locking",
-    "saving": "Saving…",
-    "savedNote": "Saved.",
-    "lockedNote": "The order is locked. Everyone sees it now.",
-    "unlockedNote": "The order is open again.",
-    "saveError": "Could not save. Please try again.",
-    "invalidDuration": "Enter a whole number between 1 and 180 minutes.",
-    "moveUp": "Move up",
-    "moveDown": "Move down",
-    "printCueSheet": "Print for the announcer",
-    "slotLabel": "No. {slot}",
-    "nowOnStage": "On stage now: no. {slot}",
-    "upNextBanner": "Next: no. {slot}",
-    "noOneOnStage": "Nobody is on stage right now",
-    "sessionStartsDisplay": "Starts: {time}",
-    "stageDisplay": "Stage: {stage}",
-    "confirmedSlotProgress": "On stage now: no. {current} · You are no. {yours}",
-    "confirmedSlotOnly": "You are no. {yours}",
-    "statusScheduled": "Waiting",
-    "statusUpNext": "Next",
-    "statusPerforming": "On stage",
-    "statusCompleted": "Done",
-    "statusAbsent": "Absent",
-    "btnUpNext": "Next",
-    "btnOnStage": "On stage",
-    "btnDone": "Done",
-    "btnAbsent": "Absent",
-    "btnReset": "Back to waiting",
-    "emptyLineup": "Nobody is entered in this group yet.",
-    "waiting": "{count, plural, one {One new entry is} other {# new entries are}} not on the list, because the order is locked. Open the order again to add them.",
-    "waitingAsk": "{count, plural, one {One new entry is} other {# new entries are}} not on the list, because the order is locked. Ask an organizer to open it.",
-    "autoCompleteLabel": "Calling the next person marks the one before as done",
-    "statusUpdateError": "Could not save this. Please try again.",
-    "statusUpdated": "Saved.",
-    "orderTitle": "Order",
-    "orderDesc": "Move people up or down, then save.",
-    "orderSave": "Save the order",
-    "orderSaved": "The order is saved.",
-    "backToControl": "Back to Control"
   },
   "balls": {
     "title": "Ball by ball",
@@ -4729,22 +4624,16 @@
     },
     "role": {
       "SCORER": "scorer",
-      "JUDGE": "judge",
       "EDITOR": "journalist",
-      "MATCH_STARTER": "match starter",
       "JOURNALIST": "journalist"
     },
     "control": {
       "JOURNALIST": "Write news",
-      "TRUSTED_WRITER": "Post news at once",
-      "MATCH_STARTER": "Start matches",
-      "STAGE": "Stage list"
+      "TRUSTED_WRITER": "Post news at once"
     },
     "controlAbout": {
       "JOURNALIST": "An admin reads it before it is posted.",
-      "TRUSTED_WRITER": "Their own news waits for nobody.",
-      "MATCH_STARTER": "Taps when a match starts. Enters no results.",
-      "STAGE": "The order, and who is on stage now."
+      "TRUSTED_WRITER": "Their own news waits for nobody."
     }
   },
   "channel": {
@@ -4922,6 +4811,28 @@
     "undo": "Undo",
     "ok": "OK",
     "change": "Change",
+    "changeResult": {
+      "title": "Change result",
+      "now": "Now: {result}",
+      "right": "What is right?",
+      "willBe": "The result will be",
+      "begun": "A later match has already begun. What really happened?",
+      "name": "Only the name was wrong",
+      "nameHint": "The right side played there. The scores stay, and the names change places.",
+      "again": "It has to be played again",
+      "againHint": "The wrong side played there. That result is taken back, and the match is upcoming again.",
+      "cardHint": "A later scorecard has the players of the wrong side, so only the names cannot be changed.",
+      "ratherAgain": "No, it has to be played again",
+      "others": "These matches change too",
+      "noOthers": "No other match changes.",
+      "resultGone": "Its result is taken back. It is played again.",
+      "why": "Why? Only admins read this. You can leave it empty.",
+      "save": "Save change",
+      "back": "Choose again",
+      "changedSince": "Somebody changed these matches just now. Please look again, then choose.",
+      "useIt": "Use “Change result” instead.",
+      "askAdmin": "Ask a site admin to change it."
+    },
     "tryAgain": "Try again",
     "more": "More",
     "notKnown": "Not known yet",
@@ -4943,8 +4854,6 @@
     "places": "Places",
     "enterPlaces": "Enter the places",
     "finished": "It is over",
-    "doneNext": "Done, next one",
-    "onlyDone": "Done",
     "onStage": "On stage now",
     "notHere": "Not here",
     "bothHere": "They are here now",
@@ -4957,8 +4866,6 @@
     "nothingHere": "Nothing planned here yet.",
     "noPlaces": "There are no games yet.",
     "postWinners": "Post the winners",
-    "seeMarks": "Look at the marks",
-    "winnersFromMarks": "The places come from the judges’ marks.",
     "won": "{name} won",
     "need": {
       "VOLUNTEERS": {
@@ -4970,10 +4877,6 @@
         "where": "News",
         "title": "{count, plural, one {# news waits for an OK} other {# news wait for an OK}}",
         "go": "Read and post"
-      },
-      "WINNERS": {
-        "where": "Stage",
-        "title": "All have performed: {what}"
       },
       "GROUPS": {
         "where": "Group matches",
@@ -5069,9 +4972,7 @@
       "START": "{what}: live now.",
       "LEVEL": "{what}: level.",
       "DONE": "{what}: done.",
-      "ABSENT": "{what} did not come.",
       "BACK": "{what} can start.",
-      "PUBLISH": "{what}: the winners are on the site.",
       "PODIUM": "{what}: the winners are on the site.",
       "GROUPS": "The best of each group are in the next round.",
       "NOT_HERE": "{name} goes on. The match was not played.",
@@ -5096,7 +4997,8 @@
       "BREAK": "Break started",
       "GO_ON": "Break over",
       "READY": "Starts soon: {what}",
-      "REOPEN": "Opened again: {what}"
+      "REOPEN": "Opened again: {what}",
+      "CHANGE": "Result changed: {what}"
     },
     "problem": {
       "offline": "No internet right now.",
@@ -5116,10 +5018,8 @@
       "event_over": "The event is over.",
       "forbidden": "You may not do this now. Your task may have ended.",
       "has_points": "Points were already counted in this match.",
-      "marks_equal": "Two have the same marks. The organizer has to decide the places.",
-      "marks_missing": "Some marks are still missing.",
       "newer_result": "Somebody entered a newer result.",
-      "next_match_started": "The next match has already begun.",
+      "next_match_started": "The next match has already begun. Ask a site admin to change it.",
       "not_found": "It is not part of the event any more.",
       "not_yet": "This opens on the day of the event.",
       "sides_unknown": "It is not known yet who plays.",
@@ -5134,7 +5034,11 @@
       "score_other_winner": "This score does not fit the winner.",
       "soon_over": "Your phone was offline for too long. The time you announced is over, so nobody was told.",
       "not_reached": "No internet, or the site did not answer. This may not be saved. Check it, then try again.",
-      "sign_in_again": "Not saved. Please sign in again, then save once more."
+      "sign_in_again": "Not saved. Please sign in again, then save once more.",
+      "nothing_new": "This is the result already.",
+      "say_what_happened": "Please choose what really happened in the later match.",
+      "card_names_players": "A later scorecard has the players of the wrong side. That match has to be played again.",
+      "not_over": "This match is not finished."
     },
     "practice": "Practice",
     "openControlCount": "{count, plural, one {Open Control. # thing needs you} other {Open Control. # things need you}}",
@@ -5215,8 +5119,6 @@
       "take": "Take this",
       "notPlayed": "Not played, the other side did not come"
     },
-    "stageOrder": "Order on stage",
-    "noStage": "There is no performance on the list yet.",
     "soon": "Starts soon",
     "iWillScore": "I will score",
     "soonButton": "Starts soon",
@@ -5290,7 +5192,9 @@
       "somebody": "somebody",
       "waiting": "Being saved…",
       "all": "All steps of this match",
-      "admins": "Change the event admins"
+      "admins": "Change the event admins",
+      "AGAIN": "To be played again, because {name} changed an earlier result, {time}",
+      "NAMES": "Names changed with an earlier result by {name}, {time}"
     },
     "onlyStarts": "Only the scorer or an admin enters the result.",
     "missingAsk": "If only one side has come, tell an event admin. They decide who wins.",
@@ -5332,7 +5236,8 @@
         "empty": "Please write something first."
       }
     },
-    "writeMarks": "Write the marks"
+    "openStage": "Who is on stage",
+    "nobodyOnStage": "Nobody on stage right now"
   },
   "eventAdmins": {
     "title": "Event admins",
@@ -5471,7 +5376,7 @@
     "title": "Volunteer record",
     "lead": "Who did how much. Only site admins see this page. The record stays when a match, a game or an event is deleted.",
     "denied": "Only site admins can see this page.",
-    "empty": "Nothing yet. Lines appear by themselves when volunteers score matches, keep the stage list or send news.",
+    "empty": "Nothing yet. Lines appear by themselves when volunteers score matches, mark who is on stage or send news.",
     "sheet": "Save as sheet",
     "scored": "{count, plural, one {# result} other {# results}}",
     "live": "{count} counted live",
@@ -5485,7 +5390,7 @@
       "STARTED": "Started a match",
       "RESULT": "Entered a result",
       "LIVE": "Counted a match live and entered the result",
-      "PERFORMANCE": "Kept the stage list",
+      "PERFORMANCE": "Marked who was on stage",
       "NEWS": "News that was posted",
       "TAKEN_OVER": "An admin took the match over",
       "GAVE_BACK": "Gave the match back"
@@ -5643,7 +5548,8 @@
     "finishFirst": "Finish that match first. Then you can ask for this one.",
     "oneAtATime": "You can ask for one match at a time.",
     "instead": "Ask for this match instead",
-    "keepOther": "Keep my first request"
+    "keepOther": "Keep my first request",
+    "stage": "Open it to mark who is on stage."
   },
   "dayPlan": {
     "title": "Plan the days",
@@ -5814,7 +5720,10 @@
     "seeThem": "See who",
     "printCodes": "Print the codes of all matches",
     "noMatchYet": "{count, plural, one {# person wants to score but has not chosen a free match yet.} other {# people want to score but have not chosen a free match yet.}}",
-    "oneAtATime": "One match at a time. You can ask for the next one when your match is finished. If you are still waiting for an answer, you can change your request."
+    "oneAtATime": "One match at a time. You can ask for the next one when your match is finished. If you are still waiting for an answer, you can change your request.",
+    "winner": "Winner of {round}",
+    "loser": "Loser of {round}",
+    "onStage": "On stage now:"
   },
   "desk": {
     "loading": "Loading…",
@@ -5873,7 +5782,6 @@
         "nominations": "{count, plural, one {# nomination} other {# nominations}}"
       },
       "noDraw": "{count, plural, one {One group needs a draw} other {# groups need a draw}}",
-      "noOrder": "{count, plural, one {One stage group needs an order} other {# stage groups need an order}}",
       "noTime": "{count, plural, one {One match has no time yet} other {# matches have no time yet}}",
       "noTimeSub": "Plan the days",
       "volunteers": "{count, plural, one {One person wants to volunteer} other {# people want to volunteer}}",
@@ -6100,10 +6008,8 @@
         "finished": "Finished",
         "drawsMissing": "{count, plural, one {1 needs a draw} other {# need a draw}}",
         "drawMissing": "Needs a draw",
-        "ordersMissing": "{count, plural, one {1 needs an order} other {# need an order}}",
-        "orderMissing": "Needs an order",
         "drawReady": "Draw ready",
-        "orderReady": "Order ready"
+        "stageReady": "On stage, no draw"
       }
     },
     "game": {
@@ -6145,11 +6051,6 @@
       "no": "No",
       "winnersFromFinal": "The three names come from the final and the semi-finals. Change them only if something is wrong.",
       "winnersNote": "Choose the names. Visitors see them only after you publish.",
-      "winnersFromMarks": "The names come from the judges’ marks. Visitors see them only after you publish.",
-      "marks": "Marks from the judges",
-      "marksFilled": "All marks are in. The first three are filled in below: look at them, then publish.",
-      "marksEqual": "Some have equal marks and share a place below. Keep it so, or change it, then publish.",
-      "marksMissing": "{n, plural, one {Marks are missing for # performer.} other {Marks are missing for # performers.}} The names are filled in when everybody has marks.",
       "awards": "Awards",
       "write": "Write news",
       "publicWinners": "The page with all winners"
@@ -6175,8 +6076,7 @@
         "missing": "Result missing ({count})",
         "finished": "Finished ({count})"
       },
-      "stage": "Order and stage",
-      "judge": "Write the marks",
+      "stage": "Who is on stage",
       "control": "Open Control",
       "podiumHint": "This group has no matches. You write down who came first, second and third.",
       "podium": "Enter the places",
@@ -6193,7 +6093,13 @@
         "state": "State",
         "do": "Do"
       },
-      "waits": "After the match before"
+      "waits": "After the match before",
+      "stageScorer": "Choose a scorer",
+      "stageHint": {
+        "WAITING": "Everybody who is entered can come on stage, in any order. The scorer marks who is on stage now.",
+        "LIVE": "This programme is live now.",
+        "OVER": "This programme is over."
+      }
     },
     "schedule": {
       "title": "Schedule",
@@ -6242,7 +6148,7 @@
         "admins": "Who may run the event",
         "news": "Write, check, publish",
         "notices": "Notices, map, parking, food, contact",
-        "awards": "Stage order, honoured people",
+        "awards": "Honoured people",
         "paperwork": "Everything you can print",
         "screen": "Live scores for the hall",
         "members": "Find, add, import, bring back",
@@ -6265,5 +6171,43 @@
     "late": "This takes longer than usual. Please check your internet.",
     "again": "Load the page again",
     "failed": "The site did not answer. Please try again in a moment."
+  },
+  "stagePage": {
+    "title": "Who is on stage",
+    "tryAgain": "Try again",
+    "onStage": "On stage now",
+    "nobody": "Nobody is on stage right now.",
+    "notStarted": "Not started yet. Tap Start when the programme begins.",
+    "done": "Done",
+    "start": "Start the programme",
+    "over": "This programme is over",
+    "overHint": "Ended by mistake? Open it again.",
+    "reopen": "Open again",
+    "empty": "Nobody is on the list yet. An event admin adds the entries.",
+    "find": "Find a name or village",
+    "waiting": "Still to come ({count})",
+    "anyOrder": "There is no fixed order. Choose who comes now.",
+    "putOnStage": "On stage",
+    "notFound": "Nobody with this name is still to come.",
+    "allDone": "Everybody was on stage.",
+    "doneList": "Done ({count})",
+    "putBack": "Put back",
+    "end": "End the programme",
+    "endAsk": "End this programme?",
+    "endAskLeft": "{count, plural, one {# person was not on stage yet.} other {# people were not on stage yet.}} End the programme all the same?",
+    "endYes": "Yes, end it",
+    "endNo": "No, go on",
+    "toSchedule": "To the schedule",
+    "problem": {
+      "offline": "No internet. This was not saved. Please try again.",
+      "not_yet": "This can begin on the first day of the event.",
+      "event_over": "The event is over.",
+      "not_your_match": "An admin has to give you this programme first.",
+      "programme_over": "This programme is already over.",
+      "entry_gone": "This entry is not on the list any more.",
+      "forbidden": "Only the scorer of this programme and the admins can do this.",
+      "not_found": "This programme was not found.",
+      "failed": "That did not work. Please try again."
+    }
   }
 }

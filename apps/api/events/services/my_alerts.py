@@ -136,7 +136,8 @@ def _match_line(
         else "",
         place=place["name"],
         place_hi=place["name_hi"],
-        side_a=item["side_a"],
+        # On a stage it is whoever performs now: a programme is known by its game and group.
+        side_a="" if item["kind"] == "PROGRAMME" else item["side_a"],
         side_b=item["side_b"],
         item_id=item["id"],
     )
@@ -174,9 +175,13 @@ def _to_score(member: MemberProfile) -> list[dict[str, Any]]:
     for festival in Festival.objects.filter(pk__in=jobs):
         for place, item in _open_items(festival, jobs[festival.pk]):
             live = item["status"] == "LIVE"
-            # The points page itself, without a search. A race has its places in Control.
-            straight = live and item["kind"] == "MATCH"
-            url = f"/work/score/{item['id']}" if straight else _control(festival)
+            # The page itself, without a search. A race has its places in Control.
+            if item["kind"] == "PROGRAMME":
+                url = f"/work/events/{festival.slug}/stage/{item['id']}"
+            elif live and item["kind"] == "MATCH":
+                url = f"/work/score/{item['id']}"
+            else:
+                url = _control(festival)
             kind = "SCORE_NOW" if live else "SCORE_SOON" if item["ready_at"] else "SCORE_NEXT"
             out.append(_match_line(kind, festival, place, item, url))
     return _sorted(out, "SCORE_NOW", "SCORE_SOON")

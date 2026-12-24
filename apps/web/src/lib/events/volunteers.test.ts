@@ -61,8 +61,8 @@ test("the group is for approved adults, also while a new task waits", () => {
 });
 
 test("the offered work suggests the switches", () => {
-  assert.deepEqual(controlsFor(["STAGE", "SCORER", "MEDIA"]), ["JOURNALIST", "STAGE"]);
-  assert.deepEqual(controlsFor(["PLACE"]), ["MATCH_STARTER"]);
+  assert.deepEqual(controlsFor(["STAGE", "SCORER", "MEDIA"]), ["JOURNALIST"]);
+  assert.deepEqual(controlsFor(["PLACE", "STAGE"]), []);
   assert.deepEqual(controlsFor(["SCORER", "HELP"]), []);
 });
 

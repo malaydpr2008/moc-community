@@ -34,9 +34,8 @@ from events.models import (
 from events.permissions import (
     CORRECT,
     LIVE,
-    can_keep_stage,
     can_manage_festival,
-    can_start_module,
+    can_score_module,
     event_admin_phase,
     scores_item,
 )
@@ -54,11 +53,6 @@ from events.services.control_board import (
     has_points,
     planned_items,
     sides_known,
-)
-from events.services.cultural import (
-    build_cultural_results_summary,
-    publish_category_winners,
-    update_performance_stage_status,
 )
 from events.services.event_days import event_days
 from events.services.final_score import counted, is_missing, problem
@@ -104,14 +98,13 @@ MATCH_FIELDS = (
 SIDES = ("side_a_registration", "side_b_registration")
 TARGETS = {
     Kind.READY: ("match",),
-    Kind.START: ("match", "performance", "module"),
+    Kind.START: ("match", "module"),
     Kind.RESULT: ("match",),
     Kind.REOPEN: ("match",),
-    Kind.NOT_HERE: ("match", "performance"),
-    Kind.BACK: ("match", "performance"),
-    Kind.DONE: ("performance", "module"),
+    Kind.NOT_HERE: ("match",),
+    Kind.BACK: ("match",),
+    Kind.DONE: ("module",),
     Kind.PODIUM: ("category",),
-    Kind.PUBLISH: ("category",),
     Kind.CALL_BOTH: ("match",),
 }
 # What a finished innings says about its end. After "Open again" it is worked out anew.
@@ -122,9 +115,7 @@ WORDS_OF_THE_END = (
 # After the last evening only results can still be put right.
 # What the scorer of one match may do with it (spec 055).
 OF_ONE_MATCH = (Kind.START, Kind.RESULT, Kind.NOT_HERE, Kind.BACK, Kind.CALL_BOTH, Kind.PODIUM)
-# Whoever only starts matches does none of these (ADR 0021).
-RESULTS = (Kind.RESULT, Kind.PODIUM)
-CORRECTIONS = (Kind.RESULT, Kind.REOPEN, Kind.NOT_HERE, Kind.PODIUM, Kind.PUBLISH)
+CORRECTIONS = (Kind.RESULT, Kind.REOPEN, Kind.NOT_HERE, Kind.PODIUM)
 
 
 class ControlError(Exception):
@@ -312,20 +303,6 @@ class _Run:
             self.go_live(match.category.module, again=True)
             self.start_blocks(match_id=match.pk)
             push.notify_match(match.pk, "live", wait=UNDO_SECONDS)
-        elif entry := self.action.performance:
-            self.go_live(entry.category.module, again=True)
-            for other in entry.category.performances.filter(
-                status=PerformanceEntry.Status.PERFORMING
-            ):
-                self.watch.add(other, "status", must=True)
-                self.blocks(performance_id=other.pk)
-            self.start_blocks(performance_id=entry.pk)
-            update_performance_stage_status(
-                entry,
-                status=PerformanceEntry.Status.PERFORMING,
-                auto_complete_current=True,
-                actor=self.actor,
-            )
         else:
             assert self.action.module is not None
             self.go_live(self.action.module, again=True)
@@ -550,12 +527,6 @@ class _Run:
             raise ControlError("already_done")
 
     def not_here(self) -> None:
-        if entry := self.action.performance:
-            self.blocks(performance_id=entry.pk)
-            update_performance_stage_status(
-                entry, status=PerformanceEntry.Status.ABSENT, actor=self.actor
-            )
-            return
         match = self.action.match
         assert match is not None
         side = str(self.data.get("side") or "")
@@ -588,46 +559,22 @@ class _Run:
         push.notify_match(match.pk, "result", wait=UNDO_SECONDS)
 
     def back(self) -> None:
-        if match := self.action.match:
-            match.aside_at = None
-            self.save_match(match)
-        elif (entry := self.action.performance) and entry.status == PerformanceEntry.Status.ABSENT:
-            update_performance_stage_status(
-                entry, status=PerformanceEntry.Status.SCHEDULED, actor=self.actor
-            )
+        match = self.action.match
+        assert match is not None
+        match.aside_at = None
+        self.save_match(match)
 
     def done(self) -> None:
-        if module := self.action.module:
-            self.watch.add(module, "live_status", "live_started_at", "live_ended_at", must=True)
-            set_module_live_status(module, ActivityModule.LiveStatus.COMPLETED, actor=self.actor)
-            return
-        entry = self.action.performance
-        assert entry is not None
-        self.blocks(performance_id=entry.pk)
-        update_performance_stage_status(
-            entry, status=PerformanceEntry.Status.COMPLETED, actor=self.actor
-        )
-        if not self.data.get("next"):
-            return
-        following = (
-            entry.category.performances.filter(
-                status__in=(PerformanceEntry.Status.SCHEDULED, PerformanceEntry.Status.UP_NEXT)
-            )
-            .order_by("order_number", "created_at")
-            .first()
-        )
-        if following is not None:
-            self.watch.add(following, "status", must=True)
-            self.start_blocks(performance_id=following.pk)
-            update_performance_stage_status(
-                following, status=PerformanceEntry.Status.PERFORMING, actor=self.actor
-            )
+        module = self.action.module
+        assert module is not None
+        self.watch.add(module, "live_status", "live_started_at", "live_ended_at", must=True)
+        set_module_live_status(module, ActivityModule.LiveStatus.COMPLETED, actor=self.actor)
 
     def podium(self) -> None:
         category = self.action.category
         assert category is not None
-        if category.performances.exists() or category.matches.exists():
-            raise ControlError("bad_action")  # Their places come from the marks or the matches.
+        if category.is_stage or category.matches.exists():
+            raise ControlError("bad_action")  # No places on a stage, or they come from matches.
         before = category_podium_snapshot(category)
         rows = self.data.get("places")
         if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
@@ -646,28 +593,6 @@ class _Run:
             }
         )
 
-    def publish(self) -> None:
-        """Places from the marks. A tie or missing marks need a person who looks at the marks."""
-        category = self.action.category
-        assert category is not None
-        if category.winners_published:
-            return
-        rows = build_cultural_results_summary(category)
-        shown = [
-            r for r in rows["entries"] if r["performance"].status != PerformanceEntry.Status.ABSENT
-        ]
-        if not shown or any(r["suggested_rank"] is None for r in shown):
-            raise ControlError("marks_missing")
-        if any(r["is_tied"] and r["suggested_rank"] <= 3 for r in shown):
-            raise ControlError("marks_equal")
-        self.watch.add(category, "winners_published", "winners_published_at", must=True)
-        for row in shown:
-            self.watch.add(row["performance"], "final_rank", must=True)
-        publish_category_winners(
-            category,
-            [{"entry_id": r["performance"].pk, "final_rank": r["suggested_rank"]} for r in shown],
-        )
-
     def call_both(self) -> None:
         assert self.action.match is not None
         if timezone.now() - self.at <= CALL_VALID:
@@ -683,7 +608,6 @@ _DO: dict[str, Callable[[_Run], None]] = {
     Kind.BACK: _Run.back,
     Kind.DONE: _Run.done,
     Kind.PODIUM: _Run.podium,
-    Kind.PUBLISH: _Run.publish,
     Kind.CALL_BOTH: _Run.call_both,
 }
 
@@ -697,8 +621,6 @@ def _count(action: ControlAction, actor: MemberProfile, before: dict[str, Any]) 
         match_steps.tapped(action, actor, before)
     elif action.kind == Kind.PODIUM and action.category:
         volunteer_work.race_done(actor, action.category)
-    elif action.kind in (Kind.START, Kind.DONE) and action.performance:
-        volunteer_work.performance_done(actor, action.performance)
 
 
 def _count_undone(action: ControlAction) -> None:
@@ -739,9 +661,6 @@ def _label(action: ControlAction) -> str:
     if match := action.match:
         module = match.category.module
         return f"{module.name or module.name_hi}: {match.side_a_name} – {match.side_b_name}"[:200]
-    if entry := action.performance:
-        module = entry.category.module
-        return f"{module.name or module.name_hi}: {entry.performer_name}"[:200]
     if category := action.category:
         module = category.module
         return f"{module.name or module.name_hi}: {category.display_name}"[:200]
@@ -786,8 +705,8 @@ def _others_live(change: dict[str, Any], festival: Festival) -> bool:
             Match.objects.filter(
                 category__module_id=change["pk"], status=Match.Status.IN_PROGRESS
             ).exists()
-            or PerformanceEntry.objects.filter(
-                category__module_id=change["pk"], status=PerformanceEntry.Status.PERFORMING
+            or EventCategory.objects.filter(
+                module_id=change["pk"], stage_started_at__isnull=False, stage_over_at__isnull=True
             ).exists()
         )
     if change["model"] == "Festival":
@@ -848,13 +767,6 @@ def _find(model: type[models.Model], pk: Any, *related: str) -> Any:
         return None
 
 
-def gives_result(action: ControlAction) -> bool:
-    """It says who won. "Not here" gives the match to the other side, unless both are missing."""
-    if action.kind == Kind.NOT_HERE:
-        return action.match_id is not None and (action.data or {}).get("side") != "BOTH"
-    return action.kind in RESULTS
-
-
 def _job(actor: MemberProfile, action: ControlAction) -> UUID | None:
     """The match or race a tap is about. A race starts with its game, so the tap names the game."""
     if action.kind == Kind.START and action.module_id:
@@ -895,8 +807,6 @@ class ControlActionSyncHandler:
                 continue
             if name == "match":
                 row = _find(Match, pk, *MATCH_RELATED, "next_match")
-            elif name == "performance":
-                row = _find(PerformanceEntry, pk, "category__module", "registration")
             elif name == "category":
                 row = _find(EventCategory, pk, "module")
             else:
@@ -917,9 +827,8 @@ class ControlActionSyncHandler:
         return action
 
     def _module(self, action: ControlAction) -> ActivityModule | None:
-        row = action.match or action.performance
-        if row is not None:
-            return row.category.module
+        if action.match is not None:
+            return action.match.category.module
         return action.category.module if action.category else action.module
 
     def _check(self, actor: MemberProfile, action: ControlAction) -> None:
@@ -930,15 +839,9 @@ class ControlActionSyncHandler:
         if action.kind == Kind.REOPEN and phase not in (LIVE, CORRECT):
             raise ForbiddenSyncError("ask_event_admin")
         module = self._module(action)
-        if action.kind == Kind.PUBLISH:
-            if phase not in (LIVE, CORRECT):
-                raise ForbiddenSyncError("forbidden")
-            return
         if module is None:
             raise ForbiddenSyncError("forbidden")
-        stage = action.performance is not None and can_keep_stage(actor, module)
-        starts = not gives_result(action) and can_start_module(actor, module)
-        if not (phase or stage or starts):
+        if not (phase or can_score_module(actor, module)):
             item = _job(actor, action)
             if action.kind not in OF_ONE_MATCH or not scores_item(actor, item):
                 # They may still have this match, and only not this right. Nobody else has it then.
@@ -998,13 +901,11 @@ class ControlActionSyncHandler:
                 Festival.objects.select_for_update(no_key=True).get(pk=action.festival_id)
                 _lock_rows(action)
                 fresh = self._build(payload)
-                for name in ("match", "performance", "category", "module"):
+                for name in ("match", "category", "module"):
                     setattr(action, name, getattr(fresh, name))
                 run = _Run(action, actor)
                 if action.match:
                     run.watch.add(action.match, *MATCH_FIELDS, must=True)
-                if action.performance:
-                    run.watch.add(action.performance, "status", must=True)
                 before = match_steps.look(action.match) if action.match else {}
                 _DO[action.kind](run)
                 action.changes = run.watch.changes()

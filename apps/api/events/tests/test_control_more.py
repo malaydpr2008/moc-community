@@ -131,10 +131,7 @@ def test_the_number_is_the_one_of_the_first_tab_and_only_for_staff(event, games,
     url = f"{BASE}control/count/"
     in_games, _ = make_admin(event, "Kavya", "GAMES")
     on_stage, _ = make_admin(event, "Om", "STAGE")
-    starter, person = _person("start@example.test", "Star")
-    module = games["one"].category.module
-    RoleAssignment.objects.create(member=person, role=Role.MATCH_STARTER, scope_module_id=module.pk)
-    for client, count in ((boss, 1), (in_games, 0), (on_stage, 0), (starter, 0)):
+    for client, count in ((boss, 1), (in_games, 0), (on_stage, 0)):
         res = client.get(url)
         assert (res.status_code, res.json()) == (200, {"count": count})
         assert "no-store" in res["Cache-Control"]

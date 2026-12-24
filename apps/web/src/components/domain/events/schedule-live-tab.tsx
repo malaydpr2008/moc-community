@@ -149,6 +149,7 @@ function toScheduleBlockFromProjected(
     order_index: b.order_index,
     title: b.title ?? fallback?.title ?? "",
     title_hi: b.title_hi ?? fallback?.title_hi ?? "",
+    on_stage: b.on_stage ?? "",
     duration_minutes: b.duration_minutes,
     state: b.state,
     actual_started_at: b.actual_started_at ?? null,

@@ -52,7 +52,6 @@ SAME_FOR_EVERYONE = frozenset(
 VISITORS_ONLY = frozenset(
     {
         "CasualMatchListCreateView",
-        "CategoryPerformanceListCreateView",
         "CategoryRegistrationListCreateView",
         "FestivalFeedbackListCreateView",
         "FestivalInfoView",

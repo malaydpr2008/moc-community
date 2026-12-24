@@ -10,7 +10,7 @@ from typing import Any
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Prefetch, Q
+from django.db.models import Prefetch, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -47,16 +47,12 @@ from events.models import (
 from events.permissions import (
     can_edit_event_info,
     can_edit_match,
-    can_enter_marks,
     can_enter_people,
     can_enter_places,
-    can_keep_stage,
     can_manage_festival,
     can_post_notice,
     can_score_module,
     can_view_festival,
-    event_admin_phase,
-    has_control,
     is_global_admin,
 )
 from events.serializers import (
@@ -64,10 +60,7 @@ from events.serializers import (
     BracketLockedErrorSerializer,
     BulkEntryRequestSerializer,
     BulkEntryResultSerializer,
-    CallingQueueConfigSerializer,
-    CallingQueueResponseSerializer,
     CasualMatchCreateSerializer,
-    CategoryCulturalResultsSerializer,
     CategoryDetailSerializer,
     CategoryPodiumPullSerializer,
     CategoryWinnersSerializer,
@@ -103,8 +96,6 @@ from events.serializers import (
     InningsStatsPageSerializer,
     JoinCheckSerializer,
     JudgeScoreSerializer,
-    JudgeScoreUpsertSerializer,
-    JudgeSheetResponseSerializer,
     LiveFeedSerializer,
     MakeCurrentSerializer,
     ManualMatchCreateSerializer,
@@ -117,11 +108,6 @@ from events.serializers import (
     PairEntryResultSerializer,
     PairEntrySerializer,
     PerformanceEntrySerializer,
-    PerformanceEntryWriteSerializer,
-    PerformanceStageStatusResponseSerializer,
-    PerformanceStageStatusSerializer,
-    PopulateLineupResponseSerializer,
-    PublishWinnersRequestSerializer,
     PushKeySerializer,
     PushResultSerializer,
     PushSubscribeSerializer,
@@ -134,9 +120,7 @@ from events.serializers import (
     SetActivitiesSerializer,
     SetGroupsSerializer,
     SetupResultSerializer,
-    StageListFilledSerializer,
     StandingsRowSerializer,
-    UnpublishWinnersResponseSerializer,
     WinnersPageSerializer,
     WorkAssignmentsResponseSerializer,
 )
@@ -169,20 +153,6 @@ from events.services.caps import (
     evaluate_member_combined_caps,
 )
 from events.services.casual import create_casual_match, get_or_create_casual_festival
-from events.services.cultural import (
-    WINNERS_PUBLISHED_LOCK_MESSAGE,
-    CallingQueueError,
-    bring_entries_to_stage,
-    build_cultural_results_summary,
-    calling_queue_live_slots,
-    configure_calling_queue,
-    populate_category_lineup,
-    publish_category_winners,
-    recompute_module_scores,
-    recompute_performance_score,
-    unpublish_category_winners,
-    update_performance_stage_status,
-)
 from events.services.current import (
     current_festival,
     live_counts,
@@ -205,14 +175,10 @@ from events.services.live_guard import LiveGuardError, assert_activity_editable
 from events.services.live_score import live_summary
 from events.services.loading import with_groups, with_numbers
 from events.services.participant_sheet import has_active_registration_conflict
-from events.services.schedule import mark_linked_blocks_completed
 from events.services.standings import compute_category_standings
 from events.services.stats import ranking_for
 from events.services.stats import rankings as stats_rankings
 from events.services.team_entries import card_for_team_name
-from events.services.templates import (
-    validate_criterion_scores,
-)
 from events.services.winners import (
     PodiumError,
     all_winners,
@@ -695,8 +661,6 @@ class ModuleDetailUpdateDeleteView(APIView):
                 before,
                 {f: getattr(module, f) for f in MODULE_RULE_FIELDS},
             )
-        if module.template_type == ActivityModule.TemplateType.JUDGE_RUBRIC:
-            recompute_module_scores(module)
         return Response(ActivityModuleSerializer(module, context={"request": request}).data)
 
     @extend_schema(
@@ -2108,11 +2072,9 @@ class WorkAssignmentsView(APIView):
                 member=profile,
                 role__in=[
                     RoleAssignment.Role.EVENT_ADMIN,
-                    RoleAssignment.Role.MATCH_STARTER,
                     RoleAssignment.Role.MATCH_SCORER,
                     RoleAssignment.Role.JOURNALIST,
                     RoleAssignment.Role.TRUSTED_WRITER,
-                    RoleAssignment.Role.STAGE,
                 ],
             )
             events = roles.filter(scope_festival_id__isnull=False).values("scope_festival_id")
@@ -2140,54 +2102,6 @@ class WorkAssignmentsView(APIView):
             .order_by("-updated_at")[:50]
         )
 
-        # Build assigned JUDGE_RUBRIC cultural categories for Judges & Organizers
-        cultural_categories = (
-            EventCategory.objects.filter(
-                module__festival__is_casual_bucket=False,
-                module__template_type=ActivityModule.TemplateType.JUDGE_RUBRIC,
-            )
-            .select_related("module__festival")
-            .annotate(
-                n_performances=Count("performances", distinct=True),
-                n_scored=Count(
-                    "performances__judge_scores",
-                    filter=Q(
-                        performances__judge_scores__judge_member=profile,
-                        performances__judge_scores__is_submitted=True,
-                    ),
-                    distinct=True,
-                ),
-            )
-            .order_by("-module__festival__start_date", "module__display_order", "name", "id")
-        )
-        if hide_practice:
-            cultural_categories = cultural_categories.filter(module__festival__is_practice=False)
-        assigned_cultural: list[dict] = []
-        may_judge: dict[Any, bool] = {}
-        for cat in cultural_categories:
-            if cat.module_id not in may_judge:
-                may_judge[cat.module_id] = can_enter_marks(profile, cat.module)
-            if not may_judge[cat.module_id]:
-                continue
-            assigned_cultural.append(
-                {
-                    "category_id": cat.id,
-                    "category_name": cat.name,
-                    "category_name_hi": cat.name_hi,
-                    "module_id": cat.module_id,
-                    "module_name": cat.module.name,
-                    "module_name_hi": cat.module.name_hi,
-                    "module_slug": cat.module.slug,
-                    "festival_id": cat.module.festival_id,
-                    "festival_slug": cat.module.festival.slug,
-                    "festival_title": cat.module.festival.title,
-                    "festival_title_hi": cat.module.festival.title_hi,
-                    "winners_published": cat.winners_published,
-                    "scored_count": cat.n_scored,
-                    "total_performances_count": cat.n_performances,
-                }
-            )
-
         return Response(
             {
                 "festivals": FestivalListSerializer(
@@ -2196,653 +2110,8 @@ class WorkAssignmentsView(APIView):
                 "matches": MatchPublicSerializer(
                     matches, many=True, context={"request": request}
                 ).data,
-                "assigned_cultural_categories": assigned_cultural,
             }
         )
-
-
-# ---------------------------------------------------------------------------
-# Slice 04: Cultural Performance Lineup, Judge Rubric & Winner Publication
-# ---------------------------------------------------------------------------
-
-
-class CategoryPerformanceListCreateView(APIView):
-    permission_classes = [AllowAny]
-
-    @extend_schema(
-        operation_id="listCategoryPerformances",
-        summary="List privacy-safe stage performance lineup for a cultural/other category",
-        tags=["Cultural"],
-        responses={200: PerformanceEntrySerializer(many=True)},
-    )
-    def get(self, request: Request, category_id: str) -> Response:
-        category = get_object_or_404(
-            EventCategory.objects.select_related("module__festival"),
-            pk=category_id,
-        )
-        if not can_view_festival(_request_profile(request), category.module.festival):
-            return Response({"detail": "Category not found."}, status=status.HTTP_404_NOT_FOUND)
-        entries = (
-            PerformanceEntry.objects.filter(category=category)
-            .select_related(
-                "category__module__festival",
-                "registration__member",
-                "registration__team",
-            )
-            .prefetch_related("judge_scores")
-            .order_by("order_number", "created_at")
-        )
-        return Response(
-            PerformanceEntrySerializer(entries, many=True, context={"request": request}).data
-        )
-
-    @extend_schema(
-        operation_id="createCategoryPerformance",
-        summary="Add a performance entry to a cultural/other category lineup",
-        tags=["Cultural"],
-        request=PerformanceEntryWriteSerializer,
-        responses={201: PerformanceEntrySerializer},
-    )
-    def post(self, request: Request, category_id: str) -> Response:
-        category = get_object_or_404(
-            EventCategory.objects.select_related("module__festival"),
-            pk=category_id,
-        )
-        profile = _request_profile(request)
-        if not can_manage_festival(profile, category.module.festival_id):
-            return Response(
-                {"detail": "Only Festival Organizers or Admins can manage performance lineups."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
-        serializer = PerformanceEntryWriteSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-
-        try:
-            assert_activity_editable(
-                profile,
-                category.module,
-                override_not_live=bool(data.get("override_not_live", False)),
-                action_label="performance.create",
-            )
-        except LiveGuardError as exc:
-            return Response(exc.to_payload(), status=exc.http_status)
-
-        reg_id = data.get("registration_id")
-        if not reg_id:
-            return Response(
-                {"detail": "registration_id is required."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        registration = get_object_or_404(EventRegistration, pk=reg_id, category=category)
-
-        next_order = data.get("order_number")
-        if next_order is None:
-            last = (
-                PerformanceEntry.objects.filter(category=category).order_by("-order_number").first()
-            )
-            next_order = (last.order_number + 1) if last else 1
-
-        now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
-        create_kwargs = {
-            "category": category,
-            "registration": registration,
-            "title_or_topic": data.get("title_or_topic", registration.performance_title or ""),
-            "order_number": next_order,
-            "status": data.get("status", PerformanceEntry.Status.SCHEDULED),
-            "award_label": data.get("award_label", ""),
-            "remarks": data.get("remarks", ""),
-            "version": 1,
-            "field_updated_at": {"order_number": now_iso, "status": now_iso},
-        }
-        if data.get("id"):
-            create_kwargs["id"] = data["id"]
-
-        try:
-            entry = PerformanceEntry.objects.create(**create_kwargs)
-        except IntegrityError:
-            return Response(
-                {"detail": "This entry already has a performance entry in this category."},
-                status=status.HTTP_409_CONFLICT,
-            )
-
-        return Response(
-            PerformanceEntrySerializer(entry, context={"request": request}).data,
-            status=status.HTTP_201_CREATED,
-        )
-
-
-class CategoryPopulateLineupView(APIView):
-    permission_classes = [IsAuthenticatedMember]
-
-    @extend_schema(
-        operation_id="populateCategoryLineup",
-        summary="Populate stage lineup from active registrations carrying over performance titles",
-        tags=["Cultural"],
-        request=None,
-        responses={200: PopulateLineupResponseSerializer},
-    )
-    def post(self, request: Request, category_id: str) -> Response:
-        category = get_object_or_404(
-            EventCategory.objects.select_related("module__festival"),
-            pk=category_id,
-        )
-        if not can_manage_festival(_request_profile(request), category.module.festival_id):
-            return Response(
-                {"detail": "Only Festival Organizers or Admins can populate lineups."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        override_not_live = (
-            bool(request.data.get("override_not_live")) if isinstance(request.data, dict) else False
-        )
-        try:
-            assert_activity_editable(
-                _request_profile(request),
-                category.module,
-                override_not_live=override_not_live,
-                action_label="lineup.populate",
-            )
-        except LiveGuardError as exc:
-            return Response(exc.to_payload(), status=exc.http_status)
-        try:
-            created_count, entries = populate_category_lineup(category)
-        except CallingQueueError as exc:
-            return Response(exc.to_payload(), status=exc.http_status)
-        return Response(
-            {
-                "created_count": created_count,
-                "performances": PerformanceEntrySerializer(
-                    entries, many=True, context={"request": request}
-                ).data,
-            }
-        )
-
-
-class PerformanceDetailUpdateDeleteView(APIView):
-    permission_classes = [IsAuthenticatedMember]
-
-    @extend_schema(
-        operation_id="updatePerformanceEntry",
-        summary="Update performance order, title/topic, stage status, award label, or remarks",
-        tags=["Cultural"],
-        request=PerformanceEntryWriteSerializer,
-        responses={200: PerformanceEntrySerializer},
-    )
-    def patch(self, request: Request, entry_id: str) -> Response:
-        entry = get_object_or_404(
-            PerformanceEntry.objects.select_related(
-                "category__module__festival",
-                "registration__member",
-                "registration__team",
-            ),
-            pk=entry_id,
-        )
-        if not can_manage_festival(_request_profile(request), entry.category.module.festival_id):
-            return Response(
-                {"detail": "Only Festival Organizers or Admins can edit performance entries."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
-        serializer = PerformanceEntryWriteSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-
-        try:
-            assert_activity_editable(
-                _request_profile(request),
-                entry.category.module,
-                override_not_live=bool(data.get("override_not_live", False)),
-                action_label="performance.update",
-            )
-        except LiveGuardError as exc:
-            return Response(exc.to_payload(), status=exc.http_status)
-
-        if (
-            "order_number" in data
-            and data["order_number"] != entry.order_number
-            and entry.category.calling_queue_locked
-        ):
-            return Response(
-                {
-                    "code": "calling_queue_locked",
-                    "detail": (
-                        "Unlock the calling queue or reorder through the calling queue editor."
-                    ),
-                },
-                status=status.HTTP_409_CONFLICT,
-            )
-
-        prev_status = entry.status
-        now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
-        timestamps = dict(entry.field_updated_at or {})
-        for field in ("title_or_topic", "order_number", "status", "award_label", "remarks"):
-            if field in data:
-                setattr(entry, field, data[field])
-                timestamps[field] = now_iso
-
-        entry.version += 1
-        entry.field_updated_at = timestamps
-        entry.save()
-        if (
-            prev_status != PerformanceEntry.Status.COMPLETED
-            and entry.status == PerformanceEntry.Status.COMPLETED
-        ):
-            mark_linked_blocks_completed(performance_id=entry.id, ended_at=timezone.now())
-        return Response(PerformanceEntrySerializer(entry, context={"request": request}).data)
-
-    @extend_schema(
-        operation_id="deletePerformanceEntry",
-        summary="Remove a performance entry from the lineup",
-        tags=["Cultural"],
-        responses={204: None},
-    )
-    def delete(self, request: Request, entry_id: str) -> Response:
-        entry = get_object_or_404(
-            PerformanceEntry.objects.select_related("category__module"),
-            pk=entry_id,
-        )
-        if not can_manage_festival(_request_profile(request), entry.category.module.festival_id):
-            return Response(
-                {"detail": "Only Festival Organizers or Admins can delete performance entries."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        entry.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
-
-
-class CategoryCallingQueueView(APIView):
-    """Spec 030: Organizer/Admin setup, atomic reorder, and lock/unlock of Stage Calling Queue."""
-
-    permission_classes = [IsAuthenticatedMember]
-
-    @staticmethod
-    def _keeps_order(profile: MemberProfile | None, event_id: Any) -> bool:
-        """Spec 055: whoever keeps the stage list changes the order, and nothing else of it."""
-        return has_control(profile, RoleAssignment.Role.STAGE, event_id) or bool(
-            event_admin_phase(profile, event_id)
-        )
-
-    @extend_schema(
-        operation_id="bringEntriesToStage",
-        summary="Fit the stage list to the entries, for whoever keeps the order",
-        tags=["Cultural"],
-        request=None,
-        responses={200: StageListFilledSerializer},
-    )
-    def post(self, request: Request, category_id: str) -> Response:
-        category = get_object_or_404(
-            EventCategory.objects.select_related("module__festival"), pk=category_id
-        )
-        profile = _request_profile(request)
-        event_id = category.module.festival_id
-        if not (can_manage_festival(profile, event_id) or self._keeps_order(profile, event_id)):
-            return Response(
-                {"detail": "Only people who keep the stage list can fill it."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        added, waiting, entries = bring_entries_to_stage(category, actor=profile)
-        return Response(
-            {
-                "added": added,
-                "waiting": waiting,
-                "performances": PerformanceEntrySerializer(
-                    entries, many=True, context={"request": request}
-                ).data,
-            }
-        )
-
-    @extend_schema(
-        operation_id="configureCategoryCallingQueue",
-        summary="Configure, reorder, and lock/unlock a category's Stage Calling Queue",
-        tags=["Cultural"],
-        request=CallingQueueConfigSerializer,
-        responses={200: CallingQueueResponseSerializer},
-    )
-    def put(self, request: Request, category_id: str) -> Response:
-        category = get_object_or_404(
-            EventCategory.objects.select_related("module__festival"),
-            pk=category_id,
-        )
-        profile = _request_profile(request)
-        manages = can_manage_festival(profile, category.module.festival_id)
-        only_order = isinstance(request.data, dict) and set(request.data) == {"ordered_entry_ids"}
-        keeps = only_order and self._keeps_order(profile, category.module.festival_id)
-        if not (manages or keeps):
-            return Response(
-                {"detail": "Only Festival Organizers or Admins can configure the calling queue."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        serializer = CallingQueueConfigSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-
-        kwargs: dict[str, Any] = {"actor": profile}
-        if "ordered_entry_ids" in data:
-            kwargs["ordered_entry_ids"] = data["ordered_entry_ids"]
-        if "calling_queue_locked" in data:
-            kwargs["calling_queue_locked"] = data["calling_queue_locked"]
-        if "calling_session_starts_at" in data:
-            kwargs["calling_session_starts_at"] = data["calling_session_starts_at"]
-        if "calling_slot_duration_minutes" in data:
-            kwargs["calling_slot_duration_minutes"] = data["calling_slot_duration_minutes"]
-        if "calling_stage_label" in data:
-            kwargs["calling_stage_label"] = data["calling_stage_label"]
-        if "calling_stage_label_hi" in data:
-            kwargs["calling_stage_label_hi"] = data["calling_stage_label_hi"]
-
-        try:
-            updated_cat, entries = configure_calling_queue(category, **kwargs)
-        except CallingQueueError as exc:
-            return Response(exc.to_payload(), status=exc.http_status)
-
-        now_slot, up_next_slot = calling_queue_live_slots(updated_cat)
-        return Response(
-            {
-                "category_id": updated_cat.id,
-                "calling_queue_locked": updated_cat.calling_queue_locked,
-                "calling_queue_locked_at": updated_cat.calling_queue_locked_at,
-                "calling_session_starts_at": updated_cat.calling_session_starts_at,
-                "calling_slot_duration_minutes": updated_cat.calling_slot_duration_minutes,
-                "calling_stage_label": updated_cat.calling_stage_label,
-                "calling_stage_label_hi": updated_cat.calling_stage_label_hi,
-                "now_on_stage_slot": now_slot,
-                "up_next_slot": up_next_slot,
-                "category_version": updated_cat.version,
-                "performances": PerformanceEntrySerializer(
-                    entries, many=True, context={"request": request}
-                ).data,
-            }
-        )
-
-
-class PerformanceStageStatusView(APIView):
-    """Spec 030: One-tap backstage stage status stepping for Scorers, Organizers, and Admins."""
-
-    permission_classes = [IsAuthenticatedMember]
-
-    @extend_schema(
-        operation_id="updatePerformanceStageStatus",
-        summary="Update a performance's backstage stage status (Up Next/On Stage/Done/Absent)",
-        tags=["Cultural"],
-        request=PerformanceStageStatusSerializer,
-        responses={200: PerformanceStageStatusResponseSerializer},
-    )
-    def post(self, request: Request, entry_id: str) -> Response:
-        entry = get_object_or_404(
-            PerformanceEntry.objects.select_related(
-                "category__module__festival",
-                "registration__member",
-                "registration__team",
-            ),
-            pk=entry_id,
-        )
-        profile = _request_profile(request)
-        if not can_keep_stage(profile, entry.category.module):
-            return Response(
-                {"detail": "You do not have permission to update stage status for this activity."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        serializer = PerformanceStageStatusSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-        try:
-            assert_activity_editable(
-                profile,
-                entry.category.module,
-                override_not_live=bool(data.get("override_not_live", False)),
-                action_label="performance.stage_status",
-            )
-        except LiveGuardError as exc:
-            return Response(exc.to_payload(), status=exc.http_status)
-        try:
-            updated, now_slot, up_next_slot = update_performance_stage_status(
-                entry,
-                status=data["status"],
-                auto_complete_current=bool(data.get("auto_complete_current", True)),
-                actor=profile,
-            )
-        except CallingQueueError as exc:
-            return Response(exc.to_payload(), status=exc.http_status)
-        return Response(
-            {
-                "performance": PerformanceEntrySerializer(
-                    updated, context={"request": request}
-                ).data,
-                "now_on_stage_slot": now_slot,
-                "up_next_slot": up_next_slot,
-            }
-        )
-
-
-class CategoryJudgeSheetView(APIView):
-    permission_classes = [IsAuthenticatedMember]
-
-    @extend_schema(
-        operation_id="getCategoryJudgeSheet",
-        summary="Load category lineup and ONLY the signed-in Judge's own scores (strict isolation)",
-        tags=["Cultural"],
-        responses={200: JudgeSheetResponseSerializer},
-    )
-    def get(self, request: Request, category_id: str) -> Response:
-        category = get_object_or_404(
-            EventCategory.objects.select_related("module__festival"),
-            pk=category_id,
-        )
-        profile = _request_profile(request)
-        if not can_enter_marks(profile, category.module):
-            return Response(
-                {"detail": "You are not assigned as a Judge for this module."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        if category.module.template_type != ActivityModule.TemplateType.JUDGE_RUBRIC:
-            return Response(
-                {"detail": "This module does not use Judge Rubric scoring."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        performances = list(
-            PerformanceEntry.objects.filter(category=category)
-            .select_related(
-                "category__module__festival",
-                "registration__member",
-                "registration__team",
-            )
-            .order_by("order_number", "created_at")
-        )
-        # Strict Judge isolation: ALWAYS filter strictly to judge_member=profile
-        my_scores = list(
-            JudgeScore.objects.filter(
-                entry__category=category,
-                judge_member=profile,
-            ).select_related("entry")
-        )
-        return Response(
-            {
-                "category": EventCategorySerializer(category).data,
-                "module": ActivityModuleSerializer(category.module).data,
-                "festival": FestivalListSerializer(category.module.festival).data,
-                "performances": PerformanceEntrySerializer(
-                    performances, many=True, context={"request": request}
-                ).data,
-                "my_scores": JudgeScoreSerializer(my_scores, many=True).data,
-            }
-        )
-
-
-class PerformanceJudgeScoreUpsertView(APIView):
-    permission_classes = [IsAuthenticatedMember]
-
-    @extend_schema(
-        operation_id="upsertJudgeScore",
-        summary="Create or update the signed-in Judge's own rubric score for a performance",
-        tags=["Cultural"],
-        request=JudgeScoreUpsertSerializer,
-        responses={200: JudgeScoreSerializer},
-    )
-    def put(self, request: Request, entry_id: str) -> Response:
-        entry = get_object_or_404(
-            PerformanceEntry.objects.select_related("category__module__festival"),
-            pk=entry_id,
-        )
-        profile = _request_profile(request)
-        assert profile is not None
-        module = entry.category.module
-
-        if not can_enter_marks(profile, module):
-            return Response(
-                {"detail": "You are not assigned as a Judge for this module."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        if module.template_type != ActivityModule.TemplateType.JUDGE_RUBRIC:
-            return Response(
-                {"detail": "This module does not use Judge Rubric scoring."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        if entry.category.winners_published:
-            return Response(
-                {"detail": WINNERS_PUBLISHED_LOCK_MESSAGE},
-                status=status.HTTP_409_CONFLICT,
-            )
-
-        serializer = JudgeScoreUpsertSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-
-        try:
-            assert_activity_editable(
-                profile,
-                module,
-                override_not_live=bool(data.get("override_not_live", False)),
-                action_label="judge_score.upsert",
-            )
-        except LiveGuardError as exc:
-            return Response(exc.to_payload(), status=exc.http_status)
-
-        is_submitted = bool(data.get("is_submitted", False))
-        try:
-            cleaned_scores, total_score = validate_criterion_scores(
-                template_config=module.template_config,
-                criterion_scores=data.get("criterion_scores", {}),
-                is_submitted=is_submitted,
-            )
-        except DjangoValidationError as exc:
-            return Response({"detail": exc.messages[0]}, status=status.HTTP_400_BAD_REQUEST)
-
-        now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
-        with transaction.atomic():
-            score = JudgeScore.objects.filter(entry=entry, judge_member=profile).first()
-            if score is None:
-                create_kwargs = {
-                    "entry": entry,
-                    "judge_member": profile,
-                    "criterion_scores": cleaned_scores,
-                    "total_score": total_score,
-                    "comment": str(data.get("comment") or "").strip()[:1000],
-                    "is_submitted": is_submitted,
-                    "version": 1,
-                    "field_updated_at": {
-                        "criterion_scores": now_iso,
-                        "comment": now_iso,
-                        "is_submitted": now_iso,
-                    },
-                }
-                if data.get("id"):
-                    create_kwargs["id"] = data["id"]
-                score = JudgeScore.objects.create(**create_kwargs)
-            else:
-                timestamps = dict(score.field_updated_at or {})
-                score.criterion_scores = cleaned_scores
-                score.total_score = total_score
-                score.comment = str(data.get("comment") or "").strip()[:1000]
-                score.is_submitted = is_submitted
-                timestamps["criterion_scores"] = now_iso
-                timestamps["comment"] = now_iso
-                timestamps["is_submitted"] = now_iso
-                score.version += 1
-                score.field_updated_at = timestamps
-                score.save()
-
-            recompute_performance_score(entry)
-
-        return Response(JudgeScoreSerializer(score).data)
-
-
-class CategoryCulturalResultsView(APIView):
-    permission_classes = [IsAuthenticatedMember]
-
-    @extend_schema(
-        operation_id="getCategoryCulturalResults",
-        summary="Organizer/Admin multi-judge tally, tie indicators & suggested rankings",
-        tags=["Cultural"],
-        responses={200: CategoryCulturalResultsSerializer},
-    )
-    def get(self, request: Request, category_id: str) -> Response:
-        category = get_object_or_404(
-            EventCategory.objects.select_related("module__festival"),
-            pk=category_id,
-        )
-        if not can_manage_festival(_request_profile(request), category.module.festival_id):
-            return Response(
-                {"detail": "Only Festival Organizers or Admins can view multi-judge tallies."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        summary = build_cultural_results_summary(category)
-        return Response(
-            CategoryCulturalResultsSerializer(summary, context={"request": request}).data
-        )
-
-
-class CategoryPublishWinnersView(APIView):
-    permission_classes = [IsAuthenticatedMember]
-
-    @extend_schema(
-        operation_id="publishCategoryWinners",
-        summary="Confirm final ranks/awards and publish winners (locks Judge edits)",
-        tags=["Cultural"],
-        request=PublishWinnersRequestSerializer,
-        responses={200: CategoryCulturalResultsSerializer},
-    )
-    def post(self, request: Request, category_id: str) -> Response:
-        category = get_object_or_404(
-            EventCategory.objects.select_related("module__festival"),
-            pk=category_id,
-        )
-        if not can_manage_festival(_request_profile(request), category.module.festival_id):
-            return Response(
-                {"detail": "Only Festival Organizers or Admins can publish winners."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        serializer = PublishWinnersRequestSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        summary = publish_category_winners(category, serializer.validated_data["rankings"])
-        return Response(
-            CategoryCulturalResultsSerializer(summary, context={"request": request}).data
-        )
-
-
-class CategoryUnpublishWinnersView(APIView):
-    permission_classes = [IsAuthenticatedMember]
-
-    @extend_schema(
-        operation_id="unpublishCategoryWinners",
-        summary="Re-open judging for a cultural category (allows late Judge syncs/edits)",
-        tags=["Cultural"],
-        request=None,
-        responses={200: UnpublishWinnersResponseSerializer},
-    )
-    def post(self, request: Request, category_id: str) -> Response:
-        category = get_object_or_404(
-            EventCategory.objects.select_related("module__festival"),
-            pk=category_id,
-        )
-        if not can_manage_festival(_request_profile(request), category.module.festival_id):
-            return Response(
-                {"detail": "Only Festival Organizers or Admins can re-open judging."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        cat = unpublish_category_winners(category)
-        return Response({"winners_published": cat.winners_published})
 
 
 # ── Spec 015: current event, sections, winners, home page, stats & rankings ────────────────────
@@ -3687,32 +2956,11 @@ class MyEntriesView(APIView):
             .distinct()
             .order_by("-category__module__festival__start_date", "created_at")
         )
-        # Spec 030 (Q3: A): batch-load confirmed calling slots for locked categories only.
-        locked_queue_cat_ids = {r.category_id for r in regs if r.category.calling_queue_locked}
-        perf_by_reg_id: dict[uuid.UUID, PerformanceEntry] = {}
-        now_on_stage_by_cat_id: dict[uuid.UUID, int | None] = {}
-        if locked_queue_cat_ids:
-            for perf in PerformanceEntry.objects.filter(
-                category_id__in=locked_queue_cat_ids,
-                registration_id__in=[r.id for r in regs],
-            ):
-                perf_by_reg_id[perf.registration_id] = perf
-            for cat_id, slot in (
-                PerformanceEntry.objects.filter(
-                    category_id__in=locked_queue_cat_ids,
-                    status=PerformanceEntry.Status.PERFORMING,
-                )
-                .order_by("order_number", "created_at")
-                .values_list("category_id", "order_number")
-            ):
-                if cat_id not in now_on_stage_by_cat_id:
-                    now_on_stage_by_cat_id[cat_id] = slot
         rows = []
         for r in regs:
             cat = r.category
             mod = cat.module
             fest = mod.festival
-            perf = perf_by_reg_id.get(r.id) if cat.calling_queue_locked else None
             rows.append(
                 {
                     "registration_id": r.pk,
@@ -3732,18 +2980,6 @@ class MyEntriesView(APIView):
                     "category_name_hi": cat.name_hi,
                     "can_withdraw": eligibility.can_withdraw(profile, r),
                     "lists_locked": fest.lists_locked,
-                    "calling_slot_number": perf.order_number if perf is not None else None,
-                    "calling_session_starts_at": (
-                        cat.calling_session_starts_at if perf is not None else None
-                    ),
-                    "calling_stage_label": (cat.calling_stage_label if perf is not None else ""),
-                    "calling_stage_label_hi": (
-                        cat.calling_stage_label_hi if perf is not None else ""
-                    ),
-                    "calling_entry_status": perf.status if perf is not None else None,
-                    "calling_now_on_stage_slot": (
-                        now_on_stage_by_cat_id.get(cat.id) if perf is not None else None
-                    ),
                 }
             )
         return Response(MyEntrySerializer(rows, many=True).data)

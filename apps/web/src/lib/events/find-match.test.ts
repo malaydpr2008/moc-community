@@ -20,7 +20,8 @@ const source: RowSource = {
     { id: "g1m", module_id: "g1", name: "Men", name_hi: "पुरुष", format: "KNOCKOUT" },
     { id: "g2m", module_id: "g2", name: "Men", name_hi: "पुरुष", format: "KNOCKOUT" },
     { id: "g2w", module_id: "g2", name: "Women", name_hi: "महिला", format: "KNOCKOUT" },
-    { id: "solo", module_id: "st", name: "Solo", format: "STAGE_SEQUENCE" },
+    { id: "solo", module_id: "st", name: "Solo", format: "STAGE_SEQUENCE", stage_state: "WAITING", registrations_count: 2 },
+    { id: "nobody", module_id: "st", name: "Group", format: "STAGE_SEQUENCE", stage_state: "WAITING", registrations_count: 0 },
     { id: "kids", module_id: "ru", name: "Children", format: "DIRECT_PODIUM" },
     { id: "done", module_id: "ru", name: "Women", format: "DIRECT_PODIUM", winners_published: true },
   ],
@@ -36,8 +37,8 @@ const source: RowSource = {
     { id: "gone", category_id: "g2m", status: "CANCELLED", side_a_name: "Dev", side_b_name: "Asha" },
   ],
   performances: [
-    { id: "p1", category_id: "solo", registration_id: "rm", performer_name: "Meera", title_or_topic: "A song", status: "SCHEDULED" },
-    { id: "p2", category_id: "solo", performer_name: "Nobody", status: "ABSENT" },
+    { id: "p1", category_id: "solo", performer_name: "Meera", status: "COMPLETED" },
+    { id: "p2", category_id: "solo", performer_name: "Asha", status: "PERFORMING" },
   ],
 };
 
@@ -57,16 +58,18 @@ const tracks = [
 const entries = new Map([
   ["ra", ["Asha", "आशा", "Rampura"]],
   ["rd", ["Dev", "देव", "Sagarpur"]],
+  ["rm", ["Meera", "मीरा", "Sagarpur"]],
 ]);
+const inGroup = new Map([["solo", ["rm"]]]);
 const make = (locale = "en") =>
-  matchRows(source, tracks, { locale, dayOf: (iso) => iso.slice(0, 10), dateOfDay: (d) => (d === 1 ? D1 : D2), entries });
+  matchRows(source, tracks, { locale, dayOf: (iso) => iso.slice(0, 10), dateOfDay: (d) => (d === 1 ? D1 : D2), entries, inGroup });
 const rows = make();
 const row = (id: string) => rows.find((r) => r.id === id)!;
 const ids = (list: readonly { id: string }[]) => list.map((r) => r.id);
 const NONE = new Set<string>();
 
-test("every match, race and performance is in the list, but no bye and nothing cancelled", () => {
-  assert.deepEqual(ids(rows).sort(), ["b4", "blank", "done", "first", "kids", "last", "later", "live", "next", "p1", "unplanned"].sort());
+test("every match, race and stage programme is in the list, but no bye and nothing cancelled", () => {
+  assert.deepEqual(ids(rows).sort(), ["b4", "blank", "done", "first", "kids", "last", "later", "live", "next", "solo", "unplanned"].sort());
   assert.equal(row("kids").kind, "race");
   assert.equal(row("kids").state, "upcoming");
   assert.equal(row("done").state, "finished");
@@ -79,8 +82,8 @@ test("the time of an announcement wins over the plan, and the start over both", 
   assert.equal(row("next").soon, true);
   assert.equal(row("live").time, at("05:10"));
   assert.equal(row("later").time, at("08:00"));
-  assert.equal(row("p1").time, at("10:00", D2));
-  assert.equal(row("p1").place, "Main stage");
+  assert.equal(row("solo").time, at("10:00", D2));
+  assert.equal(row("solo").place, "Main stage");
 });
 
 test("a result says who won, and a missing one says nothing", () => {
@@ -93,7 +96,7 @@ test("a result says who won, and a missing one says nothing", () => {
 test("live comes first, then the next by time, then the newest result", () => {
   const parts = inSections(rows);
   assert.deepEqual(parts.map((p) => p.state), ["live", "upcoming", "finished"]);
-  assert.deepEqual(ids(parts[1]!.rows).slice(0, 5), ["b4", "next", "later", "blank", "p1"]);
+  assert.deepEqual(ids(parts[1]!.rows).slice(0, 5), ["b4", "next", "later", "blank", "solo"]);
   assert.deepEqual(ids(parts[2]!.rows), ["last", "first", "done"]);
 });
 
@@ -103,8 +106,9 @@ test("search finds both scripts, villages, games, groups, rounds and places", ()
   assert.deepEqual(find("rampura sagar"), ["live"]);
   assert.deepEqual(find("semi asha"), ["next"]);
   assert.deepEqual(find("महिला court"), ["blank", "later"]);
-  assert.deepEqual(find("main STAGE"), ["p1"]);
-  assert.deepEqual(find("song", make("hi")), ["p1"]);
+  assert.deepEqual(find("main STAGE"), ["solo"]);
+  // A programme is found by everybody who is entered in it.
+  assert.deepEqual(find("मीरा", make("hi")), ["solo"]);
   assert.deepEqual(find("nobody at all"), []);
 });
 
@@ -112,8 +116,9 @@ test("filters work together, and one group goes over all games", () => {
   const with_ = (by: object, own = NONE) => ids(findRows(rows, { ...NO_FILTER, ...by }, own)).sort();
   assert.deepEqual(with_({ group: "men" }), ["first", "last", "live", "next"]);
   assert.deepEqual(with_({ group: "men", game: "game-one" }), ["live", "next"]);
-  assert.deepEqual(with_({ day: D2 }), ["p1"]);
+  assert.deepEqual(with_({ day: D2 }), ["solo"]);
   assert.deepEqual(with_({ mine: true }, new Set(["ra"])), ["live", "next"]);
+  assert.deepEqual(with_({ mine: true }, new Set(["rm"])), ["solo"]);
   assert.deepEqual(with_({ mine: true }), []);
 });
 
@@ -152,6 +157,25 @@ test("a result entered before its planned time shows when it was entered, and a 
   const list = matchRows(more, [], { locale: "en", dayOf: (iso) => iso.slice(0, 10), dateOfDay: () => D1, entries });
   assert.equal(list.find((r) => r.id === "early")?.time, at("05:00"));
   assert.ok(!list.some((r) => r.id === "empty"));
+});
+
+test("a stage programme is one row that says who is on stage", () => {
+  const solo = (stage_state: string, blocks: object[] = []) =>
+    matchRows(
+      { ...source, categories: source.categories.map((c) => (c.id === "solo" ? { ...c, stage_state } : c)) },
+      blocks.length ? [track("t2", 2, "Main stage", blocks, "st")] : [],
+      { locale: "en", dayOf: (iso) => iso.slice(0, 10), dateOfDay: () => D2, entries, inGroup },
+    ).filter((r) => r.game === "Stage");
+  const said = (rows: ReturnType<typeof solo>) => rows.map((r) => [r.id, r.kind, r.state, r.onStage]);
+  assert.deepEqual(said(solo("WAITING")), [["solo", "stage", "upcoming", ""]]);
+  assert.deepEqual(said(solo("LIVE")), [["solo", "stage", "live", "Asha"]]);
+  assert.deepEqual(said(solo("OVER")), [["solo", "stage", "finished", ""]]);
+  // The schedule comes again and again, the groups only once: its word counts.
+  const live = { category_id: "solo", state: "IN_PROGRESS", actual_started_at: at("10:20", D2) };
+  assert.deepEqual(said(solo("WAITING", [block("b", { ...live, on_stage: "Meera" })])), [["solo", "stage", "live", "Meera"]]);
+  assert.deepEqual(said(solo("LIVE", [block("b", { ...live, on_stage: "" })])), [["solo", "stage", "live", ""]]);
+  // A schedule of before has a line for each entry: still one row.
+  assert.equal(solo("WAITING", [block("x", { performance_id: "p1", category_id: "solo" }), block("y", { performance_id: "p2", category_id: "solo" })]).length, 1);
 });
 
 test("the filter of the scorers finds matches and planned races, and stands in the address", () => {

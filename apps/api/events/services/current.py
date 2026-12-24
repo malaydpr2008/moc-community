@@ -178,7 +178,9 @@ def live_counts(festival: Festival) -> dict[str, Any]:
     )
     return {
         "matches_live": matches.filter(status=Match.Status.IN_PROGRESS).count(),
-        "performances_live": 0,
+        "performances_live": PerformanceEntry.objects.filter(
+            category__module__festival=festival, status=PerformanceEntry.Status.PERFORMING
+        ).count(),
     }
 
 

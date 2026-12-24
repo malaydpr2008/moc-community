@@ -127,7 +127,7 @@ def performance_item(entry: PerformanceEntry) -> dict[str, Any]:
         "performer_name": entry.performer_name,
         "title_or_topic": entry.title_or_topic,
         "order_number": entry.order_number,
-        # Judges' totals stay private; the rank shows once the Organizer publishes the winners.
+        # From before spec 062: only when the winners were posted.
         "final_rank": entry.final_rank if published else None,
         "updated_at": entry.updated_at.isoformat(),
     }
@@ -177,6 +177,9 @@ def build_feed(festival: Festival) -> dict[str, Any]:
     # Spec 022 FR-007 + Spec 024 T071: Live Scoreboard applies strictly to innings-style games
     # whose activity module is currently LIVE (casual bucket stays exempt). Spec 032: and to games
     # in sets that are scored point by point.
+    performances = PerformanceEntry.objects.filter(
+        category__module__festival=festival, status=PerformanceEntry.Status.PERFORMING
+    ).select_related("category__module", "registration__member", "registration__team")
     live = [
         match_item(m, now)
         for m in matches.filter(status=Match.Status.IN_PROGRESS)
@@ -186,7 +189,7 @@ def build_feed(festival: Festival) -> dict[str, Any]:
             Q(category__module__live_status=ActivityModule.LiveStatus.LIVE)
             | Q(category__module__festival__is_casual_bucket=True)
         )
-    ]
+    ] + [performance_item(p) for p in performances]
 
     scheduled = list(
         matches.filter(status=Match.Status.SCHEDULED)

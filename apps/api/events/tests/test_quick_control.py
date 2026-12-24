@@ -253,33 +253,6 @@ def test_undo_is_refused_when_somebody_changed_it_since(games, boss) -> None:  #
 # ---- Who may ----------------------------------------------------------------------------------
 
 
-def _starter(event: m.Festival, game: m.ActivityModule, role: str = Role.MATCH_STARTER) -> Any:
-    client, person = _person("star@example.test", "Star")
-    RoleAssignment.everything.create(
-        member=person,
-        role=role,
-        scope_module_id=game.pk,
-        starts_at=timezone.now() - timedelta(days=3),
-        ends_at=timezone.now() + timedelta(days=9),
-    )
-    return client
-
-
-def test_a_match_starter_only_starts_in_their_game(event, games) -> None:  # noqa: ANN001
-    game = games["one"].category.module
-    other = make_knockout(make_game(event, "Board game"))
-    client = _starter(event, game)
-    board = _board(client)
-    assert {p["module_name"] for p in board["places"]} == {"Net game"}
-    assert board["rights"]["people"] is False and board["needs"] == []
-    assert act(client, "START", games["one"])["status"] == "APPLIED"
-    for refused in (
-        act(client, "START", other["one"]),
-        act(client, "PUBLISH", games["one"].category),
-    ):
-        assert code_of(refused) == "forbidden"
-
-
 def test_nobody_without_a_role_sees_or_does_anything(event, games) -> None:  # noqa: ANN001
     client, _ = _person("just@example.test", "Just")
     assert client.get("/api/v1/festivals/fair/control/").status_code == 403
@@ -337,7 +310,7 @@ def test_the_board_has_no_private_details(games, boss) -> None:  # noqa: ANN001
         assert private not in text
 
 
-# ---- Races, the stage and the winners ----------------------------------------------------------
+# ---- Races ------------------------------------------------------------------------------------
 
 
 def test_places_of_a_race_and_undo(event, boss) -> None:  # noqa: ANN001
@@ -360,66 +333,6 @@ def test_places_of_a_race_and_undo(event, boss) -> None:  # noqa: ANN001
     assert not race.winners_published
     assert not m.CategoryPodium.objects.filter(category=race).exists()
     assert third.pk
-
-
-@pytest.fixture
-def stage(event):  # noqa: ANN001, ANN201
-    game = make_game(event, "Dance", template_type="JUDGE_RUBRIC")
-    group = m.EventCategory.objects.create(module=game, name="Solo")
-    entries = [
-        m.PerformanceEntry.objects.create(category=group, registration=reg, order_number=n)
-        for n, reg in enumerate(make_entries(group, 3), 1)
-    ]
-    return group, entries
-
-
-def _stage_states(entries: list[Any]) -> list[str]:
-    return [m.PerformanceEntry.objects.get(pk=e.pk).status for e in entries]
-
-
-def test_done_and_next_on_the_stage(stage, boss) -> None:  # noqa: ANN001
-    _, entries = stage
-    act(boss, "START", entries[0])
-    before = _stage_states(entries)
-    done = act(boss, "DONE", entries[0], next=True)
-    assert _stage_states(entries)[:2] == ["COMPLETED", "PERFORMING"]
-    assert undo(boss, done)["status"] == "APPLIED"
-    assert _stage_states(entries) == before
-    act(boss, "NOT_HERE", entries[2])
-    assert _stage_states(entries)[2] == "ABSENT"
-    act(boss, "BACK", entries[2])
-    assert _stage_states(entries)[2] == "SCHEDULED"
-
-
-def test_winners_are_posted_only_from_full_and_clear_marks(stage, boss) -> None:  # noqa: ANN001
-    group, entries = stage
-    assert code_of(act(boss, "PUBLISH", group)) == "marks_missing"
-    rows = {
-        "assigned_judges_count": 1,
-        "entries": [
-            {
-                "performance": e,
-                "suggested_rank": rank,
-                "submitted_judges_count": 1,
-                "is_tied": tied,
-            }
-            for e, rank, tied in zip(entries, (1, 2, 2), (False, True, True), strict=True)
-        ],
-    }
-    where = "events.services.control.build_cultural_results_summary"
-    with mock.patch(where, return_value=rows):
-        assert code_of(act(boss, "PUBLISH", group)) == "marks_equal"
-    for row, rank in zip(rows["entries"], (2, 1, 3), strict=True):
-        row.update(is_tied=False, suggested_rank=rank)
-    with mock.patch(where, return_value=rows):
-        done = act(boss, "PUBLISH", group)
-    assert done["status"] == "APPLIED", done
-    group.refresh_from_db()
-    assert group.winners_published
-    assert undo(boss, done)["status"] == "APPLIED"
-    group.refresh_from_db()
-    assert not group.winners_published
-    assert not group.performances.filter(final_rank__isnull=False).exists()
 
 
 # ---- Times ------------------------------------------------------------------------------------

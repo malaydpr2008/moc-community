@@ -122,6 +122,8 @@ export interface LocalCategoryRecord {
   registrations_count?: number;
   matches_count?: number;
   performances_count?: number;
+  /** Spec 062: "WAITING", "LIVE" or "OVER"; "" when it is no stage programme. */
+  stage_state?: string;
   /** Spec 030: stage calling queue configuration and live slots. */
   calling_queue_locked?: boolean;
   calling_session_starts_at?: string | null;

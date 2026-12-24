@@ -62,8 +62,7 @@ def _derive_block_titles(block: ScheduleBlock) -> tuple[str, str]:
         return en, hi
     if block.performance_id and block.performance is not None:
         p = block.performance
-        label = f"#{p.order_number} {p.performer_name}"
-        return label, ""
+        return p.performer_name, ""  # Nobody promises an order (spec 062).
     if block.category_id and block.category is not None:
         return block.category.name or block.category.name_hi, block.category.name_hi
     return "", ""
@@ -151,6 +150,13 @@ def project_festival_schedule(
         None,
     )
 
+    on_stage = {
+        p.category_id: p.performer_name
+        for p in PerformanceEntry.objects.filter(
+            category__module__festival=festival, status=PerformanceEntry.Status.PERFORMING
+        ).select_related("registration__member", "registration__team")
+    }
+
     projected_tracks: list[dict[str, Any]] = []
     for track in tracks:
         blocks = sorted(track.blocks.all(), key=lambda b: (b.order_index, b.created_at))
@@ -226,6 +232,9 @@ def project_festival_schedule(
                     "category_id": block.category_id,
                     "match_id": block.match_id,
                     "performance_id": block.performance_id,
+                    "on_stage": on_stage.get(block.category_id, "")
+                    if block.match_id is None and block.performance_id is None
+                    else "",
                     "order_index": block.order_index,
                     "title": title,
                     "title_hi": title_hi,
@@ -320,37 +329,6 @@ def _populate_track_blocks(
                 match=match,
                 title=title,
                 title_hi=title_hi,
-                order_index=idx,
-                duration_minutes=default_minutes,
-                state=block_state,
-                version=1,
-                field_updated_at={"state": now_iso, "duration_minutes": now_iso},
-            )
-            created += 1
-        return created
-
-    performances = list(
-        PerformanceEntry.objects.filter(category__module=module)
-        .select_related("category", "registration__member", "registration__team")
-        .order_by("category__created_at", "order_number", "created_at")
-    )
-    if performances:
-        for idx, perf in enumerate(performances):
-            title = f"#{perf.order_number} {perf.performer_name}"[:160]
-            block_state = (
-                ScheduleBlock.State.COMPLETED
-                if perf.status == PerformanceEntry.Status.COMPLETED
-                else (
-                    ScheduleBlock.State.IN_PROGRESS
-                    if perf.status == PerformanceEntry.Status.PERFORMING
-                    else ScheduleBlock.State.QUEUED
-                )
-            )
-            ScheduleBlock.objects.create(
-                track=track,
-                category=perf.category,
-                performance=perf,
-                title=title,
                 order_index=idx,
                 duration_minutes=default_minutes,
                 state=block_state,

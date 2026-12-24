@@ -71,20 +71,17 @@ export type DeskGroupRow = DrawnGroup & {
   module_name: string;
   module_name_hi: string;
   module_slug: string;
-  stage: boolean;
 };
 
 const DRAWN = new Set(["KNOCKOUT", "ROUND_ROBIN", "GROUPS_KNOCKOUT"]);
 
-/** Runs on a stage with an order. A fun game never does: it only gets its places. */
+/** One after the other on a stage. A fun game never does: it only gets its places. */
 export const isStageGame = (game: { kind?: string; template_type?: string }): boolean =>
   game.kind !== "FUN" && (game.template_type === "JUDGE_RUBRIC" || game.template_type === "PARTICIPATION");
 
 function groupsOf(festival: FestivalDetail): DeskGroupRow[] {
   return festival.modules.flatMap((m) =>
     m.categories.map((c) => {
-      const stage = isStageGame(m);
-      const count = c as EventCategory & { performances_count?: number };
       return {
         id: c.id,
         name: c.name ?? "",
@@ -93,9 +90,8 @@ function groupsOf(festival: FestivalDetail): DeskGroupRow[] {
         module_name_hi: m.name_hi ?? "",
         module_slug: m.slug ?? "",
         entries: c.registrations_count ?? 0,
-        stage,
-        needs_draw: stage || DRAWN.has(c.format ?? ""),
-        drawn: stage ? (count.performances_count ?? 0) > 0 : (c.matches_count ?? 0) > 0,
+        needs_draw: !c.stage_state && DRAWN.has(c.format ?? ""),
+        drawn: (c.matches_count ?? 0) > 0,
       };
     }),
   );

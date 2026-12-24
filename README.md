@@ -11,7 +11,7 @@ A self-hosted community web & mobile platform to manage sports/games records (Ca
 
 ## Key Capabilities
 
-- **Web + Mobile PWA:** Full responsive desktop web experience (wide brackets, admin dashboards, judge grids, public showcase) and installable mobile PWA (scoring, touch-friendly controls, home-screen icon, zero app store fees).
+- **Web + Mobile PWA:** Full responsive desktop web experience (wide brackets, admin dashboards, public showcase) and installable mobile PWA (scoring, touch-friendly controls, home-screen icon, zero app store fees).
 - **Online on one database:** Every save goes straight to the PostgreSQL database of the home server, and the page says "saved" only when it is there ([ADR 0022](docs/adr/0022-online-only.md)).
 - **Modular Games & Cultural Events:** Built-in scoring templates for Carrom, Chess, Badminton, Table Tennis, Cricket, Singing, Poetry, Speech, plus Admin-extensible generic templates for new games and events without code changes.
 - **Festival & Casual Support:** Organize competitions under community festivals/seasons (e.g., *Annual Meet 2026*) with Knockout brackets and Round-Robin tables, or log standalone casual matches and one-off sessions anytime.

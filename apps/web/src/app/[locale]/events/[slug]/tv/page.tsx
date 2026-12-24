@@ -52,12 +52,14 @@ export default function TvPage() {
   if ((loading || opening) && !data && !bundle) return <LoadingBox className="h-[70vh] rounded-3xl bg-stone-900" />;
 
   const live = feed?.live ?? [];
-  const races = (sections.get("live") ?? []).filter((r) => r.kind === "race" || r.kind === "program");
+  // Who is on stage comes with the live matches; a programme between two people only from the schedule.
+  const onStage = new Set(live.filter((i) => i.kind === "performance").map((i) => i.category_id));
+  const races = (sections.get("live") ?? []).filter((r) => r.kind !== "match" && !onStage.has(r.itemId));
   const next = (sections.get("upcoming") ?? []).filter((r) => r.kind !== "match" || r.names.some(Boolean)).slice(0, NEXT);
   const last = (sections.get("finished") ?? []).filter((r) => r.kind === "match").slice(0, LAST);
   const today = todayIso();
   const what = (r: MatchRow) => [r.game, r.group, r.round].filter(Boolean).join(", ");
-  const who = (r: MatchRow) => r.names.filter(Boolean).join(" – ");
+  const who = (r: MatchRow) => r.onStage || r.names.filter(Boolean).join(" – ");
 
   const fullScreen = () => {
     if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});

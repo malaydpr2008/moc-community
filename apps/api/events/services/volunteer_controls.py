@@ -28,16 +28,14 @@ Task = VolunteerRequest.Task
 CONTROLS = (
     Role.JOURNALIST,
     Role.TRUSTED_WRITER,
-    Role.MATCH_STARTER,
-    Role.STAGE,
 )
 ONLY_OWNER = {Role.TRUSTED_WRITER}
 # Whoever does not offer a task any more has no control for it either.
 OF_TASK: dict[str, tuple[str, ...]] = {
     Task.SCORER: (),
     Task.MEDIA: (Role.JOURNALIST, Role.TRUSTED_WRITER),
-    Task.PLACE: (Role.MATCH_STARTER,),
-    Task.STAGE: (Role.STAGE,),
+    Task.PLACE: (),
+    Task.STAGE: (),
     Task.HELP: (),
 }
 TEXTS: dict[str, dict[str, Any]] = {
@@ -45,15 +43,11 @@ TEXTS: dict[str, dict[str, Any]] = {
         "title": "You can do more now",
         Role.JOURNALIST: "write news",
         Role.TRUSTED_WRITER: "post news yourself",
-        Role.MATCH_STARTER: "start matches",
-        Role.STAGE: "keep the stage list",
     },
     "hi": {
         "title": "अब आप और भी काम कर सकते हैं",
         Role.JOURNALIST: "समाचार लिखना",
         Role.TRUSTED_WRITER: "समाचार ख़ुद प्रकाशित करना",
-        Role.MATCH_STARTER: "मैच शुरू करना",
-        Role.STAGE: "मंच की सूची सँभालना",
     },
 }
 

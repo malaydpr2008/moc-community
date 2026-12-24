@@ -27,9 +27,10 @@ export function useAlertWords() {
   const match = (a: MyAlert) =>
     a.side_a || a.side_b
       ? t("versus", { a: sideName(a.side_a, locale) || t("notKnown"), b: sideName(a.side_b, locale) || t("notKnown") })
-      : pickField(locale, a, "game");
+      : [pickField(locale, a, "game"), a.item_id ? pickField(locale, a, "place") : ""].filter(Boolean).join(" · ");
   const where = (a: MyAlert) =>
-    [pickField(locale, a, "game"), a.kind === "SCORERS" ? pickField(locale, a, "text") : "", pickField(locale, a, "place"), a.at ? timeInWords(locale, a.at) : ""].filter(Boolean).join(" · ");
+    // Without sides the headline says game and group already.
+    (a.side_a || a.side_b ? [pickField(locale, a, "game"), a.kind === "SCORERS" ? pickField(locale, a, "text") : "", pickField(locale, a, "place"), a.at ? timeInWords(locale, a.at) : ""] : [a.at ? timeInWords(locale, a.at) : ""]).filter(Boolean).join(" · ");
   const words = (a: MyAlert) =>
     a.words
       .map((w) => (a.kind === "CONTROLS" ? (tControl.has(w) ? tControl(w) : "") : tTask.has(w) ? tTask(w) : ""))

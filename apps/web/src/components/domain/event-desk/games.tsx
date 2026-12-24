@@ -27,10 +27,10 @@ export function GameTag({ state, missing, stage, groups }: { state: GameState; m
   const text =
     state === "noDraw"
       ? groups > 1
-        ? t(stage ? "ordersMissing" : "drawsMissing", { count: missing })
-        : t(stage ? "orderMissing" : "drawMissing")
+        ? t("drawsMissing", { count: missing })
+        : t("drawMissing")
       : state === "ready"
-        ? t(stage ? "orderReady" : "drawReady")
+        ? t(stage ? "stageReady" : "drawReady")
         : t(state);
   return <Mark mood={mood[state]}>{text}</Mark>;
 }

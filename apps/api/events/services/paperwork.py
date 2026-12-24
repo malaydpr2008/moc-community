@@ -31,7 +31,6 @@ VALID_DOC_TYPES = (
     "all",
     "brackets",
     "scorecards",
-    "rubrics",
     "heats",
     "stage_queue",
     "innings",
@@ -45,9 +44,8 @@ PAPERWORK_DOC_TYPE_CHOICES = [
     ("all", "All"),
     ("brackets", "Brackets"),
     ("scorecards", "Scorecards"),
-    ("rubrics", "Judge Rubrics"),
     ("heats", "Mass-Start Heats"),
-    ("stage_queue", "Stage Calling Queue"),
+    ("stage_queue", "Stage list"),
     ("innings", "Innings game sheets"),
     ("set_points", "Point-by-point set sheets"),
     ("team_sheets", "Team sheets"),
@@ -251,20 +249,10 @@ def _category_matches_doc_type(
         )
     if doc_type == "winners":
         return True
-    if doc_type == "rubrics":
-        return module.template_type == ActivityModule.TemplateType.JUDGE_RUBRIC
     if doc_type == "heats":
         return category.format == EventCategory.Format.DIRECT_PODIUM or has_heats or has_podium
     if doc_type == "stage_queue":
-        return (
-            module.template_type
-            in (
-                ActivityModule.TemplateType.JUDGE_RUBRIC,
-                ActivityModule.TemplateType.PARTICIPATION,
-            )
-            or has_performances
-            or category.calling_queue_locked
-        )
+        return category.is_stage or has_performances
     return False
 
 
@@ -301,7 +289,6 @@ def build_festival_paperwork_pack(
     module_ids: Sequence[UUID] | None = None,
     category_ids: Sequence[UUID] | None = None,
     blank_count: int = 0,
-    judge_copies: int = 1,
 ) -> dict[str, Any]:
     """Build a strictly zero-PII, RBAC-scoped, batched printable paperwork pack."""
     normalized_doc_type = (doc_type or "all").strip().lower()
@@ -315,12 +302,6 @@ def build_festival_paperwork_pack(
         raise PaperworkError(
             "invalid_blank_count",
             "blank_count must be between 0 and 50.",
-            http_status=400,
-        )
-    if not (1 <= judge_copies <= 10):
-        raise PaperworkError(
-            "invalid_judge_copies",
-            "judge_copies must be between 1 and 10.",
             http_status=400,
         )
 
@@ -458,7 +439,7 @@ def build_festival_paperwork_pack(
         "set_points",
     )
     include_heats_and_podium = normalized_doc_type in ("all", "heats")
-    include_performances = normalized_doc_type in ("all", "rubrics", "stage_queue")
+    include_performances = normalized_doc_type in ("all", "stage_queue")
 
     modules_payload: list[dict[str, Any]] = []
     for module in modules_qs:
@@ -625,11 +606,6 @@ def build_festival_paperwork_pack(
                     "entry_type": cat.entry_type,
                     "format": cat.format,
                     "draw_state": draw_state,
-                    "calling_queue_locked": cat.calling_queue_locked,
-                    "calling_session_starts_at": cat.calling_session_starts_at,
-                    "calling_slot_duration_minutes": cat.calling_slot_duration_minutes,
-                    "calling_stage_label": cat.calling_stage_label or "",
-                    "calling_stage_label_hi": cat.calling_stage_label_hi or "",
                     "playing": cat.playing,
                     "squad_max": cat.squad_max,
                     "participants": participants_payload,
@@ -680,7 +656,6 @@ def build_festival_paperwork_pack(
         "generated_at": datetime.now(UTC),
         "doc_type": normalized_doc_type,
         "blank_count": blank_count,
-        "judge_copies": judge_copies,
         "modules": modules_payload,
         "schedule": schedule,
     }

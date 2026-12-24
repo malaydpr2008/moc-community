@@ -44,7 +44,7 @@ export function EarlyView({
             value: item.id,
             text: names.item(item, place),
             sub: [
-              item.kind === "MATCH" || item.kind === "PERFORMANCE" ? names.place(place) : "",
+              item.kind === "MATCH" ? names.place(place) : "",
               item.planned_at ? t("planned", { time: names.time(item.planned_at) }) : t("noTime"),
               ...(item.also_playing ?? []).map((x) => t("alsoPlaying", { name: pickField(locale, x, "name"), place: pickField(locale, x, "place") })),
             ]

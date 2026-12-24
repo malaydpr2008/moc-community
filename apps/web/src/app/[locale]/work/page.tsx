@@ -9,7 +9,6 @@ import {
   ClipboardList,
   GitBranch,
   Library,
-  Mic2,
   Printer,
   Settings,
   Shield,
@@ -22,7 +21,6 @@ import {
   Users,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import type { AssignedCulturalCategory } from "@moc-community/api-client";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { ControlLinks } from "@/components/domain/control/control-links";
@@ -31,7 +29,6 @@ import { NewsLink } from "@/components/domain/news/news-link";
 import { useSite } from "@/components/domain/site-provider";
 import { useSync } from "@/components/domain/sync-provider";
 import { VolunteersLink } from "@/components/domain/volunteers/volunteers-link";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Link, useRouter } from "@/i18n/routing";
@@ -54,16 +51,13 @@ export default function WorkspacePage() {
   const tRecord = useTranslations("volunteerRecord");
   const tPractice = useTranslations("practice");
   const locale = useLocale();
-  const tCultural = useTranslations("cultural");
   const tStatus = useTranslations("events.matchStatus");
-  const tQueue = useTranslations("callingQueue");
   const tp = useTranslations("people");
   const router = useRouter();
   const { session, isLoading } = useAuth();
   const { current } = useSite();
   const { openConflictsCount } = useSync();
   const [matches, setMatches] = React.useState<LocalMatchRecord[]>([]);
-  const [culturalCats, setCulturalCats] = React.useState<AssignedCulturalCategory[]>([]);
   const [assignedFestivals, setAssignedFestivals] = React.useState<
     Array<{ slug: string; title: string; title_hi: string }>
   >([]);
@@ -91,9 +85,7 @@ export default function WorkspacePage() {
     const res = await fetchWorkAssignments();
     if (res.ok && res.data) {
       const list = (res.data.matches ?? []) as unknown as LocalMatchRecord[];
-      const cats = res.data.assigned_cultural_categories ?? [];
       setMatches(list.filter(waits));
-      setCulturalCats(cats.filter((c) => c.total_performances_count > 0));
       const festMap = new Map<string, { slug: string; title: string; title_hi: string }>();
       setPracticeSlug(res.data.festivals?.find((f) => f.is_practice)?.slug ?? null);
       for (const f of res.data.festivals ?? []) {
@@ -103,16 +95,6 @@ export default function WorkspacePage() {
             slug: f.slug,
             title: f.title ?? f.slug,
             title_hi: f.title_hi ?? "",
-          });
-        }
-      }
-      const hidden = res.data.festivals?.find((f) => f.is_practice)?.slug;
-      for (const cc of cats) {
-        if (cc.festival_slug && cc.festival_slug !== hidden && !festMap.has(cc.festival_slug)) {
-          festMap.set(cc.festival_slug, {
-            slug: cc.festival_slug,
-            title: cc.festival_title ?? cc.festival_slug,
-            title_hi: cc.festival_title_hi ?? "",
           });
         }
       }
@@ -282,54 +264,6 @@ export default function WorkspacePage() {
       )}
 
       {/* The marks of the judges, for event admins (spec 061). A site admin finds the same inside the event and in Control. */}
-      {!seesAll && culturalCats.length > 0 && (
-        <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <Mic2 className="h-5 w-5 text-muted-foreground" />
-            <h2 className="font-heading text-lg font-bold">{tCultural("judgeWorkspaceTitle")}</h2>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {culturalCats.map((cc) => (
-              <div
-                key={cc.category_id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 shadow-xs"
-              >
-                <div className="min-w-0">
-                  <div className="truncate text-xs font-semibold text-foreground">
-                    {pickField(locale, cc, "festival_title")} · {pickField(locale, cc, "module_name")}
-                  </div>
-                  <div className="mt-1 truncate text-base font-bold text-foreground">
-                    {pickField(locale, cc, "category_name")}
-                  </div>
-                  <div className="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
-                    <span>
-                      {tCultural("scoredProgress", {
-                        scored: cc.scored_count,
-                        total: cc.total_performances_count,
-                      })}
-                    </span>
-                    {cc.winners_published && (
-                      <Badge className="bg-emerald-600 text-white">
-                        {tCultural("winnersPublishedBadge")}
-                      </Badge>
-                    )}
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button asChild size="sm" variant="outline" className="min-h-12 text-base">
-                    <Link href={`/work/stage/${cc.category_id}`}>{tQueue("openPanel")}</Link>
-                  </Button>
-                  <Button asChild size="sm" className="min-h-12 bg-foreground text-base text-background hover:opacity-90">
-                    <Link href={`/work/judge/${cc.category_id}`}>{tCultural("openJudgeSheet")}</Link>
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
       {/* Assigned Matches Quick-Result / Scoreboard List */}
       {!seesAll && matches.length > 0 && (
         <div className="space-y-3">

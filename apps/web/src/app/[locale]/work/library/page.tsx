@@ -581,7 +581,6 @@ export default function LibraryPage() {
                     <input className={input} value={String(form.score_unit ?? "")} onChange={(e) => set("score_unit", e.target.value)} />
                   </Field>
                 )}
-                {style === "JUDGE_RUBRIC" && <p className="text-sm text-muted-foreground">{t("cfg.marksLater")}</p>}
 
                 <Field label={t("gameKind")}>
                   <select

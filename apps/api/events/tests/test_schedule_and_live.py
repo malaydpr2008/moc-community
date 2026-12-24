@@ -417,30 +417,6 @@ def test_mark_live_parallel_promotion_live_feed_and_q3a_edit_guards():
         actor=org_profile, action="module.not_live_override"
     ).exists()
 
-    # Marks go in while Stage One is LIVE; afterwards only with a confirmation.
-    jg_ok = judge_client.put(
-        f"/api/v1/performances/{env['perf_1'].id}/judge-score/",
-        {"criterion_scores": {"delivery": 8}},
-        format="json",
-    )
-    assert jg_ok.status_code == 200
-
-    end_c = org_client.post(
-        f"/api/v1/modules/{env['cult'].id}/live-status/",
-        {"live_status": "COMPLETED"},
-        format="json",
-    )
-    assert end_c.status_code == 200
-    late = f"/api/v1/performances/{env['perf_1'].id}/judge-score/"
-    nine = {"criterion_scores": {"delivery": 9}}
-    asked = judge_client.put(late, nine, format="json")
-    assert asked.status_code == 409
-    assert asked.json()["code"] == "activity_not_live_confirm_override"
-    assert asked.json()["live_status"] == "COMPLETED"
-    # Marks from paper are often typed in later: whoever leads the event may confirm it.
-    confirmed = judge_client.put(late, {**nine, "override_not_live": True}, format="json")
-    assert confirmed.status_code == 200, confirmed.content
-
     # Casual-bucket exemption (I3): casual matches stay editable regardless of live_status
     from events.services.live_guard import assert_activity_editable
 
@@ -1074,7 +1050,6 @@ def test_t071_live_feed_filters_live_matches_by_live_status():
 
 def test_t072_manual_create_match_lineup_and_cultural_q3a_guards():
     from events.models import LastingTeam, Team, TeamGame, TeamMember
-    from events.serializers import PublishWinnerRankItemSerializer
 
     env = _setup_live_event()
     fest = env["festival"]
@@ -1084,7 +1059,6 @@ def test_t072_manual_create_match_lineup_and_cultural_q3a_guards():
     )
     extra_member = MemberProfile.objects.create(full_name="Extra Reg")
     reg_a_extra = EventRegistration.objects.create(category=env["cat_a"], member=extra_member)
-    reg_c_extra = EventRegistration.objects.create(category=env["cat_cult"], member=extra_member)
 
     # 1. Manual HTTP match create guard
     sc_match = scorer_client.post(
@@ -1119,55 +1093,7 @@ def test_t072_manual_create_match_lineup_and_cultural_q3a_guards():
     )
     assert org_match_ok.status_code == 201, org_match_ok.content
 
-    # 2. Manual HTTP performance create guard + Q3:A on update & populate-lineup
-    perf_confirm = org_client.post(
-        f"/api/v1/categories/{env['cat_cult'].id}/performances/",
-        {"registration_id": str(reg_c_extra.id), "title_or_topic": "Blocked Piece"},
-        format="json",
-    )
-    assert perf_confirm.status_code == 409
-    assert perf_confirm.json()["code"] == "activity_not_live_confirm_override"
-
-    perf_ok = org_client.post(
-        f"/api/v1/categories/{env['cat_cult'].id}/performances/",
-        {
-            "registration_id": str(reg_c_extra.id),
-            "title_or_topic": "Override Piece",
-            "override_not_live": True,
-        },
-        format="json",
-    )
-    assert perf_ok.status_code == 201, perf_ok.content
-
-    patch_confirm = org_client.patch(
-        f"/api/v1/performances/{env['perf_1'].id}/",
-        {"title_or_topic": "Edited Piece"},
-        format="json",
-    )
-    assert patch_confirm.status_code == 409
-    assert patch_confirm.json()["code"] == "activity_not_live_confirm_override"
-
-    patch_ok = org_client.patch(
-        f"/api/v1/performances/{env['perf_1'].id}/",
-        {"title_or_topic": "Edited Piece", "override_not_live": True},
-        format="json",
-    )
-    assert patch_ok.status_code == 200, patch_ok.content
-
-    pop_confirm = org_client.post(
-        f"/api/v1/categories/{env['cat_cult'].id}/populate-lineup/", {}, format="json"
-    )
-    assert pop_confirm.status_code == 409
-    assert pop_confirm.json()["code"] == "activity_not_live_confirm_override"
-
-    pop_ok = org_client.post(
-        f"/api/v1/categories/{env['cat_cult'].id}/populate-lineup/",
-        {"override_not_live": True},
-        format="json",
-    )
-    assert pop_ok.status_code == 200, pop_ok.content
-
-    # 3. MatchLineup sync guard & error_code
+    # 2. MatchLineup sync guard & error_code
     game = TeamGame.objects.create(name="Innings Game", playing=2, squad_max=4)
     lt_a = LastingTeam.objects.create(name="XI A", slug="t072-xi-a", game=game)
     lt_b = LastingTeam.objects.create(name="XI B", slug="t072-xi-b", game=game)
@@ -1268,9 +1194,6 @@ def test_t072_manual_create_match_lineup_and_cultural_q3a_guards():
         format="json",
     )
     assert lu_org_ok.data["results"][0]["status"] == "APPLIED"
-
-    # 4. Unused override_not_live field removed from PublishWinnerRankItemSerializer
-    assert "override_not_live" not in PublishWinnerRankItemSerializer().fields
 
 
 def test_t092_live_status_http_and_sync_invalidate_live_feed_cache():

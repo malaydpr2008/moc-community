@@ -19,7 +19,6 @@ import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
 import { BracketFixtureSheet } from "@/components/domain/events/paperwork/bracket-fixture-sheet";
-import { JudgeRubricSheet } from "@/components/domain/events/paperwork/judge-rubric-sheet";
 import { MassStartHeatSheet } from "@/components/domain/events/paperwork/mass-start-heat-sheet";
 import { MatchScorecardSheet } from "@/components/domain/events/paperwork/match-scorecard-sheet";
 import {
@@ -32,7 +31,7 @@ import { SignupForm } from "@/components/domain/events/paperwork/signup-forms";
 import { TeamSheet } from "@/components/domain/events/paperwork/team-sheet";
 import { UncheckedPeopleNote } from "@/components/domain/events/paperwork/unchecked-people-note";
 import { WinnersSheet } from "@/components/domain/events/paperwork/winners-sheet";
-import { StageCallingSheet } from "@/components/domain/events/paperwork/stage-calling-sheet";
+import { StageListSheet } from "@/components/domain/events/paperwork/stage-list-sheet";
 import type {
   PaperworkCategory,
   PaperworkLang,
@@ -71,7 +70,7 @@ const PAPER_GROUPS: Array<{
   { key: "teams", papers: ["team_sheets"] },
   { key: "matches", papers: ["brackets", "schedule"] },
   { key: "scoring", papers: ["scorecards", "set_points", "innings", "heats"] },
-  { key: "cultural", papers: ["rubrics", "stage_queue"] },
+  { key: "cultural", papers: ["stage_queue"] },
   { key: "results", papers: ["winners"], links: ["honors"] },
 ];
 
@@ -114,11 +113,6 @@ function toPaperworkCategory(
     entry_type: raw.entry_type,
     format: raw.format,
     draw_state: raw.draw_state,
-    calling_queue_locked: raw.calling_queue_locked,
-    calling_session_starts_at: raw.calling_session_starts_at,
-    calling_slot_duration_minutes: raw.calling_slot_duration_minutes,
-    calling_stage_label: raw.calling_stage_label,
-    calling_stage_label_hi: raw.calling_stage_label_hi,
     playing: raw.playing,
     squad_max: raw.squad_max,
     participants: raw.participants,
@@ -139,10 +133,6 @@ function shouldRenderBracket(mod: PaperworkModule, cat: PaperworkCategory): bool
   return true;
 }
 
-function shouldRenderRubric(mod: PaperworkModule): boolean {
-  return mod.template_type === "JUDGE_RUBRIC";
-}
-
 function shouldRenderHeats(cat: PaperworkCategory): boolean {
   return (
     cat.format === "DIRECT_PODIUM" ||
@@ -153,10 +143,7 @@ function shouldRenderHeats(cat: PaperworkCategory): boolean {
 
 function shouldRenderStageQueue(mod: PaperworkModule, cat: PaperworkCategory): boolean {
   return (
-    mod.template_type === "JUDGE_RUBRIC" ||
-    (mod.template_type === "PARTICIPATION" && cat.format !== "DIRECT_PODIUM") ||
-    cat.performances.length > 0 ||
-    Boolean(cat.calling_queue_locked)
+    (mod.template_type === "JUDGE_RUBRIC" || mod.template_type === "PARTICIPATION") && cat.format !== "DIRECT_PODIUM"
   );
 }
 
@@ -187,7 +174,6 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
   const [selectedModuleIds, setSelectedModuleIds] = React.useState<string[]>([]);
   const [selectedCategoryIds, setSelectedCategoryIds] = React.useState<string[]>([]);
   const [blankCountInput, setBlankCountInput] = React.useState("0");
-  const [judgeCopiesInput, setJudgeCopiesInput] = React.useState("1");
 
   const [moduleOptions, setModuleOptions] = React.useState<ModuleOption[]>([]);
   const [data, setData] = React.useState<PaperworkPackResponse | null>(null);
@@ -203,11 +189,9 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
   const wholeEvent = Boolean(data);
 
   const parsedBlankCount = parseBoundedInt(blankCountInput, 0, 50);
-  const parsedJudgeCopies = parseBoundedInt(judgeCopiesInput, 1, 10);
-  const optionsValid = parsedBlankCount !== null && parsedJudgeCopies !== null;
+  const optionsValid = parsedBlankCount !== null;
 
   const effectiveBlankCount = parsedBlankCount ?? 0;
-  const effectiveJudgeCopies = parsedJudgeCopies ?? 1;
 
   const loadPack = React.useCallback(async () => {
     if (!slug) return;
@@ -236,7 +220,6 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
         module_id: selectedModuleIds.length > 0 ? selectedModuleIds : undefined,
         category_id: selectedCategoryIds.length > 0 ? selectedCategoryIds : undefined,
         blank_count: effectiveBlankCount,
-        judge_copies: effectiveJudgeCopies,
       });
       if (seq !== reqSeqRef.current) return;
 
@@ -285,7 +268,6 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
     selectedModuleIds,
     selectedCategoryIds,
     effectiveBlankCount,
-    effectiveJudgeCopies,
     optionsValid,
     isOnline,
     replyError,
@@ -489,23 +471,6 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
           }
         }
 
-        if ((wantAll || docType === "rubrics") && shouldRenderRubric(mod)) {
-          if (cat.performances.length > 0 || cat.participants.length > 0 || effectiveBlankCount > 0 || docType === "rubrics") {
-            nodes.push(
-              <JudgeRubricSheet
-                key={`rubric-${cat.id}`}
-                festival={data.festival}
-                module={mod}
-                category={cat}
-                lang={langMode}
-                generatedAt={data.generated_at}
-                judgeCopies={effectiveJudgeCopies}
-                blankRows={effectiveBlankCount}
-              />,
-            );
-          }
-        }
-
         if ((wantAll || docType === "heats") && shouldRenderHeats(cat)) {
           nodes.push(
             <MassStartHeatSheet
@@ -522,13 +487,12 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
 
         if ((wantAll || docType === "stage_queue") && shouldRenderStageQueue(mod, cat)) {
           if (
-            cat.performances.length > 0 ||
             cat.participants.length > 0 ||
             effectiveBlankCount > 0 ||
             docType === "stage_queue"
           ) {
             nodes.push(
-              <StageCallingSheet
+              <StageListSheet
                 key={`stage-${cat.id}`}
                 festival={data.festival}
                 module={mod}
@@ -568,7 +532,7 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
     }
 
     return nodes;
-  }, [data, docType, langMode, effectiveBlankCount, effectiveJudgeCopies, inningsParts, matchKey, event, wholeEvent]);
+  }, [data, docType, langMode, effectiveBlankCount, inningsParts, matchKey, event, wholeEvent]);
 
   const paperGroups = PAPER_GROUPS.filter((g) => wholeEvent || g.key !== "signup");
   // Printing before this arrives would leave out the forms without a word.
@@ -816,25 +780,6 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
               />
               <span className="block text-base text-muted-foreground">
                 {t("blankCountHint")}
-              </span>
-            </label>
-
-            <label className="block min-w-0 space-y-1.5">
-              <span className="text-base font-semibold text-foreground">
-                {t("judgeCopiesLabel")}
-              </span>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={10}
-                step={1}
-                value={judgeCopiesInput}
-                onChange={(e) => setJudgeCopiesInput(e.target.value)}
-                className="flex min-h-12 w-full rounded-xl border border-input bg-background px-3 text-base text-foreground tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-              <span className="block text-base text-muted-foreground">
-                {t("judgeCopiesHint")}
               </span>
             </label>
           </div>

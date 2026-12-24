@@ -1,20 +1,24 @@
 "use client";
 
 import * as React from "react";
-import { Coffee, Search, WifiOff } from "lucide-react";
+import { ChevronDown, Coffee, HandHeart, Megaphone, MonitorPlay, Play, Search, SlidersHorizontal, WifiOff } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 
+import { PageDesk } from "@/components/domain/control/page-desk";
 import { StaffBar } from "@/components/domain/control/staff-bar";
+import { LiveNow, liveOf } from "@/components/domain/event-site/live-spot";
 import { Row, type RowJob } from "@/components/domain/event-site/match-row";
 import { useScoring } from "@/components/domain/event-site/use-scoring";
 import { useEventSchedule } from "@/components/domain/event-site/use-event-schedule";
 import { useFestivalBundle } from "@/components/domain/event-site/use-festival-bundle";
+import { useMatchRows } from "@/components/domain/event-site/use-match-rows";
 import { useOwnEntries } from "@/components/domain/event-site/use-own-entries";
 import { useParticipantList } from "@/components/domain/event-site/use-participant-list";
 import { MatchAlertSaid, useMatchAlerts } from "@/components/domain/live/match-bell";
+import { useLiveFeed } from "@/components/domain/live/use-live-feed";
 import { EventPageShare } from "@/components/domain/site/invite";
-import { PAGE_TITLE, TextLink } from "@/components/domain/site/plain-list";
+import { PAGE_TITLE } from "@/components/domain/site/plain-list";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/routing";
 import { todayIso } from "@/lib/events/dates";
@@ -22,16 +26,17 @@ import {
   findRows,
   fromQuery,
   inSections,
-  matchRows,
   NO_FILTER,
   ROW_STATES,
   toQuery,
   whatHelps,
+  type MatchRow,
   type RowFilter,
 } from "@/lib/events/find-match";
 import { askedFor } from "@/lib/events/scoring";
-import { dateOfDay, firstDay } from "@/lib/events/schedule-day";
-import { dayLabel, dayOf } from "@/lib/live";
+import { askHref, manageHref, scorerHref } from "@/lib/events/desk-links";
+import { firstDay } from "@/lib/events/schedule-day";
+import { dayLabel } from "@/lib/live";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
@@ -41,6 +46,8 @@ const SELECT =
 const TOGGLE = "rounded-[10px] border font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const paint = (on: boolean) =>
   on ? "border-primary bg-primary text-primary-foreground" : "border-input bg-background hover:border-primary";
+const STAFF =
+  "flex min-h-13 items-center justify-center gap-2 rounded-lg border border-stone-500 px-2 text-center font-bold leading-5 hover:border-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white";
 /** Rows of one section before "Show more": an event has hundreds of matches, and phones are slow. */
 const PAGE = 40;
 
@@ -69,14 +76,17 @@ export function SchedulePage({ slug }: { slug: string }) {
   const tOld = useTranslations("schedule");
   const locale = useLocale();
   const { data, loading, notFound, reload } = useEventSchedule(slug);
-  const { bundle, loading: opening } = useFestivalBundle(slug);
+  const { bundle, loading: opening, reload: reloadBundle } = useFestivalBundle(slug);
+  const { feed, refresh } = useLiveFeed(slug);
   const { people } = useParticipantList(slug);
   const own = useOwnEntries(slug, people);
   const alerts = useMatchAlerts(slug);
   const [asked, change] = useFilter();
-  const { news, admin, signedIn, isLoading } = useScoring(slug, bundle?.festival.id, asked.scorer !== "");
-  // Visitors who open a link of the staff see the whole schedule.
-  const filter = React.useMemo(() => (news ? asked : { ...asked, scorer: "" as const }), [news, asked]);
+  const { news, admin, signedIn, isLoading, reload: reloadScoring } = useScoring(slug, bundle?.festival.id, asked.scorer !== "");
+  // "Needs approval" is a list for admins only. Everybody may look for a match to score.
+  const filter = React.useMemo(() => (admin || asked.scorer !== "asked" ? asked : { ...asked, scorer: "" as const }), [admin, asked]);
+  const helps = !admin && filter.scorer === "free";
+  const [filtersOpen, setFiltersOpen] = React.useState(false);
   const [more, setMore] = React.useState<Record<string, number>>({});
   const search = React.useDeferredValue(filter);
   const today = todayIso();
@@ -93,19 +103,11 @@ export function SchedulePage({ slug }: { slug: string }) {
     }
     return { words, groups };
   }, [people]);
-  const rows = React.useMemo(
-    () =>
-      matchRows(bundle ?? { modules: [], categories: [], matches: [], performances: [] }, data?.tracks ?? [], {
-        locale,
-        dayOf,
-        dateOfDay: (day) => (startDate ? dateOfDay(startDate, day) : ""),
-        entries: entries.words,
-        inGroup: entries.groups,
-      }),
-    [bundle, data, locale, startDate, entries],
-  );
+  const rows = useMatchRows(bundle, data, entries.words, entries.groups);
   const found = React.useMemo(() => findRows(rows, search, own.ids, news), [rows, search, own.ids, news]);
-  const shown = search.state ? found.filter((r) => r.state === search.state) : found;
+  const byState = search.state ? found.filter((r) => r.state === search.state) : found;
+  // Somebody who wants to score needs no match that is over, and none without players.
+  const shown = helps ? byState.filter((r) => r.state !== "finished" && r.itemId && (r.kind !== "match" || r.names.every(Boolean))) : byState;
   const sections = inSections(shown);
 
   const byName = (a: [string, string], b: [string, string]) => a[1].localeCompare(b[1], locale);
@@ -118,6 +120,13 @@ export function SchedulePage({ slug }: { slug: string }) {
   const choose = (next: Partial<RowFilter>) => {
     setMore({});
     change(next);
+  };
+  // After a tap in the sheet the page shows it at once.
+  const reloadAll = () => {
+    void reload();
+    reloadBundle();
+    reloadScoring();
+    void refresh();
   };
 
   if ((!data && !bundle) || notFound || (loading && !data) || (opening && !bundle)) {
@@ -146,21 +155,22 @@ export function SchedulePage({ slug }: { slug: string }) {
   const nothingOwn = filter.mine && own.ids.size === 0;
 
   const toAnswer = admin ? askedFor(news) : 0;
-  const jobOf = (id: string, state: string): RowJob | null => {
-    const found = state === "finished" || !id ? undefined : news?.items.get(id);
-    if (!found) return null;
+  const manageOf = (r: MatchRow) => (admin && r.itemId ? manageHref(r.itemId) : undefined);
+  const jobOf = ({ itemId: id, state }: MatchRow): RowJob | null => {
+    if (!id || state === "finished") return null;
+    const about = news?.items.get(id);
     if (!admin) {
-      if (!found.mine && !news?.mayAsk) return null; // One match at a time.
-      return { href: `/score/${id}`, text: t(found.mine ? "youAsked" : "iCan"), strong: !found.mine };
+      if (about?.mine) return { href: askHref(id), text: t("youAsked"), strong: false };
+      // One match at a time. Whoever is not a volunteer yet becomes one with the same tap.
+      return helps && (!news || news.mayAsk) ? { href: askHref(id), text: t("iCan"), strong: true } : null;
     }
-    // Without the filter only what needs an answer: hundreds of black lines help nobody.
-    if (!filter.scorer && !(found.asked > 0 && !found.scorer)) return null;
-    return {
-      href: `/work/events/${slug}/control#scorer/${id}`,
-      text: found.asked ? t("wantToScore", { count: found.asked }) : t("chooseScorer"),
-      strong: found.asked > 0,
-    };
+    if (!about) return null;
+    // Without the filter only what needs an answer, and what runs without a scorer.
+    if (!filter.scorer && (about.scorer || (!about.asked && state !== "live"))) return null;
+    return { href: scorerHref(id), text: about.asked ? t("wantToScore", { count: about.asked }) : t("chooseScorer"), strong: about.asked > 0 };
   };
+  const inFilters = [filter.day, filter.game, filter.group, filter.mine].filter(Boolean).length;
+  const openFilters = filtersOpen || inFilters > 0;
 
   const select = (key: "day" | "game" | "group", all: string, options: [string, string][]) => (
     <select
@@ -188,11 +198,50 @@ export function SchedulePage({ slug }: { slug: string }) {
 
   return (
     <div className="space-y-4">
-      <h1 className={PAGE_TITLE}>{t("title")}</h1>
-      <StaffBar slug={slug} festivalId={bundle?.festival.id} />
+      <div className="flex items-center justify-between gap-3">
+        <h1 className={PAGE_TITLE}>{t("title")}</h1>
+        <Link
+          href={`/events/${slug}/monitor`}
+          className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-[10px] border border-input bg-background px-3 font-bold hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <MonitorPlay className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+          {t("monitor")}
+        </Link>
+      </div>
+      <PageDesk slug={slug} festivalId={bundle?.festival.id} onChanged={reloadAll} />
+      {!admin && <StaffBar slug={slug} festivalId={bundle?.festival.id} />}
+      {admin && (
+        <section aria-label={t("staff.title")} className="space-y-2 rounded-xl bg-stone-900 p-2.5 text-white dark:bg-stone-800">
+          <p className="px-1 text-stone-200">{t("staff.hint")}</p>
+          <div className="grid grid-cols-2 gap-2">
+            {(["asked", "free"] as const).map((by) => (
+              <button
+                key={by}
+                type="button"
+                aria-pressed={filter.scorer === by}
+                onClick={() => choose({ scorer: filter.scorer === by ? "" : by })}
+                className={cn(STAFF, filter.scorer === by ? "bg-white text-stone-950" : by === "asked" && toAnswer > 0 && "border-amber-300 bg-amber-300 text-stone-950")}
+              >
+                <span>{by === "asked" ? `${t("scorerFilter.asked")} (${toAnswer})` : t("scorerFilter.free")}</span>
+              </button>
+            ))}
+            <a href="#early" className={STAFF}>
+              <Play className="h-5 w-5 shrink-0" aria-hidden="true" />
+              {t("staff.early")}
+            </a>
+            <a href="#message" className={STAFF}>
+              <Megaphone className="h-5 w-5 shrink-0" aria-hidden="true" />
+              {t("staff.message")}
+            </a>
+          </div>
+          <Link href={`/work/events/${slug}/control`} className="flex min-h-12 items-center justify-center rounded-lg font-semibold underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+            {t("staff.all")}
+          </Link>
+        </section>
+      )}
 
-      {/* The link of a volunteer or an admin, and nobody is signed in on this phone. */}
-      {asked.scorer && !signedIn && !isLoading && (
+      {/* The link of an admin, and nobody is signed in on this phone. */}
+      {asked.scorer === "asked" && !signedIn && !isLoading && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl bg-secondary p-4">
           <p className="min-w-0 flex-1 basis-56">{t("signInScorer")}</p>
           <Link
@@ -216,7 +265,8 @@ export function SchedulePage({ slug }: { slug: string }) {
       ) : (
         <>
           <div className="space-y-3 lg:space-y-2">
-            <label className="flex min-h-14 items-center rounded-[10px] border border-input bg-background focus-within:ring-2 focus-within:ring-ring">
+            <div className="flex gap-2">
+            <label className="flex min-h-14 min-w-0 flex-1 items-center rounded-[10px] border border-input bg-background focus-within:ring-2 focus-within:ring-ring">
               <Search className="ml-3 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
               <input
                 type="search"
@@ -228,6 +278,18 @@ export function SchedulePage({ slug }: { slug: string }) {
                 className="min-h-12 min-w-0 flex-1 bg-transparent px-2.5 text-[17px] outline-none placeholder:text-muted-foreground"
               />
             </label>
+              <button
+                type="button"
+                aria-expanded={openFilters}
+                aria-controls="schedule-filters"
+                onClick={() => (openFilters ? (setFiltersOpen(false), inFilters > 0 && choose({ day: "", game: "", group: "", mine: false })) : setFiltersOpen(true))}
+                className={cn(TOGGLE, "flex min-h-14 shrink-0 items-center gap-1.5 px-3 text-base lg:hidden", paint(inFilters > 0))}
+              >
+                <SlidersHorizontal className="h-5 w-5" aria-hidden="true" />
+                {t(openFilters && inFilters > 0 ? "clearShort" : "filters")}
+                {!(openFilters && inFilters > 0) && <ChevronDown className={cn("h-4 w-4 transition-transform", openFilters && "rotate-180")} aria-hidden="true" />}
+              </button>
+            </div>
             <div className="grid gap-3 lg:grid-cols-2 lg:gap-2">
               <div role="group" aria-label={t("state")} className="grid grid-cols-[0.8fr_0.8fr_1.25fr_1.15fr] gap-1.5">
                 {(["", ...ROW_STATES] as const).map((state) => (
@@ -245,7 +307,7 @@ export function SchedulePage({ slug }: { slug: string }) {
                   </button>
                 ))}
               </div>
-              <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-4 lg:[&>*]:h-full">
+              <div id="schedule-filters" className={cn("grid-cols-2 gap-1.5 max-lg:[&>*:last-child:nth-child(odd)]:col-span-2 lg:grid lg:grid-cols-4 lg:[&>*]:h-full", openFilters ? "grid" : "hidden")}>
                 {days.length > 1 &&
                   select("day", t(days.length === 2 ? "bothDays" : "allDays"), days.map((d) => [d, dayLabel(locale, d)]))}
                 {select("game", t("allGames"), games)}
@@ -262,24 +324,19 @@ export function SchedulePage({ slug }: { slug: string }) {
             </div>
           </div>
 
-          {news && (
-            <div role="group" aria-label={t("scorer")} className="grid grid-cols-2 gap-1.5">
-              {(admin ? (["asked", "free"] as const) : (["free"] as const)).map((by) => (
-                <button
-                  key={by}
-                  type="button"
-                  aria-pressed={filter.scorer === by}
-                  onClick={() => choose({ scorer: filter.scorer === by ? "" : by })}
-                  className={cn(TOGGLE, "min-h-12 px-2 py-1 text-base leading-5", paint(filter.scorer === by), !admin && "col-span-2")}
-                >
-                  {t(`scorerFilter.${by}`)}
-                  {by === "asked" && <span className="tabular-nums"> · {toAnswer}</span>}
-                </button>
-              ))}
-            </div>
+          {/* The way in for volunteers, for everybody: whoever is not signed in does it on the way. */}
+          {!admin && !isLoading && (
+            <button
+              type="button"
+              aria-pressed={helps}
+              onClick={() => choose({ scorer: helps ? "" : "free" })}
+              className={cn(TOGGLE, "flex min-h-13 w-full items-center justify-center gap-2 px-3 py-1.5 text-base leading-5", helps ? "border-foreground bg-foreground text-background" : paint(false))}
+            >
+              <HandHeart className="h-5 w-5 shrink-0" aria-hidden="true" />
+              {t(helps ? "helpClose" : "help")}
+            </button>
           )}
-
-          {!admin && news && !news.mayAsk && filter.scorer && <p className="rounded-xl bg-secondary p-3.5">{t("oneAtATime")}</p>}
+          {helps && <p className="rounded-xl bg-secondary p-3.5">{t(news && !news.mayAsk ? "oneAtATime" : "helpHow")}</p>}
 
           {admin && news && filter.scorer && (
             <div className="space-y-2 rounded-xl bg-secondary p-3.5">
@@ -297,7 +354,7 @@ export function SchedulePage({ slug }: { slug: string }) {
             </div>
           )}
 
-          {filtered && (
+          {filtered && !helps && (
             <div className="flex min-h-12 items-center justify-between gap-3">
               <span role="status" className="text-muted-foreground">
                 {t("count", { count: shown.length })}
@@ -363,11 +420,21 @@ export function SchedulePage({ slug }: { slug: string }) {
             return (
               <section key={state}>
                 <h2 className="pb-2 pt-1 font-heading text-xl font-bold">{t(`section.${state}`)}</h2>
-                <ol>
-                  {all.slice(0, limit).map((row) => (
-                    <Row key={row.id} row={row} slug={slug} today={today} alerts={alerts} {...jobOf(row.itemId, row.state)} />
-                  ))}
-                </ol>
+                {state === "live" ? (
+                  <ul className="grid gap-3 lg:grid-cols-2">
+                    {all.slice(0, limit).map((row) => (
+                      <li key={row.id}>
+                        <LiveNow row={row} item={liveOf(row, feed?.live)} slug={slug} today={today} manage={manageOf(row)} job={jobOf(row)} />
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <ol>
+                    {all.slice(0, limit).map((row) => (
+                      <Row key={row.id} row={row} slug={slug} today={today} alerts={alerts} manage={manageOf(row)} {...jobOf(row)} />
+                    ))}
+                  </ol>
+                )}
                 {all.length > limit && (
                   <button
                     type="button"
@@ -381,10 +448,9 @@ export function SchedulePage({ slug }: { slug: string }) {
             );
           })}
 
-          {shown.some((r) => r.state === "upcoming" && r.kind === "match") && <p className="text-muted-foreground">{t("bellHint")}</p>}
+          {!admin && shown.some((r) => r.state === "upcoming" && r.kind === "match") && <p className="text-muted-foreground">{t("bellHint")}</p>}
           <p className="text-muted-foreground">{t("timesChange")}</p>
           <MatchAlertSaid alerts={alerts} />
-          <TextLink href={`/events/${slug}/tv`}>{t("tv")}</TextLink>
           <div>
             <EventPageShare page="schedule" title={t("title")} />
           </div>

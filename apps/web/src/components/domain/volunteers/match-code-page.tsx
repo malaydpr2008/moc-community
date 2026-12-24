@@ -35,7 +35,7 @@ function tab(): Storage | null {
 type Problem = "offline" | "failed" | "notFound" | "declined";
 
 /** After the scan: sign in once, ask with one tap, and wait here until the admin allows it. */
-export function MatchCodePage({ itemId }: { itemId: string }) {
+export function MatchCodePage({ itemId, inSheet = false }: { itemId: string; inSheet?: boolean }) {
   const t = useTranslations("matchCode");
   const tv = useTranslations("volunteer");
   const locale = useLocale();
@@ -138,7 +138,7 @@ export function MatchCodePage({ itemId }: { itemId: string }) {
   return (
     <div className="mx-auto max-w-xl space-y-5">
       <header className="space-y-2">
-        <h1 className={PAGE_TITLE}>{t("title")}</h1>
+        {!inSheet && <h1 className={PAGE_TITLE}>{t("title")}</h1>}
         {data && (
           <div className="rounded-xl border border-border bg-card p-4">
             <strong className="block break-words font-heading text-[22px] leading-7">{what}</strong>

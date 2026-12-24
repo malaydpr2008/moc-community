@@ -182,8 +182,8 @@ def test_knockout_winners_and_sections():
     sections = _client().get(f"/api/v1/festivals/{festival.slug}/sections/")
     assert sections.status_code == 200
     assert sections.data["activities"] is True
-    # Drawn matches alone are not a schedule: nothing empty is offered (spec 038 FR-006).
-    assert sections.data["schedule"] is False
+    # Matches alone fill the schedule page, also before the days are planned (spec 069 FR-001).
+    assert sections.data["schedule"] is True
     assert sections.data["draws"] is True
     assert sections.data["results"] is True
     assert sections.data["winners"] is True

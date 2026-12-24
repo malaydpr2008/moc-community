@@ -147,7 +147,7 @@ export function SchedulePage() {
         <Go href={`/work/events/${slug}/paperwork?doc_type=schedule`} icon={Printer}>
           {t("print")}
         </Go>
-        <Go href={`/events/${slug}/tv`} icon={Monitor}>
+        <Go href={`/events/${slug}/monitor`} icon={Monitor}>
           {t("screen")}
         </Go>
       </PageHead>

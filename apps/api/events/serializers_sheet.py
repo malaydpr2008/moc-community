@@ -461,6 +461,17 @@ class IdentityClaimDecisionSerializer(serializers.Serializer):
     )
 
 
+class EntryShownSerializer(serializers.Serializer):
+    full_name = serializers.CharField(required=False, allow_blank=True)
+    full_name_hi = serializers.CharField(required=False, allow_blank=True)
+    village_unit = serializers.CharField(required=False, allow_blank=True)
+    village_unit_hi = serializers.CharField(required=False, allow_blank=True)
+    phone = serializers.CharField(required=False, allow_blank=True)
+    approx_age = serializers.IntegerField(required=False, allow_null=True)
+    gender = serializers.CharField(required=False, allow_blank=True)
+    notes = serializers.CharField(required=False, allow_blank=True, trim_whitespace=False)
+
+
 class AdminDirectEditSerializer(serializers.Serializer):
     target_member_id = serializers.UUIDField(required=False, allow_null=True)
     target_team_member_id = serializers.UUIDField(required=False, allow_null=True)
@@ -490,6 +501,32 @@ class AdminDirectEditSerializer(serializers.Serializer):
     notes = serializers.CharField(required=False, allow_blank=True)
     confirm_locked_structural = serializers.BooleanField(required=False, default=False)
     override_cap = serializers.BooleanField(required=False, default=True)
+    shown = EntryShownSerializer(
+        required=False, help_text="The changed fields as the form showed them before (spec 070)."
+    )
+
+
+class EntryPersonFormSerializer(serializers.Serializer):
+    member_id = serializers.UUIDField(allow_null=True)
+    team_member_id = serializers.UUIDField(allow_null=True)
+    is_guest = serializers.BooleanField()
+    has_birth_date = serializers.BooleanField()
+    full_name = serializers.CharField(allow_blank=True)
+    full_name_hi = serializers.CharField(allow_blank=True)
+    village_unit = serializers.CharField(allow_blank=True)
+    village_unit_hi = serializers.CharField(allow_blank=True)
+    phone = serializers.CharField(allow_blank=True)
+    approx_age = serializers.IntegerField(allow_null=True)
+    gender = serializers.CharField(allow_blank=True)
+
+
+class EntryFormSerializer(serializers.Serializer):
+    """Private details of the people of one entry, only for site admins."""
+
+    registration_id = serializers.UUIDField()
+    display_name = serializers.CharField(allow_blank=True)
+    notes = serializers.CharField(allow_blank=True)
+    people = EntryPersonFormSerializer(many=True)
 
 
 class AdminDirectEditResponseSerializer(serializers.Serializer):

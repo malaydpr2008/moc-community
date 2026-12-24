@@ -220,8 +220,8 @@ test("days until the event", () => {
 });
 
 test("the black button is on every page but where it would be in the way", () => {
-  for (const path of ["/", "/events/fair/schedule", "/work", "/me"]) assert.equal(hidesControlButton(path), false);
-  for (const path of ["/work/events/fair/control", "/work/events/fair/roles", "/work/score/1/points", "/work/events/fair/stage/2"]) assert.equal(hidesControlButton(path), true);
+  for (const path of ["/", "/events/fair", "/work", "/me"]) assert.equal(hidesControlButton(path), false);
+  for (const path of ["/work/events/fair/control", "/events/fair/schedule", "/events/fair/monitor", "/work/events/fair/roles", "/work/score/1/points", "/work/events/fair/stage/2"]) assert.equal(hidesControlButton(path), true);
 });
 
 test("a match started without internet may be scored at once, unless the start was taken back", () => {

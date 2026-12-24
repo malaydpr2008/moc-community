@@ -2131,7 +2131,10 @@
     "pairTheseTwo": "Pair these two",
     "pairCombined": "Pair created!",
     "combineFailed": "Could not combine these two entries.",
-    "lookingForTeam": "Looking for a team"
+    "lookingForTeam": "Looking for a team",
+    "guestVillage": "Village or unit",
+    "editDetails": "Change name, village and details of {name}",
+    "detailsSaved": "Saved: {name}."
   },
   "quickResult": {
     "title": "Match result",
@@ -2730,7 +2733,6 @@
     "close": "Close"
   },
   "schedule": {
-    "tvFull": "Full screen",
     "backToEvent": "Back to event",
     "openTv": "TV Display",
     "openPublic": "Public schedule",
@@ -2788,7 +2790,6 @@
     "timeTba": "Time will appear after Start",
     "emptyStaff": "No tracks yet. Tap Generate Parallel Tracks to create one lane per activity.",
     "emptyBlocks": "No items scheduled on this track yet.",
-    "noLiveNow": "Nothing is live right now.",
     "actionDone": "Schedule updated.",
     "actionFailed": "Could not update the schedule. Please try again.",
     "cancel": "Cancel",
@@ -5281,7 +5282,11 @@
     "notLiveNoPoints": "No points are entered yet.",
     "notLiveKeeps": "The players, the time and the scorer stay. You can start the match again at any time.",
     "notLiveYes": "Yes, take it back",
-    "notLiveNo": "No, it is live"
+    "notLiveNo": "No, it is live",
+    "sheet": {
+      "title": "Manage a match",
+      "close": "Back to the schedule"
+    }
   },
   "eventAdmins": {
     "title": "Event admins",
@@ -5737,7 +5742,6 @@
     "breakNow": "{title} is on now, about {minutes} minutes",
     "breakLater": "{title}, {minutes} minutes",
     "timesChange": "Times can move while the games go on. This page updates by itself.",
-    "tv": "Show on a big screen",
     "loadError": "The schedule could not be opened. Please check your internet.",
     "tryAgain": "Try again",
     "bellHint": "Tap the bell beside a match to get an alert when it goes live.",
@@ -5801,7 +5805,22 @@
     "oneAtATime": "One match at a time. You can ask for the next one when your match is finished. If you are still waiting for an answer, you can change your request.",
     "winner": "Winner of {round}",
     "loser": "Loser of {round}",
-    "onStage": "On stage now:"
+    "onStage": "On stage now:",
+    "monitor": "On now",
+    "manage": "Manage",
+    "filters": "Filters",
+    "clearShort": "Clear",
+    "help": "I want to help with scoring",
+    "helpClose": "Show the whole schedule again",
+    "helpHow": "Tap the match you can score. An event admin allows it, then the points open on your phone.",
+    "askTitle": "Score this match",
+    "staff": {
+      "title": "For event admins",
+      "hint": "Only admins see the black buttons. Tap one beside a match to start it, finish it or choose its scorer.",
+      "early": "Start a match early",
+      "message": "Message to everybody",
+      "all": "Everything in Control"
+    }
   },
   "desk": {
     "loading": "Loading…",
@@ -6185,7 +6204,7 @@
       "dayN": "Day {n}",
       "plan": "Plan the days",
       "print": "Print",
-      "screen": "Big screen",
+      "screen": "On now",
       "late": "{count} min late",
       "noTime": "No time",
       "live": "Live",
@@ -6209,7 +6228,7 @@
         "notices": "Notices and information",
         "awards": "Awards and honours",
         "paperwork": "Papers",
-        "screen": "Big screen",
+        "screen": "On now",
         "members": "Members",
         "teams": "Teams",
         "roles": "Roles",
@@ -6228,7 +6247,7 @@
         "notices": "Notices, map, parking, food, contact",
         "awards": "Honoured people",
         "paperwork": "Everything you can print",
-        "screen": "Live scores for the hall",
+        "screen": "Live scores, also for a screen in the hall",
         "members": "Find, add, import, bring back",
         "teams": "Teams that stay after the event",
         "roles": "Who may do what, and until when",
@@ -6377,6 +6396,51 @@
       "one": "Point the camera of your phone at the code.",
       "two": "Choose a participant.",
       "three": "See their photos, or take one."
+    }
+  },
+  "monitor": {
+    "title": "On now",
+    "next": "Next:",
+    "more": "and {count} more",
+    "counts": "{live} live · {next} to come · {over} finished",
+    "updated": "Updated at {time}. This page renews itself.",
+    "offline": "No internet. This is how it was at {time}.",
+    "nothing": "Nothing is being played right now.",
+    "waiting": "Coming up at each place",
+    "results": "Latest results",
+    "hall": "Fill the screen",
+    "leave": "Leave full screen"
+  },
+  "entryForm": {
+    "title": "Details of this entry",
+    "person": "Person {n}",
+    "full_name": "Full name",
+    "full_name_hi": "Name in Hindi",
+    "village_unit": "Village or unit",
+    "village_unit_hi": "Village in Hindi",
+    "phone": "Phone",
+    "approx_age": "Age in years",
+    "gender": "Gender",
+    "genders": {
+      "MALE": "Male",
+      "FEMALE": "Female",
+      "OTHER": "Other"
+    },
+    "notSaid": "Not said",
+    "more": "Phone, age and more",
+    "private": "Phone, age and gender are never shown to visitors.",
+    "notes": "Staff notes (private)",
+    "save": "Save",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "again": "Try again",
+    "offline": "No internet. Nothing was saved. Please try again.",
+    "loadFailed": "The details could not be opened. Please try again.",
+    "failed": "Not saved. Please try again.",
+    "changed": "Somebody else changed this entry meanwhile. The form now shows the newest details. Please change it again.",
+    "wrong": {
+      "name": "Please write the name.",
+      "age": "Please write the age as a number from 1 to 120."
     }
   }
 }

@@ -29,12 +29,14 @@ SheetOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
 type SheetContentProps = React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
   closeLabel?: string;
+  /** What is inside has its own way back. */
+  bare?: boolean;
 };
 
 const SheetContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   SheetContentProps
->(({ className, children, closeLabel, onEscapeKeyDown, ...props }, ref) => {
+>(({ className, children, closeLabel, bare = false, onEscapeKeyDown, ...props }, ref) => {
   const tUi = useTranslations("ui");
   const resolvedCloseLabel = closeLabel || tUi("close");
   return (
@@ -54,12 +56,12 @@ const SheetContent = React.forwardRef<
         {...props}
       >
         {children}
-        <DialogPrimitive.Close
+        {!bare && <DialogPrimitive.Close
           aria-label={resolvedCloseLabel}
           className="absolute right-4 top-4 inline-flex min-h-12 min-w-12 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <X className="h-5 w-5" />
-        </DialogPrimitive.Close>
+        </DialogPrimitive.Close>}
       </DialogPrimitive.Content>
     </SheetPortal>
   );

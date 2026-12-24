@@ -22,7 +22,7 @@ export function OnNow({ className }: { className?: string }) {
 }
 
 /** One game or performance that is going on: who plays, and the score in big numbers. */
-export function NowCard({ item, slug }: { item: LiveItem; slug: string }) {
+export function NowCard({ item, slug, className }: { item: LiveItem; slug: string; className?: string }) {
   const t = useTranslations("live");
   const tRally = useTranslations("rally");
   const tScore = useTranslations("liveScoreboard");
@@ -47,7 +47,10 @@ export function NowCard({ item, slug }: { item: LiveItem; slug: string }) {
   return (
     <Link
       href={href}
-      className="block space-y-2 rounded-xl border border-border bg-card px-4 py-3.5 hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className={cn(
+        "block space-y-2 rounded-xl border border-border bg-card px-4 py-3.5 hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        className,
+      )}
     >
       <span className="flex items-center justify-between gap-3">
         <OnNow />

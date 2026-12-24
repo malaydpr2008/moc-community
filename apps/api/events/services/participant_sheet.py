@@ -1510,6 +1510,18 @@ def _serialize_staff_suggestion_item(s: RegistrationEditSuggestion) -> dict[str,
     )
 
 
+def _with_new_name(joined: str, sep: str, names: list[str], old: str, new: str) -> str | None:
+    """The team name with one player renamed, if it is made of exactly these players in any order.
+
+    The database gives the players of a team in no fixed order.
+    """
+    parts = joined.split(sep)
+    if old not in parts or sorted(parts) != sorted(names):
+        return None
+    parts[parts.index(old)] = new
+    return sep.join(parts)
+
+
 def _refresh_team_name_after_member_rename(
     reg: EventRegistration,
     renamed_member: MemberProfile,
@@ -1530,18 +1542,15 @@ def _refresh_team_name_after_member_rename(
 
     old_team_name = team.name or ""
     if old_team_name and old_name and new_name and old_name != new_name:
-        old_joined = sep.join(
+        old_names = [
             (old_name if tm.member_id == renamed_member.id else tm.display_name)
             for tm in team_members
             if tm.display_name or tm.member_id == renamed_member.id
-        )
-        new_joined = sep.join(tm.display_name for tm in team_members if tm.display_name)
-        updated_name: str | None = None
-        if old_team_name == old_joined:
-            updated_name = new_joined
-        elif old_team_name == old_name:
+        ]
+        updated_name = _with_new_name(old_team_name, sep, old_names, old_name, new_name)
+        if updated_name is None and old_team_name == old_name:
             updated_name = new_name
-        elif reg.category.entry_type == EventCategory.EntryType.DOUBLES:
+        elif updated_name is None and reg.category.entry_type == EventCategory.EntryType.DOUBLES:
             for delim in (" & ", " / "):
                 if delim in old_team_name:
                     parts = old_team_name.split(delim)
@@ -1565,7 +1574,7 @@ def _refresh_team_name_after_member_rename(
             if tm.display_name
         )
         effective_old_hi = old_name_hi or old_name
-        old_joined_hi = sep.join(
+        old_names_hi = [
             (
                 effective_old_hi
                 if tm.member_id == renamed_member.id
@@ -1577,15 +1586,20 @@ def _refresh_team_name_after_member_rename(
             )
             for tm in team_members
             if tm.display_name or tm.member_id == renamed_member.id
+        ]
+        renamed_hi = _with_new_name(
+            old_team_name_hi, sep, old_names_hi, effective_old_hi, new_name_hi
         )
         # A team with a name of its own is not named after its players (spec 065).
         own_name = has_own_name(team, team_members, reg.category.entry_type)
-        if (not old_team_name_hi and not own_name) or (
-            old_team_name_hi and old_team_name_hi in (old_joined_hi, effective_old_hi)
+        if renamed_hi is None and (
+            (not old_team_name_hi and not own_name)
+            or (old_team_name_hi and old_team_name_hi == effective_old_hi)
         ):
-            if new_joined_hi and new_joined_hi[:120] != old_team_name_hi:
-                team.name_hi = new_joined_hi[:120]
-                update_fields.append("name_hi")
+            renamed_hi = new_joined_hi
+        if renamed_hi and renamed_hi[:120] != old_team_name_hi:
+            team.name_hi = renamed_hi[:120]
+            update_fields.append("name_hi")
 
     if update_fields:
         update_fields.append("updated_at")
@@ -2088,6 +2102,60 @@ def has_active_registration_conflict(
     return False
 
 
+# What the form of one entry shows of a person (spec 070).
+ENTRY_FORM_FIELDS = (
+    "full_name",
+    "full_name_hi",
+    "village_unit",
+    "village_unit_hi",
+    "phone",
+    "approx_age",
+    "gender",
+)
+
+
+def entry_form(festival: Festival, registration_id: uuid.UUID | str) -> dict[str, Any]:
+    """The people of one entry as they are now, with private details: only for site admins."""
+    reg = (
+        EventRegistration.objects.select_related("member", "team", "category")
+        .filter(pk=registration_id, category__module__festival=festival)
+        .first()
+    )
+    if reg is None:
+        raise ParticipantSheetError("registration_not_found", http_status=404)
+
+    def person(member: MemberProfile | None, place: TeamMember | None) -> dict[str, Any]:
+        values = {k: getattr(member, k) if member else "" for k in ENTRY_FORM_FIELDS}
+        if member is None:
+            values |= {"full_name": place.guest_name if place else "", "approx_age": None}
+        return {
+            **values,
+            "member_id": member.pk if member else None,
+            "team_member_id": place.pk if place else None,
+            "is_guest": member is None or member.is_guest_profile,
+            "has_birth_date": bool(member and member.date_of_birth),
+        }
+
+    people = [person(reg.member, None)] if reg.member else []
+    if reg.team_id:
+        people = [
+            person(p.member, p) for p in reg.team.members.select_related("member").order_by("id")
+        ]
+    return {
+        "registration_id": reg.pk,
+        "display_name": reg.display_name,
+        "notes": reg.notes or "",
+        "people": people,
+    }
+
+
+def _refuse_if_changed(shown: dict[str, Any], now: Any) -> None:
+    """Somebody else changed what this form was filled from: nothing may be replaced unseen."""
+    for key, value in shown.items():
+        if (getattr(now, key) or "") != (value or ""):
+            raise ParticipantSheetError("changed_meanwhile", http_status=409)
+
+
 @transaction.atomic
 def direct_edit_participant_sheet_row(
     festival: Festival,
@@ -2289,6 +2357,12 @@ def direct_edit_participant_sheet_row(
             raise ParticipantSheetError("member_not_editable", http_status=400)
         elif wants_member_update and len(linked_ids) > 1:
             raise ParticipantSheetError("target_member_required", http_status=400)
+
+    shown = dict(payload.get("shown") or {})
+    if "notes" in shown:
+        _refuse_if_changed({"notes": shown.pop("notes")}, reg)
+    if shown and member_to_update is not None:
+        _refuse_if_changed(shown, member_to_update)
 
     now_iso = _now_iso()
     audit_changes: dict[str, Any] = {"registration_id": str(reg.id)}

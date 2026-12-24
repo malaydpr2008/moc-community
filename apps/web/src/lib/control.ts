@@ -69,7 +69,7 @@ export function findItem(places: readonly ControlPlace[], id: string) {
 
 /** Where the black button would lie on other buttons, or lead to the page itself. */
 export function hidesControlButton(pathname: string): boolean {
-  return /\/(control|roles|digitize)$|^\/work\/(score|scorecard|podium|lineup)\/|^\/work\/events\/[^/]+\/stage\//.test(pathname);
+  return /\/(control|roles|digitize|schedule|monitor)$|^\/work\/(score|scorecard|podium|lineup)\/|^\/work\/events\/[^/]+\/stage\//.test(pathname);
 }
 
 /** The order of taps gives the places; a second tap takes one back and the others move up. */

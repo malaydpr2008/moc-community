@@ -24,6 +24,8 @@ export function useScoring(slug: string, festivalId: string | undefined, asked: 
   if (asked && !opened) setOpened(true);
   const wanted = admin || (signedIn && opened && Boolean(festivalId));
   const [news, setNews] = React.useState<ScoringNews | null>(null);
+  const [tick, setTick] = React.useState(0);
+  const reload = React.useCallback(() => setTick((n) => n + 1), []);
 
   React.useEffect(() => {
     if (!wanted) return setNews(null);
@@ -50,7 +52,7 @@ export function useScoring(slug: string, festivalId: string | undefined, asked: 
       clearInterval(timer);
       document.removeEventListener("visibilitychange", again);
     };
-  }, [slug, admin, wanted]);
+  }, [slug, admin, wanted, tick]);
 
-  return { news, admin, signedIn, isLoading };
+  return { news, admin, signedIn, isLoading, reload };
 }

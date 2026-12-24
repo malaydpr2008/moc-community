@@ -12,16 +12,17 @@ from django.db import transaction
 from accounts.models import MemberProfile
 from events.models import (
     ActivityType,
-    Division,
+    CategoryModule,
     EventCategory,
     EventRegistration,
     Festival,
     Team,
     TeamMember,
 )
+from events.services.category_modules import combine_categories
 from events.services.clean_up import delete_event, preview_event
 from events.services.current import set_current, today
-from events.services.setup import set_activities, set_groups
+from events.services.setup import set_activities
 
 SLUG = "demo-event"
 WOMEN = [("Asha", "आशा"), ("Bhavna", "भावना"), ("Kavita", "कविता"), ("Meera", "मीरा")]
@@ -30,6 +31,7 @@ MEN = [("Anil", "अनिल"), ("Deepak", "दीपक"), ("Hemant", "हे�
 MEN += [("Rohan", "रोहन"), ("Suresh", "सुरेश"), ("Vijay", "विजय"), ("Nitin", "नितिन")]
 SURNAMES = [("Testwala", "टेस्टवाला"), ("Sampleji", "सैंपलजी"), ("Demokar", "डेमोकर")]
 PLACES = [("Oakville", "ओकविल"), ("Pinetown", "पाइनटाउन"), ("Lakeside", "लेकसाइड")]
+FORMATS = {"DOUBLES": ("doubles",), "TEAM": ("team",)}
 TEAM_SIZE = {EventCategory.EntryType.DOUBLES: 2, EventCategory.EntryType.TEAM: 6}
 
 
@@ -75,10 +77,21 @@ class Command(BaseCommand):
             status=Festival.Status.OPEN_FOR_REGISTRATION,
         )
         set_activities(event, list(ActivityType.objects.values_list("pk", flat=True)))
-        groups = list(Division.objects.values_list("pk", flat=True)[:3])
+        blocks = {(b.dimension, b.slug): b.pk for b in CategoryModule.objects.all()}
         for module in event.modules.all():
             if not module.categories.exists():
-                set_groups(module, groups)
+                combine_categories(
+                    module,
+                    [
+                        {
+                            "format_id": blocks["FORMAT", how],
+                            "group_id": blocks["GROUP", who],
+                            "age_tier_id": blocks["AGE_TIER", "open"],
+                        }
+                        for who in ("women", "men")
+                        for how in FORMATS.get(module.activity_type.entry_kind, ("singles",))
+                    ],
+                )
         return set_current(event, True)
 
     def _person(self, i: int, dice: random.Random) -> MemberProfile:

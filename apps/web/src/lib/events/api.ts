@@ -289,14 +289,6 @@ export async function setEventActivities(slug: string, activityTypeIds: string[]
   });
 }
 
-/** Spec 011 Part D: an activity's groups are the ticked library groups. */
-export async function setActivityGroups(moduleId: string, divisionIds: string[]) {
-  return apiFetch<SetupResult>(`/api/v1/modules/${moduleId}/library-groups/`, {
-    method: "PUT",
-    body: JSON.stringify({ division_ids: divisionIds }),
-  });
-}
-
 /** Spec 022 US1: create game lists from selected Play format × Group × Age tier combinations. */
 export async function combineModuleCategories(
   moduleId: string,

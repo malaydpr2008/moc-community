@@ -43,7 +43,7 @@ Builds on [013](../013-news-feed-and-sharing/spec.md) (news with a photo) and [0
   page asks for JPEG, so that an iPhone turns its own format into it; a file the site cannot read is refused with the reason.
 - **FR-013** The pages show no private field: no age, parents, phone, address or district. A test proves it.
 - **FR-014** Reported photos stand in Control and in the alerts of the event admins.
-- **FR-015** A stage programme that is added to an event starts with one common list, "Open to all". Choosing age groups for it takes the empty list away.
+- **FR-015** A stage programme that is added to an event starts with one common list, "Open to all". Choosing age groups for it takes the empty list away. (Changed by [066](../066-one-way-to-make-lists/spec.md): an admin makes the list.)
 
 ## Edge cases
 

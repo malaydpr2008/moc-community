@@ -1815,10 +1815,6 @@ class SetActivitiesSerializer(serializers.Serializer):
     activity_type_ids = serializers.ListField(child=serializers.UUIDField(), max_length=100)
 
 
-class SetGroupsSerializer(serializers.Serializer):
-    division_ids = serializers.ListField(child=serializers.UUIDField(), max_length=100)
-
-
 class SetupResultSerializer(serializers.Serializer):
     """Spec 011 Part D: what changed; `kept` are unticked items that already have people in them."""
 

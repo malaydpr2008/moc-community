@@ -21,6 +21,7 @@ import { isStageGame, useEventDesk } from "@/components/domain/event-desk/use-ev
 import { CategoryCombiner } from "@/components/domain/events/category-combiner";
 import { CategoryListPanel, type AlsoPlays } from "@/components/domain/events/category-list-panel";
 import { FinalListsNote, useListsFrozen } from "@/components/domain/events/final-lists";
+import { GameLists } from "@/components/domain/events/game-lists";
 import { QuickPodiumPanel } from "@/components/domain/events/quick-podium-panel";
 import { RallySettings } from "@/components/domain/events/rally-settings";
 import { useReplyError } from "@/components/domain/events/use-reply-error";
@@ -153,24 +154,16 @@ function GameSettings({ game, group }: { game: Game; group: EventCategory | unde
   return (
     <div className="space-y-6">
       {categories.length === 0 && <p className={cn(SOFT, "font-semibold")}>{t("groupsFirst")}</p>}
+      <GameLists key={`lists-${game.id}`} lists={categories} onChanged={reload} />
       <CategoryCombiner
         key={game.id}
         moduleId={game.id}
         gameName={name}
         existingSignatures={new Set(categories.map((c) => c.module_signature).filter((s): s is string => Boolean(s)))}
-        existingBySignature={
-          new Map(
-            categories
-              .filter((c) => c.module_signature)
-              .map((c) => [
-                String(c.module_signature),
-                { id: c.id, name: c.name ?? "", name_hi: c.name_hi ?? "", registrations_count: c.registrations_count ?? 0 },
-              ]),
-          )
-        }
         existingNames={new Set(categories.map((c) => low(c.name)).filter(Boolean))}
         existingNamesHi={new Set(categories.map((c) => low(c.name_hi)).filter(Boolean))}
         fallbackEntryType={game.entry_kind || "SOLO"}
+        offerCommon={categories.length === 0}
         onCreated={reload}
       />
       {group && !isStageGame(game) && (

@@ -1,28 +1,19 @@
 "use client";
 
-import { Check, Layers, Plus, RotateCcw } from "lucide-react";
+import { Check, Layers, Plus, RotateCcw, Users } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 
 import { generateCombinations } from "@/lib/category-modules";
-import { combineModuleCategories, deleteCategory, fetchCategoryModules } from "@/lib/events/api";
+import { combineModuleCategories, fetchCategoryModules } from "@/lib/events/api";
+import { commonListBlocks } from "@/lib/game-lists";
 import type { CategoryModuleItem } from "@/lib/library";
-import { localDb } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
-import { plainError } from "@/lib/connection";
+import { orOffline, plainError } from "@/lib/connection";
 import { LoadingBox } from "@/components/ui/loading-box";
 
 const EMPTY_NAMES: ReadonlySet<string> = new Set();
-
-export interface ExistingCategorySummary {
-  id: string;
-  name: string;
-  name_hi?: string;
-  registrations_count: number;
-}
-
-const EMPTY_EXISTING_MAP: ReadonlyMap<string, ExistingCategorySummary> = new Map();
 
 /**
  * Spec 022 US1 & Spec 025: combine reusable Play format × Group × Age tier building blocks
@@ -32,19 +23,20 @@ export function CategoryCombiner({
   moduleId,
   gameName,
   existingSignatures,
-  existingBySignature = EMPTY_EXISTING_MAP,
   existingNames = EMPTY_NAMES,
   existingNamesHi = EMPTY_NAMES,
   fallbackEntryType = "SOLO",
+  offerCommon = false,
   onCreated,
 }: {
   moduleId: string;
   gameName: string;
   existingSignatures: ReadonlySet<string>;
-  existingBySignature?: ReadonlyMap<string, ExistingCategorySummary>;
   existingNames?: ReadonlySet<string>;
   existingNamesHi?: ReadonlySet<string>;
   fallbackEntryType?: string;
+  /** The game has no list yet: offer one common list for everybody. */
+  offerCommon?: boolean;
   onCreated: () => void | Promise<void>;
 }) {
   const t = useTranslations("listBuilder");
@@ -57,8 +49,6 @@ export function CategoryCombiner({
   const [selectedGroups, setSelectedGroups] = useState<Set<string>>(new Set());
   const [selectedAges, setSelectedAges] = useState<Set<string>>(new Set());
   const [uncheckedKeys, setUncheckedKeys] = useState<Set<string>>(new Set());
-  const [removeKeys, setRemoveKeys] = useState<Set<string>>(new Set());
-  const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
   const [nameOverrides, setNameOverrides] = useState<Record<string, { name?: string; nameHi?: string }>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -115,13 +105,16 @@ export function CategoryCombiner({
 
   const previews = useMemo(
     () =>
-      generateCombinations({
-        formats: formats.filter((m) => selectedFormats.has(m.id)),
-        groups: groups.filter((m) => selectedGroups.has(m.id)),
-        ageTiers: ageTiers.filter((m) => selectedAges.has(m.id)),
-        existingSignatures,
-        fallbackEntryType,
-      }),
+      // "Open" is ticked from the start. Alone it is not a choice, so it offers no list (spec 066).
+      selectedFormats.size === 0 && selectedGroups.size === 0
+        ? []
+        : generateCombinations({
+            formats: formats.filter((m) => selectedFormats.has(m.id)),
+            groups: groups.filter((m) => selectedGroups.has(m.id)),
+            ageTiers: ageTiers.filter((m) => selectedAges.has(m.id)),
+            existingSignatures,
+            fallbackEntryType,
+          }),
     [formats, groups, ageTiers, selectedFormats, selectedGroups, selectedAges, existingSignatures, fallbackEntryType],
   );
 
@@ -194,33 +187,10 @@ export function CategoryCombiner({
 
   const isHi = locale === "hi";
 
-  const toRemove = useMemo(() => {
-    const out: Array<{ key: string; id: string; label: string }> = [];
-    for (const p of enrichedPreviews) {
-      if (!p.alreadyExists || !removeKeys.has(p.key)) continue;
-      const ex = existingBySignature.get(p.signature);
-      if (!ex || ex.registrations_count > 0) continue;
-      const label = isHi ? ex.name_hi || ex.name || p.nameHi || p.name : ex.name || ex.name_hi || p.name || p.nameHi;
-      out.push({ key: p.key, id: ex.id, label });
-    }
-    return out;
-  }, [enrichedPreviews, removeKeys, existingBySignature, isHi]);
-
   const togglePreview = (key: string) => {
     setError(null);
     setMessage(null);
     setUncheckedKeys((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
-
-  const toggleExistingRemoval = (key: string) => {
-    setError(null);
-    setMessage(null);
-    setRemoveKeys((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
       else next.add(key);
@@ -253,92 +223,49 @@ export function CategoryCombiner({
     });
   };
 
-  const executeChanges = async () => {
-    if ((toCreate.length === 0 && toRemove.length === 0) || hasDuplicateError) return;
-    setConfirmRemoveOpen(false);
+  const create = async (combinations: Parameters<typeof combineModuleCategories>[1]) => {
     setBusy(true);
     setError(null);
     setMessage(null);
-
-    let removedCount = 0;
-    const removedKeys = new Set<string>();
-    let firstRemoveError: string | null = null;
-
-    for (const item of toRemove) {
-      const res = await deleteCategory(item.id);
-      if (res.ok) {
-        removedCount += 1;
-        removedKeys.add(item.key);
-        await localDb.categories.delete(item.id).catch(() => {});
-      } else if (!firstRemoveError) {
-        const code =
-          res.errorBody && typeof res.errorBody.code === "string" ? res.errorBody.code : "";
-        const errKey = `removeError.${code}`;
-        firstRemoveError = code && t.has(errKey) ? t(errKey) : t("removeError.generic");
-      }
-    }
-
-    let createdCount = 0;
-    let skippedCount = 0;
-    let createFailed = false;
-    if (toCreate.length > 0) {
-      const res = await combineModuleCategories(
-        moduleId,
-        toCreate.map((c) => ({
-          format_id: c.formatId,
-          group_id: c.groupId,
-          age_tier_id: c.ageTierId,
-          name: c.effectiveName,
-          name_hi: c.effectiveNameHi,
-        })),
-      );
-      if (!res.ok || !res.data) {
-        createFailed = true;
-        setError(plainError(res) || t("saveError"));
-      } else {
-        createdCount = res.data.created.length;
-        skippedCount = res.data.skipped;
-      }
-    }
-
+    const res = await orOffline(combineModuleCategories(moduleId, combinations));
     setBusy(false);
-
-    if (firstRemoveError && !createFailed) {
-      setError(firstRemoveError);
-    }
-    if (removedCount > 0 && createdCount > 0) {
-      setMessage(t("savedChangesNote", { created: createdCount, removed: removedCount }));
-    } else if (removedCount > 0) {
-      setMessage(t("removedNote", { removed: removedCount }));
-    } else if (toCreate.length > 0 && !createFailed) {
-      setMessage(t("createdNote", { created: createdCount, skipped: skippedCount }));
-    }
-
-    if (!firstRemoveError && !createFailed) {
-      setSelectedFormats(new Set());
-      setSelectedGroups(new Set());
-      setUncheckedKeys(new Set());
-      setRemoveKeys(new Set());
-      setNameOverrides({});
-    } else if (removedKeys.size > 0) {
-      setRemoveKeys((prev) => {
-        const next = new Set(prev);
-        for (const k of removedKeys) next.delete(k);
-        return next;
-      });
-    }
-    if (removedCount > 0 || createdCount > 0) {
-      await onCreated();
-    }
-  };
-
-  const handleSubmitClick = () => {
-    if ((toCreate.length === 0 && toRemove.length === 0) || hasDuplicateError) return;
-    if (toRemove.length > 0) {
-      setConfirmRemoveOpen(true);
+    if (!res.ok || !res.data) {
+      setError(plainError(res) || t("saveError"));
       return;
     }
-    void executeChanges();
+    setMessage(t("createdNote", { created: res.data.created.length, skipped: res.data.skipped }));
+    setSelectedFormats(new Set());
+    setSelectedGroups(new Set());
+    setUncheckedKeys(new Set());
+    setNameOverrides({});
+    await onCreated();
+  };
+
+  const createChosen = () => {
+    if (toCreate.length === 0 || hasDuplicateError) return;
+    void create(
+      toCreate.map((c) => ({
+        format_id: c.formatId,
+        group_id: c.groupId,
+        age_tier_id: c.ageTierId,
+        name: c.effectiveName,
+        name_hi: c.effectiveNameHi,
+      })),
+    );
+  };
+
+  const common = offerCommon ? commonListBlocks(modules, fallbackEntryType) : null;
+  const createCommon = () => {
+    if (!common) return;
+    void create([
+      {
+        format_id: common.formatId,
+        group_id: null,
+        age_tier_id: common.ageTierId,
+        name: "Open to all",
+        name_hi: "सबके लिए खुला",
+      },
+    ]);
   };
 
   if (loading) {
@@ -354,6 +281,21 @@ export function CategoryCombiner({
         </h3>
         <p className="mt-1 text-base text-muted-foreground">{t("subtitle")}</p>
       </div>
+
+      {common && (
+        <div className="space-y-2 rounded-xl border border-border bg-muted/30 p-3">
+          <p className="text-base">{t("commonHint")}</p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={createCommon}
+            className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 text-base font-semibold disabled:opacity-50 sm:w-auto"
+          >
+            <Users aria-hidden className="h-5 w-5" />
+            {t("commonButton")}
+          </button>
+        </div>
+      )}
 
       <DimensionRow
         label={t("playFormat")}
@@ -385,11 +327,8 @@ export function CategoryCombiner({
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
             {enrichedPreviews.map((p) => {
-              const existingCat = p.alreadyExists ? (existingBySignature.get(p.signature) ?? null) : null;
-              const canUntickExisting = Boolean(existingCat && existingCat.registrations_count === 0);
-              const markedForRemoval = canUntickExisting && removeKeys.has(p.key);
               const checked = !p.alreadyExists && !uncheckedKeys.has(p.key);
-              const isTickShown = p.alreadyExists ? !markedForRemoval : checked;
+              const isTickShown = p.alreadyExists || checked;
               const dup = duplicateByKey.get(p.key) ?? null;
               const label = isHi ? p.effectiveNameHi || p.effectiveName : p.effectiveName || p.effectiveNameHi;
               const primaryField = isHi ? "nameHi" : "name";
@@ -408,70 +347,42 @@ export function CategoryCombiner({
                   key={p.key}
                   className={cn(
                     "rounded-lg border transition-colors",
-                    markedForRemoval
-                      ? "border-destructive bg-destructive/5 text-foreground"
-                      : p.alreadyExists
-                        ? canUntickExisting
-                          ? "border-dashed border-border bg-muted/40 text-foreground hover:border-destructive/60"
-                          : "border-dashed border-border bg-muted/50 text-muted-foreground"
-                        : dup
-                          ? "border-destructive bg-destructive/5 text-foreground"
-                          : checked
-                            ? "border-primary bg-primary/5 text-foreground"
-                            : "border-border bg-card text-muted-foreground",
+                    p.alreadyExists
+                      ? "border-dashed border-border bg-muted/50 text-muted-foreground"
+                      : dup
+                        ? "border-destructive bg-destructive/5 text-foreground"
+                        : checked
+                          ? "border-primary bg-primary/5 text-foreground"
+                          : "border-border bg-card text-muted-foreground",
                   )}
                 >
                   <button
                     type="button"
-                    disabled={p.alreadyExists && !canUntickExisting}
+                    disabled={p.alreadyExists}
                     aria-pressed={isTickShown}
-                    onClick={() =>
-                      p.alreadyExists
-                        ? canUntickExisting && toggleExistingRemoval(p.key)
-                        : togglePreview(p.key)
-                    }
+                    onClick={() => togglePreview(p.key)}
                     className={cn(
                       "flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left text-base",
-                      p.alreadyExists && !canUntickExisting && "cursor-default",
+                      p.alreadyExists && "cursor-default",
                       checked && !p.alreadyExists && "font-semibold",
                     )}
                   >
                     <span
                       className={cn(
                         "flex h-6 w-6 shrink-0 items-center justify-center rounded border",
-                        markedForRemoval
-                          ? "border-destructive bg-background"
-                          : checked
-                            ? "border-foreground bg-foreground text-background"
-                            : "border-border bg-background",
+                        checked
+                          ? "border-foreground bg-foreground text-background"
+                          : "border-border bg-background",
                       )}
                     >
                       {isTickShown && <Check className="h-4 w-4" />}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span
-                        className={cn(
-                          "block truncate",
-                          markedForRemoval && "text-muted-foreground line-through",
-                        )}
-                      >
-                        {label}
-                      </span>
-                      <span
-                        className={cn(
-                          "block text-base font-normal",
-                          markedForRemoval ? "font-semibold text-destructive" : "text-muted-foreground",
-                        )}
-                      >
-                        {markedForRemoval
-                          ? t("willRemove")
-                          : p.alreadyExists
-                            ? existingCat && existingCat.registrations_count > 0
-                              ? t("alreadyAddedCount", { count: existingCat.registrations_count })
-                              : canUntickExisting
-                                ? t("alreadyAddedRemovable")
-                                : t("alreadyAdded")
-                            : tLib(`entry.${p.entryType === "DOUBLES" || p.entryType === "TEAM" ? p.entryType : "SOLO"}`)}
+                      <span className="block truncate">{label}</span>
+                      <span className="block text-base font-normal text-muted-foreground">
+                        {p.alreadyExists
+                          ? t("alreadyAdded")
+                          : tLib(`entry.${p.entryType === "DOUBLES" || p.entryType === "TEAM" ? p.entryType : "SOLO"}`)}
                       </span>
                     </span>
                   </button>
@@ -553,61 +464,13 @@ export function CategoryCombiner({
 
       <button
         type="button"
-        disabled={busy || (toCreate.length === 0 && toRemove.length === 0) || hasDuplicateError}
-        onClick={handleSubmitClick}
-        className={cn(
-          "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg px-5 text-base font-semibold disabled:opacity-50 sm:w-auto",
-          toRemove.length > 0 && toCreate.length === 0
-            ? "bg-destructive text-white"
-            : "bg-foreground text-background",
-        )}
+        disabled={busy || toCreate.length === 0 || hasDuplicateError}
+        onClick={createChosen}
+        className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-foreground px-5 text-base font-semibold text-background disabled:opacity-50 sm:w-auto"
       >
         {toCreate.length > 0 && <Plus className="h-5 w-5" />}
-        {toRemove.length > 0 && toCreate.length === 0
-          ? t("removeButton", { count: toRemove.length })
-          : toRemove.length > 0 && toCreate.length > 0
-            ? t("saveChangesButton", { created: toCreate.length, removed: toRemove.length })
-            : t("createButton", { count: toCreate.length })}
+        {t("createButton", { count: toCreate.length })}
       </button>
-
-      {confirmRemoveOpen && toRemove.length > 0 && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full max-w-md space-y-4 rounded-xl bg-card p-5 shadow-xl">
-            <p className="text-base font-semibold">
-              {t("confirmRemoveTitle", { count: toRemove.length })}
-            </p>
-            <ul className="max-h-52 list-disc space-y-1 overflow-y-auto pl-5 text-base text-muted-foreground">
-              {toRemove.slice(0, 8).map((item) => (
-                <li key={item.id}>{item.label}</li>
-              ))}
-              {toRemove.length > 8 && (
-                <li>{t("confirmRemoveMore", { count: toRemove.length - 8 })}</li>
-              )}
-            </ul>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void executeChanges()}
-                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg bg-destructive px-4 text-base font-bold text-white disabled:opacity-50"
-              >
-                {t("removeButton", { count: toRemove.length })}
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmRemoveOpen(false)}
-                className="inline-flex min-h-12 flex-1 items-center justify-center rounded-lg border border-border px-4 text-base font-semibold"
-              >
-                {t("cancel")}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </section>
   );
 }

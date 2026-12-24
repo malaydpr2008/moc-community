@@ -46,7 +46,6 @@ from events.views import (
     ModuleCategoryCreateView,
     ModuleCombineCategoriesView,
     ModuleDetailUpdateDeleteView,
-    ModuleSetGroupsView,
     MyEntriesView,
     NoticeDetailView,
     PushKeyView,
@@ -335,11 +334,6 @@ urlpatterns = [
         "festivals/<slug:slug>/dashboard/",
         FestivalDashboardView.as_view(),
         name="festival-dashboard",
-    ),
-    path(
-        "modules/<uuid:module_id>/library-groups/",
-        ModuleSetGroupsView.as_view(),
-        name="module-set-groups",
     ),
     path(
         "modules/<uuid:module_id>/combine-categories/",

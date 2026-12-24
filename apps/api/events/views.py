@@ -118,7 +118,6 @@ from events.serializers import (
     ScoringHoldSerializer,
     ScoringTakeSerializer,
     SetActivitiesSerializer,
-    SetGroupsSerializer,
     SetupResultSerializer,
     StandingsRowSerializer,
     WinnersPageSerializer,
@@ -598,9 +597,7 @@ class FestivalModuleCreateView(APIView):
         serializer = ActivityModuleSerializer(data=data)
         serializer.is_valid(raise_exception=True)
         serializer.validated_data.pop("preset_key", None)
-        with transaction.atomic():
-            module = serializer.save(festival=festival, activity_type=activity)
-            setup.ensure_open_group(module, new=True)
+        module = serializer.save(festival=festival, activity_type=activity)
         return Response(ActivityModuleSerializer(module).data, status=status.HTTP_201_CREATED)
 
 
@@ -652,7 +649,6 @@ class ModuleDetailUpdateDeleteView(APIView):
         with transaction.atomic():
             before = {f: getattr(module, f) for f in MODULE_RULE_FIELDS}
             module = serializer.save(version=module.version + 1)
-            setup.ensure_open_group(module)
             _record_rule_changes(
                 profile,
                 "module.settings_changed",
@@ -3076,30 +3072,6 @@ class FestivalSetActivitiesView(APIView):
         serializer = SetActivitiesSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         result = setup.set_activities(festival, serializer.validated_data["activity_type_ids"])
-        return Response(SetupResultSerializer(result).data)
-
-
-class ModuleSetGroupsView(APIView):
-    """Spec 011 Part D, helper step 3: the activity's groups are the ticked library ones."""
-
-    permission_classes = [IsAuthenticatedMember]
-
-    @extend_schema(
-        operation_id="setActivityGroups",
-        summary="Set an activity's groups from the library",
-        tags=["Events"],
-        request=SetGroupsSerializer,
-        responses={200: SetupResultSerializer},
-    )
-    def put(self, request: Request, module_id: str) -> Response:
-        module = get_object_or_404(
-            ActivityModule.objects.select_related("activity_type"), pk=module_id
-        )
-        if not can_manage_festival(_request_profile(request), module.festival_id):
-            return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
-        serializer = SetGroupsSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        result = setup.set_groups(module, serializer.validated_data["division_ids"])
         return Response(SetupResultSerializer(result).data)
 
 

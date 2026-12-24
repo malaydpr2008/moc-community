@@ -93,6 +93,8 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 80 | Scorers are trusted, and the winner moves on at once. A site admin can change any result, also when later matches have begun | Owner. Until now the site refuses that to everybody | Built 2026-12-24 | [0025](adr/0025-admin-overrides-any-result.md) |
 | 81 | When later matches are affected, the site asks whether only the name was wrong or the match has to be played again. Event admins correct only until the next match begins, as today | Both mistakes happen, and they need different repairs | Our choice, told to the owner | [063](../specs/063-put-a-result-right/spec.md) |
 | 82 | Old descriptions such as "Judged on …" on games already on the site are replaced once, only where nobody changed the text | Owner. Nobody judges any more, and visitors read these texts | Built 2026-12-24 | [062](../specs/062-scorers-do-the-work/spec.md) |
+| 83 | Drawing, mehndi and rangoli get no places and nobody is marked one by one. The site only says that they are going on, and news tells the rest | Owner: "we'll only notify that Drawing, mehndi and rangoli is going on and create news mostly" | Built 2026-12-24 | [062](../specs/062-scorers-do-the-work/spec.md) |
+| 84 | Volunteers can be photographers: they ask to cover a person in drawing, rangoli, mehndi, singing, dance or poetry, and take several photos. Visitors open the participant and see the work, and news can use the photos | Owner's suggestion | Wanted, if the server can take the uploads; spec to come | [013](../specs/013-news-feed-and-sharing/spec.md) is what exists |
 
 ## 2026-12-23
 

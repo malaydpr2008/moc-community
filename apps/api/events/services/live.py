@@ -18,6 +18,7 @@ from django.utils import timezone
 
 from events.models import (
     ActivityModule,
+    EventCategory,
     EventNotice,
     EventRegistration,
     Festival,
@@ -116,21 +117,29 @@ def performance_item(entry: PerformanceEntry) -> dict[str, Any]:
         "stale": False,
         "side_a_name": "",
         "side_b_name": "",
-        "side_a_registration_id": str(entry.registration_id),
+        "side_a_registration_id": str(entry.registration_id) if entry.registration_id else None,
         "side_b_registration_id": None,
-        "side_a_avatar_url": _avatar(entry.registration),
+        "side_a_avatar_url": _avatar(entry.registration) if entry.registration_id else None,
         "side_b_avatar_url": None,
         "score_summary": "",
         "score_payload": {},
         "winner_side": "",
         "is_draw": False,
-        "performer_name": entry.performer_name,
+        "performer_name": entry.performer_name if entry.registration_id else "",
         "title_or_topic": entry.title_or_topic,
         "order_number": entry.order_number,
         # From before spec 062: only when the winners were posted.
         "final_rank": entry.final_rank if published else None,
         "updated_at": entry.updated_at.isoformat(),
     }
+
+
+def programme_item(group: EventCategory) -> dict[str, Any]:
+    """A programme that runs and has nobody on stage: a break, or everybody works at once, as in
+    drawing. Visitors read that it is going on (spec 062)."""
+    empty = PerformanceEntry(id=group.pk, category=group, status=PerformanceEntry.Status.PERFORMING)
+    empty.updated_at = group.updated_at
+    return performance_item(empty)
 
 
 def notice_item(notice: EventNotice) -> dict[str, Any]:
@@ -157,6 +166,7 @@ def feed_version(festival: Festival) -> str:
     for queryset in (
         Match.objects.filter(category__module__festival=festival),
         PerformanceEntry.objects.filter(category__module__festival=festival),
+        EventCategory.objects.filter(module__festival=festival),
         EventNotice.objects.filter(festival=festival),
     ):
         agg = queryset.aggregate(last=Max("updated_at"), n=Count("id"))
@@ -180,16 +190,28 @@ def build_feed(festival: Festival) -> dict[str, Any]:
     performances = PerformanceEntry.objects.filter(
         category__module__festival=festival, status=PerformanceEntry.Status.PERFORMING
     ).select_related("category__module", "registration__member", "registration__team")
-    live = [
-        match_item(m, now)
-        for m in matches.filter(status=Match.Status.IN_PROGRESS)
-        # Spec 046: and to every match started in Control, with or without points.
-        .filter(live_scored() | Q(started_at__isnull=False))
-        .filter(
-            Q(category__module__live_status=ActivityModule.LiveStatus.LIVE)
-            | Q(category__module__festival__is_casual_bucket=True)
-        )
-    ] + [performance_item(p) for p in performances]
+    named = {p.category_id for p in performances}
+    running = [
+        group
+        for group in EventCategory.objects.filter(
+            module__festival=festival, stage_started_at__isnull=False, stage_over_at__isnull=True
+        ).select_related("module")
+        if group.is_stage and group.pk not in named
+    ]
+    live = (
+        [
+            match_item(m, now)
+            for m in matches.filter(status=Match.Status.IN_PROGRESS)
+            # Spec 046: and to every match started in Control, with or without points.
+            .filter(live_scored() | Q(started_at__isnull=False))
+            .filter(
+                Q(category__module__live_status=ActivityModule.LiveStatus.LIVE)
+                | Q(category__module__festival__is_casual_bucket=True)
+            )
+        ]
+        + [performance_item(p) for p in performances]
+        + [programme_item(g) for g in running]
+    )
 
     scheduled = list(
         matches.filter(status=Match.Status.SCHEDULED)

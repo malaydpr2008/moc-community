@@ -122,7 +122,9 @@ export default function TvPage() {
                       <span>{[pickField(locale, item, "module_name"), pickField(locale, item, "category_name")].filter(Boolean).join(", ")}</span>
                       <span>{item.place}</span>
                     </p>
-                    {item.kind === "performance" && <p className="break-words text-3xl font-extrabold lg:text-4xl">{item.performer_name}</p>}
+                    {item.kind === "performance" && (
+                      <p className="break-words text-3xl font-extrabold lg:text-4xl">{item.performer_name || pickField(locale, item, "module_name")}</p>
+                    )}
                     {names.map((name, i) => (
                       <p key={i} className="flex items-baseline justify-between gap-4 text-2xl font-extrabold lg:text-4xl">
                         <span className="min-w-0 break-words">{sideName(name, locale) || tFind("notKnown")}</span>

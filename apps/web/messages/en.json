@@ -6208,6 +6208,7 @@
       "forbidden": "Only the scorer of this programme and the admins can do this.",
       "not_found": "This programme was not found.",
       "failed": "That did not work. Please try again."
-    }
+    },
+    "namesOptional": "One after the other? Choose who comes now, in any order. Does everybody work at the same time? Then tap only Start and End."
   }
 }

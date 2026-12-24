@@ -12,5 +12,6 @@
 - [x] T010 ADR 0024, constitution 3.3.0, docs 03, 05, 06 and 15, runbook, decision log
 - [x] T011 A look at 360 px in English and Hindi, with a scorer, an admin and a visitor
 - [x] T011a Old descriptions that speak of judges are replaced (`events/migrations/0059_no_more_judged_on.py`)
+- [x] T011b A programme can run without names (drawing and the like): only Start and End, and visitors see that it is going on
 - [ ] T012 A volunteer runs a programme on a real phone
 - [ ] T013 After the event: remove the stored marks and the unused columns for the order

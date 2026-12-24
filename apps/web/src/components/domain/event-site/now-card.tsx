@@ -57,7 +57,7 @@ export function NowCard({ item, slug }: { item: LiveItem; slug: string }) {
         {pickField(locale, item, "module_name")}{" "}
         <span className="font-normal text-muted-foreground">{pickField(locale, item, "category_name")}</span>
       </span>
-      {item.kind === "performance" ? (
+      {item.kind === "performance" ? item.performer_name && (
         <span className="block break-words text-lg font-bold">
           {item.performer_name}
           {item.title_or_topic && (

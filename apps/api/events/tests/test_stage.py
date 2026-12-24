@@ -413,3 +413,24 @@ def test_the_starter_list_does_not_speak_of_judges() -> None:
     migration = import_module("events.migrations.0059_no_more_judged_on")
     starter = STARTER_FILE.read_text(encoding="utf-8")
     assert not [t for old, old_hi, _ in migration.OLD for t in (old, old_hi) if t in starter]
+
+
+def test_a_programme_without_names_is_going_on_until_it_ends(event, boss) -> None:  # noqa: ANN001
+    """Drawing and the like: everybody works at the same time, so only Start and End are tapped."""
+    group, (asha, *_) = make_songs(event)
+
+    def live() -> list[tuple[str, str]]:
+        cache.clear()
+        items = APIClient().get(f"{FAIR}live/").json()["live"]
+        return [(i["category_id"], i["performer_name"]) for i in items]
+
+    assert live() == []
+    tap(boss[0], group, "START")
+    assert live() == [(str(group.pk), "")]
+    tap(boss[0], group, "LIVE", asha)
+    [(shown, name)] = live()  # One line, now with the name.
+    assert (shown, bool(name)) == (str(group.pk), True)
+    tap(boss[0], group, "DONE", asha)
+    assert live() == [(str(group.pk), "")]
+    tap(boss[0], group, "OVER")
+    assert live() == []

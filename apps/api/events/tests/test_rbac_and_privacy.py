@@ -11,6 +11,7 @@ from accounts.models import MemberProfile, RoleAssignment, User
 from accounts.services.guests import create_guest_profile
 from accounts.services.roles import assign_role
 from events.models import ActivityModule, EventCategory, EventRegistration, Festival, Match
+from events.tests.match_saving import save_match
 
 PRIVATE_KEYS = {"phone", "email", "address", "date_of_birth", "claim_code"}
 
@@ -136,26 +137,24 @@ def test_a_scorer_scores_only_the_match_an_admin_gave_them():
     client.force_authenticate(user=scorer_user)
 
     # Allowed for the given match (non-innings uses completed/a final score, spec 057)
-    ok_res = client.patch(
-        f"/api/v1/matches/{m_carrom.id}/",
+    ok_res = save_match(
+        client,
+        m_carrom.id,
         {
             "status": "COMPLETED",
             "winner_side": "A",
             "score_payload": {"sets": [{"a": 21, "b": 8}, {"a": 21, "b": 9}]},
         },
-        format="json",
     )
     assert ok_res.status_code == 200
 
     # Denied for another match of the same game, and for another game
     for other in (m_other, m_chess):
-        denied_res = client.patch(
-            f"/api/v1/matches/{other.id}/", {"status": "IN_PROGRESS"}, format="json"
-        )
+        denied_res = save_match(client, other.id, {"status": "IN_PROGRESS"})
         assert denied_res.status_code == 403
 
     # The result ended the job: the same match is closed to them now.
-    again = client.patch(f"/api/v1/matches/{m_carrom.id}/", {"notes": "late"}, format="json")
+    again = save_match(client, m_carrom.id, {"notes": "late"})
     assert again.status_code == 403
 
 

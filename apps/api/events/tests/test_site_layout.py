@@ -15,6 +15,7 @@ from accounts.services.roles import assign_role
 from core.models import SiteSettings
 from events.models import ActivityModule, EventCategory, EventRegistration, Festival, Match
 from events.services.current import current_festival, today
+from events.tests.match_saving import save_match
 
 PRIVATE_KEYS = {"phone", "email", "address", "date_of_birth", "claim_code"}
 
@@ -167,10 +168,7 @@ def _knockout_with_results(admin_user: User, admin_profile: MemberProfile) -> Fe
     }
     for round_number in (1, 2):
         for match in Match.objects.filter(category=cat, round_number=round_number):
-            assert (
-                client.patch(f"/api/v1/matches/{match.id}/", win_a, format="json").status_code
-                == 200
-            )
+            assert save_match(client, match.id, win_a).status_code == 200
     return festival
 
 
@@ -238,11 +236,11 @@ def test_unfinished_league_has_no_winners_and_finished_one_does():
     assert rr.status_code == 200
     body = {"status": "COMPLETED", "score_payload": {"result": "1-0"}}
     first, *rest = rr.data
-    client.patch(f"/api/v1/matches/{first['id']}/", body, format="json")
+    save_match(client, first["id"], body)
     assert _client().get(f"/api/v1/festivals/{festival.slug}/winners/").data == []
 
     for match in rest:
-        client.patch(f"/api/v1/matches/{match['id']}/", body, format="json")
+        save_match(client, match["id"], body)
     res = _client().get(f"/api/v1/festivals/{festival.slug}/winners/")
     assert [p["rank"] for p in res.data[0]["places"]] == [1, 2, 3]
 

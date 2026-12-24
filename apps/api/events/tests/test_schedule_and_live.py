@@ -24,6 +24,7 @@ from events.models import (
     ScheduleTrack,
 )
 from events.services.schedule import project_festival_schedule
+from events.tests.match_saving import save_match
 
 pytestmark = pytest.mark.django_db
 User = get_user_model()
@@ -339,13 +340,13 @@ def test_schedule_bootstrap_parallel_actions_lunch_shift_multiday_and_privacy():
     # Match completion hook marks linked ScheduleBlock COMPLETED & resets track offset
     env["sport_a"].live_status = ActivityModule.LiveStatus.LIVE
     env["sport_a"].save(update_fields=["live_status"])
-    done_res = org_client.patch(
-        f"/api/v1/matches/{env['match_a1'].id}/",
+    done_res = save_match(
+        org_client,
+        env["match_a1"].id,
         {
             "status": Match.Status.COMPLETED,
             "score_payload": {"sets": [{"a": 21, "b": 4}, {"a": 21, "b": 6}]},
         },
-        format="json",
     )
     assert done_res.status_code == 200, done_res.content
     linked_block = ScheduleBlock.objects.get(match=env["match_a1"])

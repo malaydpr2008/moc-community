@@ -401,8 +401,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update or cancel a casual match (Creator or Admin/Organizer) */
-        patch: operations["updateCasualMatch"];
+        patch?: never;
         trace?: never;
     };
     "/api/v1/categories/{category_id}/": {
@@ -3005,8 +3004,7 @@ export interface paths {
         delete: operations["deleteMatch"];
         options?: never;
         head?: never;
-        /** Update match scores, status, or metadata (with Knockout winner auto-advance) */
-        patch: operations["updateMatchScore"];
+        patch?: never;
         trace?: never;
     };
     "/api/v1/matches/{match_id}/live/": {
@@ -8781,19 +8779,6 @@ export interface components {
             readonly updated_at?: string;
         };
         PatchedLibraryItem: components["schemas"]["PatchedActivityType"] | components["schemas"]["PatchedDivision"] | components["schemas"]["PatchedEventType"] | components["schemas"]["PatchedCategoryModule"];
-        PatchedMatchUpdate: {
-            score_payload?: unknown;
-            status?: components["schemas"]["MatchStatusEnum"];
-            winner_side?: components["schemas"]["MatchSideEnum"] | components["schemas"]["BlankEnum"];
-            is_draw?: boolean;
-            court_or_table?: string;
-            round_label?: string;
-            /** Format: date-time */
-            scheduled_at?: string | null;
-            notes?: string;
-            /** @default false */
-            override_not_live: boolean;
-        };
         PatchedNewsChange: {
             version?: number;
             heading?: string;
@@ -11543,33 +11528,6 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MatchPublic"];
-                };
-            };
-        };
-    };
-    updateCasualMatch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                match_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["PatchedMatchUpdate"];
-                "application/x-www-form-urlencoded": components["schemas"]["PatchedMatchUpdate"];
-                "multipart/form-data": components["schemas"]["PatchedMatchUpdate"];
-            };
-        };
         responses: {
             200: {
                 headers: {
@@ -16053,33 +16011,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-        };
-    };
-    updateMatchScore: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                match_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["PatchedMatchUpdate"];
-                "application/x-www-form-urlencoded": components["schemas"]["PatchedMatchUpdate"];
-                "multipart/form-data": components["schemas"]["PatchedMatchUpdate"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MatchPublic"];
-                };
             };
         };
     };

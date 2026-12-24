@@ -1030,18 +1030,6 @@ class ManualMatchCreateSerializer(serializers.Serializer):
     override_not_live = serializers.BooleanField(required=False, default=False)
 
 
-class MatchUpdateSerializer(serializers.Serializer):
-    score_payload = serializers.JSONField(required=False)
-    status = serializers.ChoiceField(choices=Match.Status.choices, required=False)
-    winner_side = serializers.ChoiceField(choices=Match.Side.choices, required=False)
-    is_draw = serializers.BooleanField(required=False)
-    court_or_table = serializers.CharField(max_length=64, required=False, allow_blank=True)
-    round_label = serializers.CharField(max_length=64, required=False)
-    scheduled_at = serializers.DateTimeField(required=False, allow_null=True)
-    notes = serializers.CharField(required=False, allow_blank=True)
-    override_not_live = serializers.BooleanField(required=False, default=False)
-
-
 class FixtureGenerateRequestSerializer(serializers.Serializer):
     checked_in_only = serializers.BooleanField(required=False, default=False)
     confirm_replace = serializers.BooleanField(required=False, default=False)

@@ -565,23 +565,6 @@ export async function releaseMatchScoring(matchId: string) {
   return apiFetch<null>(`/api/v1/matches/${matchId}/scoring/`, { method: "DELETE" });
 }
 
-export async function updateMatchScore(
-  matchId: string,
-  payload: {
-    score_payload?: Record<string, unknown>;
-    status?: string;
-    winner_side?: string;
-    is_draw?: boolean;
-    court_or_table?: string;
-    notes?: string;
-  },
-) {
-  return apiFetch<MatchPublic>(`/api/v1/matches/${matchId}/`, {
-    method: "PATCH",
-    body: JSON.stringify(payload),
-  });
-}
-
 export async function fetchOfflineBundle(slug: string) {
   return apiFetch<OfflineBundle>(`/api/v1/festivals/${encodeURIComponent(slug)}/offline-bundle/`);
 }
@@ -786,17 +769,6 @@ export async function updateNotice(noticeId: string, payload: Partial<NoticePayl
 
 export async function removeNotice(noticeId: string) {
   return apiFetch<null>(`/api/v1/notices/${noticeId}/`, { method: "DELETE" });
-}
-
-/** Spec 019 US3: an Organizer moves a match to another time or place from the schedule. */
-export async function moveMatch(
-  matchId: string,
-  payload: { scheduled_at: string | null; court_or_table: string },
-) {
-  return apiFetch<MatchPublic>(`/api/v1/matches/${matchId}/`, {
-    method: "PATCH",
-    body: JSON.stringify(payload),
-  });
 }
 
 /** Spec 019 US7: the event's info desk. */

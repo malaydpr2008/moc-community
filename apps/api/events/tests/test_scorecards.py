@@ -8,7 +8,14 @@ from rest_framework.test import APIClient
 from accounts.models import RoleAssignment
 from accounts.tests.test_member_register import _person
 from events.models import Match, MatchLineup
-from events.services.innings import balls, derive_result
+from events.services.innings import (
+    ScorecardError,
+    balls,
+    derive_result,
+    lineups_of,
+    normalize,
+)
+from events.tests.match_saving import save_match
 from events.tests.test_lineups import _setup
 
 RUNS = [30, 22, 15, 12, 9, 6, 4, 2, 1, 0, 0]  # 101 off the bat
@@ -69,12 +76,22 @@ def _innings(side: str, bat: list[str], bowl: list[str], total: int | None = Non
     }
 
 
+def _problems(match: Match, payload: dict, status: str = "IN_PROGRESS") -> list[dict]:
+    """What exactly does not add up. The page works this out by itself, with the same rules."""
+    with pytest.raises(ScorecardError) as found:
+        normalize(
+            payload,
+            config=match.category.module.template_config or {},
+            side_a_name=match.side_a_name,
+            side_b_name=match.side_b_name,
+            status=status,
+            lineups=lineups_of(match),
+        )
+    return found.value.problems
+
+
 def _patch(client: APIClient, match: Match, payload: dict, status: str = "COMPLETED"):  # noqa: ANN202
-    return client.patch(
-        f"/api/v1/matches/{match.id}/",
-        {"status": status, "score_payload": payload},
-        format="json",
-    )
+    return save_match(client, match.id, {"status": status, "score_payload": payload})
 
 
 @pytest.mark.django_db
@@ -92,9 +109,9 @@ def test_a_full_ten_over_innings_adds_up_and_a_three_run_mismatch_is_named():
     res = _patch(admin, match, {"mode": "FULL", "innings": [bad]}, status="IN_PROGRESS")
     assert res.status_code == 400
     assert res.json()["detail"] == "scorecard_problems"
-    assert {"code": "total_mismatch", "side": "A", "card": 109, "total": 112} in res.json()[
-        "problems"
-    ]
+    assert {"code": "total_mismatch", "side": "A", "card": 109, "total": 112} in _problems(
+        match, {"mode": "FULL", "innings": [bad]}
+    )
 
 
 @pytest.mark.django_db
@@ -106,18 +123,25 @@ def test_other_checks_wickets_bowlers_overs_and_lineup():
     inn["bowling"][4]["wickets"] = 3  # 11 wickets to bowlers, only 8 count for them
     inn["bowling"][4]["overs"] = "1.0"  # bowlers bowled 9 overs, innings says 10
     inn["batting"][10]["member_id"] = bowl[6]  # a fielding-side player batting
-    res = _patch(admin, match, {"mode": "FULL", "innings": [inn]}, status="IN_PROGRESS")
-    codes = {p["code"] for p in res.json()["problems"]}
+    payload = {"mode": "FULL", "innings": [inn]}
+    res = _patch(admin, match, payload, status="IN_PROGRESS")
+    assert (res.status_code, res.json()["detail"]) == (400, "scorecard_problems")
+    codes = {p["code"] for p in _problems(match, payload)}
     assert {"wickets_mismatch", "bowler_wickets", "bowling_overs", "not_in_lineup"} <= codes
 
     inn = _innings("A", bat, bowl)
     inn["overs"] = "12.0"
-    res = _patch(admin, match, {"mode": "FULL", "innings": [inn]}, status="IN_PROGRESS")
-    assert "overs_limit" in {p["code"] for p in res.json()["problems"]}
+    payload = {"mode": "FULL", "innings": [inn]}
+    res = _patch(admin, match, payload, status="IN_PROGRESS")
+    assert (res.status_code, res.json()["detail"]) == (400, "scorecard_problems")
+    assert "overs_limit" in {p["code"] for p in _problems(match, payload)}
 
     MatchLineup.objects.filter(match=match).delete()
-    res = _patch(admin, match, {"mode": "FULL", "innings": [_innings("A", bat, bowl)]})
-    assert "no_lineup" in {p["code"] for p in res.json()["problems"]}
+    match.refresh_from_db()
+    payload = {"mode": "FULL", "innings": [_innings("A", bat, bowl)]}
+    res = _patch(admin, match, payload)
+    assert (res.status_code, res.json()["detail"]) == (400, "scorecard_problems")
+    assert "no_lineup" in {p["code"] for p in _problems(match, payload, "COMPLETED")}
 
 
 @pytest.mark.django_db

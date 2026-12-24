@@ -112,7 +112,6 @@ from events.serializers import (
     MatchLiveSerializer,
     MatchPublicSerializer,
     MatchScorecardSerializer,
-    MatchUpdateSerializer,
     MemberMedalsSerializer,
     MyEntrySerializer,
     OfflineBundleSerializer,
@@ -148,29 +147,21 @@ from events.services import (
     draws,
     eligibility,
     innings_stats,
-    match_rules,
-    match_steps,
     needs,
     news,
     push,
     scoring_jobs,
     setup,
-    volunteer_work,
     volunteers,
 )
 from events.services import innings as innings_svc
 from events.services import intake as intake_svc
 from events.services import nominations as nominations_svc
 from events.services.brackets import (
-    NextMatchDecidedError,
     RegenerationBlockedError,
     RegenerationConfirmationRequiredError,
-    advance_knockout_winner,
-    assert_can_clear_match_result,
-    clear_knockout_advance,
     generate_knockout_bracket,
     generate_round_robin_schedule,
-    needs_winner,
 )
 from events.services.caps import (
     ACTIVE_STATUSES,
@@ -215,14 +206,12 @@ from events.services.live_guard import LiveGuardError, assert_activity_editable
 from events.services.live_score import live_summary
 from events.services.loading import with_groups, with_numbers
 from events.services.participant_sheet import has_active_registration_conflict
-from events.services.rally import may_go_live
 from events.services.schedule import mark_linked_blocks_completed
 from events.services.standings import compute_category_standings
 from events.services.stats import ranking_for
 from events.services.stats import rankings as stats_rankings
 from events.services.team_entries import card_for_team_name
 from events.services.templates import (
-    validate_and_normalize_score_payload,
     validate_criterion_scores,
 )
 from events.services.winners import (
@@ -1972,6 +1961,7 @@ def match_delete_problem(match: Match) -> str | None:
 
 
 class MatchDetailUpdateView(APIView):
+    # A match is changed in two ways only: by `sync/push` (scores) and in Control.
     permission_classes = [AllowAny]
 
     @extend_schema(
@@ -1995,209 +1985,6 @@ class MatchDetailUpdateView(APIView):
         )
         if not can_view_festival(_request_profile(request), match.category.module.festival):
             return Response({"detail": "Match not found."}, status=status.HTTP_404_NOT_FOUND)
-        return Response(MatchPublicSerializer(match, context={"request": request}).data)
-
-    @extend_schema(
-        operation_id="updateMatchScore",
-        summary="Update match scores, status, or metadata (with Knockout winner auto-advance)",
-        tags=["Events"],
-        request=MatchUpdateSerializer,
-        responses={200: MatchPublicSerializer},
-    )
-    def patch(self, request: Request, match_id: str) -> Response:
-        profile = _request_profile(request)
-        if profile is None:
-            return Response(
-                {"detail": "Authentication required."}, status=status.HTTP_401_UNAUTHORIZED
-            )
-        match = get_object_or_404(
-            Match.objects.select_related(
-                "category__module__festival",
-                "side_a_registration__member",
-                "side_a_registration__team",
-                "side_b_registration__member",
-                "side_b_registration__team",
-            ),
-            pk=match_id,
-        )
-        if not can_edit_match(profile, match):
-            return Response(
-                {"detail": "You do not have permission to score or edit this match."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
-        serializer = MatchUpdateSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-
-        try:
-            assert_activity_editable(
-                profile,
-                match.category.module,
-                override_not_live=bool(data.get("override_not_live", False)),
-                action_label="match.update",
-            )
-        except LiveGuardError as exc:
-            return Response(exc.to_payload(), status=exc.http_status)
-
-        prev_status = match.status
-        new_status = data.get("status", match.status)
-        raw_payload = data.get("score_payload", match.score_payload)
-        explicit_winner = data.get("winner_side", match.winner_side)
-        explicit_draw = data.get("is_draw", match.is_draw)
-
-        # Spec 031: a bowl-out, toss or other decision of a tied match is an Organizer's call.
-        if innings_svc.decision_changed(match.score_payload, raw_payload) and not (
-            can_manage_festival(profile, match.category.module.festival_id)
-        ):
-            return Response(
-                {
-                    "code": "organizer_decision_only",
-                    "detail": "Only an Organizer can decide a tied or unfinished match.",
-                },
-                status=status.HTTP_403_FORBIDDEN,
-            )
-        if innings_svc.balls_held_by_other(match, profile, raw_payload):
-            return Response(
-                {
-                    "code": "scoring_taken_over",
-                    "detail": "Another Scorer is scoring this match now.",
-                },
-                status=status.HTTP_409_CONFLICT,
-            )
-
-        if (
-            new_status == Match.Status.IN_PROGRESS
-            and match.category.module.template_type != ActivityModule.TemplateType.CRICKET_INNINGS
-            # Spec 046: started in Control, a match is live without points.
-            and not (prev_status == Match.Status.IN_PROGRESS and match.started_at)
-            and not may_go_live(
-                raw_payload, match.score_payload, match.category.module.template_config
-            )
-        ):
-            return Response(
-                {
-                    "code": "live_innings_only",
-                    "detail": "Live tracking is only available for innings games.",
-                },
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        before = match_steps.look(match)
-        clearing = prev_status in match_rules.FINISHED and new_status not in match_rules.FINISHED
-        if clearing:
-            try:
-                assert_can_clear_match_result(match)
-            except NextMatchDecidedError:
-                return Response(
-                    {
-                        "code": "next_match_decided",
-                        "detail": "The next round match is already decided.",
-                    },
-                    status=status.HTTP_409_CONFLICT,
-                )
-
-        try:
-            normalized_payload, inferred_winner, is_draw = validate_and_normalize_score_payload(
-                template_type=match.category.module.template_type,
-                template_config=match.category.module.template_config,
-                score_payload=raw_payload,
-                side_a_name=match.side_a_name,
-                side_b_name=match.side_b_name,
-                is_knockout=needs_winner(match),
-                status=new_status,
-                explicit_winner_side=explicit_winner,
-                explicit_is_draw=explicit_draw,
-                lineups=innings_svc.lineups_of(match),
-                must_be_final=match_rules.must_be_final(match, raw_payload),
-            )
-            match_rules.check(profile, match, new_status, normalized_payload, inferred_winner)
-        except match_rules.MatchRuleError as exc:
-            return Response({"code": exc.code, "detail": exc.code}, status=exc.http_status)
-        except innings_svc.ScorecardError as exc:
-            # Spec 018: the scorecard does not add up; the phone shows each problem in plain words.
-            return Response(
-                {"detail": "scorecard_problems", "problems": exc.problems},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        except DjangoValidationError as exc:
-            msg = exc.messages[0]
-            if msg == "rally_not_finished":
-                return Response(
-                    {
-                        "code": msg,
-                        "detail": "The match is not over yet: play the remaining points first.",
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            if msg in ("score_needed", "score_not_final"):
-                return Response(
-                    {"code": msg, "detail": "This score does not end the match yet."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            if msg == "draw_not_allowed":
-                return Response(
-                    {
-                        "code": "draw_not_allowed",
-                        "detail": "Knockout matches cannot end in a draw.",
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-            return Response({"detail": msg}, status=status.HTTP_400_BAD_REQUEST)
-
-        now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
-        timestamps = dict(match.field_updated_at or {})
-
-        with transaction.atomic():
-            match.score_payload = normalized_payload
-            match.status = new_status
-            match.winner_side = inferred_winner
-            match.is_draw = is_draw
-            if inferred_winner == Match.Side.A:
-                match.winner_registration = match.side_a_registration
-            elif inferred_winner == Match.Side.B:
-                match.winner_registration = match.side_b_registration
-            else:
-                match.winner_registration = None
-
-            if "court_or_table" in data:
-                match.court_or_table = data["court_or_table"]
-                timestamps["court_or_table"] = now_iso
-            if "round_label" in data:
-                match.round_label = data["round_label"]
-                timestamps["round_label"] = now_iso
-            if "scheduled_at" in data:
-                match.scheduled_at = data["scheduled_at"]
-                timestamps["scheduled_at"] = now_iso
-            if "notes" in data:
-                match.notes = data["notes"]
-                timestamps["notes"] = now_iso
-
-            timestamps["score_payload"] = now_iso
-            timestamps["status"] = now_iso
-            timestamps["winner_side"] = now_iso
-            match_rules.stamp(match, prev_status)
-            match.recorded_by = profile
-            match.version += 1
-            match.field_updated_at = timestamps
-            match.save()
-
-            if clearing:
-                clear_knockout_advance(match)
-            elif match.category.format in (
-                EventCategory.Format.KNOCKOUT,
-                EventCategory.Format.GROUPS_KNOCKOUT,
-            ):
-                advance_knockout_winner(match)
-
-        if prev_status not in (
-            Match.Status.COMPLETED,
-            Match.Status.WALKOVER,
-        ) and new_status in (Match.Status.COMPLETED, Match.Status.WALKOVER):
-            mark_linked_blocks_completed(match_id=match.id, ended_at=timezone.now())
-        volunteer_work.match_changed(profile, match, prev_status)
-        match_steps.changed(match, profile, before)
-
         return Response(MatchPublicSerializer(match, context={"request": request}).data)
 
     @extend_schema(
@@ -2305,16 +2092,6 @@ class CasualMatchDetailUpdateView(MatchDetailUpdateView):
     )
     def get(self, request: Request, match_id: str) -> Response:
         return super().get(request, match_id)
-
-    @extend_schema(
-        operation_id="updateCasualMatch",
-        summary="Update or cancel a casual match (Creator or Admin/Organizer)",
-        tags=["Casual"],
-        request=MatchUpdateSerializer,
-        responses={200: MatchPublicSerializer},
-    )
-    def patch(self, request: Request, match_id: str) -> Response:
-        return super().patch(request, match_id)
 
 
 class WorkAssignmentsView(APIView):

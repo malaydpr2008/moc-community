@@ -71,8 +71,8 @@ export const callEventAdmin = (slug: string, id: string) =>
 export const fetchMatchScorers = (slug: string, itemId: string) =>
   apiFetch<MatchScorers>(`${event(slug)}/scoring/${itemId}/`, fresh);
 
-/** Without `member_id` it is for the admin who taps. */
-export const giveMatch = (slug: string, itemId: string, body: GiveMatch) =>
+/** Without `member_id` it is for the admin who taps. `appoint`: chosen by name, also without an offer to score. */
+export const giveMatch = (slug: string, itemId: string, body: Omit<GiveMatch, "appoint"> & Partial<Pick<GiveMatch, "appoint">>) =>
   apiFetch<{ item_ids: string[] }>(`${event(slug)}/scoring/${itemId}/`, send("POST", body));
 
 export const takeMatchBack = (slug: string, itemId: string, memberId: string) =>

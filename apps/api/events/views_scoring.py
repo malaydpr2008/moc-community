@@ -94,6 +94,7 @@ class MatchScorerView(_AdminView):
                 instead_of=data.get("instead_of"),
                 sure=data["sure"],
                 asked_for=data["asked_for"],
+                appoint=data["appoint"],
             )
         except scoring_jobs.JobError as exc:
             return _refused(exc)

@@ -5516,7 +5516,41 @@
       "sureLeave": "Take {name} out of the team? All jobs of this person end now.",
       "left": "{name} is not in the team any more.",
       "approveAll": "Approve all ({count})",
-      "approvedMany": "{count} people are in the team."
+      "approvedMany": "{count} people are in the team.",
+      "scorer": {
+        "name": "Scorer",
+        "about": "Scores one match. The job ends when the result is in.",
+        "now": "Scores now:",
+        "choose": "Choose a match",
+        "chooseFor": "Which match does {name} score?",
+        "search": "Game, player, team or place",
+        "give": "Give",
+        "asked": "Asked for this match",
+        "playsThen": "Plays at that time",
+        "takeBack": "Take it back",
+        "sureBack": "Take this match back from {name}?",
+        "tookBack": "Taken back. The match needs a scorer again.",
+        "none": "No match needs a scorer right now. Matches appear here after the draw.",
+        "nothing": "No match fits these words.",
+        "more": "{count} more. Type a name to find the match.",
+        "live": "Live now",
+        "noTime": "Time not set",
+        "versus": "{a} vs {b}",
+        "isScorer": "Scores a match",
+        "problem": {
+          "offline": "No internet right now. Nothing was changed.",
+          "failed": "That did not work. Please try again.",
+          "denied": "Only event admins can do this.",
+          "already_given": "Somebody else has this match now. Please choose another one.",
+          "changed": "This changed a moment ago. Please look again.",
+          "already_done": "This match is already over.",
+          "not_found": "This match or person is not there any more.",
+          "scores_other": "This person scores another match now. One person scores one match at a time.",
+          "request_gone": "This person does not ask for this match any more. Nothing was given.",
+          "must_sign_in_first": "This person has to sign in on the website once."
+        },
+        "surePlays": "{name} plays at that time. Give this match all the same?"
+      }
     },
     "soon": {
       "title": "Starting soon",

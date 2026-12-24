@@ -5,6 +5,7 @@ import { ArrowLeft, Check, ChevronRight, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
+import { ScorerJob } from "@/components/domain/alerts/scorer-job";
 import { Choice, Said } from "@/components/domain/control/bits";
 import { SearchBox } from "@/components/domain/search-box";
 import { BUTTON, DARK, LINE, PROBLEM } from "@/components/domain/news/bits";
@@ -50,6 +51,7 @@ export function AccessPanel({ slug, most, offers, aboutOffer, onChanged, childre
   const [problem, setProblem] = React.useState<string | null>(null);
   const [said, setSaid] = React.useState<{ text: string; undo: string[] } | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [choosing, setChoosing] = React.useState(false);
   const wanted = text.trim();
   const searching = wanted.length >= 2;
 
@@ -85,6 +87,13 @@ export function AccessPanel({ slug, most, offers, aboutOffer, onChanged, childre
 
   const isOwner = Boolean(data?.may_give.includes("ADMIN"));
 
+  /** The server's answer about one person, here and in both lists. */
+  const now = (next: PersonAccess) => {
+    setPerson(next);
+    setData((old) => old && { ...old, waiting: replaced(old.waiting, next), people: replaced(old.people, next) });
+    onChanged?.();
+  };
+
   const change = async (p: PersonAccess, right: RightName, on: boolean, area = "") => {
     if (asksFirst(right, on) && !window.confirm(t(`sure.${right as "ADMIN"}`, { name: nameOf(p) }))) return;
     setBusy(true);
@@ -92,11 +101,8 @@ export function AccessPanel({ slug, most, offers, aboutOffer, onChanged, childre
     const res = await orOffline(switchRight(slug, p.id, { right, on, area: area as EventAdminArea }));
     setBusy(false);
     if (!res.ok || !res.data) return fail(res);
-    const next = res.data;
     setProblem(null);
-    setPerson(next);
-    setData((old) => old && { ...old, waiting: replaced(old.waiting, next), people: replaced(old.people, next) });
-    onChanged?.();
+    now(res.data);
   };
 
   const answer = async (p: PersonAccess, yes: boolean) => {
@@ -140,6 +146,8 @@ export function AccessPanel({ slug, most, offers, aboutOffer, onChanged, childre
     const offer = offers?.find((o) => o.id === person.request_id);
     const waits = person.wants.length > 0;
     const others = person.others.map((r) => tRole(`${r}.name`));
+    const scorer = <ScorerJob key={person.id} slug={slug} person={person} choosing={choosing} onChoosing={setChoosing} onPerson={now} />;
+    if (choosing) return scorer;
     return (
       <div className="space-y-4">
         <button
@@ -221,6 +229,7 @@ export function AccessPanel({ slug, most, offers, aboutOffer, onChanged, childre
                   </li>
                 );
               })}
+              {group.name === "small" && <li>{scorer}</li>}
             </ul>
           </section>
         ))}
@@ -248,7 +257,7 @@ export function AccessPanel({ slug, most, offers, aboutOffer, onChanged, childre
       {people.map((p) => {
         const about = asking
           ? p.wants.map((w) => tTask(w)).join(", ")
-          : [...p.rights.map((r) => rightName(r.right)), ...p.others.map((r) => tRole(`${r}.name`))].join(", ") || (p.in_team ? t("inTeam") : "");
+          : [...p.rights.map((r) => rightName(r.right)), p.scores ? t("scorer.isScorer") : "", ...p.others.map((r) => tRole(`${r}.name`))].filter(Boolean).join(", ") || (p.in_team ? t("inTeam") : "");
         return (
           <li key={p.id}>
             <button

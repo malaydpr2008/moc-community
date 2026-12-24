@@ -2612,6 +2612,35 @@ paths:
               schema:
                 $ref: '#/components/schemas/PersonAccess'
           description: ''
+  /api/v1/festivals/{slug}/access/{member_id}/scoring/:
+    get:
+      operationId: getPersonScoring
+      description: Site admins give everything, Organizers and event admins what volunteers
+        need (spec 060).
+      summary: What this person scores now, and every match without a scorer
+      parameters:
+      - in: path
+        name: member_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Alerts
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonScoring'
+          description: ''
   /api/v1/festivals/{slug}/awards/:
     get:
       operationId: listEventAwards
@@ -13642,6 +13671,11 @@ components:
           type: boolean
           default: false
           description: The page showed their request; refused when it is gone.
+        appoint:
+          type: boolean
+          default: false
+          description: The admin chose this person by name, also without an offer
+            to score.
     GroupStandings:
       type: object
       properties:
@@ -15144,6 +15178,16 @@ components:
         * `BACK` - Brought back
         * `REOPEN` - Opened again
         * `UNDO` - Took back
+    Kind5b9Enum:
+      enum:
+      - MATCH
+      - RACE
+      - PROGRAMME
+      type: string
+      description: |-
+        * `MATCH` - MATCH
+        * `RACE` - RACE
+        * `PROGRAMME` - PROGRAMME
     LanguageEnum:
       enum:
       - en
@@ -15734,6 +15778,57 @@ components:
         * `YOURS` - YOURS
         * `TAKEN` - TAKEN
         * `OVER` - OVER
+    MatchForPerson:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: '#/components/schemas/Kind5b9Enum'
+        game:
+          type: string
+        game_hi:
+          type: string
+        group:
+          type: string
+        group_hi:
+          type: string
+        place:
+          type: string
+        place_hi:
+          type: string
+        side_a:
+          type: string
+        side_b:
+          type: string
+        planned_at:
+          type: string
+          format: date-time
+          nullable: true
+        live:
+          type: boolean
+        asked:
+          type: boolean
+          description: This person asked for it.
+        plays_then:
+          type: boolean
+          description: This person plays at that time.
+      required:
+      - asked
+      - game
+      - game_hi
+      - group
+      - group_hi
+      - id
+      - kind
+      - live
+      - place
+      - place_hi
+      - planned_at
+      - plays_then
+      - side_a
+      - side_b
     MatchGiven:
       type: object
       properties:
@@ -16197,10 +16292,14 @@ components:
           type: string
           format: uuid
         kind:
-          $ref: '#/components/schemas/MatchToScoreKindEnum'
+          $ref: '#/components/schemas/Kind5b9Enum'
         game:
           type: string
         game_hi:
+          type: string
+        group:
+          type: string
+        group_hi:
           type: string
         place:
           type: string
@@ -16225,6 +16324,8 @@ components:
       - asked_by_others
       - game
       - game_hi
+      - group
+      - group_hi
       - id
       - kind
       - live
@@ -16233,16 +16334,6 @@ components:
       - planned_at
       - side_a
       - side_b
-    MatchToScoreKindEnum:
-      enum:
-      - MATCH
-      - RACE
-      - PROGRAMME
-      type: string
-      description: |-
-        * `MATCH` - MATCH
-        * `RACE` - RACE
-        * `PROGRAMME` - PROGRAMME
     MaybeSamePair:
       type: object
       properties:
@@ -19784,6 +19875,11 @@ components:
           type: string
           format: uuid
           nullable: true
+        scores:
+          allOf:
+          - $ref: '#/components/schemas/WhichMatch'
+          nullable: true
+          description: What this person scores now.
       required:
       - id
       - in_team
@@ -19793,6 +19889,7 @@ components:
       - others
       - request_id
       - rights
+      - scores
       - under_18
       - village_unit
       - village_unit_hi
@@ -19861,6 +19958,19 @@ components:
         * `TRUSTED_WRITER` - Trusted journalist
         * `EVENT_ADMIN` - Event admin
         * `ADMIN` - Site admin
+    PersonScoring:
+      type: object
+      properties:
+        person:
+          $ref: '#/components/schemas/PersonAccess'
+        free:
+          type: array
+          items:
+            $ref: '#/components/schemas/MatchForPerson'
+          description: Still without a scorer.
+      required:
+      - free
+      - person
     PhaseEnum:
       enum:
       - PREPARE

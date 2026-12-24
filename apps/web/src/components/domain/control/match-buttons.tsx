@@ -37,7 +37,7 @@ export function MatchButtons({
 }) {
   const t = useTranslations("control");
   const names = useNames();
-  const [panel, setPanel] = React.useState<"" | "soon" | "finish" | "open">("");
+  const [panel, setPanel] = React.useState<"" | "soon" | "finish" | "open" | "mistake">("");
   const about = names.item(item, place);
   const finishes = mayFinish(item);
   const close = () => setPanel("");
@@ -87,6 +87,32 @@ export function MatchButtons({
         onMissing={() => act.open(`missing/${item.id}`)}
         onCancel={close}
       />
+    );
+  }
+
+  if (panel === "mistake" && act.notLive) {
+    const takeBack = act.notLive;
+    return (
+      <div className="space-y-3">
+        <div role="alert" className="space-y-1 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+          <strong className="block">{t("notLiveAsk")}</strong>
+          <p className="break-words">
+            {match?.score ? t("notLiveScore", { score: match.score }) : t(item.live_points ? "notLivePoints" : "notLiveNoPoints")}
+          </p>
+          <p>{t("notLiveKeeps")}</p>
+        </div>
+        <div className="grid gap-2">
+          {button(
+            t("notLiveYes"),
+            () => {
+              close();
+              takeBack(item, place);
+            },
+            MAIN,
+          )}
+          {button(t("notLiveNo"), close, LINE)}
+        </div>
+      </div>
     );
   }
 
@@ -163,6 +189,11 @@ export function MatchButtons({
           <Link href={`/work/score/${item.id}`} aria-label={`${t("countLive")}: ${about}`} className={cn(BUTTON, LINE, "w-full")}>
             {t("countLive")}
           </Link>
+        )}
+        {act.notLive && (
+          <button type="button" onClick={() => setPanel("mistake")} aria-label={`${t("notLive")}: ${about}`} className={TEXT}>
+            {t("notLive")}
+          </button>
         )}
       </>
     );

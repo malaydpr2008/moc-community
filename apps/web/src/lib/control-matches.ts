@@ -146,6 +146,8 @@ export function stepWords(step: ControlStep | ControlLastStep): { key: string; s
   const none = { key: step.kind as string, scorer: null };
   // Spec 063: a site admin changed an earlier result, and this match with it.
   if (step.kind === "REOPEN" && step.note === "AGAIN") return { key: "AGAIN", scorer: null };
+  // Spec 068: an admin said that it had not begun.
+  if (step.kind === "REOPEN" && step.note === "MISTAKE") return { key: "MISTAKE", scorer: null };
   if (step.kind === "CORRECT" && step.note === "NAMES") return { key: "NAMES", scorer: null };
   if (step.kind !== "FINISH") return none;
   if (step.note === "LATER" || step.note === "NO_SCORE") return { key: "NO_SCORE", scorer: null };

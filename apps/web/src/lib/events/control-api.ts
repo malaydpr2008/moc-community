@@ -37,6 +37,10 @@ export type LaterAnswer = "NAME" | "AGAIN";
 export const changeResult = (slug: string, matchId: string, body: ChangeResult) =>
   apiFetch<ChangedResult>(`${event(slug)}/control/matches/${matchId}/change/`, { ...fresh, ...send("POST", body) });
 
+/** A match was started by mistake: its points are cleared (spec 068). `version`: the match as this page shows it. */
+export const takeBackFromLive = (slug: string, matchId: string, version: number) =>
+  apiFetch<null>(`${event(slug)}/control/matches/${matchId}/not-live/`, send("POST", { version }));
+
 export const fetchControlCount = (slug: string) => apiFetch<{ count: number }>(`${event(slug)}/control/count/`, fresh);
 
 // The help desk of a match day needs the server: names of people are never kept on the phone.

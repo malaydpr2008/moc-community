@@ -5011,7 +5011,8 @@
       "MYSELF": "You score {what}.",
       "LATER": "{what}: finished. The result comes later.",
       "FINISHED": "{what}: finished.",
-      "REOPEN": "{what}: open again."
+      "REOPEN": "{what}: open again.",
+      "NOT_LIVE": "{what} is not live any more."
     },
     "did": {
       "START": "Started: {what}",
@@ -5037,7 +5038,10 @@
     "offlineCopy": "No internet. This is how it was at {time}. Nothing can be saved until it is back.",
     "trouble": {
       "needsNet": "This needs internet. Please try again when you are connected.",
-      "groupsFailed": "That did not work. Two may be level: the organizer has to look at the table."
+      "groupsFailed": "That did not work. Two may be level: the organizer has to look at the table.",
+      "pointsCame": "Points came in just now, so nothing was cleared. Look at the score, then try again.",
+      "matchOver": "This match is finished. Open it again first.",
+      "notLiveFailed": "That did not work. The match is unchanged. Please try again."
     },
     "notSaved": "Not saved: {what}",
     "refused": {
@@ -5223,7 +5227,8 @@
       "all": "All steps of this match",
       "admins": "Change the event admins",
       "AGAIN": "To be played again, because {name} changed an earlier result, {time}",
-      "NAMES": "Names changed with an earlier result by {name}, {time}"
+      "NAMES": "Names changed with an earlier result by {name}, {time}",
+      "MISTAKE": "Taken back by {name}, because it was started by mistake, {time}"
     },
     "onlyStarts": "Only the scorer or an admin enters the result.",
     "missingAsk": "If only one side has come, tell an event admin. They decide who wins.",
@@ -5267,7 +5272,15 @@
     },
     "openStage": "Who is on stage",
     "nobodyOnStage": "Nobody on stage right now",
-    "photos": "Photos"
+    "photos": "Photos",
+    "notLive": "Not live, started by mistake",
+    "notLiveAsk": "Take this match back? It was not started.",
+    "notLiveScore": "This score is cleared: {score}. It cannot be brought back.",
+    "notLivePoints": "All points entered so far are cleared. They cannot be brought back.",
+    "notLiveNoPoints": "No points are entered yet.",
+    "notLiveKeeps": "The players, the time and the scorer stay. You can start the match again at any time.",
+    "notLiveYes": "Yes, take it back",
+    "notLiveNo": "No, it is live"
   },
   "eventAdmins": {
     "title": "Event admins",

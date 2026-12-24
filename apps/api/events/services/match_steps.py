@@ -23,6 +23,8 @@ FINISHED = (Match.Status.COMPLETED, Match.Status.WALKOVER)
 LATER, WALKOVER, NO_SCORE = "LATER", "WALKOVER", "NO_SCORE"
 # Spec 063: a site admin changed an earlier result. This match is played again, or has other names.
 AGAIN, NAMES = "AGAIN", "NAMES"
+# Spec 068: it was started by mistake and is not live any more.
+MISTAKE = "MISTAKE"
 
 
 def add(
@@ -51,6 +53,12 @@ def _same_score(old: dict[str, Any], new: dict[str, Any]) -> bool:
     """Words beside the score, such as the reason of an early end, are no counting."""
     kept = ("sets", "innings", "result", "score_a", "score_b", "super_over")
     return all(old.get(k) == new.get(k) for k in kept)
+
+
+def starts_anew(match: Match) -> str:
+    """For the names of alerts: one that rang for a start that did not count may ring again."""
+    times = match.steps.filter(kind=Kind.REOPEN, note__in=(AGAIN, MISTAKE)).count()
+    return f":{times}" if times else ""
 
 
 def how(match: Match, reason: str = "") -> str:

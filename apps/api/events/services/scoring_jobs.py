@@ -1061,7 +1061,7 @@ def tell_live(match: Match) -> None:
 
     push.deliver(
         PushSubscription.objects.filter(festival=festival, member_id=holder.member_id),
-        f"score-live:{match.pk}",
+        f"score-live:{match.pk}{match_steps.starts_anew(match)}",
         build,
     )
 

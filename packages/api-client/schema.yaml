@@ -2902,6 +2902,44 @@ paths:
               schema:
                 $ref: '#/components/schemas/ChangedResult'
           description: ''
+  /api/v1/festivals/{slug}/control/matches/{match_id}/not-live/:
+    post:
+      operationId: takeMatchBackFromLive
+      description: 'Spec 068: a match was started by mistake. Its points are cleared
+        and it is not live.'
+      summary: Not live, started by mistake (event admins on their days, site admins
+        always)
+      parameters:
+      - in: path
+        name: match_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Control
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotLive'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/NotLive'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/NotLive'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/v1/festivals/{slug}/control/matches/{match_id}/players/:
     get:
       operationId: listMatchPlayers
@@ -17377,6 +17415,15 @@ components:
       - name
       - name_hi
       - slug
+    NotLive:
+      type: object
+      properties:
+        version:
+          type: integer
+          description: Of the match as this phone shows it. Refused if points came
+            in since.
+      required:
+      - version
     NullEnum:
       enum:
       - null

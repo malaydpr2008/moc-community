@@ -201,6 +201,12 @@ class ChangedResultSerializer(serializers.Serializer):
     later = LaterMatchSerializer(many=True)
 
 
+class NotLiveSerializer(serializers.Serializer):
+    version = serializers.IntegerField(
+        help_text="Of the match as this phone shows it. Refused if points came in since."
+    )
+
+
 class ControlDoneSerializer(serializers.Serializer):
     id = serializers.UUIDField()
     kind = serializers.ChoiceField(choices=ControlAction.Kind.choices)

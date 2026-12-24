@@ -124,3 +124,8 @@ test("the tiny line names who scored and who finished", () => {
   assert.equal(stepWords(last({ note: "WALKOVER" })).key, "WALKOVER");
   assert.equal(stepWords(last({ kind: "REOPEN" })).key, "REOPEN");
 });
+
+test("a match that was started by mistake says so, and not that it was opened again", () => {
+  const step = { kind: "REOPEN", note: "MISTAKE", who: null, made_at: "", came_at: "" } as unknown as Parameters<typeof stepWords>[0];
+  assert.equal(stepWords(step).key, "MISTAKE");
+});

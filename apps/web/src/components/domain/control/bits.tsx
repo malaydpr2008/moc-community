@@ -169,6 +169,8 @@ export interface ItemDo {
   /** Finished, and nobody knows the result yet. */
   later: (item: ControlItem, place: ControlPlace) => void;
   reopen: (item: ControlItem, place: ControlPlace) => void;
+  /** It was started by mistake: not live, and without points (spec 068). For event admins on their days. */
+  notLive?: (item: ControlItem, place: ControlPlace) => void;
   /** Any result, at any time (spec 063). Only for site admins. */
   change?: (item: ControlItem) => void;
   /** "I will score", for the admins; others have no word in who scores. */

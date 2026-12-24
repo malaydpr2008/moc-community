@@ -246,11 +246,11 @@ def test_shared_family_phone_cap_isolation():
 @pytest.mark.django_db
 def test_file_problems_and_rights_and_sample():
     manager, _ = _person("mm@samaj.test", "Manager", RoleAssignment.Role.MEMBER_MANAGER)
-    editor, _ = _person("ed@samaj.test", "Editor", RoleAssignment.Role.EDITOR)
+    writer, _ = _person("ed@samaj.test", "Writer", RoleAssignment.Role.JOURNALIST)
     assert _upload(manager, b"hello", name="notes.txt").json()["code"] == "file_type"
     assert _upload(manager, _xlsx([["Phone"], ["9876543210"]])).json()["code"] == "no_name_column"
     assert _upload(manager, b"not a zip", name="x.xlsx").json()["code"] == "unreadable"
-    assert _upload(editor, _xlsx([["Name"], ["A"]])).status_code == 403
+    assert _upload(writer, _xlsx([["Name"], ["A"]])).status_code == 403
 
     res = manager.get("/api/v1/admin/members/import/sample/")
     assert res.status_code == 200
@@ -259,7 +259,7 @@ def test_file_problems_and_rights_and_sample():
     # The sample itself imports cleanly.
     data = _upload(manager, res.content).json()
     assert data["counts"]["new"] == 1
-    assert editor.get("/api/v1/admin/members/import/sample/").status_code == 403
+    assert writer.get("/api/v1/admin/members/import/sample/").status_code == 403
 
 
 @pytest.mark.django_db

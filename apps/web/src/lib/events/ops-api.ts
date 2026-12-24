@@ -37,9 +37,6 @@ export type ScheduleBlockWrite = components["schemas"]["ScheduleBlockWrite"];
 export type ScheduleBreakWrite = components["schemas"]["ScheduleBreakWrite"];
 export type ScheduleBootstrapBody = Partial<components["schemas"]["ScheduleBootstrapRequest"]>;
 export type FestivalSettingsPatch = components["schemas"]["PatchedFestivalList"];
-type ScheduleActionRequest = components["schemas"]["ScheduleActionRequest"];
-export type ScheduleActionBody = Pick<ScheduleActionRequest, "action"> &
-  Partial<Omit<ScheduleActionRequest, "action">>;
 
 export function setFestivalRegistrationState(
   slug: string,
@@ -397,16 +394,6 @@ export function deleteScheduleBreak(id: string) {
   return apiFetch<null>(`/api/v1/schedule/breaks/${encodeURIComponent(id)}/`, {
     method: "DELETE",
   });
-}
-
-export function runScheduleAction(slug: string, body: ScheduleActionBody) {
-  return apiFetch<FestivalScheduleResponse>(
-    `/api/v1/festivals/${encodeURIComponent(slug)}/schedule/action/`,
-    {
-      method: "POST",
-      body: JSON.stringify(body),
-    },
-  );
 }
 
 export function setModuleLiveStatus(

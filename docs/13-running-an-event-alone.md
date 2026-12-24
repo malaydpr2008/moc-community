@@ -167,7 +167,7 @@ The owner changed the order on 23 December; the [roadmap](12-roadmap-from-decemb
 |---|---|---|
 | 1 | [045](../specs/045-no-fees/spec.md) Fees leave the site | Yes |
 | 2 | [051](../specs/051-volunteers-and-duty/spec.md) Volunteer and approve first; duties, leaders and silent places after 047 | Yes |
-| 3 | [046](../specs/046-quick-control/spec.md) Quick control, results, undo, running late | Yes, the most important |
+| 3 | [046](../specs/046-quick-control/spec.md) Quick control, results, undo ("running late" removed by [060](../specs/060-roles-first-control/spec.md)) | Yes, the most important |
 | 4 | [047](../specs/047-helpers/spec.md) Helpers | Yes: name and Allow, scan, place, end time |
 | 5 | [052](../specs/052-one-line-for-each-game/spec.md) One line for each game, "Does it fit?" | Only "Does it fit?"; the rest is dropped (0020) |
 | 6 | [048](../specs/048-alerts/spec.md) Alerts and "Start the event" | Yes |

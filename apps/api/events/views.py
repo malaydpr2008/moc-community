@@ -2119,8 +2119,6 @@ class WorkAssignmentsView(APIView):
                     RoleAssignment.Role.ADMIN,
                     RoleAssignment.Role.ORGANIZER,
                     RoleAssignment.Role.JUDGE,
-                    # Only to find the event they send news of (spec 013): no matches come with it.
-                    RoleAssignment.Role.EDITOR,
                     # The same for these two: their matches are on the Control page.
                     RoleAssignment.Role.EVENT_ADMIN,
                     RoleAssignment.Role.MATCH_STARTER,
@@ -3170,7 +3168,7 @@ class FestivalNoticeListCreateView(APIView):
 
     @extend_schema(
         operation_id="createFestivalNotice",
-        summary="Post a notice (the event's Organizers and Editors)",
+        summary="Post a notice (Organizers and event admins)",
         tags=["Events"],
         request=EventNoticeWriteSerializer,
         responses={201: EventNoticeSerializer},
@@ -3180,26 +3178,36 @@ class FestivalNoticeListCreateView(APIView):
         profile = _request_profile(request)
         if not can_post_notice(profile, festival.id):
             return Response(
-                {"detail": "Only the event's Organizers and Editors can post notices."},
+                {"detail": "Only the event's Organizers and event admins can post notices."},
                 status=status.HTTP_403_FORBIDDEN,
             )
         serializer = EventNoticeWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         module = _notice_module(festival, data.get("module_id"))
-        notice = EventNotice.objects.create(
-            festival=festival,
-            circular_number=data.get("circular_number", "").strip(),
-            title=data.get("title", "").strip(),
-            title_hi=data.get("title_hi", "").strip(),
-            text=data.get("text", "").strip(),
-            text_hi=data.get("text_hi", "").strip(),
-            important=data.get("important", False),
-            module=module,
-            author=profile,
+        made = data.get("id") or uuid.uuid4()
+        notice, new = EventNotice.objects.get_or_create(
+            pk=made,
+            defaults={
+                "festival": festival,
+                "circular_number": data.get("circular_number", "").strip(),
+                "title": data.get("title", "").strip(),
+                "title_hi": data.get("title_hi", "").strip(),
+                "text": data.get("text", "").strip(),
+                "text_hi": data.get("text_hi", "").strip(),
+                "important": data.get("important", False),
+                "module": module,
+                "author": profile,
+            },
         )
-        _forget_feed(festival)
-        push.notify_notice(notice)
+        if notice.festival_id != festival.pk or notice.is_removed:
+            return Response(
+                {"code": "already_done", "detail": "This notice was posted before."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        if new:
+            _forget_feed(festival)
+            push.notify_notice(notice)
         return Response(notice_item(notice), status=status.HTTP_201_CREATED)
 
 
@@ -3224,7 +3232,7 @@ class NoticeDetailView(APIView):
         )
         if notice.is_removed or not can_post_notice(_request_profile(request), notice.festival_id):
             return None, Response(
-                {"detail": "Only the event's Organizers and Editors can change notices."},
+                {"detail": "Only the event's Organizers and event admins can change notices."},
                 status=status.HTTP_403_FORBIDDEN,
             )
         return notice, None
@@ -3322,7 +3330,7 @@ class FestivalInfoView(APIView):
 
     @extend_schema(
         operation_id="updateFestivalInfo",
-        summary="Save the event's info desk (the event's Organizers and the site's Editors)",
+        summary="Save the event's info desk (the event's Organizers)",
         tags=["Events"],
         request=EventInfoSerializer,
         responses={200: EventInfoSerializer},
@@ -3331,7 +3339,7 @@ class FestivalInfoView(APIView):
         festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
         if not can_edit_event_info(_request_profile(request), festival.id):
             return Response(
-                {"detail": "Only the event's Organizers and Editors can change its info."},
+                {"detail": "Only the event's Organizers can change its info."},
                 status=status.HTTP_403_FORBIDDEN,
             )
         serializer = EventInfoSerializer(data=request.data, context={"festival": festival})

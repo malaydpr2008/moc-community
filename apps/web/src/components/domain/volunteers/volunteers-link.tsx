@@ -25,7 +25,7 @@ export function VolunteersLink({ slug }: { slug: string }) {
 
   return (
     <Link
-      href={`/work/events/${slug}/volunteers`}
+      href={`/work/events/${slug}/roles`}
       className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border bg-background px-4 text-base font-semibold hover:border-primary"
     >
       <HandHeart className="h-5 w-5 shrink-0" aria-hidden="true" />

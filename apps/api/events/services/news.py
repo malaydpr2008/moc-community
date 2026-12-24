@@ -431,7 +431,7 @@ def tell_waiting(festival: Festival) -> None:
                 "tag": f"news:{festival.pk}",
             }
 
-        phones = push.first_phones(festival, RoleAssignment.Area.STAGE, editors=True)
+        phones = push.first_phones(festival, RoleAssignment.Area.STAGE)
         push.deliver(phones, f"news:{time.time_ns()}", build)
 
     push._run_later(job)

@@ -1108,7 +1108,7 @@ def test_privacy_notes_sync_pull_and_rbac():
         scope_festival_id=fest.id,
     )
     member_client, _ = _user_client("pn-mem@samaj.test", "Member", RoleAssignment.Role.MEMBER)
-    editor_client, _ = _user_client("pn-ed@samaj.test", "Editor", RoleAssignment.Role.EDITOR)
+    writer_client, _ = _user_client("pn-ed@samaj.test", "Writer", RoleAssignment.Role.JOURNALIST)
 
     player = create_guest_profile(full_name="Notes Player", phone="+919876540001")
     secret_note = "Staff-only confidential medical clearance note"
@@ -1161,7 +1161,7 @@ def test_privacy_notes_sync_pull_and_rbac():
 
     # RBAC: non-staff cannot download Staff export, template, or preview/commit
     tiny_wb = _xlsx_bytes([["Player Name"], ["X"]])
-    for denied in (cross_org, scorer_client, member_client, editor_client):
+    for denied in (cross_org, scorer_client, member_client, writer_client):
         assert (
             denied.get(
                 f"/api/v1/festivals/{fest.slug}/exports/registrations.xlsx?mode=staff"

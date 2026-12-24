@@ -247,8 +247,6 @@ class RoleAssignment(models.Model):
         ADMIN = "ADMIN", "Admin"
         ORGANIZER = "ORGANIZER", "Organizer"
         JUDGE = "JUDGE", "Judge"
-        # Spec 019: posts live notices on any event (later also news, spec 013).
-        EDITOR = "EDITOR", "Editor"
         # Spec 010: adds, edits and imports member cards; sees their private details.
         MEMBER_MANAGER = "MEMBER_MANAGER", "Member manager"
         # Spec 017: runs one team (scope_team_id): its squad, entries and playing lineups.

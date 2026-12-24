@@ -25,7 +25,6 @@ from django.utils import timezone
 
 from accounts.models import RoleAssignment
 from events.models import (
-    ControlAction,
     EventNotice,
     EventRegistration,
     Festival,
@@ -47,7 +46,6 @@ TEXTS: dict[str, dict[str, str]] = {
     "en": {
         "live": "Playing now: {a} vs {b}",
         "come": "Please come: {a} vs {b}",
-        "moved": "New time {time}: {a} vs {b}",
         "soon": "Starts soon, about {soon}: {a} vs {b}",
         "result": "Result: {a} vs {b}",
         "won": "{winner} won",
@@ -57,7 +55,6 @@ TEXTS: dict[str, dict[str, str]] = {
     "hi": {
         "live": "अभी खेल रहे हैं: {a} बनाम {b}",
         "come": "कृपया आइए: {a} बनाम {b}",
-        "moved": "नया समय {time}: {a} बनाम {b}",
         "soon": "जल्द शुरू, लगभग {soon}: {a} बनाम {b}",
         "result": "परिणाम: {a} बनाम {b}",
         "won": "{winner} जीते",
@@ -316,29 +313,6 @@ def notify_soon(match_id: Any, begins: datetime, *, wait: int = 0) -> None:
     _run_later(job)
 
 
-def notify_moved(action_id: Any, match_ids: list[Any], *, wait: int = 0) -> None:
-    """Times were moved: one alert for each phone, about the first match it follows (spec 046)."""
-    if not enabled() or not match_ids:
-        return
-
-    def job() -> None:
-        if wait and not settings.WEBPUSH_INLINE:
-            time.sleep(wait)
-        if ControlAction.objects.filter(pk=action_id, undone_at__isnull=False).exists():
-            return
-        matches = Match.objects.filter(pk__in=match_ids).select_related(
-            "category__module__festival"
-        )
-        for match in matches.order_by("scheduled_at"):
-            deliver(
-                match_subscribers(match),
-                f"moved:{action_id}",
-                lambda language, m=match: _match_payload(m, "moved", language),
-            )
-
-    _run_later(job)
-
-
 def notify_notice(notice: EventNotice) -> None:
     """Queue an alert for an important notice to every phone that turned alerts on for the event."""
     if not enabled() or not notice.important:
@@ -386,12 +360,10 @@ def time_to_tell(kind: str, festival: Festival, every: int) -> bool:
     return True
 
 
-def staff_phones(festival: Festival, *, editors: bool = False) -> list[PushSubscription]:
-    """Phones of the people who run this event; with `editors` also of the site's Editors."""
+def staff_phones(festival: Festival) -> list[PushSubscription]:
+    """Phones of the people who run this event."""
     managers = Q(scope_festival_id__isnull=True) | Q(scope_festival_id=festival.pk)
     who = managers & Q(role__in=[RoleAssignment.Role.ADMIN, RoleAssignment.Role.ORGANIZER])
-    if editors:
-        who |= Q(role=RoleAssignment.Role.EDITOR, scope_festival_id__isnull=True)
     roles = RoleAssignment.objects.filter(who, scope_module_id__isnull=True)
     return list(
         PushSubscription.objects.filter(festival=festival, member_id__in=roles.values("member_id"))
@@ -410,13 +382,11 @@ def event_admin_phones(festival: Festival, area: str = "") -> list[PushSubscript
     )
 
 
-def first_phones(festival: Festival, area: str, *, editors: bool = False) -> list[PushSubscription]:
+def first_phones(festival: Festival, area: str) -> list[PushSubscription]:
     """Who hears of it first: the event admin of this area, else all of them, else the Organizers.
     The others hear of it when nobody deals with it (services/needs.py)."""
     return (
-        event_admin_phones(festival, area)
-        or event_admin_phones(festival)
-        or staff_phones(festival, editors=editors)
+        event_admin_phones(festival, area) or event_admin_phones(festival) or staff_phones(festival)
     )
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from unittest import mock
 
 import pytest
 from django.utils import timezone
@@ -130,7 +131,7 @@ def test_draft_event_has_no_public_feed():
 
 
 @pytest.mark.django_db
-def test_notices_posted_by_organizers_and_editors_only():
+def test_notices_posted_by_organizers_only():
     admin_user, fest, module, _ = _event_with_matches()
     url = f"/api/v1/festivals/{fest.slug}/notices/"
     member_user, _ = _member("plain@samaj.test", "Plain Member")
@@ -138,17 +139,25 @@ def test_notices_posted_by_organizers_and_editors_only():
     assert denied.status_code == 403
     assert _client(member_user).get(url).data["can_post"] is False
 
-    editor_user, editor = _member("editor@samaj.test", "Ed Itor")
-    assign_role(editor, RoleAssignment.Role.EDITOR)
-    ok = _client(editor_user).post(
+    org_user, org = _member("org@samaj.test", "Organizer")
+    assign_role(org, RoleAssignment.Role.ORGANIZER, scope_festival_id=fest.id)
+    ok = _client(org_user).post(
         url,
         {"text_hi": "दोपहर 2 बजे तक भोजन", "important": True, "module_id": str(module.id)},
         format="json",
     )
     assert ok.status_code == 201, ok.data
     assert ok.data["module_slug"] == module.slug
-    empty = _client(editor_user).post(url, {"text": " "}, format="json")
+    empty = _client(org_user).post(url, {"text": " "}, format="json")
     assert empty.status_code == 400
+
+    # The answer got lost and the phone sends it again: it is posted once.
+    twice = {"id": "00000000-0000-4000-8000-000000000001", "text": "Rain", "important": True}
+    with mock.patch("events.services.push.notify_notice") as told:
+        first, second = (_client(org_user).post(url, twice, format="json") for _ in range(2))
+    assert first.data["id"] == second.data["id"] == twice["id"] and told.call_count == 1
+    assert _client(org_user).delete(f"/api/v1/notices/{twice['id']}/").status_code == 204
+    assert _client(org_user).post(url, twice, format="json").status_code == 409
 
     feed = _client().get(f"/api/v1/festivals/{fest.slug}/live/").data
     assert feed["notices"][0]["text_hi"] == "दोपहर 2 बजे तक भोजन"

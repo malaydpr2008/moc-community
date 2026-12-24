@@ -1752,6 +1752,9 @@ class EventNoticeSerializer(serializers.Serializer):
 
 
 class EventNoticeWriteSerializer(serializers.Serializer):
+    id = serializers.UUIDField(
+        required=False, help_text="Made on the phone, so that a repeated request posts it once."
+    )
     circular_number = serializers.CharField(max_length=40, required=False, allow_blank=True)
     title = serializers.CharField(max_length=160, required=False, allow_blank=True)
     title_hi = serializers.CharField(max_length=160, required=False, allow_blank=True)

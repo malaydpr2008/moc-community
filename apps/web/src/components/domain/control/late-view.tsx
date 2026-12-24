@@ -30,7 +30,7 @@ export function LateView({ slug, onBack }: { slug: string; onBack: () => void })
   const [problem, setProblem] = React.useState<string | null>(null);
   const [done, setDone] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
-  const { people, searching } = usePeople(slug, "control", person || isNew ? "" : text);
+  const { people, searching } = usePeople(slug, person || isNew ? "" : text);
 
   const load = React.useCallback(async () => {
     const res = await orOffline(fetchLateGroups(slug));

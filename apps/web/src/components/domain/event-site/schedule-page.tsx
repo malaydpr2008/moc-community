@@ -283,7 +283,7 @@ export function SchedulePage({ slug }: { slug: string }) {
               {news.noMatch > 0 && <p>{t("noMatchYet", { count: news.noMatch })}</p>}
               <div className="grid gap-2 sm:grid-cols-2">
                 {news.noMatch > 0 && (
-                  <Link href={`/work/events/${slug}/volunteers`} className={cn(TOGGLE, "flex min-h-12 items-center justify-center px-3", paint(false))}>
+                  <Link href={`/work/events/${slug}/roles`} className={cn(TOGGLE, "flex min-h-12 items-center justify-center px-3", paint(false))}>
                     {t("seeThem")}
                   </Link>
                 )}

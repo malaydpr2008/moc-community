@@ -1,4 +1,4 @@
-"""Spec 056: what concerns me now, and the rights of a person (site admin only)."""
+"""Spec 056: what concerns me now, and the rights of the people of an event."""
 
 from __future__ import annotations
 
@@ -7,13 +7,16 @@ from uuid import UUID
 
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from accounts.models import MemberProfile
-from accounts.permissions import IsAuthenticatedMember, IsGlobalAdmin
+from accounts.permissions import IsAuthenticatedMember
+from events.models import Festival
+from events.permissions import can_decide_volunteers
 from events.serializers_alerts import (
     AccessListSerializer,
     MyAlertsSerializer,
@@ -50,39 +53,50 @@ class MyAlertsView(APIView):
 
 
 class _AccessView(APIView):
-    permission_classes = [IsGlobalAdmin]
+    """Site admins give everything, Organizers and event admins what volunteers need (spec 060)."""
+
+    permission_classes = [IsAuthenticatedMember]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "control_people"
+
+    def allowed(self, request: Request, slug: str) -> tuple[Festival, MemberProfile]:
+        festival, member = _event(slug), _owner(request)
+        if not can_decide_volunteers(member, festival.pk):
+            raise PermissionDenied
+        return festival, member
 
 
 class AccessListView(_AccessView):
     @extend_schema(
         operation_id="listAccess",
-        summary="Who waits for an answer and who has which rights, or a search (site admin only)",
+        summary="Who waits for an answer and who has which rights, or a search",
         tags=["Alerts"],
         parameters=[OpenApiParameter("q", str)],
         responses={200: AccessListSerializer},
     )
     def get(self, request: Request, slug: str) -> Response:
-        text = request.query_params.get("q", "")
-        payload: Any = access.listed(_event(slug), text, _owner(request))
+        festival, viewer = self.allowed(request, slug)
+        payload: Any = access.listed(festival, request.query_params.get("q", ""), viewer)
         return _private(AccessListSerializer(payload).data)
 
 
 class AccessPersonView(_AccessView):
     @extend_schema(
         operation_id="switchRight",
-        summary="Give or take one right of a person (site admin only)",
+        summary="Give or take one right of a person",
         tags=["Alerts"],
         request=SwitchRightSerializer,
         responses={200: PersonAccessSerializer},
     )
     def post(self, request: Request, slug: str, member_id: UUID) -> Response:
+        festival, actor = self.allowed(request, slug)
         body = SwitchRightSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        festival, actor, data = _event(slug), _owner(request), body.validated_data
+        data = body.validated_data
         try:
-            access.switch(festival, member_id, data["right"], data["on"], data["area"], actor)
+            access.switch(
+                festival, member_id, data["right"], data["on"], data["area"], actor, data["games"]
+            )
             payload: Any = access.one(festival, member_id, actor)
         except EventAdminError as exc:
             return _refused(exc)

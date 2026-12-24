@@ -18,7 +18,7 @@ test("event-only organizers run their events", () => {
       { role: "ORGANIZER", scope_festival_id: "e1" },
       { role: "ORGANIZER", scope_festival_id: "e2", scope_module_id: "m1" },
       { role: "JUDGE" },
-      { role: "EDITOR" },
+      { role: "JOURNALIST" },
     ]),
     { all: false, eventIds: ["e1"] },
   );
@@ -27,7 +27,7 @@ test("event-only organizers run their events", () => {
 
 test("only some roles can be limited to one event", () => {
   assert.equal(canBeLimitedToEvent("ORGANIZER"), true);
-  assert.equal(canBeLimitedToEvent("EDITOR"), true);
+  assert.equal(canBeLimitedToEvent("JOURNALIST"), false);
   assert.equal(canBeLimitedToEvent("MEMBER_MANAGER"), false);
   assert.equal(canBeLimitedToEvent("ADMIN"), false);
 });
@@ -55,7 +55,7 @@ test("who gets the way to Control", () => {
   assert.equal(at("EVENT_ADMIN", "e2"), false);
   assert.equal(at("MATCH_STARTER", null, "g1"), true);
   assert.equal(at("STAGE"), true);
-  for (const role of ["EDITOR", "JOURNALIST", "TRUSTED_WRITER", "JUDGE", "MEMBER_MANAGER", "TEAM_MANAGER"]) assert.equal(at(role, "e1"), false);
+  for (const role of ["JOURNALIST", "TRUSTED_WRITER", "JUDGE", "MEMBER_MANAGER", "TEAM_MANAGER"]) assert.equal(at(role, "e1"), false);
   assert.equal(worksInControl([{ role: "EVENT_ADMIN", scope_festival_id: "e2" }], false, null), true);
 });
 

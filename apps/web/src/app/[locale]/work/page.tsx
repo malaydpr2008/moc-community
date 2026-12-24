@@ -45,7 +45,6 @@ import { isMemberStaff, manageScope, worksInControl } from "@/lib/roles";
 
 /** Whoever has only these does one thing, and the papers are not part of it. */
 const ONLY_ONE_THING = [
-  "EDITOR",
   "EVENT_ADMIN",
   "JOURNALIST",
   "MATCH_SCORER",

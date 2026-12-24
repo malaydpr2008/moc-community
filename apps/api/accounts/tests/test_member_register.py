@@ -86,13 +86,13 @@ def test_member_manager_adds_full_card_offline_and_edits_it_with_history():
     assert edit.actor_name == "Manager"
     assert HistoryEntry.objects.filter(action="member.add", target_id=card_id).exists()
 
-    # The member manager sees the card with private details; an Editor cannot list members.
+    # The member manager sees the card with private details; a journalist cannot list members.
     listed = manager.get("/api/v1/admin/members/?q=Ramesh").json()
     assert listed[0]["phone"] == "+919876543210"
     assert listed[0]["signed_in"] is False
-    editor, _ = _person("ed@samaj.test", "Editor", RoleAssignment.Role.EDITOR)
-    assert editor.get("/api/v1/admin/members/").status_code == 403
-    assert editor.get("/api/v1/admin/members/check/?phone=9876543210").status_code == 403
+    writer, _ = _person("ed@samaj.test", "Writer", RoleAssignment.Role.JOURNALIST)
+    assert writer.get("/api/v1/admin/members/").status_code == 403
+    assert writer.get("/api/v1/admin/members/check/?phone=9876543210").status_code == 403
     # Member managers have workspace access but cannot give roles.
     assert manager.get("/api/v1/auth/session/").json()["has_workspace_access"] is True
     res = manager.post(

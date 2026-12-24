@@ -22,11 +22,12 @@ Roles are stored in `RoleAssignment` (never set Django `is_staff`/`is_superuser`
 | Role | Scope | Capabilities |
 |---|---|---|
 | **Member manager** | Global | Add, edit, import, delete (soft) and restore member cards and families; claim codes and account links; sees private member details. Cannot give roles or change site settings. |
-| **Editor** | Global or one event | Write, publish and take down news and notices; make albums (planned). For one event only: sends news that an organizer looks at first, and nothing else. Does not see private member details. |
+| ~~Editor~~ | | Removed on 2026-12-24 ([060](../specs/060-roles-first-control/spec.md)). Journalists write news, admins approve it. |
 
 | **Team manager** (spec 017) | One team | Manage that team's squad, team roles (captain, vice-captain, wicket-keeper), event entries and playing lineups. Nothing else. |
 
-Roles are given on one **People and roles** screen with plain descriptions; every change goes to the history.
+During an event roles are given on the panel **Give a role** in Control: site admins give every role there, event admins and
+Organizers only the jobs of volunteers ([060](../specs/060-roles-first-control/spec.md)). All other limits are on one **People and roles** screen with plain descriptions; every change goes to the history.
 Overview of who does what: [plan 10 § 4](10-community-solution-plan.md).
 
 ---
@@ -80,6 +81,6 @@ To support kids, elders, and walk-in participants who do not have a phone or acc
 - **Cards added by staff** stay out of the member list until the member (or staff, with consent) opts in.
 - **Linking on sign-in**: exactly one unlinked card with the same verified email is offered as "Is this you?",
   showing only the name and native place; no matching by name or phone.
-- **Photos**: location data removed on upload; albums and news are members-only unless an Editor makes them public;
+- **Photos**: location data removed on upload; albums and news are members-only unless an Admin or Organizer makes them public;
   members-only photos are served only after a permission check; no face tagging.
 - **Member export** (Excel): Admins only, each export recorded.

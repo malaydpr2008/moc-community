@@ -28,13 +28,12 @@ Phone numbers, email addresses, home addresses, dates of birth, approximate ages
 names, and districts MUST NEVER appear on public pages. `MemberProfile.directory_opt_in` MUST default to `false`; even when a member opts into
 the authenticated Community Directory, `address` and `date_of_birth` MUST remain visible solely
 to the member themselves and Admins/Organizers. Authorization MUST be driven exclusively by
-`RoleAssignment` (`ADMIN`, `ORGANIZER`, `SCORER`, `JUDGE`, `MEMBER`, `MEMBER_MANAGER`, `EDITOR`,
+`RoleAssignment` (`ADMIN`, `ORGANIZER`, `SCORER`, `JUDGE`, `MEMBER`, `MEMBER_MANAGER`,
 `TEAM_MANAGER`, `EVENT_ADMIN`, `MATCH_STARTER`) with optional festival, module or team scope and an optional begin and end (`EVENT_ADMIN` and `MATCH_STARTER` MUST always have an end); Django `is_staff` and `is_superuser` flags MUST NOT be set manually outside role
-synchronization. Judges MUST only view and edit their own `JudgeScore` entries. Editors MUST NOT see private member
-details. Admin-defined member details MUST each carry a visibility (public, members, staff), and
+synchronization. Judges MUST only view and edit their own `JudgeScore` entries. Admin-defined member details MUST each carry a visibility (public, members, staff), and
 phone, email, address and date of birth MUST stay never public whatever the settings. Uploaded
 photos MUST have their location data removed; albums and news MUST be members-only unless an
-Editor makes them public, and members-only photos MUST be served only after a permission check.
+Admin or Organizer makes them public, and members-only photos MUST be served only after a permission check.
 
 *Rationale:* Community events celebrate public results while protecting families', children's,
 and elders' personal contact information by default.
@@ -180,4 +179,8 @@ feature plan.
   sent. Step two, after the event of January 2027, moves the remaining writes from `sync/push` to their
   own addresses and deletes the queue and the device database. Until then `Dexie.js` stays in the stack.
 
-**Version**: 3.0.0 | **Ratified**: 2026-12-18 | **Last Amended**: 2026-12-24
+- **Amendments:** 3.1.0 (2026-12-24, spec 060; owner's approval 2026-12-24): II drops the role `EDITOR`. News is
+  written by journalists and approved by event admins, Organizers and Admins. Migration: accounts 0018 writes
+  each such role into the change history and removes it; accounts and all other roles stay.
+
+**Version**: 3.1.0 | **Ratified**: 2026-12-18 | **Last Amended**: 2026-12-24

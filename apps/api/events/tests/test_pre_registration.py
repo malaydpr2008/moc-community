@@ -541,7 +541,7 @@ def test_convergence_stale_conflict_sync_and_scoped_organizer_isolation():
     judge, _ = _user_client(
         "judge@test.com", "Judge", RoleAssignment.Role.JUDGE, scope_festival_id=fest_a.id
     )
-    editor, _ = _user_client("editor@test.com", "Editor", RoleAssignment.Role.EDITOR)
+    writer, _ = _user_client("writer@test.com", "Writer", RoleAssignment.Role.JOURNALIST)
     tm, _ = _user_client("tm@test.com", "TM", RoleAssignment.Role.TEAM_MANAGER)
     anon = IntakeClient()
 
@@ -556,8 +556,8 @@ def test_convergence_stale_conflict_sync_and_scoped_organizer_isolation():
     ).json()
     req_b = RegistrationRequest.objects.get(reference_code=rb["reference_code"])
 
-    # Scoped Organizer A, Judge, Editor, Team Manager cannot view/review Fest B requests
-    for cl in (org_a, judge, editor, tm):
+    # Scoped Organizer A, Judge, journalist, Team Manager cannot view/review Fest B requests
+    for cl in (org_a, judge, writer, tm):
         assert cl.get(f"/api/v1/festivals/{fest_b.slug}/requests/").status_code == 403
         assert cl.post(f"/api/v1/requests/{req_b.id}/reject/", {}, format="json").status_code == 403
         assert cl.get(f"/api/v1/festivals/{fest_b.slug}/verification-summary/").status_code == 403

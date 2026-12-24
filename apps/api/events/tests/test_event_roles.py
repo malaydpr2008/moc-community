@@ -1,4 +1,4 @@
-"""Spec 019 Part D: Editors keep the info desk; Organizers can be limited to one event."""
+"""Spec 019 Part D: Organizers keep the info desk; they can be limited to one event."""
 
 from __future__ import annotations
 
@@ -19,16 +19,14 @@ def _events():  # noqa: ANN202
 
 
 @pytest.mark.django_db
-def test_editor_and_event_organizer_edit_info_but_not_other_events():
+def test_an_event_organizer_edits_info_but_not_of_other_events():
     one, two = _events()
-    editor_user, _ = _member("editor@samaj.test", "Editor", RoleAssignment.Role.EDITOR)
     org_user, org = _member("org@samaj.test", "Event Organizer")
     assign_role(org, RoleAssignment.Role.ORGANIZER, scope_festival_id=one.id)
     scorer_user, _ = _member("scorer@samaj.test", "Scorer", RoleAssignment.Role.JUDGE)
 
     url = f"/api/v1/festivals/{one.slug}/info/"
-    assert _client(editor_user).get(url).data["can_edit"] is True
-    assert _client(editor_user).put(url, INFO, format="json").status_code == 200
+    assert _client(org_user).get(url).data["can_edit"] is True
     assert _client(org_user).put(url, INFO, format="json").status_code == 200
     assert _client(scorer_user).put(url, INFO, format="json").status_code == 403
     # The event-only Organizer cannot touch the other event.
@@ -57,7 +55,7 @@ def test_admin_limits_roles_to_one_event():
     res = assign("ORGANIZER", str(one.id))
     assert res.status_code == 201
     assert res.data["scope_festival_id"] == str(one.id)
-    assert assign("EDITOR", str(one.id)).status_code == 201  # sends news only (spec 013)
+    assert assign("EDITOR", str(one.id)).status_code == 400  # no such role any more (spec 060)
     assert assign("ADMIN", str(one.id)).status_code == 400
     assert assign("JUDGE", "00000000-0000-0000-0000-000000000000").status_code == 400
     assert assign("JUDGE", str(one.id)).status_code == 201

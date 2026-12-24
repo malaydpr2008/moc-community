@@ -152,7 +152,7 @@ def test_a_scorer_of_one_match_sees_and_changes_only_that(event, games, boss) ->
     give(boss[0], games["one"], ravi)
     board = phone.get("/api/v1/festivals/fair/control/").json()
     assert [i["id"] for p in board["places"] for i in p["items"]] == [str(games["one"].pk)]
-    assert board["rights"]["people"] is False and board["rights"]["times"] is False
+    assert board["rights"]["people"] is False
     assert all(i["scorer"] is None for p in board["places"] for i in p["items"])
     assert all(i["may_count"] for p in board["places"] for i in p["items"])
     for kind in ("SHIFT", "BREAK", "PUBLISH"):

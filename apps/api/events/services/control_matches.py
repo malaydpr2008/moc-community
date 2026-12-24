@@ -81,7 +81,7 @@ def matches_of(festival: Festival, member: MemberProfile) -> dict[str, Any]:
     for match in matches:
         key = str(match.pk)
         plan = plans.get(match.pk)
-        item = _match_item(match, plan, {})
+        item = _match_item(match, plan)
         court = court_of(match, plan)
         done = match.status in FINISHED
         blocked = next((m for m in after(match) if m.status not in (Match.Status.SCHEDULED,)), None)

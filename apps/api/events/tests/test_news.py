@@ -67,7 +67,7 @@ def _boss() -> APIClient:
 
 def _writer(fair: m.Festival, email: str = "writer@example.test") -> APIClient:
     client, card = _person(email, "Writer")
-    assign_role(card, Role.EDITOR, scope_festival_id=fair.pk)
+    assign_role(card, Role.JOURNALIST, scope_festival_id=fair.pk)
     return client
 
 
@@ -218,7 +218,7 @@ def test_who_may_send(env) -> None:  # noqa: ANN001
     assert _decide(scorer, post, "POST").status_code == 403
 
 
-def test_an_editor_of_one_event_gets_no_other_rights(env) -> None:  # noqa: ANN001
+def test_a_journalist_of_one_event_gets_no_other_rights(env) -> None:  # noqa: ANN001
     writer = _writer(env["fair"])
     notice = {"text": "Hello", "text_hi": ""}
     res = writer.post("/api/v1/festivals/fair/notices/", notice, format="json")
@@ -426,14 +426,14 @@ def test_list_can_show_one_kind(env) -> None:  # noqa: ANN001
 def test_alert_when_news_waits(env, django_capture_on_commit_callbacks) -> None:  # noqa: ANN001
     fair, final = env["fair"], env["final"]
     boss, boss_card = _person("boss@example.test", "Boss", Role.ORGANIZER)
-    _, site_editor = _person("site@example.test", "Site", Role.EDITOR)
+    _, organizer = _person("site@example.test", "Site", Role.ORGANIZER)
     _, other = _person("other@example.test", "Other")
     elsewhere = m.Festival.objects.create(title="Other", slug="other", is_published=True)
     assign_role(other, Role.ORGANIZER, scope_festival_id=elsewhere.pk)
     writer = _writer(fair)
     writer_card = MemberProfile.objects.get(full_name="Writer")
     _phone(fair, boss_card, "hi")
-    for card in (site_editor, other, writer_card):
+    for card in (organizer, other, writer_card):
         _phone(fair, card)
     run = lambda: django_capture_on_commit_callbacks(execute=True)  # noqa: E731
     page = "/work/events/fair/news"

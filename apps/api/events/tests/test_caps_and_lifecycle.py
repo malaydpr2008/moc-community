@@ -1069,7 +1069,7 @@ def test_registrations_excel_export_privacy_staff_columns_and_rbac():
     judge_client, _ = _user_client(
         "exp-jg@samaj.test", "Judge", RoleAssignment.Role.JUDGE, scope_festival_id=fest.id
     )
-    editor_client, _ = _user_client("exp-ed@samaj.test", "Editor", RoleAssignment.Role.EDITOR)
+    writer_client, _ = _user_client("exp-ed@samaj.test", "Writer", RoleAssignment.Role.JOURNALIST)
     member_client, _ = _user_client("exp-mb@samaj.test", "Member", RoleAssignment.Role.MEMBER)
     cross_org_client, _ = _user_client(
         "exp-co@samaj.test",
@@ -1125,7 +1125,7 @@ def test_registrations_excel_export_privacy_staff_columns_and_rbac():
 
     url = f"/api/v1/festivals/{fest.slug}/exports/registrations.xlsx"
     assert IntakeClient().get(url).status_code in (401, 403)
-    for denied in (scorer_client, judge_client, member_client, editor_client, cross_org_client):
+    for denied in (scorer_client, judge_client, member_client, writer_client, cross_org_client):
         assert denied.get(url).status_code == 403
         assert denied.get(f"{url}?mode=staff").status_code == 403
 

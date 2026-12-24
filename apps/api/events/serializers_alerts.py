@@ -7,6 +7,7 @@ from rest_framework import serializers
 from accounts.models import RoleAssignment
 from events.models import VolunteerRequest
 from events.serializers_admins import FoundPersonSerializer
+from events.serializers_volunteers import GameChoiceSerializer
 from events.services.access import RIGHTS
 from events.services.my_alerts import KINDS
 
@@ -43,6 +44,12 @@ class PersonRightSerializer(serializers.Serializer):
     right = serializers.ChoiceField(choices=RIGHTS)
     lasting = serializers.BooleanField(help_text="Also for later events.")
     area = serializers.CharField(allow_blank=True)
+    games = serializers.ListField(
+        child=serializers.UUIDField(), help_text="Judges: only these games; empty is all of them."
+    )
+    begins_at = serializers.DateTimeField(
+        allow_null=True, help_text="Set while the right has not begun yet."
+    )
 
 
 class PersonAccessSerializer(FoundPersonSerializer):
@@ -55,10 +62,13 @@ class PersonAccessSerializer(FoundPersonSerializer):
     wants = serializers.ListField(
         child=serializers.ChoiceField(choices=VolunteerRequest.Task.choices)
     )
+    in_team = serializers.BooleanField(help_text="An approved volunteer of this event.")
     request_id = serializers.UUIDField(allow_null=True)
 
 
 class AccessListSerializer(serializers.Serializer):
+    may_give = serializers.ListField(child=serializers.ChoiceField(choices=RIGHTS))
+    games = GameChoiceSerializer(many=True, help_text="Those that judges give marks in.")
     waiting = PersonAccessSerializer(many=True)
     people = PersonAccessSerializer(many=True)
 
@@ -68,4 +78,7 @@ class SwitchRightSerializer(serializers.Serializer):
     on = serializers.BooleanField()
     area = serializers.ChoiceField(
         choices=RoleAssignment.Area.choices, required=False, allow_blank=True, default=""
+    )
+    games = serializers.ListField(
+        child=serializers.UUIDField(), required=False, default=list, max_length=50
     )

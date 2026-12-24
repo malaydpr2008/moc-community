@@ -8,11 +8,9 @@ import {
   halfDays,
   keepTask,
   keptTask,
-  switchState,
   taskState,
   mayScore,
   toggled,
-  withControl,
 } from "./volunteers.ts";
 
 test("half days follow the days of the event", () => {
@@ -66,25 +64,6 @@ test("the offered work suggests the switches", () => {
   assert.deepEqual(controlsFor(["STAGE", "SCORER", "MEDIA"]), ["JOURNALIST", "STAGE"]);
   assert.deepEqual(controlsFor(["PLACE"]), ["MATCH_STARTER"]);
   assert.deepEqual(controlsFor(["SCORER", "HELP"]), []);
-});
-
-test("posting news at once needs writing news", () => {
-  assert.deepEqual(withControl([], "TRUSTED_WRITER", true), ["JOURNALIST", "TRUSTED_WRITER"]);
-  assert.deepEqual(withControl(["JOURNALIST", "TRUSTED_WRITER", "STAGE"], "JOURNALIST", false), ["STAGE"]);
-  assert.deepEqual(withControl(["JOURNALIST", "TRUSTED_WRITER"], "TRUSTED_WRITER", false), ["JOURNALIST"]);
-});
-
-test("only the owner moves the trusted switches and what stays for later events", () => {
-  const person = { controls: [] as { control: string; lasting: boolean }[] };
-  assert.equal(switchState("TRUSTED_WRITER", person, true), "open");
-  assert.equal(switchState("TRUSTED_WRITER", person, false), "hidden");
-  assert.equal(switchState("JOURNALIST", person, false), "open");
-  const given = { ...person, controls: [{ control: "JOURNALIST", lasting: false }, { control: "TRUSTED_WRITER", lasting: false }] };
-  assert.equal(switchState("TRUSTED_WRITER", given, false), "locked");
-  assert.equal(switchState("JOURNALIST", given, false), "locked");
-  const lasting = { ...person, controls: [{ control: "STAGE", lasting: true }] };
-  assert.equal(switchState("STAGE", lasting, false), "locked");
-  assert.equal(switchState("STAGE", lasting, true), "open");
 });
 
 test("matches can be chosen by who is approved for scoring or waits for the answer", () => {

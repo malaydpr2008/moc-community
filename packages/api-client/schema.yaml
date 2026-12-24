@@ -2629,8 +2629,9 @@ paths:
   /api/v1/festivals/{slug}/access/:
     get:
       operationId: listAccess
-      summary: Who waits for an answer and who has which rights, or a search (site
-        admin only)
+      description: Site admins give everything, Organizers and event admins what volunteers
+        need (spec 060).
+      summary: Who waits for an answer and who has which rights, or a search
       parameters:
       - in: query
         name: q
@@ -2655,7 +2656,9 @@ paths:
   /api/v1/festivals/{slug}/access/{member_id}/:
     post:
       operationId: switchRight
-      summary: Give or take one right of a person (site admin only)
+      description: Site admins give everything, Organizers and event admins what volunteers
+        need (spec 060).
+      summary: Give or take one right of a person
       parameters:
       - in: path
         name: member_id
@@ -2886,39 +2889,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/LatePlayerResult'
-          description: ''
-  /api/v1/festivals/{slug}/control/limits/:
-    put:
-      operationId: setControlLimits
-      summary: When something is late, and when a match takes too long (Organizer)
-      parameters:
-      - in: path
-        name: slug
-        schema:
-          type: string
-        required: true
-      tags:
-      - Control
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ControlLimits'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/ControlLimits'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/ControlLimits'
-        required: true
-      security:
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ControlLimits'
           description: ''
   /api/v1/festivals/{slug}/control/matches/:
     get:
@@ -3633,7 +3603,7 @@ paths:
           description: ''
     put:
       operationId: updateFestivalInfo
-      summary: Save the event's info desk (the event's Organizers and the site's Editors)
+      summary: Save the event's info desk (the event's Organizers)
       parameters:
       - in: path
         name: slug
@@ -4099,7 +4069,7 @@ paths:
           description: ''
     post:
       operationId: createFestivalNotice
-      summary: Post a notice (the event's Organizers and Editors)
+      summary: Post a notice (Organizers and event admins)
       parameters:
       - in: path
         name: slug
@@ -4789,42 +4759,6 @@ paths:
       security:
       - cookieAuth: []
       - {}
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/FestivalScheduleResponse'
-          description: ''
-  /api/v1/festivals/{slug}/schedule/action/:
-    post:
-      operationId: runFestivalScheduleAction
-      description: 'Dynamic live triggers: start_event, start_track, start_break,
-        resume_break, shift_track.'
-      summary: Run a live dynamic schedule action (start, pause/resume lunch, shift
-        track)
-      parameters:
-      - in: path
-        name: slug
-        schema:
-          type: string
-        required: true
-      tags:
-      - Schedule & Live
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ScheduleActionRequest'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/ScheduleActionRequest'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/ScheduleActionRequest'
-        required: true
-      security:
-      - cookieAuth: []
       responses:
         '200':
           content:
@@ -8613,6 +8547,15 @@ components:
     AccessList:
       type: object
       properties:
+        may_give:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonRightEnum'
+        games:
+          type: array
+          items:
+            $ref: '#/components/schemas/GameChoice'
+          description: Those that judges give marks in.
         waiting:
           type: array
           items:
@@ -8622,6 +8565,8 @@ components:
           items:
             $ref: '#/components/schemas/PersonAccess'
       required:
+      - games
+      - may_give
       - people
       - waiting
     ActivityKindEnum:
@@ -10166,8 +10111,6 @@ components:
           format: date-time
         rights:
           $ref: '#/components/schemas/ControlRights'
-        limits:
-          $ref: '#/components/schemas/ControlLimits'
         scoring:
           allOf:
           - $ref: '#/components/schemas/ControlScoring'
@@ -10185,10 +10128,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ControlNeed'
-        pause:
-          allOf:
-          - $ref: '#/components/schemas/ControlBreak'
-          nullable: true
         live:
           type: integer
         done:
@@ -10206,32 +10145,15 @@ components:
       - event_phase
       - festival_id
       - games
-      - limits
       - live
       - missing
       - needs
-      - pause
       - places
       - practice
       - rights
       - scoring
       - server_now
       - start_date
-      - title
-      - title_hi
-    ControlBreak:
-      type: object
-      properties:
-        title:
-          type: string
-        title_hi:
-          type: string
-        since:
-          type: string
-          format: date-time
-          nullable: true
-      required:
-      - since
       - title
       - title_hi
     ControlCount:
@@ -10375,14 +10297,6 @@ components:
           format: date-time
           nullable: true
           description: About when it was announced.
-        usual_minutes:
-          type: integer
-        late_after:
-          type: integer
-          description: Minutes after the planned time.
-        long_after:
-          type: integer
-          description: Minutes after the start.
         also_playing:
           type: array
           items:
@@ -10391,8 +10305,6 @@ components:
         needs_winner:
           type: boolean
         sides_known:
-          type: boolean
-        is_final:
           type: boolean
         live_points:
           type: boolean
@@ -10429,12 +10341,9 @@ components:
       - group_name
       - group_name_hi
       - id
-      - is_final
       - kind
       - last
-      - late_after
       - live_points
-      - long_after
       - may_count
       - may_finish
       - needs_winner
@@ -10450,7 +10359,6 @@ components:
       - started_at
       - state
       - status
-      - usual_minutes
       - version
     ControlKindEnum:
       enum:
@@ -10512,20 +10420,6 @@ components:
       - note
       - scorers
       - who
-    ControlLimits:
-      type: object
-      properties:
-        late_minutes:
-          type: integer
-          maximum: 60
-          minimum: 1
-        long_percent:
-          type: integer
-          maximum: 200
-          minimum: 10
-      required:
-      - late_minutes
-      - long_percent
     ControlMatch:
       type: object
       properties:
@@ -10583,14 +10477,6 @@ components:
           format: date-time
           nullable: true
           description: About when it was announced.
-        usual_minutes:
-          type: integer
-        late_after:
-          type: integer
-          description: Minutes after the planned time.
-        long_after:
-          type: integer
-          description: Minutes after the start.
         also_playing:
           type: array
           items:
@@ -10599,8 +10485,6 @@ components:
         needs_winner:
           type: boolean
         sides_known:
-          type: boolean
-        is_final:
           type: boolean
         live_points:
           type: boolean
@@ -10681,13 +10565,10 @@ components:
       - group_name
       - group_name_hi
       - id
-      - is_final
       - kind
       - last
-      - late_after
       - level
       - live_points
-      - long_after
       - may_count
       - may_finish
       - missing
@@ -10712,7 +10593,6 @@ components:
       - state
       - status
       - steps
-      - usual_minutes
       - version
       - walkover
       - winner
@@ -10734,26 +10614,6 @@ components:
       - games
       - matches
       - server_now
-    ControlMoreToday:
-      type: object
-      properties:
-        count:
-          type: integer
-        finals:
-          type: integer
-        ends_at:
-          type: string
-          format: date-time
-          nullable: true
-        finals_end_at:
-          type: string
-          format: date-time
-          nullable: true
-      required:
-      - count
-      - ends_at
-      - finals
-      - finals_end_at
     ControlNeed:
       type: object
       properties:
@@ -10842,10 +10702,6 @@ components:
           type: integer
         done:
           type: integer
-        more_today:
-          allOf:
-          - $ref: '#/components/schemas/ControlMoreToday'
-          description: Today's matches beyond `items`.
         winners_ready:
           type: boolean
         category_id:
@@ -10864,7 +10720,6 @@ components:
       - module_name
       - module_name_hi
       - module_slug
-      - more_today
       - name
       - name_hi
       - winners_ready
@@ -10926,6 +10781,9 @@ components:
     ControlRights:
       type: object
       properties:
+        owner:
+          type: boolean
+          description: 'A site admin: gives every role.'
         manages:
           type: boolean
           description: An Organizer or Admin of this event.
@@ -10946,8 +10804,6 @@ components:
         start:
           type: boolean
           description: May start and finish now.
-        times:
-          type: boolean
         people:
           type: boolean
           description: Volunteers and their tasks.
@@ -10961,10 +10817,10 @@ components:
       - call
       - manages
       - news
+      - owner
       - people
       - phase
       - start
-      - times
     ControlScorer:
       type: object
       properties:
@@ -12641,6 +12497,10 @@ components:
     EventNoticeWrite:
       type: object
       properties:
+        id:
+          type: string
+          format: uuid
+          description: Made on the phone, so that a repeated request posts it once.
         circular_number:
           type: string
           maxLength: 40
@@ -19523,6 +19383,10 @@ components:
     PatchedEventNoticeWrite:
       type: object
       properties:
+        id:
+          type: string
+          format: uuid
+          description: Made on the phone, so that a repeated request posts it once.
         circular_number:
           type: string
           maxLength: 40
@@ -20336,12 +20200,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/VolunteerTaskEnum'
+        in_team:
+          type: boolean
+          description: An approved volunteer of this event.
         request_id:
           type: string
           format: uuid
           nullable: true
       required:
       - id
+      - in_team
       - is_me
       - name
       - name_hi
@@ -20378,8 +20246,21 @@ components:
           description: Also for later events.
         area:
           type: string
+        games:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: 'Judges: only these games; empty is all of them.'
+        begins_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Set while the right has not begun yet.
       required:
       - area
+      - begins_at
+      - games
       - lasting
       - right
     PersonRightEnum:
@@ -20388,8 +20269,8 @@ components:
       - TRUSTED_WRITER
       - MATCH_STARTER
       - STAGE
+      - JUDGE
       - EVENT_ADMIN
-      - ORGANIZER
       - MEMBER_MANAGER
       - ADMIN
       type: string
@@ -20398,8 +20279,8 @@ components:
         * `TRUSTED_WRITER` - Trusted journalist
         * `MATCH_STARTER` - Match starter
         * `STAGE` - Stage list
+        * `JUDGE` - Judge
         * `EVENT_ADMIN` - Event admin
-        * `ORGANIZER` - Organizer of this event
         * `MEMBER_MANAGER` - Member manager
         * `ADMIN` - Site admin
     PhaseEnum:
@@ -22080,7 +21961,6 @@ components:
       - ADMIN
       - ORGANIZER
       - JUDGE
-      - EDITOR
       - MEMBER_MANAGER
       - TEAM_MANAGER
       - EVENT_ADMIN
@@ -22095,7 +21975,6 @@ components:
         * `ADMIN` - Admin
         * `ORGANIZER` - Organizer
         * `JUDGE` - Judge
-        * `EDITOR` - Editor
         * `MEMBER_MANAGER` - Member manager
         * `TEAM_MANAGER` - Team manager
         * `EVENT_ADMIN` - Event admin
@@ -22115,48 +21994,6 @@ components:
       required:
       - en
       - hi
-    ScheduleActionRequest:
-      type: object
-      properties:
-        action:
-          $ref: '#/components/schemas/ScheduleActionRequestActionEnum'
-        day_number:
-          type: integer
-          minimum: 1
-          default: 1
-        track_id:
-          type: string
-          format: uuid
-          nullable: true
-        break_id:
-          type: string
-          format: uuid
-          nullable: true
-        delta_minutes:
-          type: integer
-          maximum: 360
-          minimum: -360
-          default: 0
-        at:
-          type: string
-          format: date-time
-          nullable: true
-      required:
-      - action
-    ScheduleActionRequestActionEnum:
-      enum:
-      - start_event
-      - start_track
-      - start_break
-      - resume_break
-      - shift_track
-      type: string
-      description: |-
-        * `start_event` - start_event
-        * `start_track` - start_track
-        * `start_break` - start_break
-        * `resume_break` - resume_break
-        * `shift_track` - shift_track
     ScheduleBlock:
       type: object
       properties:
@@ -23140,6 +22977,12 @@ components:
           oneOf:
           - $ref: '#/components/schemas/EventAdminAreaEnum'
           - $ref: '#/components/schemas/BlankEnum'
+        games:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 50
       required:
       - 'on'
       - right

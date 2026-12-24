@@ -417,7 +417,7 @@ def set_group_link(festival: Festival, raw: str, actor: MemberProfile) -> None:
 def _page(festival: Festival, language: str, staff: bool) -> str:
     prefix = "/hi" if language == "hi" else ""
     if staff:
-        return f"{prefix}/work/events/{festival.slug}/volunteers"
+        return f"{prefix}/work/events/{festival.slug}/roles"
     return f"{prefix}/events/{festival.slug}/volunteer"
 
 

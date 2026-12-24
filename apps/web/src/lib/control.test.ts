@@ -5,11 +5,8 @@ import type { ControlBoard, ControlItem, ControlPlace } from "@moc-community/api
 
 import {
   canStartNow,
-  dayEnds,
   daysUntil,
   hidesControlButton,
-  howManyMove,
-  minutesOver,
   needsFor,
   nowAndNext,
   startsSoon,
@@ -40,13 +37,9 @@ const item = (id: string, more: Partial<ControlItem> = {}): ControlItem => ({
   soon_at: null,
   state: "UPCOMING",
   last: null,
-  usual_minutes: 30,
-  late_after: 5,
-  long_after: 40,
   also_playing: [],
   needs_winner: true,
   sides_known: true,
-  is_final: false,
   live_points: false,
   entries: [],
   scorer: null,
@@ -69,7 +62,6 @@ const place = (key: string, items: ControlItem[], more: Partial<ControlPlace> = 
   items,
   left: items.length,
   done: 0,
-  more_today: { count: 0, finals: 0, ends_at: null, finals_end_at: null },
   winners_ready: false,
   category_id: null,
   ...more,
@@ -78,19 +70,17 @@ const place = (key: string, items: ControlItem[], more: Partial<ControlPlace> = 
 const board = (places: ControlPlace[], more: Partial<ControlBoard> = {}): ControlBoard => ({
   festival_id: "f",
   practice: false,
-  limits: { late_minutes: 5, long_percent: 33 },
   scoring: { waiting: 0, no_match: 0 },
   title: "Fair",
   title_hi: "",
   start_date: "2027-01-02",
   event_phase: "during",
   server_now: iso(0),
-  rights: { manages: false, phase: "LIVE", area: "GAMES", start: true, times: true, people: true, news: true, call: true },
+  rights: { owner: false, manages: false, phase: "LIVE", area: "GAMES", start: true, people: true, news: true, call: true },
   games: [],
   places,
   missing: 0,
   needs: [],
-  pause: null,
   live: 0,
   done: 0,
   actions: [],
@@ -132,12 +122,6 @@ test("the first page asks to call the next match of each place", () => {
   assert.deepEqual(ids(board([place("1", [soon("a", 5, { ...called, scorer })])])), []);
   // Its time is over: nothing happens by itself, it only stays in the list.
   assert.deepEqual(ids(board([place("1", [soon("a", -7)])])), ["a"]);
-});
-
-test("a long match is said only when it is clear", () => {
-  const live = item("x", { status: "LIVE", started_at: iso(0) });
-  assert.equal(minutesOver(live, T0 + 39 * 60_000), 0);
-  assert.equal(minutesOver(live, T0 + 41 * 60_000), 11);
 });
 
 test("a tap without internet shows at once: start, winner, the next one", () => {
@@ -196,23 +180,11 @@ test("a race starts with its game", () => {
   assert.deepEqual(shown.places.map((p) => p.items[0].status), ["LIVE", "READY"]);
 });
 
-test("running late moves what has not begun, and a final only for the organizer", () => {
-  const items = [item("live", { status: "LIVE" }), item("next"), item("final", { is_final: true })];
-  const b = board([place("Court 1", items), place("Court 2", [item("other")])]);
-  const planned = (x: ReturnType<typeof withWaiting>) => x.places.flatMap((p) => p.items.map((i) => i.planned_at));
-  const one = withWaiting(b, [tap("SHIFT", {}, { minutes: 10, place: "Court 1", finals: true })]);
-  assert.deepEqual(planned(one), [iso(0), iso(10), iso(0), iso(0)]);
-  const boss = { ...b, rights: { ...b.rights, manages: true } };
-  assert.equal(planned(withWaiting(boss, [tap("SHIFT", {}, { minutes: 10, finals: true })]))[2], iso(10));
-  assert.equal(howManyMove(b.places, null, false, () => true), 2);
-  assert.equal(howManyMove(b.places, "Court 1", true, () => true), 2);
-  assert.equal(howManyMove(b.places, null, false, () => false), 0);
-});
-
-test("starting early can bring the rest forward", () => {
-  const b = board([place("Court 1", [item("one", { planned_at: iso(30) }), item("two", { planned_at: iso(60) })])]);
-  const shown = withWaiting(b, [tap("START", { match_id: "one" }, { after: "EARLIER" }, 0)]);
-  assert.equal(shown.places[0].items[1].planned_at, iso(30));
+test("no tap moves a time, also not one that an older version kept", () => {
+  const b = board([place("Court 1", [item("one"), item("two")])]);
+  for (const kind of ["SHIFT", "BREAK", "GO_ON"]) {
+    assert.deepEqual(withWaiting(b, [tap(kind, {}, { minutes: 10 })]).places, b.places);
+  }
 });
 
 test("a need goes away once somebody acted, and mine are those of my area", () => {
@@ -258,36 +230,9 @@ test("days until the event", () => {
   assert.equal(daysUntil(null, "2026-12-28"), null);
 });
 
-test("the end of the day follows the matches that move, also those the phone does not have", () => {
-  const all = () => true;
-  const last = item("f", { is_final: true, planned_at: iso(100) });
-  const b = board([place("Court 1", [item("one"), last]), place("Court 2", [item("two", { planned_at: iso(80) })])]);
-  assert.equal(dayEnds(b.places, null, false, 0, all), iso(130));
-  // The final stays, so the day ends as before until the others reach it.
-  assert.equal(dayEnds(b.places, null, false, 15, all), iso(130));
-  assert.equal(dayEnds(b.places, null, false, 30, all), iso(140));
-  assert.equal(dayEnds(b.places, "Court 1", true, 30, all), iso(160));
-  assert.equal(dayEnds(b.places, null, false, 0, () => false), null);
-  const long = board([place("Court 1", [item("one")], { more_today: { count: 4, finals: 1, ends_at: iso(300), finals_end_at: iso(310) } })]);
-  assert.equal(howManyMove(long.places, null, false, all), 5);
-  assert.equal(howManyMove(long.places, null, true, all), 6);
-  assert.equal(dayEnds(long.places, null, false, 30, all), iso(330));
-  const waiting = withWaiting(long, [tap("SHIFT", {}, { minutes: 20 })]);
-  assert.equal(dayEnds(waiting.places, null, false, 0, all), iso(320));
-});
-
-test("the limits of the organizer count, and an old copy without them still works", () => {
-  const live = item("x", { status: "LIVE", started_at: iso(0), long_after: 60 });
-  assert.equal(minutesOver(live, T0 + 50 * 60_000), 0);
-  // An old copy has no limit of its own: a third longer than usual counts.
-  const old = { ...live, long_after: undefined } as unknown as ControlItem;
-  assert.equal(minutesOver(old, T0 + 29 * 60_000), 0);
-  assert.equal(minutesOver(old, T0 + 40 * 60_000), 10);
-});
-
 test("the black button is on every page but where it would be in the way", () => {
   for (const path of ["/", "/events/fair/schedule", "/work", "/me"]) assert.equal(hidesControlButton(path), false);
-  for (const path of ["/work/events/fair/control", "/work/score/1/points", "/work/judge/2"]) assert.equal(hidesControlButton(path), true);
+  for (const path of ["/work/events/fair/control", "/work/events/fair/roles", "/work/score/1/points", "/work/judge/2"]) assert.equal(hidesControlButton(path), true);
 });
 
 test("a match started without internet may be scored at once, unless the start was taken back", () => {

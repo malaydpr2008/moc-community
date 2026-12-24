@@ -13,7 +13,6 @@ ELEVATED_WORKSPACE_ROLES = {
     RoleAssignment.Role.ADMIN,
     RoleAssignment.Role.ORGANIZER,
     RoleAssignment.Role.JUDGE,
-    RoleAssignment.Role.EDITOR,
     RoleAssignment.Role.MEMBER_MANAGER,
     RoleAssignment.Role.EVENT_ADMIN,
     RoleAssignment.Role.MATCH_STARTER,

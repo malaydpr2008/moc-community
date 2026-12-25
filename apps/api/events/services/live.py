@@ -31,6 +31,7 @@ from events.services.rally import live_scored
 
 STALE_AFTER = timedelta(minutes=20)
 LIST_SIZE = 8
+WINNERS_SIZE = 3  # As many as the front page shows. Every phone loads the list after each point.
 NOTICES_SIZE = 20
 CACHE_SECONDS = 5
 DONE = [Match.Status.COMPLETED, Match.Status.WALKOVER]
@@ -244,6 +245,7 @@ def build_feed(festival: Festival) -> dict[str, Any]:
 
     on = today()
     highlights = [w for w in festival_winners(festival, None) if day_of(w["decided_at"]) == on]
+    highlights = sorted(highlights, key=lambda w: w["decided_at"], reverse=True)[:WINNERS_SIZE]
     for w in highlights:
         w["decided_at"] = w["decided_at"].isoformat()
 

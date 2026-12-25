@@ -2,13 +2,27 @@
 
 import { ListChecks, Search, Settings } from "lucide-react";
 import { useTranslations } from "next-intl";
+import * as React from "react";
 
-import { Link } from "@/i18n/routing";
+import { LoadingBox } from "@/components/ui/loading-box";
+import { Link, useRouter } from "@/i18n/routing";
 import { useAuth } from "@/components/domain/auth-provider";
 import { useSite } from "@/components/domain/site-provider";
 
 const QUICK =
   "inline-flex min-h-12 items-center gap-2 rounded-lg border border-input bg-background px-4 text-base font-semibold hover:border-primary hover:text-primary";
+
+const ASK_AGAIN_MS = 3000;
+
+/** The server got no answer for the first page, as just after a start with many visitors. It asks again by itself. */
+export function AskAgain() {
+  const router = useRouter();
+  React.useEffect(() => {
+    const timer = setInterval(() => router.refresh(), ASK_AGAIN_MS);
+    return () => clearInterval(timer);
+  }, [router]);
+  return <LoadingBox className="h-96 rounded-xl bg-secondary" />;
+}
 
 /** "Find samaj people" and "My entries" for signed-in members (spec 015 US8 § 2). */
 export function MemberQuickButtons() {

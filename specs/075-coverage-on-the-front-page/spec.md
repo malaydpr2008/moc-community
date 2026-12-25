@@ -80,6 +80,7 @@ On a phone only 640 high the first screen has six of the seven things that are o
 - **FR-014** The day of an event ends at 4 in the morning, on every page that says what is on. Until there is something of a new day,
   the list shows the day before.
 - **FR-015** While somebody looks, scores are at most about 20 seconds old and the list about 40.
+- **FR-016** Without an answer from the server the front page waits and asks again by itself. It never shows a page without the event.
 
 ## Edge cases
 

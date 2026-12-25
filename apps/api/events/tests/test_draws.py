@@ -20,7 +20,7 @@ from events.models import (
 )
 from events.services import draws as svc
 from events.services.brackets import advance_knockout_winner
-from events.services.winners import _knockout_places
+from events.services.winners import category_podium
 
 BYE = svc.BYE
 
@@ -215,7 +215,7 @@ def test_third_place_match_gets_semi_losers_and_gives_third_place():
     final = Match.objects.get(category=group, round_number=2, stage="KNOCKOUT")
     _win(final, "A")
     _win(third, "B")
-    places = _knockout_places(group, None)
+    places = category_podium(group)
     assert [p["rank"] for p in places] == [1, 2, 3]
     third.refresh_from_db()
     assert places[2]["registration_id"] == str(third.side_b_registration_id)

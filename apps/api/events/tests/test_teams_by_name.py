@@ -20,10 +20,12 @@ from events.models import (
     Festival,
     LastingTeam,
     Match,
+    Team,
     TeamGame,
     TeamMember,
 )
 from events.services import draws, readiness
+from events.services.team_people import has_own_name, team_label_hi
 
 
 def _setup(name: str = "Bat and Ball"):  # noqa: ANN202
@@ -283,7 +285,9 @@ def test_two_admins_send_the_same_list_in_the_same_moment():
 
 
 @pytest.mark.django_db
-def test_a_named_team_keeps_its_name_in_hindi_when_it_gets_players():
+@pytest.mark.parametrize("names", [["Asha One", "Binu Two"], ["Binu Two", "Asha One"]])
+def test_a_named_team_keeps_its_name_in_hindi_when_it_gets_players(names):  # noqa: ANN001
+    """The database gives the players of a team in no fixed order."""
     from events.services.participant_sheet import _refresh_team_name_after_member_rename
 
     fest, _, group, org, _ = _setup()
@@ -291,7 +295,7 @@ def test_a_named_team_keeps_its_name_in_hindi_when_it_gets_players():
     reg = _reg(group, "River Side")
     org.post(
         f"/api/v1/registrations/{reg.pk}/squad/add/",
-        {"names": ["Asha One", "Binu Two"]},
+        {"names": names},
         format="json",
     )
 
@@ -322,6 +326,23 @@ def test_a_named_team_keeps_its_name_in_hindi_when_it_gets_players():
     rename("आशा", "आशा एक")
     reg.team.refresh_from_db()
     assert reg.team.name_hi == "आशा एक, Binu Two"
+
+
+def test_the_name_of_a_team_gives_the_order_of_its_players():
+    people = [
+        TeamMember(member=MemberProfile(full_name=f"Player no {n}", full_name_hi=f"खिलाड़ी {n}"))
+        for n in range(1, 13)
+    ]
+    # Twelve names are too long for the field: it ends in the middle of one.
+    long = Team(name=", ".join(p.display_name for p in people)[:120])
+    for order in (people, people[::-1]):
+        assert not has_own_name(long, order, "TEAM")
+        assert team_label_hi(long, order, "TEAM").startswith("खिलाड़ी 1, खिलाड़ी 2, खिलाड़ी 3, ")
+        assert has_own_name(Team(name="River Side"), order, "TEAM")
+        assert has_own_name(Team(name="Player no 1, Player no 2"), order, "TEAM")
+    pair = Team(name="Player no 1 & Player no 2")
+    for two in (people[:2], people[1::-1]):
+        assert team_label_hi(pair, two, "DOUBLES") == "खिलाड़ी 1 & खिलाड़ी 2"
 
 
 @pytest.mark.django_db

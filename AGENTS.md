@@ -85,6 +85,8 @@ pnpm --filter web check:i18n
 - Tests must pass at every hour: the home server takes only what CI passes, also in the night of an event. Build events from
   `today()`, and set the clock where "an hour ago" has to be the same day (`_apart` in `events/tests/test_coverage.py`). To try it,
   run them in a time zone where it is just after midnight now, for example `COMMUNITY_TIME_ZONE=Asia/Tokyo uv run pytest`.
+- Without `order_by` the database gives rows in any order, on GitHub sometimes in another one than here. To try it:
+  `PGOPTIONS="-c jit=off -c enable_nestloop=off -c enable_mergejoin=off" uv run pytest`.
 - Test saves in the same moment with `django_db(transaction=True)` and threads, as in
   `events/tests/test_control_and_scoring_together.py`.
 - `scripts/check-fixed-names.sh` searches tracked files only, so it misses new files until they are added to git.

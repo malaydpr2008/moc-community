@@ -2,7 +2,7 @@
 
 **Status**: Step 1 built 2026-12-25, after the owner's yes to the pictures. Not tried on real phones yet. Steps 2 and 3 are not begun.
 **Pictures**: [Design canvas](https://claude.ai/artifact/D1w51qKA6uzTsoLD5vAq9P), private to the owner.
-**Decisions**: [decision log](../../docs/14-decision-log.md) of 2026-12-25, 44 to 70, and [0027](../../docs/adr/0027-chosen-photos-and-news-photos-are-public.md).
+**Decisions**: [decision log](../../docs/14-decision-log.md) of 2026-12-25, 44 to 71, and [0027](../../docs/adr/0027-chosen-photos-and-news-photos-are-public.md).
 Builds on [013](../013-news-feed-and-sharing/spec.md) (news), [064](../064-photos-of-participants/spec.md) (photos of participants),
 [069](../069-schedule-and-monitor/spec.md) (monitor) and [074](../074-a-score-anybody-can-read/spec.md) (scores).
 

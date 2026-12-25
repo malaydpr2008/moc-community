@@ -35,7 +35,7 @@ from events.services.event_days import day_of, day_window
 from events.services.front_photos import on_front
 from events.services.live import notice_item
 from events.services.names import entry_name, entry_village
-from events.services.winners import DONE, ENDED, category_podium, last_ends
+from events.services.winners import DONE, ENDED, last_ends, podiums
 
 KINDS = ("PHOTOS", "NEWS", "RESULTS", "WINNERS", "NOTICE")
 OUTCOMES = ("WON", "DRAW", "WALKOVER")
@@ -204,16 +204,17 @@ def _winner_cards(
     posted = Q(
         winners_published=True, winners_published_at__gte=begin, winners_published_at__lt=end
     )
-    decided = []
+    of_day = []
     for category in (
         EventCategory.objects.filter(module__festival=festival)
         .filter(posted | Q(pk__in=played))
         .select_related("module")
     ):
         at = category.winners_published_at or ends.get(category.pk)
-        places = category_podium(category) if at is not None and begin <= at < end else []
-        if places:
-            decided.append((category, at, places))
+        if at is not None and begin <= at < end:
+            of_day.append((category, at))
+    found = podiums(category for category, _ in of_day)
+    decided = [(c, at, found[c.pk]) for c, at in of_day if c.pk in found]
     entries = EventRegistration.objects.select_related("member", "team").in_bulk(
         [UUID(p["registration_id"]) for _, _, places in decided for p in places]
     )

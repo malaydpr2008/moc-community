@@ -21,7 +21,7 @@ from events.models import (
 from events.services.caps import is_fun_module
 from events.services.event_history import last_changes
 from events.services.library import module_values
-from events.services.winners import category_podium
+from events.services.winners import podiums
 
 ACTIVE = (EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN)
 DRAWN_FORMATS = (
@@ -106,6 +106,7 @@ def dashboard(festival: Festival) -> dict[str, Any]:
     helping = RoleAssignment.everything.filter(scope_festival_id=festival.pk)
     staff = helping.values("member_id").distinct().count()
 
+    winners = podiums(categories)
     groups = []
     for c in categories:
         stage = _is_stage(c.module)
@@ -121,7 +122,7 @@ def dashboard(festival: Festival) -> dict[str, Any]:
                 "stage": stage,
                 "needs_draw": stage or c.format in DRAWN_FORMATS,
                 "drawn": (c.performance_count > 0) if stage else c.match_count > 0,
-                "has_winners": bool(category_podium(c)),
+                "has_winners": c.pk in winners,
             }
         )
     entries = EventRegistration.objects.filter(

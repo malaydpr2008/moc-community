@@ -142,7 +142,8 @@ keys.
 - Event dates are local dates in `COMMUNITY_TIME_ZONE`. `today()` in `events/services/current.py` is the event day: until 4 in the
   morning it is still the evening before, as `eventDay()` on the web. `community_today()` is the calendar day, for ages and last dates.
 - Escape Excel cells that start like a formula (`_safe_excel_cell` in `events/services/excel_io.py`).
-- Avoid a query per row on lists; events can have thousands of entries.
+- Avoid a query per row on lists; events can have thousands of entries. Also none per group: the real event has 110 groups,
+  far more than `just seed` makes. Try the speed of public lists with an event of that size.
 - An answer that many phones ask for at the same time goes through `kept` in `apps/api/core/kept.py`: one request makes it for all.
 - Migrations: prefer additive changes, take the next free number, and never edit one that is already on `main`.
 

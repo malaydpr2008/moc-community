@@ -23,8 +23,8 @@ from accounts.tests.test_member_register import _person
 from core.models import HistoryEntry
 from core.private_images import ContentFile, ratio_of, small_copy
 from events import models as m
-from events.services import coverage, winners
-from events.services.current import today
+from events.services import coverage, live, setup, winners
+from events.services.current import sections_of, today
 from events.services.event_days import day_window
 from events.tests.control_client import (
     act,
@@ -335,8 +335,10 @@ def test_a_result_is_told_once(event) -> None:  # noqa: ANN001
     ]
 
 
-def play_to_the_end(event: m.Festival, semis: datetime, last: datetime) -> None:
-    draw = make_knockout(make_game(event))
+def play_to_the_end(
+    event: m.Festival, semis: datetime, last: datetime, name: str = "Net game"
+) -> None:
+    draw = make_knockout(make_game(event, name))
     finish(draw["one"], "A", semis - 30 * MINUTE)
     finish(draw["two"], "A", semis)
     final = draw["final"]
@@ -364,6 +366,16 @@ def test_winners_of_the_last_evening_stay_until_four(event, monkeypatch) -> None
         cache.clear()
         feed = APIClient().get(f"{FAIR}live/").json()
         assert (feed["phase"], len(feed["highlights"])) == expected, hours
+
+
+def test_the_live_list_has_only_the_newest_winners(event) -> None:  # noqa: ANN001
+    now = timezone.now()
+    for ago in (40, 10, 30, 20):
+        play_to_the_end(event, now - 60 * MINUTE, now - ago * MINUTE, f"Over {ago} minutes ago")
+    feed = APIClient().get(f"{FAIR}live/").json()
+    assert [w["module_name"] for w in feed["highlights"]] == [
+        f"Over {ago} minutes ago" for ago in (10, 20, 30)
+    ]
 
 
 def test_scores_read_right_in_any_language(event) -> None:  # noqa: ANN001
@@ -503,15 +515,78 @@ def test_nothing_private_and_nothing_of_a_hidden_event(event, songs, fan, writer
     assert make_admin(event)[0].get(f"{FAIR}coverage/").status_code == 200
 
 
+def add_winners(event: m.Festival, name: str) -> None:
+    """One group of each kind that has winners, and one of each that has none yet."""
+    now = timezone.now()
+    play_to_the_end(event, now - 60 * MINUTE, now, f"{name} cup")
+    finish(make_knockout(make_game(event, f"{name} open cup"))["one"])
+    for number, game in enumerate(("posted", "ranks", "not posted")):
+        group, rows = make_songs(event, f"{name} {game}")
+        for rank, row in enumerate(rows, start=1):
+            if number:
+                m.PerformanceEntry.objects.create(
+                    category=group, registration=row, order_number=9 - rank, final_rank=rank
+                )
+            else:
+                m.CategoryPodium.objects.create(category=group, registration=row, rank=rank)
+        if number < 2:
+            m.EventCategory.objects.filter(pk=group.pk).update(
+                winners_published=True, winners_published_at=now
+            )
+
+
+def test_places_of_many_groups_are_those_of_each_group(event) -> None:  # noqa: ANN001
+    add_winners(event, "First")
+    for name in ("Over", "Open", "Later"):
+        league = make_songs(event, f"{name} league", 2, template_type="SETS_POINTS")
+        m.EventCategory.objects.filter(pk=league[0].pk).update(format="ROUND_ROBIN")
+        for turn in range(2):
+            match = m.Match.objects.create(
+                category=league[0],
+                side_a_registration=league[1][0],
+                side_b_registration=league[1][1],
+            )
+            if name == "Later" and turn:
+                finish(match, score_payload={"result_later": True})
+            elif name != "Open" or not turn:
+                finish(match, "B")
+    groups = m.EventCategory.objects.filter(module__festival=event).select_related("module")
+    together = winners.podiums(groups)
+    assert together == {g.pk: found for g in groups if (found := winners.category_podium(g))}
+    named = {g.module.name: [p["name"][-1] for p in together.get(g.pk, [])] for g in groups}
+    assert named == {
+        "First cup": ["3", "1", "2", "4"],
+        "First open cup": [],
+        "First posted": ["1", "2", "3"],
+        "First ranks": ["1", "2", "3"],
+        "First not posted": [],
+        "Over league": ["2", "1"],
+        "Open league": [],
+        "Later league": [],
+    }
+
+
 def test_more_to_show_does_not_ask_the_database_more_often(event, songs, writer) -> None:  # noqa: ANN001
+    """The real event has a hundred groups, and phones ask for these lists all the time."""
     game = make_game(event)
 
-    def queries() -> int:
-        with CaptureQueriesContext(connection) as seen:
-            coverage.build(event)
-        return len(seen)
+    def queries() -> dict[str, int]:
+        found = {}
+        for make in (
+            coverage.build,
+            live.build_feed,
+            winners.festival_winners,
+            winners.festival_has_winners,
+            sections_of,
+            setup.dashboard,
+        ):
+            with CaptureQueriesContext(connection) as seen:
+                make(event)
+            found[make.__name__] = len(seen)
+        return found
 
-    def more() -> None:
+    def more(name: str) -> None:
+        add_winners(event, name)
         group = m.EventCategory.objects.create(module=game, name="Friendly", format="MANUAL")
         pair = [
             m.EventRegistration.objects.create(category=group, member=s.member) for s in songs[:2]
@@ -527,9 +602,10 @@ def test_more_to_show_does_not_ask_the_database_more_often(event, songs, writer)
         for song in songs:
             add(writer, song, side=60)
 
-    more()
+    more("First")
     first, before = queries(), len(coverage.build(event)["cards"])
-    more()
+    more("Second")
+    more("Third")
     assert len(coverage.build(event)["cards"]) > before
     assert queries() == first
 

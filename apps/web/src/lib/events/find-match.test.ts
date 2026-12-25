@@ -88,6 +88,7 @@ test("the time of an announcement wins over the plan, and the start over both", 
 
 test("a result says who won, and a missing one says nothing", () => {
   assert.deepEqual([row("first").winner, row("first").score], ["Ravi", ""]);
+  assert.equal(row("first").sets, null);
   assert.deepEqual([row("last").winner, row("last").score], ["", ""]);
   assert.deepEqual([row("live").winner, row("live").score], ["", "14 - 11"]);
   assert.deepEqual(row("later").names, ["Meera", ""]);

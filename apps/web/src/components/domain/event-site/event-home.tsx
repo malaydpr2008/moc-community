@@ -28,6 +28,7 @@ import { bigDate, dayAndTime, gameKinds, homePlan, timeInWords, type HomePlan } 
 import { hasPassed } from "@/lib/events/intake";
 import { localDb, type LocalFestivalRecord, type LocalModuleRecord } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
+import { winnerFirst } from "@/lib/score-view";
 import { siteName } from "@/lib/site/shared";
 import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
@@ -308,6 +309,7 @@ export function EventHome({
   const tEvents = useTranslations("events");
   const tNominate = useTranslations("talentNominations");
   const tShare = useTranslations("share");
+  const tRally = useTranslations("rally");
   const locale = useLocale();
   const { site } = useSite();
   const { session } = useAuth();
@@ -343,6 +345,12 @@ export function EventHome({
   ]
     .filter(Boolean)
     .join(locale === "hi" ? "। " : ". ");
+  /** "Team A won by 2 sets to 0", or the words of the server for a game without sets. */
+  const resultOf = (item: (typeof finished)[number]) => {
+    const sets = winnerFirst(item.score_payload, item.winner_side);
+    const side = sideName(item.winner_side === "B" ? item.side_b_name : item.side_a_name, locale);
+    return sets ? `${tRally("wonSets", { side, a: sets.a, b: sets.b })} (${sets.points})` : item.score_summary;
+  };
   const vs = (a: string, b: string) => [a, b].map((s) => sideName(s, locale)).filter(Boolean).join(" – ");
 
   const people = (
@@ -468,7 +476,7 @@ export function EventHome({
                       item.kind === "performance" ? item.performer_name : vs(item.side_a_name, item.side_b_name)
                     }
                   >
-                    {[pickField(locale, item, "module_name"), item.score_summary].filter(Boolean).join(", ")}
+                    {[pickField(locale, item, "module_name"), resultOf(item)].filter(Boolean).join(", ")}
                   </PlainRow>
                 ))}
               </PlainList>

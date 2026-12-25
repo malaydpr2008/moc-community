@@ -81,6 +81,7 @@ export const Row = React.memo(function Row({
   manage?: string;
 } & Partial<RowJob>) {
   const t = useTranslations("findMatch");
+  const tRally = useTranslations("rally");
   const locale = useLocale();
   const upcoming = row.state === "upcoming";
   const nobody = row.names.every((n) => !n);
@@ -95,7 +96,10 @@ export const Row = React.memo(function Row({
   // Without names the game itself is the headline.
   const title = names.length ? names : what.splice(0, 1);
   const about = [...title, ...what].join(", ");
-  const result = [row.winner && t("won", { name: row.winner }), together(row.score)].filter(Boolean).join(", ");
+  const result =
+    row.sets && row.winner
+      ? `${tRally("wonSets", { side: row.winner, a: row.sets.a, b: row.sets.b })} (${together(row.sets.points)})`
+      : [row.winner && t("won", { name: row.winner }), together(row.score)].filter(Boolean).join(", ");
   const href =
     row.kind === "match" ? `/events/${slug}/matches/${row.id}` : row.gameSlug ? `/events/${slug}/activities/${row.gameSlug}` : "";
   const body = (

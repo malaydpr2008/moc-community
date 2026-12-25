@@ -2223,6 +2223,18 @@
     "confirmNotLive": "{list} अभी लाइव नहीं है। फिर भी विजेता सहेजें? यह बदलाव रिकॉर्ड में लिखा जाएगा।",
     "confirmNotLiveButton": "फिर भी सहेजें"
   },
+  "scoreBoard": {
+    "set": "सेट",
+    "setN": "सेट {n}",
+    "setsWon": "जीते सेट",
+    "now": "अभी",
+    "leads": "{name} {a}–{b} सेट से आगे।",
+    "level": "बराबरी: दोनों के {n} सेट।",
+    "playing": "सेट {n} चल रहा है।",
+    "over": "सेट {n} पूरा हो गया।",
+    "overs": "{overs} ओवर",
+    "notBatted": "अभी बल्लेबाज़ी नहीं की"
+  },
   "liveScoreboard": {
     "title": "लाइव स्कोरबोर्ड",
     "liveBadge": "लाइव स्कोरबोर्ड",

@@ -7,8 +7,10 @@ import { useEffect, useRef, useState } from "react";
 
 import { useRouter } from "@/i18n/routing";
 import { RallyLiveCard } from "@/components/domain/events/rally-live-card";
-import { fetchMatchLive } from "@/lib/events/api";
+import { ScoreBoard, SetTable } from "@/components/domain/score-board";
+import { fetchMatchDetail, fetchMatchLive } from "@/lib/events/api";
 import { LIVE_POLL_MS, keepPolling, minutesSince } from "@/lib/events/live-score";
+import { scoreView } from "@/lib/score-view";
 
 /**
  * Spec 031 Part D (T018): the live score on the public match page. Asks every 12 s while the
@@ -19,15 +21,20 @@ export function MatchLivePanel({
   matchId,
   status,
   sideLabel,
+  payload,
 }: {
   matchId: string;
   status: string;
   sideLabel: { A: string; B: string };
+  /** The score as the page was made with it; newer ones are asked for here. */
+  payload: unknown;
 }) {
   const t = useTranslations("scorecardPublic.livePanel");
+  const tPage = useTranslations("scorecardPublic");
   const router = useRouter();
   const [live, setLive] = useState<MatchLive | null>(null);
   const [lastOk, setLastOk] = useState<number | null>(null);
+  const [typed, setTyped] = useState<unknown>(payload);
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const versionRef = useRef<string | undefined>(undefined);
@@ -47,6 +54,16 @@ export function MatchLivePanel({
       if (!res || !res.ok || !res.data) {
         setFailed(true);
         return;
+      }
+      if (!res.data.unchanged && !res.data.rally && !res.data.has_balls) {
+        // Typed sets and points stand only in the match itself.
+        const match = await fetchMatchDetail(matchId).catch(() => null);
+        if (!active) return;
+        if (!match?.ok || !match.data) {
+          setFailed(true);
+          return;
+        }
+        setTyped(match.data.score_payload);
       }
       setFailed(false);
       setLastOk(Date.now());
@@ -96,7 +113,23 @@ export function MatchLivePanel({
     );
   }
 
+  const score = live?.has_balls || live?.rally ? null : scoreView(typed);
+  if (score && !doneRef.current) {
+    const names = [sideLabel.A, sideLabel.B] as const;
+    return (
+      <section aria-label={t("title")} className={box}>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-2.5 py-0.5 text-base font-bold text-white">
+          <Radio className="h-4 w-4 animate-pulse" aria-hidden />
+          {t("live")}
+        </span>
+        {score.kind === "sets" ? <SetTable score={score} names={names} live /> : <ScoreBoard score={score} names={names} />}
+        {late}
+      </section>
+    );
+  }
+
   if (!live || !live.has_balls || !live.innings) {
+    if (!failed && status === "IN_PROGRESS" && !live?.rally) return <p className="rounded-xl bg-secondary p-5 text-base">{tPage("liveNoPoints")}</p>;
     return failed ? (
       <p className="flex items-center gap-2 rounded-xl border border-amber-500/60 bg-amber-50 p-3 text-base dark:bg-amber-950/30">
         <WifiOff className="h-5 w-5 shrink-0" aria-hidden />

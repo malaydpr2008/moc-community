@@ -67,11 +67,12 @@ A compact status indicator in the top bar communicates sync state at all times:
 
 | Address | Who | What | Spec |
 |---|---|---|---|
-| `/` | Everyone | Home: Now / Next card, quick buttons, latest winners, news feed, photos, upcoming events | 015 |
+| `/` | Everyone | Home: Now / Next card, quick buttons, latest winners, news feed, photos, upcoming events. On the days of the current event its coverage: scores, photos, winners, results, news | 015, 075 |
 | `/events/[slug]/photos` | Everyone | Behind the QR code of the event: choose a participant of a stage programme | 064 |
 | `/events/[slug]/people/[number]` | Everyone | One participant: photos, games and times. Adding photos needs a sign-in | 038, 064 |
 | `/work/events/[slug]/photos`, `/work/events/[slug]/print-photo-code` | Admins, event admins | Reported photos, switches for adding, and the QR code to print | 064 |
-| `/events/[slug]/news`, `/events/[slug]/news/[id]` | Everyone (the photo is for members unless opened) | News of an event and one post, with Share | 013 |
+| `/work/events/[slug]/front-photos` | Admins, event admins, journalists | Choose photos of participants for the front page | 075 |
+| `/events/[slug]/news`, `/events/[slug]/news/[id]` | Everyone (the photo too, unless it is kept for members) | News of an event and one post, with Share | 013 |
 | `/events` | Everyone | Now / Upcoming / Past | 011 |
 | `/events/[slug]` | Everyone | Overview, Schedule, Draws and results, Winners, Photos, News (tabs shown only with content) | 011 |
 | `/events/[slug]/{schedule,draws,results,winners,photos,news,info}` | Everyone | The event mini-site's sub-pages (each hidden when empty); the Overview is the live hub during the event | 015, 019 |

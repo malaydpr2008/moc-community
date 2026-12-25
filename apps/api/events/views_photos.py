@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
+from django.db.models.fields.files import FieldFile
 from django.http import FileResponse, HttpResponse, HttpResponseNotModified
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
@@ -34,6 +35,24 @@ from events.views_people import FORBIDDEN, NOT_FOUND, _private
 
 # A removed or hidden photo is nowhere longer than this (FR-009).
 KEEP_SECONDS = 60
+
+
+def public_picture(request: Request, file: FieldFile, tag: str) -> Response | HttpResponse:
+    """A photo that everybody may see (ADR 0026, 0027). Whether they still may is asked before this,
+    each time a browser wants it again."""
+    response: HttpResponse
+    if request.headers.get("If-None-Match") == tag:
+        response = HttpResponseNotModified()  # The picture of an id never changes.
+    else:
+        try:
+            opened = file.open("rb")
+        except OSError:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        response = FileResponse(opened, content_type="image/jpeg")
+    response["ETag"] = tag
+    response["Cache-Control"] = f"private, max-age={KEEP_SECONDS}, must-revalidate"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 def _refused(exc: entry_photos.PhotoError) -> Response:
@@ -128,19 +147,7 @@ class EntryPhotoView(APIView):
             return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
         small = request.query_params.get("size") == "small"
         tag = f'"{photo.pk.hex}{"-s" if small else ""}"'
-        response: HttpResponse
-        if request.headers.get("If-None-Match") == tag:
-            response = HttpResponseNotModified()  # The picture of an id never changes.
-        else:
-            try:
-                opened = (photo.photo_small if small else photo.photo).open("rb")
-            except OSError:
-                return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
-            response = FileResponse(opened, content_type="image/jpeg")
-        response["ETag"] = tag
-        response["Cache-Control"] = f"private, max-age={KEEP_SECONDS}, must-revalidate"
-        response["X-Content-Type-Options"] = "nosniff"
-        return response
+        return public_picture(request, photo.photo_small if small else photo.photo, tag)
 
     @extend_schema(
         operation_id="removeEntryPhoto",

@@ -7,6 +7,7 @@ import { apiFetch, type EventNotice } from "@moc-community/api-client";
 
 import { BilingualField, hasOneOfTwo } from "@/components/domain/bilingual-field";
 import { useAuth } from "@/components/domain/auth-provider";
+import { Words } from "@/components/domain/coverage/words";
 import { orOffline } from "@/lib/connection";
 import { fetchNotices, removeNotice } from "@/lib/events/api";
 import { formatCircularShareText } from "@/lib/events/print-share";
@@ -36,21 +37,22 @@ export function NoticeBand({ notices }: { notices: EventNotice[] }) {
       )}
     >
       <Megaphone className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-      <div className="min-w-0 flex-1 space-y-1">
-        {(circularNo || noticeTitle) && (
-          <p className="break-words font-bold">
-            {circularNo ? `${tCirc("circularPrefix", { number: circularNo })}${noticeTitle ? " · " : ""}` : ""}
-            {noticeTitle}
-          </p>
-        )}
-        <p className="whitespace-pre-line break-words font-medium">
-          {pick(locale, notice.text, notice.text_hi)}
+      <div className="min-w-0 flex-1 gap-3 sm:flex">
+        <div className="min-w-0 flex-1 space-y-1">
+          {(circularNo || noticeTitle) && (
+            <p className="break-words font-bold">
+              {circularNo ? `${tCirc("circularPrefix", { number: circularNo })}${noticeTitle ? " · " : ""}` : ""}
+              {noticeTitle}
+            </p>
+          )}
+          <Words text={pick(locale, notice.text, notice.text_hi)} className="font-medium" />
+        </div>
+        {/* On a phone below the words: beside them it would leave a narrow column. */}
+        <p className="shrink-0 font-medium max-sm:mt-1">
+          {notice.important ? `${t("important")} · ` : ""}
+          {clockTime(locale, notice.created_at)}
         </p>
       </div>
-      <span className="shrink-0 text-base font-medium opacity-85">
-        {notice.important ? `${t("important")} · ` : ""}
-        {clockTime(locale, notice.created_at)}
-      </span>
     </div>
   );
 }

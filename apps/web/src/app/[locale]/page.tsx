@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import type { CategoryWinners, FestivalDetail, HomePayload, NewsPage } from "@moc-community/api-client";
+import type { FestivalDetail, HomePayload } from "@moc-community/api-client";
 
 import { EventHome } from "@/components/domain/event-site/event-home";
 import { InstallPwaBanner } from "@/components/domain/install-pwa-banner";
@@ -11,9 +11,9 @@ import { ChannelBox } from "@/components/domain/site/channel";
 import { SiteInvite } from "@/components/domain/site/invite";
 import { Hero, HERO_BUTTON, PlainList, TextLink } from "@/components/domain/site/plain-list";
 import { Link } from "@/i18n/routing";
-import { newsListPath } from "@/lib/events/news-api";
 import { pickField } from "@/lib/pick";
 import { buildPageMetadata, getBrand } from "@/lib/seo/metadata";
+import { eventFirst } from "@/lib/site/event-first";
 import { fetchPublicJson, getSite } from "@/lib/site/server";
 import { siteAbout, siteName, siteTagline } from "@/lib/site/shared";
 
@@ -38,16 +38,10 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
 
   const current = home?.current.festival ?? null;
   if (current?.slug) {
-    const path = `/api/v1/festivals/${encodeURIComponent(current.slug)}`;
-    const sections = home?.current.sections ?? null;
-    const [detail, winners, news] = await Promise.all([
-      fetchPublicJson<FestivalDetail>(`${path}/`, 30),
-      sections?.winners ? fetchPublicJson<CategoryWinners[]>(`${path}/winners/`, 30) : null,
-      sections?.news ? fetchPublicJson<NewsPage>(newsListPath(current.slug), 15) : null,
-    ]);
+    const detail = await fetchPublicJson<FestivalDetail>(`/api/v1/festivals/${encodeURIComponent(current.slug)}/`, 30);
     return (
       <div className="space-y-8">
-        <EventHome slug={current.slug} initial={detail} sections={sections} winners={winners ?? []} news={news?.posts} />
+        <EventHome slug={current.slug} {...await eventFirst(current.slug, detail, home?.current.sections ?? null)} />
         <AdminStartHint hasEvents />
       </div>
     );

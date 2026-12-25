@@ -16,7 +16,12 @@ from accounts.models import MemberProfile
 from accounts.services.family import people_of_account
 from accounts.services.person_numbers import find_person, person_number
 from core.history import record
-from core.private_images import PrivateImageError, sanitize_private_image, small_copy
+from core.private_images import (
+    PrivateImageError,
+    ratio_of,
+    sanitize_private_image,
+    small_copy,
+)
 from events.models import (
     EntryPhoto,
     EventCategory,
@@ -24,18 +29,19 @@ from events.models import (
     Festival,
     PhotoStop,
 )
-from events.permissions import can_post_notice
+from events.permissions import can_post_notice, can_send_news
 from events.services.caps import ACTIVE_STATUSES
 from events.services.event_days import event_days
+from events.services.names import entry_name
 
-State = EntryPhoto.State
+State, Front = EntryPhoto.State, EntryPhoto.Front
 MAX_OF_ENTRY = 30
 MAX_OF_PERSON = 10  # For each entry.
 HIDDEN_ROWS = 100
 DECISIONS = ("SHOW", "HIDE", "MOVE")
 STOP_KINDS = ("EVENT", "PROGRAMME", "ENTRY", "PERSON")
 
-_EVENT = "registration__category__module__festival"
+EVENT = "registration__category__module__festival"
 
 
 class PhotoError(Exception):
@@ -77,7 +83,7 @@ def find_entry(festival: Festival, entry_id: UUID, *, lock: bool = False) -> Eve
 
 def _with_event() -> QuerySet[EntryPhoto]:
     return EntryPhoto.objects.select_related(
-        f"{_EVENT}", "registration__member", "registration__team", "added_by"
+        f"{EVENT}", "registration__member", "registration__team", "added_by"
     )
 
 
@@ -89,13 +95,13 @@ def shown() -> QuerySet[EntryPhoto]:
         .filter(state=State.SHOWN, registration__status__in=ACTIVE_STATUSES)
         .exclude(Exists(PhotoStop.objects.filter(registration=OuterRef("registration"))))
         .exclude(
-            Exists(PhotoStop.objects.filter(member=OuterRef("added_by"), festival=OuterRef(_EVENT)))
+            Exists(PhotoStop.objects.filter(member=OuterRef("added_by"), festival=OuterRef(EVENT)))
         )
     )
 
 
 def reported(festival: Festival) -> QuerySet[EntryPhoto]:
-    return _with_event().filter(**{_EVENT: festival}, reported_at__isnull=False)
+    return _with_event().filter(**{EVENT: festival}, reported_at__isnull=False)
 
 
 def may_see(member: MemberProfile | None, photo: EntryPhoto) -> bool:
@@ -104,7 +110,7 @@ def may_see(member: MemberProfile | None, photo: EntryPhoto) -> bool:
     )
 
 
-def _people(entry: EventRegistration) -> list[MemberProfile]:
+def people(entry: EventRegistration) -> list[MemberProfile]:
     if entry.team is not None:
         return [m.member for m in entry.team.members.all() if m.member is not None]
     return [entry.member] if entry.member is not None else []
@@ -115,7 +121,7 @@ def _own(member: MemberProfile | None, entry: EventRegistration) -> bool:
     if member is None:
         return False
     mine = {person.pk for person, _ in people_of_account(member)}
-    return any(p.pk in mine for p in _people(entry))
+    return any(p.pk in mine for p in people(entry))
 
 
 # ---- Looking -----------------------------------------------------------------------------------
@@ -143,7 +149,7 @@ def _why_not(member: MemberProfile | None, entry: EventRegistration, stops: list
     return "entry_full" if photos.filter(state=State.SHOWN).count() >= MAX_OF_ENTRY else ""
 
 
-def _groups_with_entries(festival: Festival) -> dict[UUID, set[UUID]]:
+def groups_with_entries(festival: Festival) -> dict[UUID, set[UUID]]:
     """The groups of each game that somebody is entered in."""
     found: dict[UUID, set[UUID]] = {}
     rows = EventRegistration.objects.filter(
@@ -154,7 +160,7 @@ def _groups_with_entries(festival: Festival) -> dict[UUID, set[UUID]]:
     return found
 
 
-def _programme(category: EventCategory, groups: dict[UUID, set[UUID]]) -> dict[str, str]:
+def programme(category: EventCategory, groups: dict[UUID, set[UUID]]) -> dict[str, str]:
     """A programme with one common list is called only by its name, without "Open to all"."""
     module = category.module
     several = len(groups.get(module.pk, set()) | {category.pk}) > 1
@@ -166,12 +172,14 @@ def _programme(category: EventCategory, groups: dict[UUID, set[UUID]]) -> dict[s
     }
 
 
-def _entry_name(entry: EventRegistration) -> dict[str, str]:
-    person = entry.member
-    return {
-        "name": entry.display_name,
-        "name_hi": person.full_name_hi if person is not None else "",
-    }
+def both_names(entry: EventRegistration) -> dict[str, str]:
+    name, name_hi = entry_name(entry)
+    return {"name": name, "name_hi": name_hi}
+
+
+def page_number(entry: EventRegistration) -> str:
+    """The number whose page shows the photos of this entry. Empty when nobody has one."""
+    return next((n for n in map(person_number, people(entry)) if n), "")
 
 
 def _photo(photo: EntryPhoto, member: MemberProfile | None, *, admin: bool, own: bool) -> dict:
@@ -192,7 +200,7 @@ def of_person(festival: Festival, number: str, member: MemberProfile | None) -> 
     admin = can_post_notice(member, festival.pk)
     mine = entries(festival).filter(Q(member=person) | Q(team__members__member=person)).distinct()
     stops = list(PhotoStop.objects.filter(festival=festival))
-    groups = _groups_with_entries(festival)
+    groups = groups_with_entries(festival)
     found = []
     for entry in mine:
         if not entry.category.is_stage:
@@ -205,7 +213,7 @@ def of_person(festival: Festival, number: str, member: MemberProfile | None) -> 
         found.append(
             {
                 "entry_id": entry.pk,
-                **_programme(entry.category, groups),
+                **programme(entry.category, groups),
                 "why_not": why_not,
                 "photos": photos,
                 "stopped": admin and any(s.registration_id == entry.pk for s in stops),
@@ -232,7 +240,10 @@ def add(
         clean = sanitize_private_image(upload)
     except PrivateImageError as exc:
         raise PhotoError(exc.code, exc.http_status) from exc
-    photo = EntryPhoto(pk=photo_id, registration=entry, added_by=member)
+    photo = EntryPhoto(pk=photo_id, registration=entry, added_by=member, ratio=ratio_of(clean))
+    if can_send_news(member, festival.pk):
+        # Spec 075: what admins and journalists take comes to the front page by itself.
+        photo.front, photo.front_at, photo.front_by = Front.ON, timezone.now(), member
     try:
         photo.photo_small.save("small.jpg", small_copy(clean), save=False)
         photo.photo.save("photo.jpg", clean, save=False)
@@ -339,7 +350,7 @@ def set_stop(
             )
         else:
             # Only somebody who added photos here: the answer names them.
-            here = EntryPhoto.objects.filter(**{_EVENT: festival}).values("added_by")
+            here = EntryPhoto.objects.filter(**{EVENT: festival}).values("added_by")
             target = MemberProfile.objects.filter(pk=target_id, pk__in=here)
             if not on:
                 target = MemberProfile.objects.filter(pk=target_id)
@@ -366,23 +377,21 @@ def set_stop(
 
 def desk(festival: Festival) -> dict[str, Any]:
     """For the admins: what was reported or hidden, and where nobody may add photos."""
-    groups = _groups_with_entries(festival)
+    groups = groups_with_entries(festival)
     waiting = reported(festival).order_by("reported_at")
-    hidden = _with_event().filter(
-        **{_EVENT: festival}, state=State.HIDDEN, reported_at__isnull=True
-    )
+    hidden = _with_event().filter(**{EVENT: festival}, state=State.HIDDEN, reported_at__isnull=True)
     stops = list(
         PhotoStop.objects.filter(festival=festival).select_related("registration__member", "member")
     )
     counts = dict(
-        EntryPhoto.objects.filter(**{_EVENT: festival})
+        EntryPhoto.objects.filter(**{EVENT: festival})
         .values_list("registration__category")
         .annotate(n=Count("pk"))
         .order_by()
     )
     off = {s.category_id for s in stops if s.category_id}
     programmes = [
-        {"id": c.pk, **_programme(c, groups), "stopped": c.pk in off, "photos": counts.get(c.pk, 0)}
+        {"id": c.pk, **programme(c, groups), "stopped": c.pk in off, "photos": counts.get(c.pk, 0)}
         for c in EventCategory.objects.filter(module__festival=festival)
         .select_related("module")
         .order_by("module__display_order", "module__name", "name")
@@ -403,7 +412,7 @@ def desk(festival: Festival) -> dict[str, Any]:
             if s.member is not None
         ],
         "entries": [
-            {"id": s.registration_id, **_entry_name(s.registration)}
+            {"id": s.registration_id, **both_names(s.registration)}
             for s in stops
             if s.registration is not None
         ],
@@ -415,8 +424,8 @@ def _desk_row(photo: EntryPhoto, groups: dict[UUID, set[UUID]]) -> dict[str, Any
     return {
         "id": photo.pk,
         "entry_id": entry.pk,
-        **_entry_name(entry),
-        **_programme(entry.category, groups),
+        **both_names(entry),
+        **programme(entry.category, groups),
         "added_by": photo.added_by.full_name if photo.added_by else "",
         "added_by_id": photo.added_by_id,
         "is_shown": photo.state == State.SHOWN,
@@ -430,26 +439,26 @@ def choices(festival: Festival) -> list[dict[str, Any]]:
     order = ("category__module__display_order", "category__module__name", "category__name")
     counts = dict(
         shown()
-        .filter(**{_EVENT: festival})
+        .filter(**{EVENT: festival})
         .values_list("registration")
         .annotate(n=Count("pk"))
         .order_by()
     )
-    groups = _groups_with_entries(festival)
+    groups = groups_with_entries(festival)
     found = []
     for entry in entries(festival).order_by(*order, "created_at"):
         if not entry.category.is_stage:
             continue
-        numbers = [n for n in (person_number(p) for p in _people(entry)) if n]
-        if not numbers:
+        number = page_number(entry)
+        if not number:
             continue  # Without a number there is no page to open.
         found.append(
             {
                 "entry_id": entry.pk,
                 "game_id": entry.category.module_id,
-                **_entry_name(entry),
-                **_programme(entry.category, groups),
-                "number": numbers[0],
+                **both_names(entry),
+                **programme(entry.category, groups),
+                "number": number,
                 "photos": counts.get(entry.pk, 0),
             }
         )

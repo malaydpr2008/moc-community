@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { leadsEvent } from "./leads.ts";
+import { choosesPhotos, leadsEvent } from "./leads.ts";
 
 const has = (role: string, scope: string | null = null) => ({ profile: { roles: [{ role, scope_festival_id: scope }] } });
 
@@ -11,4 +11,14 @@ test("site admins and event admins run an event, scorers do not", () => {
   assert.equal(leadsEvent(has("EVENT_ADMIN", "other"), "f"), false);
   assert.equal(leadsEvent(has("MATCH_SCORER"), "f"), false);
   assert.equal(leadsEvent({ profile: null }, "f"), false);
+});
+
+test("admins and journalists of the event choose the photos of its front page", () => {
+  assert.equal(choosesPhotos({ is_global_admin: true, profile: null }, "f"), true);
+  assert.equal(choosesPhotos(has("EVENT_ADMIN", "f"), "f"), true);
+  assert.equal(choosesPhotos(has("JOURNALIST", "f"), "f"), true);
+  assert.equal(choosesPhotos(has("TRUSTED_WRITER"), "f"), true);
+  assert.equal(choosesPhotos(has("JOURNALIST", "other"), "f"), false);
+  assert.equal(choosesPhotos(has("MATCH_SCORER", "f"), "f"), false);
+  assert.equal(choosesPhotos({ profile: null }, "f"), false);
 });

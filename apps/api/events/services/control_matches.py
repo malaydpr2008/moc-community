@@ -48,15 +48,20 @@ def rules_for(module: ActivityModule) -> dict[str, Any]:
 
 def _score(match: Match) -> str:
     payload = match.score_payload or {}
-    if payload.get("quick") or payload.get("mode") == "QUICK" and not payload.get("innings"):
-        return ""
-    return str(payload.get("summary") or "")
+    return "" if _without_score(payload) else str(payload.get("summary") or "")
 
 
-def _reason(match: Match) -> str:
+def _without_score(payload: dict[str, Any]) -> bool:
+    """Only who won, or that it was level."""
+    return bool(
+        payload.get("quick") or payload.get("mode") == "QUICK" and not payload.get("innings")
+    )
+
+
+def own_words(match: Match) -> str:
     """What an event admin wrote instead of a score. "X won" alone says nothing new."""
     payload = match.score_payload or {}
-    text = str(payload.get("summary") or "") if payload.get("quick") else ""
+    text = str(payload.get("summary") or "") if _without_score(payload) else ""
     return "" if text in (f"{match.side_a_name} won", f"{match.side_b_name} won", "Draw") else text
 
 
@@ -103,7 +108,7 @@ def matches_of(festival: Festival, member: MemberProfile) -> dict[str, Any]:
                 "level": match.is_draw,
                 "walkover": match.status == Match.Status.WALKOVER,
                 "score": _score(match),
-                "reason": _reason(match),
+                "reason": own_words(match),
                 "counted": counted(match.score_payload),
                 "ended_at": match.ended_at or (match.updated_at if done else None),
                 "blocked_by": f"{blocked.side_a_name} – {blocked.side_b_name}"

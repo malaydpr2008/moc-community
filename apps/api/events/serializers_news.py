@@ -66,7 +66,10 @@ class NewsSendSerializer(serializers.Serializer):
     subject_id = serializers.UUIDField(required=False, allow_null=True, default=None)
     heading = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
     body = serializers.CharField(max_length=1500, required=False, allow_blank=True, default="")
-    photo_public = serializers.BooleanField(required=False, default=False)
+    # `allow_null`: a form that says nothing would otherwise mean "no".
+    photo_public = serializers.BooleanField(
+        required=False, allow_null=True, default=None, help_text="Everybody sees it, unless false."
+    )
     photo = serializers.FileField(required=False)
 
 
@@ -85,6 +88,9 @@ class NewsPostSerializer(serializers.Serializer):
     heading = serializers.CharField(allow_blank=True)
     body = serializers.CharField(allow_blank=True)
     photo = serializers.ChoiceField(choices=PHOTO, help_text="Who may see the photo, if any.")
+    photo_ratio = serializers.IntegerField(
+        allow_null=True, help_text="100 times the width over the height."
+    )
     posted_at = serializers.DateTimeField(allow_null=True)
 
 

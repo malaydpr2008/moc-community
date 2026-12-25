@@ -1,10 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { notFound } from "next/navigation";
-import { NextIntlClientProvider } from "next-intl";
-import { getMessages } from "next-intl/server";
 
 import { routing } from "@/i18n/routing";
+import { Texts } from "@/i18n/texts";
 import { ThemeProvider } from "@/components/domain/theme-provider";
 import { AuthProvider } from "@/components/domain/auth-provider";
 import { SyncProvider } from "@/components/domain/sync-provider";
@@ -55,6 +54,8 @@ export async function generateMetadata({
     },
     description: brand.defaultDescription,
     manifest: "/manifest.webmanifest",
+    // Without it every new phone asks for /favicon.ico and gets a whole page that says "not found".
+    icons: { icon: "/icons/icon-192.png", apple: "/icons/icon-192.png" },
     appleWebApp: {
       capable: true,
       statusBarStyle: "default",
@@ -97,7 +98,7 @@ export default async function LocaleLayout({
     notFound();
   }
 
-  const [messages, site, current] = await Promise.all([getMessages(), getSite(), getCurrentEvent()]);
+  const [site, current] = await Promise.all([getSite(), getCurrentEvent()]);
 
   return (
     <html
@@ -107,7 +108,7 @@ export default async function LocaleLayout({
     >
       <body className={locale === "hi" ? "leading-relaxed antialiased" : "antialiased"}>
         <ThemeProvider>
-          <NextIntlClientProvider messages={messages}>
+          <Texts locale={locale}>
             <SiteProvider site={site} current={current}>
               <AuthProvider>
                 <SyncProvider>
@@ -115,7 +116,7 @@ export default async function LocaleLayout({
                 </SyncProvider>
               </AuthProvider>
             </SiteProvider>
-          </NextIntlClientProvider>
+          </Texts>
         </ThemeProvider>
       </body>
     </html>

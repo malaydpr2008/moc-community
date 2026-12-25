@@ -11,6 +11,8 @@ from typing import Any
 from uuid import UUID
 
 from django.db import transaction
+from django.db.models import Max
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from core.history import diff, record
@@ -25,6 +27,8 @@ from events.models import (
 from events.services.standings import compute_category_standings
 
 DONE = [Match.Status.COMPLETED, Match.Status.WALKOVER]
+# When a match was over. Those finished before quick control have only the second one.
+ENDED = Coalesce("ended_at", "updated_at")
 ACTIVE_PODIUM_REG_STATUSES = (
     EventRegistration.Status.REGISTERED,
     EventRegistration.Status.CHECKED_IN,
@@ -99,8 +103,11 @@ def _knockout_places(category: EventCategory, request: Any) -> list[dict[str, An
         .exclude(score_payload__has_key="bye")
         .select_related(
             "winner_registration__member",
+            "winner_registration__team",
             "side_a_registration__member",
+            "side_a_registration__team",
             "side_b_registration__member",
+            "side_b_registration__team",
         )
     )
     if not matches:
@@ -339,9 +346,22 @@ def clear_quick_podium(category: EventCategory, actor: Any = None) -> None:
         record(actor, "event.podium.clear", "category", category.pk, category.display_name, changes)
 
 
+def last_ends(festival: Festival) -> dict[UUID, datetime]:
+    """When the last match of each group was over. The final decides a knockout, and no tap says
+    "posted" there."""
+    return dict(
+        Match.objects.filter(category__module__festival=festival, status__in=DONE)
+        .exclude(score_payload__has_key="bye")
+        .order_by()
+        .values_list("category")
+        .annotate(at=Max(ENDED))
+    )
+
+
 def festival_winners(festival: Festival, request: Any = None) -> list[dict[str, Any]]:
     """Every activity group of the event that has its winners, in activity order."""
     result = []
+    ends = last_ends(festival)
     categories = (
         EventCategory.objects.filter(module__festival=festival)
         .select_related("module__activity_type", "division")
@@ -367,7 +387,8 @@ def festival_winners(festival: Festival, request: Any = None) -> list[dict[str, 
                     "festival_slug": festival.slug,
                     "festival_title": festival.title,
                     "festival_title_hi": festival.title_hi,
-                    "decided_at": category.winners_published_at or category.updated_at,
+                    "decided_at": category.winners_published_at
+                    or ends.get(category.pk, category.updated_at),
                     "places": places,
                 }
             )

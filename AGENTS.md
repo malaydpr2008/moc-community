@@ -82,6 +82,11 @@ pnpm --filter web check:i18n
   `TEST_POSTGRES_DB=test_two uv run pytest`.
 - A `select_for_update()` together with `select_related()` over an empty link fails: write
   `select_for_update(of=("self",))`.
+- Tests must pass at every hour: the home server takes only what CI passes, also in the night of an event. Build events from
+  `today()`, and set the clock where "an hour ago" has to be the same day (`_apart` in `events/tests/test_coverage.py`). To try it,
+  run them in a time zone where it is just after midnight now, for example `COMMUNITY_TIME_ZONE=Asia/Tokyo uv run pytest`.
+- Without `order_by` the database gives rows in any order, on GitHub sometimes in another one than here. To try it:
+  `PGOPTIONS="-c jit=off -c enable_nestloop=off -c enable_mergejoin=off" uv run pytest`.
 - Test saves in the same moment with `django_db(transaction=True)` and threads, as in
   `events/tests/test_control_and_scoring_together.py`.
 - `scripts/check-fixed-names.sh` searches tracked files only, so it misses new files until they are added to git.
@@ -92,8 +97,8 @@ pnpm --filter web check:i18n
 appear in public pages, public API responses, public printouts or public offline caches. Village/unit may.
 - Any change near personal data needs a test proving that private fields don't leak.
 - Private uploads (nomination proofs) go under `private/` in media. Strip photo metadata, serve them only
-  through a permission-checked view, and send `Cache-Control: private, no-store`. Only the photos of participants, which are
-  public (`docs/adr/0026`), may stay in a browser, for at most a minute.
+  through a permission-checked view, and send `Cache-Control: private, no-store`. Only public photos, those of participants
+  (`docs/adr/0026`) and of news for everybody (`docs/adr/0027`), may stay in a browser, for at most a minute.
 - Add new private field names to `PRIVATE_FIELDS` in `apps/api/core/history.py`, so history never stores their values.
 
 **Permissions.** They come only from `RoleAssignment`, with optional event, activity or team scope. Roles can begin and end by time
@@ -134,9 +139,11 @@ keys.
   (`config/settings/base.py`).
 - Record staff changes to people, entries or roles with `core.history.record`.
 - Public write endpoints need a throttle scope (`DEFAULT_THROTTLE_RATES`).
-- Event dates are local dates in `COMMUNITY_TIME_ZONE`. Use the existing `today()` / `community_today()` helpers.
+- Event dates are local dates in `COMMUNITY_TIME_ZONE`. `today()` in `events/services/current.py` is the event day: until 4 in the
+  morning it is still the evening before, as `eventDay()` on the web. `community_today()` is the calendar day, for ages and last dates.
 - Escape Excel cells that start like a formula (`_safe_excel_cell` in `events/services/excel_io.py`).
 - Avoid a query per row on lists; events can have thousands of entries.
+- An answer that many phones ask for at the same time goes through `kept` in `apps/api/core/kept.py`: one request makes it for all.
 - Migrations: prefer additive changes, take the next free number, and never edit one that is already on `main`.
 
 ## Web conventions

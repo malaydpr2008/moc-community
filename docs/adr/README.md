@@ -31,6 +31,7 @@ site works across several features, or is hard to undo. One decision per file, o
 | [0024](0024-volunteers-score-admins-start.md) | Event admins start matches, volunteers score | Accepted 2026-12-24 |
 | [0025](0025-admin-overrides-any-result.md) | Winners go on at once, and a site admin can change any result | Accepted 2026-12-24 |
 | [0026](0026-photos-of-participants-are-public.md) | Photos of participants are public, and people add them freely | Accepted 2026-12-24 |
+| [0027](0027-chosen-photos-and-news-photos-are-public.md) | Photos that admins and journalists choose are public, news photos too | Accepted 2026-12-25 |
 
 ## Rules
 

@@ -10,6 +10,9 @@ helpers send photos and news (story 6). Pictures: row "Alerts and news" on the
 Story 7 is in the row "News from ready lines", drawn on 2026-12-23, approved and built the same day ([plan](plan.md),
 [tasks](tasks.md)), not on the live site yet.
 
+**Replaced in part**: FR-009 is replaced by decision [0027](../../docs/adr/0027-chosen-photos-and-news-photos-are-public.md) on 2026-12-25: the photo of new news
+is for everybody, unless the writer or an admin keeps it for members.
+
 **Before 2 January**: stories 1, 4, 5, 6 and 7 in their small form: photo, short words, post, share. Formatting, planned posts,
 pinning, albums and the preview picture come after the event.
 

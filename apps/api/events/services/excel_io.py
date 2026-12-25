@@ -32,6 +32,7 @@ from events.models import (
     Match,
 )
 from events.services import draws
+from events.services.team_people import as_in_name
 
 PUBLIC_REGISTRATION_HEADERS = [
     "Game / Activity",
@@ -463,7 +464,8 @@ def export_draw_template_xlsx(category: EventCategory) -> bytes:
         if reg.member is not None:
             village = reg.member.village_unit
         elif reg.team is not None:
-            village = _team_village_summary(list(reg.team.members.select_related("member")))
+            players = list(reg.team.members.select_related("member"))
+            village = _team_village_summary(as_in_name(reg.team, players, category.entry_type))
         else:
             village = ""
         _append_safe_row(ref, [reg.display_name, village, entry_type_label, reg.seed_number or ""])

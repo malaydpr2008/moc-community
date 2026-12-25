@@ -59,6 +59,7 @@ class SiteSettingsSerializer(serializers.ModelSerializer):
             "contact_phone",
             "whatsapp",
             "whatsapp_channel",
+            "coverage_front_page",
             "is_default",
             "updated_at",
         ]

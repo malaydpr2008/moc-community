@@ -77,9 +77,12 @@ To support kids, elders, and walk-in participants who do not have a phone or acc
 - **Cards added by staff** stay out of the member list until the member (or staff, with consent) opts in.
 - **Linking on sign-in**: exactly one unlinked card with the same verified email is offered as "Is this you?",
   showing only the name and native place; no matching by name or phone.
-- **Photos**: location data removed on upload; albums and news are members-only unless an Admin makes them public;
+- **Photos**: location data removed on upload; albums are members-only unless an Admin makes them public;
   members-only photos are served only after a permission check; no face tagging.
+- **Photos of news** are public unless the writer or an admin keeps them for members
+  ([0027](adr/0027-chosen-photos-and-news-photos-are-public.md)). News from before 25 December 2026 keeps its setting.
 - **Photos of participants of stage programmes** are public ([0026](adr/0026-photos-of-participants-are-public.md)). Whoever is
   signed in adds them without an approval; only admins see who did. Everybody can report one, which hides it until an admin
   decides. The participant, a linked parent, whoever added it and admins can delete it.
+- **Photos on the front page** are only those that an admin, an event admin or a journalist took, or chose with a tap (0027).
 - **Member export** (Excel): Admins only, each export recorded.

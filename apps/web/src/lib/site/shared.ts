@@ -17,6 +17,8 @@ export interface SiteInfo {
   whatsapp: string;
   /** Spec 053: the link of the public WhatsApp channel; empty: nothing about it is shown. */
   whatsappChannel: string;
+  /** Spec 075: on event days the front page starts with the coverage. */
+  coverageFrontPage: boolean;
   /** Spec 036: what this website is, apart from the community and from every event. */
   platformLineEn: string;
   platformLineHi: string;
@@ -39,6 +41,7 @@ export const DEFAULT_SITE: SiteInfo = {
   contactPhone: "",
   whatsapp: "",
   whatsappChannel: "",
+  coverageFrontPage: true,
   platformLineEn: "",
   platformLineHi: "",
   purposeEn: "",
@@ -75,6 +78,7 @@ export function toSiteInfo(data: SiteSettings): SiteInfo {
     contactPhone: data.contact_phone ?? "",
     whatsapp: data.whatsapp ?? "",
     whatsappChannel: data.whatsapp_channel ?? "",
+    coverageFrontPage: data.coverage_front_page !== false,
     platformLineEn: data.platform_line_en ?? "",
     platformLineHi: data.platform_line_hi ?? "",
     purposeEn: data.purpose_en ?? "",

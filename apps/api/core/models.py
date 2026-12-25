@@ -49,6 +49,8 @@ class SiteSettings(models.Model):
     whatsapp = models.CharField(max_length=20, blank=True, default="")
     # Spec 053: public. The volunteers' group is on Festival and never public.
     whatsapp_channel = models.CharField(max_length=200, blank=True, default="")
+    # Spec 075: on event days the front page is the coverage. Off: the front page from before.
+    coverage_front_page = models.BooleanField(default=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

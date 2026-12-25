@@ -55,7 +55,8 @@ export function NewsWriter({ slug }: { slug: string }) {
   const [trouble, setTrouble] = React.useState<Trouble | null>(null);
   const [words, setWords] = React.useState<Words>(EMPTY);
   const [photo, setPhoto] = React.useState<{ file: File; url: string } | null>(null);
-  const [everyone, setEveryone] = React.useState(false);
+  /** Who may see the photo: everybody, unless whoever sends it says no (ADR 0027). */
+  const [everyone, setEveryone] = React.useState(true);
   const [all, setAll] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [problem, setProblem] = React.useState("");
@@ -159,7 +160,7 @@ export function NewsWriter({ slug }: { slug: string }) {
       body: words.body.trim(),
     };
     for (const [key, value] of Object.entries(parts)) if (value) form.set(key, value);
-    form.set("photo_public", String(Boolean(data?.can_post) && everyone && photo !== null));
+    form.set("photo_public", String(everyone && photo !== null));
     if (photo) form.set("photo", photo.file, "photo.jpg");
     const res = await orOffline(sendNews(slug, form));
     setBusy(false);
@@ -172,7 +173,7 @@ export function NewsWriter({ slug }: { slug: string }) {
     setDone({ id, state: data?.can_post || data?.at_once ? "posted" : "waits", title: shown.title, text: shown.small });
     setWords(EMPTY);
     setPhoto(null);
-    setEveryone(false);
+    setEveryone(true);
     try {
       sessionStorage.removeItem(draftKey);
     } catch {
@@ -295,7 +296,7 @@ export function NewsWriter({ slug }: { slug: string }) {
                 {t("removePhoto")}
               </button>
             )}
-            {photo && data.can_post && (
+            {photo && (
               <label className="flex min-h-14 cursor-pointer items-center justify-between gap-3">
                 <span>
                   <span className="block text-[17px] font-semibold">{t("everyone")}</span>

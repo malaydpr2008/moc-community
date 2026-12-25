@@ -9,6 +9,7 @@ import { useAuth } from "@/components/domain/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Link, useRouter } from "@/i18n/routing";
 import { fetchSiteSettings, updateSiteSettings } from "@/lib/events/api";
@@ -63,6 +64,7 @@ export default function SiteSettingsPage() {
   const [current, setCurrent] = React.useState<SiteSettings | null>(null);
   const [logo, setLogo] = React.useState<File | null>(null);
   const [cover, setCover] = React.useState<File | null>(null);
+  const [coverage, setCoverage] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
   const [message, setMessage] = React.useState<{ ok: boolean; text: string } | null>(null);
 
@@ -75,6 +77,7 @@ export default function SiteSettingsPage() {
     void fetchSiteSettings().then((res) => {
       if (!res.ok || !res.data) return;
       setCurrent(res.data);
+      setCoverage(res.data.coverage_front_page !== false);
       const data = res.data;
       setValues(
         Object.fromEntries(TEXT_FIELDS.map(({ key }) => [key, String(data[key] ?? "")])) as Record<
@@ -132,6 +135,19 @@ export default function SiteSettingsPage() {
     } else {
       setMessage({ ok: false, text: plainError(res) || t("saveFailed") });
     }
+  };
+
+  /** Spec 075: off means the front page of before. Saved at once and alone, because it is for a moment when something is wrong. */
+  const switchCoverage = async (on: boolean) => {
+    setCoverage(on);
+    setSaving(true);
+    setMessage(null);
+    const form = new FormData();
+    form.set("coverage_front_page", String(on));
+    const res = await updateSiteSettings(form);
+    setSaving(false);
+    if (!res.ok) setCoverage(!on);
+    setMessage(res.ok ? { ok: true, text: t("saved") } : { ok: false, text: plainError(res) || t("saveFailed") });
   };
 
   const logoUrl = mediaPath(current?.logo_url);
@@ -223,6 +239,18 @@ export default function SiteSettingsPage() {
         {saving ? t("saving") : t("save")}
       </Button>
       <p className="text-xs text-muted-foreground">{t("refreshNote")}</p>
+      <label className="flex min-h-14 cursor-pointer items-center justify-between gap-4 border-t border-border pt-5">
+        <span>
+          <span className="block font-semibold">{t("fields.coverage_front_page")}</span>
+          <span className="block text-muted-foreground">{t("hints.coverage_front_page")}</span>
+        </span>
+        <Switch
+          checked={coverage}
+          disabled={saving}
+          onCheckedChange={(on) => void switchCoverage(on)}
+          aria-label={t("fields.coverage_front_page")}
+        />
+      </label>
     </form>
   );
 }

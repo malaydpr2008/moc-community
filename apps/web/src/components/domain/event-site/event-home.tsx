@@ -3,27 +3,28 @@
 import * as React from "react";
 import { ChevronDown } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import type { CategoryWinners, FestivalDetail, FestivalSections, NewsPost } from "@moc-community/api-client";
+import type { CategoryWinners, Coverage, FestivalDetail, FestivalSections, LiveFeed, NewsPost } from "@moc-community/api-client";
 
 import { useAuth } from "@/components/domain/auth-provider";
-import { HeroTools } from "@/components/domain/event-site/hero-tools";
+import { CoverageHome } from "@/components/domain/coverage/coverage-home";
+import { AppButton, HeroTools } from "@/components/domain/event-site/hero-tools";
 import { MemberCard } from "@/components/domain/event-site/member-card";
 import { NameSearch } from "@/components/domain/event-site/name-search";
 import { NowCard } from "@/components/domain/event-site/now-card";
 import { PageDesk } from "@/components/domain/control/page-desk";
 import { StaffBar, StaffMatchButton } from "@/components/domain/control/staff-bar";
-import { useLiveFeed } from "@/components/domain/live/use-live-feed";
+import { LIVE_REFRESH_MS, useLiveFeed } from "@/components/domain/live/use-live-feed";
 import { NoticeBand } from "@/components/domain/live/notices";
 import { HomeNews } from "@/components/domain/news/home-news";
 import { ChannelBox, ChannelLine } from "@/components/domain/site/channel";
 import { InviteBox } from "@/components/domain/site/invite";
-import { Hero, HERO_BUTTON, PlainList, PlainRow, TextLink } from "@/components/domain/site/plain-list";
+import { Hero, HERO_BUTTON, PlainList, PlainRow, TextLink, TEXT_LINK } from "@/components/domain/site/plain-list";
 import { useSite } from "@/components/domain/site-provider";
 import { VolunteerBox } from "@/components/domain/volunteers/volunteer-box";
 import { Link } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
 import { fetchFestivalDetail } from "@/lib/events/api";
-import { formatDateRange, todayIso } from "@/lib/events/dates";
+import { eventDay, formatDateRange } from "@/lib/events/dates";
 import { bigDate, dayAndTime, gameKinds, homePlan, timeInWords, type HomePlan } from "@/lib/events/event-home";
 import { hasPassed } from "@/lib/events/intake";
 import { localDb, type LocalFestivalRecord, type LocalModuleRecord } from "@/lib/offline/db";
@@ -194,7 +195,7 @@ function EventHero({
     day: "numeric",
     month: "long",
     timeZone: "UTC",
-  }).format(new Date(`${todayIso()}T00:00:00Z`));
+  }).format(new Date(`${eventDay()}T00:00:00Z`));
 
   return (
     <Hero className="relative py-5 lg:py-12">
@@ -290,7 +291,7 @@ const H2 = "font-heading text-[19px] font-bold leading-7 lg:text-2xl";
 
 /**
  * The first page of an event, and of the site while the event is the current one (spec 038, story 1).
- * Before it: the date and "Register". During it: what is on now. After it: the results.
+ * Before it: the date and "Register". During it: the coverage (spec 075). After it: the results.
  */
 export function EventHome({
   slug,
@@ -298,14 +299,23 @@ export function EventHome({
   sections = null,
   winners = [],
   news = [],
+  coverage = null,
+  feed: firstFeed = null,
+  begin,
 }: {
   slug: string;
   initial?: FestivalDetail | null;
   sections?: FestivalSections | null;
   winners?: CategoryWinners[];
   news?: NewsPost[];
+  /** On event days: the first cards and scores, so that they are on the very first picture. */
+  coverage?: Coverage | null;
+  feed?: LiveFeed | null;
+  /** When the server made this page. */
+  begin: number;
 }) {
   const t = useTranslations("eventHome");
+  const tCoverage = useTranslations("coverage");
   const tEvents = useTranslations("events");
   const tNominate = useTranslations("talentNominations");
   const tShare = useTranslations("share");
@@ -314,9 +324,13 @@ export function EventHome({
   const { site } = useSite();
   const { session } = useAuth();
   const { data, loading } = useEventData(slug, initial);
-  const { feed, refresh } = useLiveFeed(slug, 20_000);
+  const plan = data && homePlan(data.festival, sections);
+  // A site admin can go back to the page of before, if something is wrong during the event.
+  const covers = plan?.phase === "during" && site.coverageFrontPage;
+  const liveFeed = useLiveFeed(slug, covers ? LIVE_REFRESH_MS : 20_000, firstFeed);
+  const { feed, refresh } = liveFeed;
 
-  if (!data) {
+  if (!data || !plan) {
     return loading ? (
       <LoadingBox className="h-72 rounded-xl bg-secondary" />
     ) : (
@@ -328,7 +342,6 @@ export function EventHome({
   }
 
   const { festival, modules } = data;
-  const plan = homePlan(festival, sections);
   const { sports, cultural, fun } = gameKinds(modules);
   const base = `/events/${festival.slug}`;
   const during = plan.phase === "during";
@@ -369,6 +382,7 @@ export function EventHome({
   );
 
   const after = plan.phase === "after";
+  const canAsk = modules.some((m) => (m.live_status ?? "UPCOMING") === "UPCOMING");
   const newsBlock = <HomeNews key={festival.slug} slug={festival.slug} first={news} lead={after} live={during} />;
 
   const results = medals.length > 0 && (
@@ -415,9 +429,55 @@ export function EventHome({
     </section>
   );
 
+  const boxes = (
+    <>
+      {festival.volunteers_open && <VolunteerBox slug={festival.slug} />}
+      {festival.is_published !== false && <InviteBox title={title} text={shareText} path={base} />}
+    </>
+  );
+  const nominations = festival.nominations_open && !hasPassed(festival.nominations_close_at) && (
+    <TextLink href={`${base}/nominations`}>{tNominate("openLink")}</TextLink>
+  );
+  const about = (
+    <div className="space-y-2 text-muted-foreground">
+      {description && <p className="whitespace-pre-line break-words">{description}</p>}
+      <p>{t("organizedBy", { name: siteName(site, locale) })}</p>
+    </div>
+  );
+
+  if (covers) {
+    return (
+      <CoverageHome festival={festival} plan={plan} sections={sections} first={coverage} begin={begin} live={liveFeed}>
+        <div className="grid gap-8 border-t-8 border-secondary px-4 pt-6 lg:mt-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-16 lg:border-t lg:border-border lg:px-0 lg:pt-10">
+          <div className="lg:hidden">{people}</div>
+          <div className="min-w-0 space-y-8">
+            {games}
+            {boxes}
+          </div>
+          <aside className="space-y-5">
+            <div className="hidden lg:block">{people}</div>
+            <nav aria-label={t("more")} className="flex flex-col items-start">
+              <h2 className={H2}>{t("more")}</h2>
+              {session.authenticated && <TextLink href="/me#my-entries">{t("myEntries")}</TextLink>}
+              {plan.register === "open" && <TextLink href={`${base}/digitize`}>{t("register")}</TextLink>}
+              {plan.register === "late" && canAsk && <TextLink href={`${base}/digitize`}>{t("askLate")}</TextLink>}
+              {sections?.schedule && <TextLink href={`${base}/monitor`}>{t("seeNow")}</TextLink>}
+              {sections?.winners && <TextLink href={`${base}/winners`}>{t("allResults")}</TextLink>}
+              {sections?.info && <TextLink href={`${base}/info`}>{t("info")}</TextLink>}
+              {nominations}
+              <TextLink href="/events">{t("allEvents")}</TextLink>
+              <AppButton className={TEXT_LINK}>{tCoverage("app")}</AppButton>
+            </nav>
+            {about}
+          </aside>
+        </div>
+      </CoverageHome>
+    );
+  }
+
   return (
     <div className="space-y-7 lg:space-y-10">
-      <EventHero festival={festival} plan={plan} liveCount={live.length} canAsk={modules.some((m) => (m.live_status ?? "UPCOMING") === "UPCOMING")} shareText={shareText} />
+      <EventHero festival={festival} plan={plan} liveCount={live.length} canAsk={canAsk} shareText={shareText} />
       <StaffBar slug={festival.slug} festivalId={festival.id} />
       <PageDesk slug={festival.slug} festivalId={festival.id} onChanged={() => void refresh()} />
       {(feed?.notices?.length ?? 0) > 0 && <NoticeBand notices={feed?.notices ?? []} />}
@@ -487,23 +547,17 @@ export function EventHome({
           {plan.phase === "before" && newsBlock}
           {!during && <ChannelBox />}
           {games}
-          {festival.volunteers_open && <VolunteerBox slug={festival.slug} />}
-          {festival.is_published !== false && <InviteBox title={title} text={shareText} path={base} />}
+          {boxes}
         </div>
         <aside className="space-y-5">
           <div className="hidden lg:block">{people}</div>
           <nav aria-label={t("more")} className="flex flex-col items-start border-t border-border pt-2">
             {session.authenticated && <TextLink href="/me#my-entries">{t("myEntries")}</TextLink>}
             {sections?.info && <TextLink href={`${base}/info`}>{t("info")}</TextLink>}
-            {festival.nominations_open && !hasPassed(festival.nominations_close_at) && (
-              <TextLink href={`${base}/nominations`}>{tNominate("openLink")}</TextLink>
-            )}
+            {nominations}
             <TextLink href="/events">{t("allEvents")}</TextLink>
           </nav>
-          <div className="space-y-2 text-muted-foreground">
-            {description && <p className="whitespace-pre-line break-words">{description}</p>}
-            <p>{t("organizedBy", { name: siteName(site, locale) })}</p>
-          </div>
+          {about}
         </aside>
       </div>
     </div>

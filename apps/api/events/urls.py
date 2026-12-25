@@ -75,6 +75,7 @@ from events.views_control import (
     MatchPlayersView,
     NotLiveView,
 )
+from events.views_coverage import CoverageView, FrontPhotosCountView, FrontPhotosView
 from events.views_draws import (
     DrawAdvanceView,
     DrawFillView,
@@ -226,6 +227,7 @@ urlpatterns = [
     path("admin/practice-event/", PracticeEventView.as_view(), name="admin-practice-event"),
     path("admin/fresh-start/", FreshStartView.as_view(), name="admin-fresh-start"),
     path("festivals/<slug:slug>/live/", FestivalLiveFeedView.as_view(), name="festival-live"),
+    path("festivals/<slug:slug>/coverage/", CoverageView.as_view(), name="festival-coverage"),
     path(
         "festivals/<slug:slug>/notices/",
         FestivalNoticeListCreateView.as_view(),
@@ -853,6 +855,12 @@ urlpatterns = [
     path("festivals/<slug:slug>/photos/desk/", PhotoDeskView.as_view(), name="photo-desk"),
     path("festivals/<slug:slug>/photos/stops/", PhotoStopView.as_view(), name="photo-stops"),
     path("festivals/<slug:slug>/photos/choices/", PhotoChoicesView.as_view(), name="photo-choices"),
+    path("festivals/<slug:slug>/photos/front/", FrontPhotosView.as_view(), name="front-photos"),
+    path(
+        "festivals/<slug:slug>/photos/front/count/",
+        FrontPhotosCountView.as_view(),
+        name="front-photos-count",
+    ),
     path("entry-photos/<uuid:photo_id>/", EntryPhotoView.as_view(), name="entry-photo"),
     path(
         "entry-photos/<uuid:photo_id>/report/",

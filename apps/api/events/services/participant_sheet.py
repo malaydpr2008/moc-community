@@ -47,7 +47,12 @@ from events.services.excel_io import (
 from events.services.final_lists import need_unlocked
 from events.services.intake import ACTIVE_STATUSES, IntakeError, parse_dob
 from events.services.pairing import carry_into_pair
-from events.services.team_people import has_own_name, profile_for_team_member, team_label_hi
+from events.services.team_people import (
+    as_in_name,
+    has_own_name,
+    profile_for_team_member,
+    team_label_hi,
+)
 
 ALLOWED_PUBLIC_CHANGE_KEYS = frozenset(
     {
@@ -1570,7 +1575,7 @@ def _refresh_team_name_after_member_rename(
             (tm.member.full_name_hi or tm.member.full_name)
             if tm.member is not None
             else tm.guest_name
-            for tm in team_members
+            for tm in as_in_name(team, team_members, reg.category.entry_type)
             if tm.display_name
         )
         effective_old_hi = old_name_hi or old_name

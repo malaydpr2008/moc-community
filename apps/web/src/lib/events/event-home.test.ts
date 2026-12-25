@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { eventDay, eventState } from "./dates.ts";
 import { bigDate, dayAndTime, gameKinds, homePlan, timeInWords } from "./event-home.ts";
 
 test("the big date: two days, one day, a longer one, and over a month's end", () => {
@@ -54,6 +55,27 @@ test("during it: what is on now, only when a schedule is filled in", () => {
   assert.equal(homePlan(event, { schedule: false }, during).action, "register");
   const closed = { ...event, public_intake_open: false, status: "LIVE" };
   assert.equal(homePlan(closed, { schedule: false }, during).action, "participants");
+});
+
+test("until 4 in the morning it is still the evening before", () => {
+  // 3:59 and 4:00 in the night after the last day, and the first morning.
+  assert.equal(eventDay(new Date("2027-01-03T22:29:00Z")), "2027-01-03");
+  assert.equal(eventDay(new Date("2027-01-03T22:30:00Z")), "2027-01-04");
+  assert.equal(homePlan(event, null, new Date("2027-01-03T22:29:00Z")).phase, "during");
+  assert.equal(homePlan(event, null, new Date("2027-01-03T22:30:00Z")).phase, "after");
+  assert.equal(homePlan(event, null, new Date("2027-01-01T19:00:00Z")).phase, "before");
+  assert.equal(homePlan(event, null, new Date("2027-01-02T19:00:00Z")).day, 1);
+});
+
+test("the list of events says the same in the night", () => {
+  const at = (utc: string) => eventState(event.start_date, event.end_date, new Date(utc));
+  // Half past midnight on the day before and on the first day: the wait is counted by the calendar.
+  assert.deepEqual(at("2026-12-31T19:00:00Z"), { kind: "startsIn", days: 1 });
+  assert.deepEqual(at("2027-01-01T19:00:00Z"), { kind: "startsIn", days: 0 });
+  assert.deepEqual(at("2027-01-01T22:30:00Z"), { kind: "live", day: 1, of: 2 });
+  assert.deepEqual(at("2027-01-02T19:00:00Z"), { kind: "live", day: 1, of: 2 });
+  assert.deepEqual(at("2027-01-03T19:00:00Z"), { kind: "live", day: 2, of: 2 });
+  assert.deepEqual(at("2027-01-03T22:30:00Z"), { kind: "finished" });
 });
 
 test("after it: results when there are any, and no late requests", () => {

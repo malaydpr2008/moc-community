@@ -1,5 +1,5 @@
 /** What an event's first page says, by the date and by what is filled in (spec 038, story 1). */
-import { COMMUNITY_TIME_ZONE, eventState, todayIso } from "./dates.ts";
+import { COMMUNITY_TIME_ZONE, eventState } from "./dates.ts";
 
 const tag = (locale: string) => (locale === "hi" ? "hi-IN" : "en-IN");
 
@@ -68,7 +68,7 @@ export function dayAndTime(locale: string, iso: string): string {
 export interface HomeEvent {
   start_date?: string | null;
   end_date?: string | null;
-  status: string;
+  status?: string;
   public_intake_open?: boolean;
   entries_open_at?: string | null;
   lists_locked?: boolean;
@@ -98,7 +98,7 @@ export function homePlan(
   sections: HomeSections | null,
   now: Date = new Date(),
 ): HomePlan {
-  const state = eventState(event.start_date, event.end_date, todayIso(now));
+  const state = eventState(event.start_date, event.end_date, now);
   const phase = state.kind === "live" ? "during" : state.kind === "finished" ? "after" : "before";
   const opens = event.entries_open_at ? new Date(event.entries_open_at).getTime() : 0;
   // ADR 0017: with locked lists a person can still ask, as after closing.

@@ -4,9 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 from typing import Any
-from zoneinfo import ZoneInfo
 
-from django.conf import settings
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Q
@@ -28,6 +26,7 @@ from events.models import (
     TeamMember,
 )
 from events.services.caps import ACTIVE_STATUSES
+from events.services.event_days import day_of
 from events.services.rally import live_scored
 
 CURRENT_CACHE_KEY = "moc_community:current_festival_id"
@@ -35,8 +34,9 @@ CURRENT_CACHE_SECONDS = 60
 
 
 def today() -> date:
-    """Today in the samaj's own time zone (events happen on local dates, the server runs in UTC)."""
-    return timezone.localdate(timezone=ZoneInfo(settings.COMMUNITY_TIME_ZONE))
+    """The event day it is now, in the samaj's own time zone (the server runs in UTC). Until 4 in
+    the morning it is still the evening before: nothing calls an evening over while it goes on."""
+    return day_of(timezone.now())
 
 
 def _public_festivals():  # noqa: ANN202

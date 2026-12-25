@@ -7,6 +7,7 @@ from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
+from django.utils import timezone
 
 from events.models import Festival
 
@@ -26,6 +27,17 @@ class EventDays:
 
 def _at(day: date, at: time) -> datetime:
     return datetime.combine(day, at, tzinfo=ZoneInfo(settings.COMMUNITY_TIME_ZONE))
+
+
+def day_of(moment: datetime) -> date:
+    """The event day something belongs to: half past midnight is still the evening before."""
+    local = timezone.localtime(moment, ZoneInfo(settings.COMMUNITY_TIME_ZONE))
+    return (local - timedelta(hours=NIGHT_END.hour)).date()
+
+
+def day_window(day: date) -> tuple[datetime, datetime]:
+    """From and until of an event day."""
+    return _at(day, NIGHT_END), _at(day + timedelta(days=1), NIGHT_END)
 
 
 def last_day(festival: Festival) -> date | None:

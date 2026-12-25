@@ -1455,6 +1455,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/coverage/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Photos, winners, results, news and notices of one event day, newest first */
+        get: operations["getCoverage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/dashboard/": {
         parameters: {
             query?: never;
@@ -2191,6 +2208,41 @@ export interface paths {
         };
         /** Reported and hidden photos, and where none may be added (admins) */
         get: operations["getPhotoDesk"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/photos/front/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Photos to choose from for the front page (admins and journalists) */
+        get: operations["getFrontPhotos"];
+        put?: never;
+        /** Put photos on the front page, take them off, or undo that */
+        post: operations["chooseFrontPhotos"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/photos/front/count/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many photos nobody has looked at yet (admins and journalists) */
+        get: operations["countFrontPhotos"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5168,6 +5220,115 @@ export interface components {
              */
             came_at: string;
         };
+        Coverage: {
+            version: string;
+            /** @description True: nothing below is sent. */
+            unchanged: boolean;
+            /** Format: date-time */
+            generated_at?: string;
+            /** Format: date */
+            day?: string | null;
+            /**
+             * Format: date
+             * @description The day before with something to show.
+             */
+            earlier?: string | null;
+            /** @description There are more cards than asked. */
+            more?: boolean;
+            cards?: components["schemas"]["CoverageCard"][];
+        };
+        CoverageCard: {
+            game: string;
+            game_hi: string;
+            group: string;
+            group_hi: string;
+            /** @description Stays the same while the card grows. */
+            key: string;
+            /**
+             * @description Says which part below is filled.
+             *
+             *     * `PHOTOS` - PHOTOS
+             *     * `NEWS` - NEWS
+             *     * `RESULTS` - RESULTS
+             *     * `WINNERS` - WINNERS
+             *     * `NOTICE` - NOTICE
+             */
+            kind: components["schemas"]["CoverageKindEnum"];
+            /**
+             * Format: date-time
+             * @description The newest thing in it.
+             */
+            at: string;
+            photos: components["schemas"]["CoveragePhoto"][];
+            news: components["schemas"]["NewsPost"] | null;
+            results: components["schemas"]["CoverageResult"][];
+            winners: components["schemas"]["CoverageWinners"] | null;
+            notice: components["schemas"]["EventNotice"] | null;
+        };
+        /**
+         * @description * `PHOTOS` - PHOTOS
+         *     * `NEWS` - NEWS
+         *     * `RESULTS` - RESULTS
+         *     * `WINNERS` - WINNERS
+         *     * `NOTICE` - NOTICE
+         * @enum {string}
+         */
+        CoverageKindEnum: "PHOTOS" | "NEWS" | "RESULTS" | "WINNERS" | "NOTICE";
+        /**
+         * @description * `WON` - WON
+         *     * `DRAW` - DRAW
+         *     * `WALKOVER` - WALKOVER
+         * @enum {string}
+         */
+        CoverageOutcomeEnum: "WON" | "DRAW" | "WALKOVER";
+        CoveragePhoto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            name_hi: string;
+            village: string;
+            village_hi: string;
+            /** @description The page with all photos of this participant. */
+            number: string;
+            /** @description 100 times the width over the height. */
+            ratio: number | null;
+        };
+        CoveragePlace: {
+            rank: number;
+            registration_id: string;
+            name: string;
+            name_hi: string;
+            village: string;
+            village_hi: string;
+            note: string;
+        };
+        CoverageResult: {
+            /**
+             * Format: uuid
+             * @description The match.
+             */
+            id: string;
+            /** Format: date-time */
+            at: string;
+            game: string;
+            game_hi: string;
+            outcome: components["schemas"]["CoverageOutcomeEnum"];
+            /** @description Side A when nobody won. */
+            winner: string;
+            winner_hi: string;
+            loser: string;
+            loser_hi: string;
+            /** @description Digits only, the winner first. */
+            score: string;
+            /** @description What staff wrote instead of a score. */
+            words: string;
+        };
+        CoverageWinners: {
+            /** Format: uuid */
+            category_id: string;
+            places: components["schemas"]["CoveragePlace"][];
+            final: components["schemas"]["CoverageResult"] | null;
+        };
         CurrentFestival: {
             festival: components["schemas"]["FestivalList"] | null;
             sections: components["schemas"]["FestivalSections"] | null;
@@ -6289,6 +6450,47 @@ export interface components {
             confirm: string;
             seen: string;
         };
+        FrontPhoto: {
+            game: string;
+            game_hi: string;
+            group: string;
+            group_hi: string;
+            /** Format: uuid */
+            id: string;
+            name: string;
+            name_hi: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        FrontPhotoChange: {
+            /** Format: uuid */
+            id: string;
+            front: components["schemas"]["PhotoFrontEnum"];
+            /**
+             * @description As the page showed it.
+             *
+             *     * `NEW` - Nobody has looked yet
+             *     * `ON` - On the front page
+             *     * `OFF` - Not chosen
+             */
+            was: components["schemas"]["PhotoFrontEnum"];
+        };
+        FrontPhotos: {
+            event_title: string;
+            event_title_hi: string;
+            /** @description Nobody has looked at these, newest first. */
+            new: components["schemas"]["FrontPhoto"][];
+            new_count: number;
+            on: components["schemas"]["FrontPhoto"][];
+            /** @description Looked at, and not chosen. */
+            other: components["schemas"]["FrontPhoto"][];
+        };
+        FrontPhotosChoose: {
+            photos: components["schemas"]["FrontPhotoChange"][];
+        };
+        FrontPhotosCount: {
+            new: number;
+        };
         GameRanking: {
             module_slug: string;
             module_name: string;
@@ -7134,7 +7336,9 @@ export interface components {
             delayed: boolean;
             stale: boolean;
             side_a_name: string;
+            side_a_name_hi: string;
             side_b_name: string;
+            side_b_name_hi: string;
             side_a_registration_id: string | null;
             side_b_registration_id: string | null;
             side_a_avatar_url: string | null;
@@ -7144,6 +7348,7 @@ export interface components {
             winner_side: string;
             is_draw: boolean;
             performer_name: string;
+            performer_name_hi: string;
             title_or_topic: string;
             order_number: number | null;
             final_rank: number | null;
@@ -7757,6 +7962,8 @@ export interface components {
              *     * `EVERYONE` - Everyone
              */
             photo: components["schemas"]["PhotoEnum"];
+            /** @description 100 times the width over the height. */
+            photo_ratio: number | null;
             /** Format: date-time */
             posted_at: string | null;
             state: components["schemas"]["NewsStateEnum"];
@@ -7805,6 +8012,8 @@ export interface components {
              *     * `EVERYONE` - Everyone
              */
             photo: components["schemas"]["PhotoEnum"];
+            /** @description 100 times the width over the height. */
+            photo_ratio: number | null;
             /** Format: date-time */
             posted_at: string | null;
         };
@@ -7825,8 +8034,8 @@ export interface components {
             heading: string;
             /** @default  */
             body: string;
-            /** @default false */
-            photo_public: boolean;
+            /** @description Everybody sees it, unless false. */
+            photo_public?: boolean | null;
             /** Format: uri */
             photo?: string;
         };
@@ -8766,6 +8975,7 @@ export interface components {
             contact_phone?: string;
             whatsapp?: string;
             whatsapp_channel?: string;
+            coverage_front_page?: boolean;
             readonly is_default?: boolean;
             /** Format: date-time */
             readonly updated_at?: string;
@@ -8994,6 +9204,13 @@ export interface components {
          * @enum {string}
          */
         PhotoEnum: "NONE" | "MEMBERS" | "EVERYONE";
+        /**
+         * @description * `NEW` - Nobody has looked yet
+         *     * `ON` - On the front page
+         *     * `OFF` - Not chosen
+         * @enum {string}
+         */
+        PhotoFrontEnum: "NEW" | "ON" | "OFF";
         PhotoStop: {
             kind: components["schemas"]["PhotoStopKindEnum"];
             /**
@@ -9940,6 +10157,7 @@ export interface components {
             contact_phone?: string;
             whatsapp?: string;
             whatsapp_channel?: string;
+            coverage_front_page?: boolean;
             readonly is_default: boolean;
             /** Format: date-time */
             readonly updated_at: string;
@@ -13384,6 +13602,34 @@ export interface operations {
             };
         };
     };
+    getCoverage: {
+        parameters: {
+            query?: {
+                /** @description Without it the newest day with something. */
+                day?: string;
+                /** @description Only the newest cards. */
+                limit?: number;
+                /** @description The version the phone has; unchanged reply when equal */
+                v?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Coverage"];
+                };
+            };
+        };
+    };
     getEventDashboard: {
         parameters: {
             query?: never;
@@ -14629,6 +14875,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PhotoDesk"];
+                };
+            };
+        };
+    };
+    getFrontPhotos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrontPhotos"];
+                };
+            };
+        };
+    };
+    chooseFrontPhotos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FrontPhotosChoose"];
+                "application/x-www-form-urlencoded": components["schemas"]["FrontPhotosChoose"];
+                "multipart/form-data": components["schemas"]["FrontPhotosChoose"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrontPhotos"];
+                };
+            };
+        };
+    };
+    countFrontPhotos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrontPhotosCount"];
                 };
             };
         };

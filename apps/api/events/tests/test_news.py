@@ -106,13 +106,13 @@ def _files() -> list[str]:
 
 def test_two_taps_and_a_photo_make_news_that_waits_until_it_is_posted(env) -> None:  # noqa: ANN001
     writer, boss = _writer(env["fair"]), _boss()
-    res = _send(writer, env["final"], photo_public="true")
+    res = _send(writer, env["final"])
     assert res.status_code == 201, res.content
     assert res.json()["line"] == "What a match! Bela wins 21–15, 18–21, 21–17."
     assert res.json()["line_hi"] == "क्या मुकाबला था! Bela की जीत, 21–15, 18–21, 21–17।"
     post = m.NewsPost.objects.get()
-    # A writer cannot decide who sees the photo.
-    assert (post.state, post.photo_public) == ("WAITING", False)
+    # ADR 0027: for everybody, as soon as it is posted.
+    assert (post.state, post.photo_public, post.photo_ratio) == ("WAITING", True, 200)
 
     visitor = APIClient()
     assert visitor.get(URL).json() == {"posts": [], "more": False}
@@ -151,12 +151,13 @@ def test_who_sees_a_photo(env) -> None:  # noqa: ANN001
 
     assert seen() == [404, 404, 404, 200, 200]  # waiting
     _decide(boss, post, "POST")
-    assert seen() == [404, 200, 200, 200, 200]  # members
+    assert seen() == [200] * 5
     post.refresh_from_db()
-    change = {"version": post.version, "photo_public": True}
+    change = {"version": post.version, "photo_public": False}
     assert writer.patch(f"/api/v1/news/{post.pk}/", change, format="json").status_code == 403
     assert boss.patch(f"/api/v1/news/{post.pk}/", change, format="json").status_code == 200
-    assert seen() == [200] * 5
+    assert seen() == [404, 200, 200, 200, 200]  # members
+    m.NewsPost.objects.update(photo_public=True)
     _decide(boss, post, "HIDE")
     assert seen() == [404, 404, 404, 404, 200]
     _decide(boss, post, "SHOW")
@@ -170,12 +171,22 @@ def test_photo_is_small_clean_and_never_kept_by_others(env) -> None:  # noqa: AN
     _send(boss, env["final"])
     post = m.NewsPost.objects.get()
     assert post.photo.name.startswith("private/news/")
-    for query, width in (("", 1200), ("?size=small", 640)):
-        res = boss.get(f"/api/v1/news/{post.pk}/photo/{query}")
-        assert "no-store" in res["Cache-Control"]
-        data = b"".join(res.streaming_content)
-        assert b"SECRET" not in data
-        assert Image.open(io.BytesIO(data)).width == width
+    for public, rule in ((True, "private, max-age=60, must-revalidate"), (False, "no-store")):
+        m.NewsPost.objects.update(photo_public=public)
+        for query, width in (("", 1200), ("?size=small", 640)):
+            path = f"/api/v1/news/{post.pk}/photo/{query}"
+            res = boss.get(path)
+            assert rule in res["Cache-Control"]
+            data = b"".join(res.streaming_content)
+            assert b"SECRET" not in data
+            assert Image.open(io.BytesIO(data)).width == width
+            if public:
+                assert boss.get(path, HTTP_IF_NONE_MATCH=res["ETag"]).status_code == 304
+
+
+def test_whoever_writes_can_keep_the_photo_for_members(env) -> None:  # noqa: ANN001
+    assert _send(_writer(env["fair"]), env["final"], photo_public="false").status_code == 201
+    assert m.NewsPost.objects.get().photo_public is False
 
 
 def test_refused_news_loses_its_photo(  # noqa: ANN201
@@ -487,11 +498,10 @@ def test_a_trusted_journalist_posts_at_once_and_decides_nothing_else(env) -> Non
     RoleAssignment.objects.create(member=card, role=Role.TRUSTED_WRITER)
     writing = client.get("/api/v1/festivals/fair/news/write/").json()
     assert (writing["can_post"], writing["at_once"]) == (False, True)
-    res = _send(client, env["final"], photo_public="true")
+    res = _send(client, env["final"])
     assert res.status_code == 201, res.content
     post = m.NewsPost.objects.exclude(pk=other.pk).get()
-    # Who sees the photo stays the choice of the admins.
-    assert (post.state, post.photo_public) == ("POSTED", False)
+    assert (post.state, post.photo_public) == ("POSTED", True)
     assert [p["id"] for p in APIClient().get(URL).json()["posts"]] == [str(post.pk)]
     for one in (other, post):
         assert _decide(client, one, "POST").status_code == 403

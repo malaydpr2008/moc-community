@@ -46,6 +46,15 @@ def sets_problem(sets: list[dict[str, Any]], rules: dict[str, Any]) -> str:
     return "" if need in won.values() or len(sets) == best_of else NOT_FINAL
 
 
+def still_running(sets: list[dict[str, Any]], rules: dict[str, Any]) -> bool:
+    """The last set is not over by the rules of the game. Earlier ones are: play went on."""
+    if not sets:
+        return False
+    last = rules["best_of"] > 1 and len(sets) == rules["best_of"]
+    a, b = int(sets[-1]["a"]), int(sets[-1]["b"])
+    return not set_is_over(a, b, rules["last_points" if last else "points"], rules)
+
+
 def rules_of(config: dict[str, Any] | None) -> dict[str, Any]:
     config = {"points_to_win": 21, **(config or {})}  # As in `normalize_template_config`.
     rules = {**rules_from(config), "open_end": bool(config.get("track_queen"))}

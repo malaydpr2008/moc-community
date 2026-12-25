@@ -282,6 +282,22 @@
     "notOnList": "Not on the list? Digitize entry"
   },
   "scorer": {
+    "removeUnit": "Remove {unit} {n}",
+    "removeSure": "{unit} {n} has the score {score}. Remove it?",
+    "playTo": "{unit} {n} goes to {points} points.",
+    "playToTwo": "{unit} {n} goes to {points} points, with 2 more than the other.",
+    "changeRules": "Change the rule",
+    "finishEarly": "Finish with this score",
+    "earlyAsk": "{score}. This is not the end by the rule of the game. Finish the match with {name} as the winner?",
+    "earlyAskLevel": "{score}. This is not the end by the rule of the game. Finish the match as a draw?",
+    "askAdmin": "Is this game played to other points, or does it end early? An event admin can finish it.",
+    "saveAgain": "Save again",
+    "itself": {
+      "ready": "Every point is saved by itself. Everybody sees it on the site.",
+      "saving": "Saving…",
+      "saved": "Saved. Everybody sees this score on the site.",
+      "unsaved": "The last change is not saved. Check the internet, then tap \"Save again\"."
+    },
     "back": "Back",
     "backToWork": "Back to Workspace",
     "matchNotFound": "This match is not on this phone yet. Connect to the internet and open it again.",
@@ -1396,7 +1412,7 @@
       "save": "Save the playing players",
       "saved": "Saved.",
       "summary": "Playing players: {team} ({count})",
-      "open": "Playing XI",
+      "open": "Who plays",
       "matchesTitle": "Matches",
       "vs": "vs {name}",
       "shortSide": "{count} of {limit} picked. A side may start short and add players later.",

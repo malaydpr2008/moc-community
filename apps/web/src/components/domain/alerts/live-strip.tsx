@@ -23,7 +23,11 @@ export function LiveStrip({ items, width }: { items: readonly MyAlert[] | null; 
           {/* As wide as the page: at the edges of a wide screen nobody sees it. */}
           <span className={cn("mx-auto flex min-h-14 items-center gap-3 px-4 py-2 sm:px-6", width)}>
           <span className="min-w-0 flex-1 leading-5">
-            <span className="block text-base">{t("stripTitle")}</span>
+            <span className="block text-base">
+              {t("stripTitle")}
+              {/* The made-up event is not in the schedule, so nobody should look for this match there. */}
+              {job.practice && <span className="ml-2 rounded-md bg-white px-2 font-semibold text-stone-900">{t("practice")}</span>}
+            </span>
             <strong className="block truncate text-[17px]">{match(job)}</strong>
           </span>
           <span className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg bg-primary px-3 text-base font-bold text-primary-foreground">

@@ -1,7 +1,7 @@
 /** Client-side mirror of the result styles (scoring templates): validation & summaries.
  * The games themselves are library data (spec 011). */
 
-import { inningsAreOver } from "../final-score.ts";
+import { finalRules, inningsAreOver, stillRunning } from "../final-score.ts";
 
 export type GameTemplateType =
   | "SETS_POINTS"
@@ -36,6 +36,8 @@ export function computeClientScoreSummary(
   payload: Record<string, unknown>,
   sideAName: string,
   sideBName: string,
+  /** The match goes on, so the set that is being played belongs to nobody yet (spec 073). */
+  goesOn = false,
 ): {
   summary: string;
   winnerSide: "" | "A" | "B";
@@ -53,6 +55,11 @@ export function computeClientScoreSummary(
     for (const s of sets) {
       if ((s.a ?? 0) > (s.b ?? 0)) wonA += 1;
       else if ((s.b ?? 0) > (s.a ?? 0)) wonB += 1;
+    }
+    if (goesOn && stillRunning(sets, finalRules(templateConfig))) {
+      const now = sets[sets.length - 1];
+      if (now.a > now.b) wonA -= 1;
+      else if (now.b > now.a) wonB -= 1;
     }
     const parts = sets.map((s) => `${s.a ?? 0}-${s.b ?? 0}`).join(", ");
     const summary = `${wonA}–${wonB}${parts ? ` (${parts})` : ""}`;

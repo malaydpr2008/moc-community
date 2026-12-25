@@ -44,6 +44,13 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 31 | Back leads to the page somebody came from, with the same filters and place in the list. From a link it leads to the schedule | Owner: "i have to go through many clicks again" | Built 2026-12-25 | [072](../specs/072-score-at-a-glance-and-way-back/spec.md) |
 | 32 | The scorer of a live match has "Enter points" on its card. The bar "Your match is live" is as wide as the page | On a wide screen its button stood at the far edge and was missed | Our choice | [072](../specs/072-score-at-a-glance-and-way-back/spec.md) |
 | 33 | The page of a finished match says who won for every kind of score | It showed only the sets | Our choice | [072](../specs/072-score-at-a-glance-and-way-back/spec.md) |
+| 34 | On the page where sets, points or runs are typed, every change of a live match is saved by itself | Owner: "scores are not showing". The points were on the screen and never sent | Built 2026-12-25 | [073](../specs/073-points-save-themselves/spec.md) |
+| 35 | Event admins and site admins may finish typed sets that do not fit the rule of the game, after one question. Scorers still need a final score. Changes FR-021 of 057 | Owner: "i cant finish match". The game stood at 25 points and was played to 21 | Built 2026-12-25; who may do it is our choice | [073](../specs/073-points-save-themselves/spec.md) |
+| 36 | The page says to how many points the set goes. Site admins get a link to the rule of the game | Nobody saw the rule before the end | Our choice | [073](../specs/073-points-save-themselves/spec.md) |
+| 37 | The set that is being played counts for nobody until it is over | "3–2" stood there with two sets just begun | Our choice | [073](../specs/073-points-save-themselves/spec.md) |
+| 38 | The bar "Your match is live" says when the match belongs to the practice event | It named a match that is not in the schedule | Our choice | [073](../specs/073-points-save-themselves/spec.md) |
+| 39 | The owner sets the rules of the games as admin. They are not known yet, so the page must bear other points and more sets than the rule says | Owner: "keep them feasible because we dont know yet" | Decided 2026-12-25; the rules themselves are open | [073](../specs/073-points-save-themselves/spec.md) |
+| 40 | An extra set is removed with a visible button for the open set. One with points asks first | Owner asked for it, by long press and dragging to a bin, "or you have better idea". A button is seen at once and works with a mouse too | Built 2026-12-25; the button is our choice | [073](../specs/073-points-save-themselves/spec.md) |
 
 ## 2026-12-24
 

@@ -261,6 +261,8 @@ def validate_and_normalize_score_payload(
         raw_sets = payload.get("sets") or []
         if not isinstance(raw_sets, list):
             raise ValidationError("sets must be a list of {a, b} score objects.")
+        from events.services.final_score import rules_of, sets_problem, still_running
+
         cleaned_sets: list[dict[str, Any]] = []
         sets_won_a = 0
         sets_won_b = 0
@@ -282,10 +284,13 @@ def validate_and_normalize_score_payload(
                 sets_won_b += 1
 
         if status == "COMPLETED" and must_be_final and cleaned_sets:
-            from events.services.final_score import rules_of, sets_problem
-
             if code := sets_problem(cleaned_sets, rules_of(config)):
                 raise ValidationError(code)
+
+        # Spec 073: the set that is being played belongs to nobody yet.
+        if status == "IN_PROGRESS" and still_running(cleaned_sets, rules_of(config)):
+            sets_won_a -= cleaned_sets[-1]["a"] > cleaned_sets[-1]["b"]
+            sets_won_b -= cleaned_sets[-1]["b"] > cleaned_sets[-1]["a"]
 
         set_parts = ", ".join(f"{s['a']}-{s['b']}" for s in cleaned_sets)
         summary = f"{sets_won_a}–{sets_won_b}" + (f" ({set_parts})" if set_parts else "")

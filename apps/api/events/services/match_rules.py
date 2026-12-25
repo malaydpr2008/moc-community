@@ -41,10 +41,14 @@ def own_moment(member: MemberProfile, match: Match) -> bool:
     )
 
 
-def must_be_final(match: Match, payload: Any) -> bool:
-    """A score that is on a finished match already is not judged again, nor one between friends."""
+def must_be_final(member: MemberProfile, match: Match, payload: Any) -> bool:
+    """A score that is on a finished match already is not judged again, nor one between friends.
+    Whoever leads the event may end typed sets early, and says so with `end_early` (spec 073)."""
     if match.category.module.festival.is_casual_bucket:
         return False
+    if isinstance(payload, dict) and payload.get("end_early") is True:
+        if leads(member, match.category.module.festival_id):
+            return False
     old = (match.score_payload or {}).get("sets")
     same = isinstance(payload, dict) and payload.get("sets") == old
     return not (same and match.status in FINISHED)

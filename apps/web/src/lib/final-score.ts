@@ -51,6 +51,14 @@ export function setsProblem(sets: readonly SetScore[], rules: FinalRules): Score
   return won.A === need || won.B === need || sets.length === rules.best_of ? "" : "score_not_final";
 }
 
+/** The last set is not over by the rules of the game. Earlier ones are: play went on. */
+export function stillRunning(sets: readonly SetScore[], rules: FinalRules): boolean {
+  const now = sets.at(-1);
+  if (!now) return false;
+  const last = rules.best_of > 1 && sets.length === rules.best_of;
+  return !setIsOver(now.a, now.b, last ? rules.last_points : rules.points, rules);
+}
+
 /** Who won by these sets; "" when they are level. */
 export function setsWinner(sets: readonly SetScore[]): "A" | "B" | "" {
   const a = sets.filter((s) => s.a > s.b).length;

@@ -345,7 +345,11 @@ class MatchSyncHandler:
                 explicit_winner_side=explicit_winner,
                 explicit_is_draw=explicit_draw,
                 lineups=lineups_of(instance),
-                must_be_final=match_rules.must_be_final(instance, raw_payload),
+                must_be_final=match_rules.must_be_final(
+                    instance._sync_actor,  # type: ignore[attr-defined]
+                    instance,
+                    raw_payload,
+                ),
             )
             match_rules.check(
                 instance._sync_actor,  # type: ignore[attr-defined]

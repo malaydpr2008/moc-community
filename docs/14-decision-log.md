@@ -36,6 +36,10 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 23 | Entries are corrected where they stand: name, village, phone, age, gender | Owner: "i am not able to add details to guest entries right now" | Built 2026-12-25 | [070](../specs/070-entry-details-in-place/spec.md) |
 | 24 | A new guest is asked for the village, and it may stay empty | The village tells people with the same name apart | Built 2026-12-25 | [070](../specs/070-entry-details-in-place/spec.md) |
 | 25 | Only site admins correct entries, and a change by somebody else is not replaced | Entries belong to site admins already; these are private details | Our choice, told to the owner | [070](../specs/070-entry-details-in-place/spec.md) |
+| 26 | "Who scores this match?" has a search for anybody who has signed in once, not only for people who offered | Owner: "I should have quick search for give it to" | Built 2026-12-25 | [071](../specs/071-give-scoring-to-anybody/spec.md) |
+| 27 | Event admins begin when they are chosen, not five days before the event. They approve volunteers and give matches from then on | Owner: "every job allocation rely on me that way" | Built 2026-12-25 | [071](../specs/071-give-scoring-to-anybody/spec.md) |
+| 28 | Event admins still start games and enter results only from the first event day. The schedule names that day | A wrong tap would make the real event live and ring phones | Our choice, told to the owner | [071](../specs/071-give-scoring-to-anybody/spec.md) |
+| 29 | Somebody who scores another match cannot get a second one through the search either | 16 of 2026-12-24 stays | Our choice | [071](../specs/071-give-scoring-to-anybody/spec.md) |
 
 ## 2026-12-24
 

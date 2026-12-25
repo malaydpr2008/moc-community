@@ -5,6 +5,7 @@ import { ChevronDown, Coffee, HandHeart, Megaphone, MonitorPlay, Play, Search, S
 import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 
+import { useAuth } from "@/components/domain/auth-provider";
 import { PageDesk } from "@/components/domain/control/page-desk";
 import { StaffBar } from "@/components/domain/control/staff-bar";
 import { LiveNow, liveOf } from "@/components/domain/event-site/live-spot";
@@ -91,6 +92,10 @@ export function SchedulePage({ slug }: { slug: string }) {
   const search = React.useDeferredValue(filter);
   const today = todayIso();
   const startDate = bundle?.festival.start_date ?? null;
+  // Event admins choose scorers at any time and start games from the first day; the server decides.
+  const { session } = useAuth();
+  const mayStart = Boolean(session.is_global_admin) || !startDate || today >= startDate;
+  const opens = startDate ? dayLabel(locale, startDate) : "";
 
   const entries = React.useMemo(() => {
     const words = new Map<string, string[]>();
@@ -212,7 +217,7 @@ export function SchedulePage({ slug }: { slug: string }) {
       {!admin && <StaffBar slug={slug} festivalId={bundle?.festival.id} />}
       {admin && (
         <section aria-label={t("staff.title")} className="space-y-2 rounded-xl bg-stone-900 p-2.5 text-white dark:bg-stone-800">
-          <p className="px-1 text-stone-200">{t("staff.hint")}</p>
+          <p className="px-1 text-stone-200">{t(mayStart ? "staff.hint" : "staff.before", { day: opens })}</p>
           <div className="grid grid-cols-2 gap-2">
             {(["asked", "free"] as const).map((by) => (
               <button
@@ -225,11 +230,13 @@ export function SchedulePage({ slug }: { slug: string }) {
                 <span>{by === "asked" ? `${t("scorerFilter.asked")} (${toAnswer})` : t("scorerFilter.free")}</span>
               </button>
             ))}
-            <a href="#early" className={STAFF}>
-              <Play className="h-5 w-5 shrink-0" aria-hidden="true" />
-              {t("staff.early")}
-            </a>
-            <a href="#message" className={STAFF}>
+            {mayStart && (
+              <a href="#early" className={STAFF}>
+                <Play className="h-5 w-5 shrink-0" aria-hidden="true" />
+                {t("staff.early")}
+              </a>
+            )}
+            <a href="#message" className={cn(STAFF, !mayStart && "col-span-2")}>
               <Megaphone className="h-5 w-5 shrink-0" aria-hidden="true" />
               {t("staff.message")}
             </a>

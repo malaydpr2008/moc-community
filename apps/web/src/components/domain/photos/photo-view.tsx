@@ -7,9 +7,11 @@ import * as React from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { BUTTON, INPUT, LINE, PROBLEM } from "@/components/domain/news/bits";
+import { TextLink } from "@/components/domain/site/plain-list";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
+import { chooseFrontPhotos } from "@/lib/events/coverage-api";
 import { findChoices, photoProblem } from "@/lib/events/entry-photos";
 import {
   decideEntryPhoto,
@@ -33,6 +35,8 @@ export function PhotoView({
   onOpen,
   isAdmin,
   onChanged,
+  about,
+  takesOff = false,
 }: {
   slug: string;
   name: string;
@@ -40,15 +44,22 @@ export function PhotoView({
   openId: string | null;
   onOpen: (id: string | null) => void;
   isAdmin: boolean;
-  onChanged: () => Promise<void>;
+  onChanged: (id: string) => Promise<void>;
+  /** On the front page each photo is of somebody else: who it is, and the page with all their photos. */
+  about?: (photo: EntryPhoto) => { name: string; words: string; href: string };
+  /** For admins and journalists there. */
+  takesOff?: boolean;
 }) {
   const t = useTranslations("photos");
+  const tCoverage = useTranslations("coverage");
   const { session } = useAuth();
   const [busy, setBusy] = React.useState(false);
   const [problem, setProblem] = React.useState("");
   const [moving, setMoving] = React.useState(false);
   const at = photos.findIndex((p) => p.id === openId);
   const photo = photos[at];
+  const who = photo && about?.(photo);
+  const called = who ? who.name : name;
   const writes =
     isAdmin || (session.profile?.roles ?? []).some((r) => r.role === "JOURNALIST" || r.role === "TRUSTED_WRITER");
 
@@ -58,7 +69,7 @@ export function PhotoView({
   }, [openId]);
 
   const act = async (question: string, request: () => Promise<Answer>) => {
-    if (question && !window.confirm(question)) return;
+    if (!photo || (question && !window.confirm(question))) return;
     setBusy(true);
     setProblem("");
     const res = await orOffline(request());
@@ -68,7 +79,7 @@ export function PhotoView({
       return;
     }
     onOpen(null);
-    await onChanged();
+    await onChanged(photo.id);
   };
 
   return (
@@ -76,12 +87,15 @@ export function PhotoView({
       <SheetContent className="max-w-2xl gap-3 overflow-y-auto p-4" aria-describedby={undefined}>
         {photo && (
           <>
-            <SheetTitle className="flex min-h-12 items-center pr-12 text-lg">{name}</SheetTitle>
+            <div className="pr-12">
+              <SheetTitle className={cn("flex items-center break-words text-lg", !who && "min-h-12")}>{called}</SheetTitle>
+              {who?.words && <p className="break-words text-muted-foreground">{who.words}</p>}
+            </div>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               key={photo.id}
               src={entryPhotoPath(photo.id)}
-              alt={t("alt", { name, number: at + 1 })}
+              alt={who ? t("altOne", { name: called }) : t("alt", { name, number: at + 1 })}
               className="max-h-[65dvh] min-h-40 w-full rounded-lg bg-secondary object-contain"
             />
             {photos.length > 1 && (
@@ -95,6 +109,7 @@ export function PhotoView({
                 </button>
               </div>
             )}
+            {who?.href && <TextLink href={who.href}>{tCoverage("allPhotosOf", { name: called })}</TextLink>}
             {isAdmin && photo.added_by && <p>{t("addedBy", { name: photo.added_by })}</p>}
             {problem && (
               <p role="alert" className={PROBLEM}>
@@ -106,6 +121,16 @@ export function PhotoView({
                 <Link href={`/work/events/${slug}/news/new?photo=${photo.id}`} className={cn(BUTTON, LINE)}>
                   {t("useInNews")}
                 </Link>
+              )}
+              {takesOff && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void act("", () => chooseFrontPhotos(slug, [{ id: photo.id, front: "OFF", was: "ON" }]))}
+                  className={cn(BUTTON, LINE)}
+                >
+                  {tCoverage("takeOff")}
+                </button>
               )}
               {!isAdmin && (
                 <button type="button" disabled={busy} onClick={() => void act(t("confirmReport"), () => reportEntryPhoto(photo.id))} className={cn(BUTTON, LINE)}>

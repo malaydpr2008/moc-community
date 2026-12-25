@@ -2218,8 +2218,11 @@ class NewsPost(models.Model):
     body = models.TextField(max_length=1500, blank=True, default="")
     photo = models.FileField(upload_to=news_photo_upload_to, blank=True, default="")
     photo_small = models.FileField(upload_to=news_photo_upload_to, blank=True, default="")
-    # FR-009: members only, unless an organizer opens it.
+    # ADR 0027: new news is sent with True, unless the writer or an admin says no.
     photo_public = models.BooleanField(default=False)
+    # 100 times the width over the height, so that a page keeps the right place free. Older photos
+    # have none.
+    photo_ratio = models.PositiveSmallIntegerField(null=True, blank=True)
     state = models.CharField(max_length=8, choices=State.choices, default=State.WAITING)
     author = models.ForeignKey(
         "accounts.MemberProfile", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
@@ -2253,6 +2256,13 @@ class EntryPhoto(models.Model):
         SHOWN = "SHOWN", "Shown"
         HIDDEN = "HIDDEN", "Hidden"
 
+    class Front(models.TextChoices):
+        """Spec 075: whether it was chosen for the front page. A hidden one is not there either."""
+
+        NEW = "NEW", "Nobody has looked yet"
+        ON = "ON", "On the front page"
+        OFF = "OFF", "Not chosen"
+
     # The phone makes the id, so that sending twice cannot make two photos.
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     registration = models.ForeignKey(
@@ -2273,6 +2283,13 @@ class EntryPhoto(models.Model):
         "accounts.MemberProfile", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
     decided_at = models.DateTimeField(null=True, blank=True)
+    front = models.CharField(max_length=3, choices=Front.choices, default=Front.NEW)
+    # When it first came to the front page. Taken off and put back, it stands where it stood.
+    front_at = models.DateTimeField(null=True, blank=True)
+    front_by = models.ForeignKey(
+        "accounts.MemberProfile", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    ratio = models.PositiveSmallIntegerField(null=True, blank=True)  # As `NewsPost.photo_ratio`.
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

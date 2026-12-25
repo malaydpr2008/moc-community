@@ -68,7 +68,7 @@ export function dayAndTime(locale: string, iso: string): string {
 export interface HomeEvent {
   start_date?: string | null;
   end_date?: string | null;
-  status: string;
+  status?: string;
   public_intake_open?: boolean;
   entries_open_at?: string | null;
   lists_locked?: boolean;
@@ -92,13 +92,20 @@ export interface HomePlan {
   register: RegisterState;
 }
 
+const NIGHT_END_HOURS = 4;
+
+/** The event day at a moment: until 4 in the morning it is still the evening before, as on the server. */
+export function eventDay(now: Date = new Date()): string {
+  return todayIso(new Date(now.getTime() - NIGHT_END_HOURS * 3_600_000));
+}
+
 /** Before: register. During: what is on now. After: the results (FR-002 and FR-003). */
 export function homePlan(
   event: HomeEvent,
   sections: HomeSections | null,
   now: Date = new Date(),
 ): HomePlan {
-  const state = eventState(event.start_date, event.end_date, todayIso(now));
+  const state = eventState(event.start_date, event.end_date, eventDay(now));
   const phase = state.kind === "live" ? "during" : state.kind === "finished" ? "after" : "before";
   const opens = event.entries_open_at ? new Date(event.entries_open_at).getTime() : 0;
   // ADR 0017: with locked lists a person can still ask, as after closing.

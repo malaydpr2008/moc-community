@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 from uuid import UUID
 
-from django.http import FileResponse
+from django.http import FileResponse, HttpResponse
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
@@ -35,6 +35,7 @@ from events.serializers_news import (
 from events.services import news
 from events.views_intake import _request_profile
 from events.views_people import FORBIDDEN, NOT_FOUND, _private
+from events.views_photos import public_picture
 
 
 def _refused(exc: news.NewsError) -> Response:
@@ -209,12 +210,15 @@ class NewsPhotoView(APIView):
         parameters=[OpenApiParameter("size", str, enum=["small"], description="640 px")],
         responses={(200, "image/jpeg"): OpenApiResponse(response=OpenApiTypes.BINARY)},
     )
-    def get(self, request: Request, post_id: UUID) -> Response | FileResponse:
+    def get(self, request: Request, post_id: UUID) -> Response | HttpResponse:
         post = get_object_or_404(NewsPost.objects.select_related("festival"), pk=post_id)
-        file = post.photo_small if request.query_params.get("size") == "small" else post.photo
+        small = request.query_params.get("size") == "small"
+        file = post.photo_small if small else post.photo
         # One answer for "not there" and "not for you", so that it tells nothing about hidden news.
         if not file or not news.may_see_photo(_request_profile(request), post):
             return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        if news.may_see_photo(None, post):
+            return public_picture(request, file, f'"{post.pk.hex}{"-s" if small else ""}"')
         try:
             opened = file.open("rb")
         except OSError:

@@ -12,10 +12,10 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
-from django.core.cache import cache
 from django.db.models import Count, Max, Q
 from django.utils import timezone
 
+from core.kept import kept
 from events.models import (
     ActivityModule,
     EventCategory,
@@ -27,6 +27,7 @@ from events.models import (
 )
 from events.services.current import phase_of, today
 from events.services.innings import slim_score
+from events.services.names import entry_name
 from events.services.rally import live_scored
 
 STALE_AFTER = timedelta(minutes=20)
@@ -81,7 +82,9 @@ def match_item(match: Match, now: Any) -> dict[str, Any]:
             match.status == Match.Status.IN_PROGRESS and now - match.updated_at >= STALE_AFTER
         ),
         "side_a_name": match.side_a_name,
+        "side_a_name_hi": entry_name(match.side_a_registration)[1],
         "side_b_name": match.side_b_name,
+        "side_b_name_hi": entry_name(match.side_b_registration)[1],
         "side_a_registration_id": (
             str(match.side_a_registration_id) if match.side_a_registration_id else None
         ),
@@ -95,6 +98,7 @@ def match_item(match: Match, now: Any) -> dict[str, Any]:
         "winner_side": match.winner_side,
         "is_draw": match.is_draw,
         "performer_name": "",
+        "performer_name_hi": "",
         "title_or_topic": "",
         "order_number": None,
         "final_rank": None,
@@ -116,7 +120,9 @@ def performance_item(entry: PerformanceEntry) -> dict[str, Any]:
         "delayed": False,
         "stale": False,
         "side_a_name": "",
+        "side_a_name_hi": "",
         "side_b_name": "",
+        "side_b_name_hi": "",
         "side_a_registration_id": str(entry.registration_id) if entry.registration_id else None,
         "side_b_registration_id": None,
         "side_a_avatar_url": _avatar(entry.registration) if entry.registration_id else None,
@@ -126,6 +132,7 @@ def performance_item(entry: PerformanceEntry) -> dict[str, Any]:
         "winner_side": "",
         "is_draw": False,
         "performer_name": entry.performer_name if entry.registration_id else "",
+        "performer_name_hi": entry_name(entry.registration)[1] if entry.registration_id else "",
         "title_or_topic": entry.title_or_topic,
         "order_number": entry.order_number,
         # From before spec 062: only when the winners were posted.
@@ -268,8 +275,4 @@ def build_feed(festival: Festival) -> dict[str, Any]:
 
 def cached_feed(festival: Festival) -> dict[str, Any]:
     key = f"moc_community:live:{festival.id}"
-    feed = cache.get(key)
-    if feed is None:
-        feed = build_feed(festival)
-        cache.set(key, feed, CACHE_SECONDS)
-    return feed
+    return kept(key, CACHE_SECONDS, lambda: build_feed(festival))

@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils";
 
 export const PAGE_TITLE = "font-heading text-[26px] font-extrabold leading-tight tracking-tight lg:text-[34px]";
 export const SECTION_TITLE = "font-heading text-[19px] font-bold lg:text-[22px]";
+/** The title of one card in the list of an event day. */
+export const CARD_TITLE = "break-words font-heading text-[20px] font-extrabold leading-[27px]";
 /** A calm box that says there is nothing here yet. */
 export const NOTHING_BOX = "rounded-xl bg-secondary p-5 text-base";
 
@@ -44,6 +46,9 @@ export function PlainRow({
   );
 }
 
+export const TEXT_LINK =
+  "inline-flex min-h-12 items-center gap-2 text-base font-semibold text-primary underline underline-offset-4 hover:text-primary-strong";
+
 /** A plain underlined link with a full-size touch area. */
 export function TextLink({
   href,
@@ -55,13 +60,7 @@ export function TextLink({
   className?: string;
 }) {
   return (
-    <Link
-      href={href}
-      className={cn(
-        "inline-flex min-h-12 items-center gap-2 text-base font-semibold text-primary underline underline-offset-4 hover:text-primary-strong",
-        className,
-      )}
-    >
+    <Link href={href} className={cn(TEXT_LINK, className)}>
       {children}
     </Link>
   );

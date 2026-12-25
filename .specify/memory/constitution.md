@@ -32,8 +32,10 @@ to the member themselves and Admins. Authorization MUST be driven exclusively by
 `TRUSTED_WRITER`, `TEAM_MANAGER`, `MEMBER`) with optional festival, module or team scope and an optional begin and end (`EVENT_ADMIN` MUST always have an end); Django `is_staff` and `is_superuser` flags MUST NOT be set manually outside role
 synchronization. Marks of judges MUST NOT be taken or shown. Admin-defined member details MUST each carry a visibility (public, members, staff), and
 phone, email, address and date of birth MUST stay never public whatever the settings. Uploaded
-photos MUST have their location data removed; albums and news MUST be members-only unless an
-Admin makes them public, and members-only photos MUST be served only after a permission check. Photos of
+photos MUST have their location data removed; albums MUST be members-only unless an Admin makes them
+public, and members-only photos MUST be served only after a permission check. The photo of a news post is public unless its
+writer or an Admin keeps it for members (ADR 0027). Only photos that an Admin, an event admin or a journalist took or chose
+MAY stand on the front page. Photos of
 the participants of stage programmes MAY be public at once (ADR 0026); each MUST have a signed-in person
 behind it, be hidden by the first report until an admin decides, and be deletable by the participant.
 
@@ -200,4 +202,8 @@ feature plan.
   the photos of participants of stage programmes, and signed-in people add them without an approval. News and
   albums stay members-only unless an Admin opens them. Migration: none; there were no such photos.
 
-**Version**: 3.4.0 | **Ratified**: 2026-12-18 | **Last Amended**: 2026-12-24
+- **Amendments:** 3.5.0 (2026-12-25, spec 075, ADR 0027; owner's decision 2026-12-25): II lets everybody see the photos of
+  new news unless the writer or an Admin keeps them for members, and names who chooses the photos of the front page.
+  Albums stay members-only. Migration: none; news from before keeps its setting.
+
+**Version**: 3.5.0 | **Ratified**: 2026-12-18 | **Last Amended**: 2026-12-25

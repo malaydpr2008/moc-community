@@ -24,6 +24,7 @@ import { LoadingBox } from "@/components/ui/loading-box";
  * and helpers with a task. Each sees only what they may do. */
 export function ControlPage({ slug }: { slug: string }) {
   const t = useTranslations("control");
+  const tFront = useTranslations("coverage.choose");
   const locale = useLocale();
   const names = useNames();
   const { session } = useAuth();
@@ -236,6 +237,7 @@ export function ControlPage({ slug }: { slug: string }) {
         {rights.people && !before && page_(`/work/events/${slug}/roles`, t("giveRole"), <UserCog className={icon} aria-hidden="true" />)}
         {rights.news && board.needs.some((n) => n.kind === "NEWS") && page_(`/work/events/${slug}/news`, t("news"), <Newspaper className={icon} aria-hidden="true" />)}
         {rights.news && page_(`/work/events/${slug}/photos`, t("photos"), <Images className={icon} aria-hidden="true" />)}
+        {rights.news && !before && page_(`/work/events/${slug}/front-photos`, tFront("short"), <Images className={icon} aria-hidden="true" />)}
         {/* The public pages of the hidden practice event do not open. */}
         {!board.practice && page_(`/events/${slug}/schedule`, t("schedule"), <CalendarDays className={icon} aria-hidden="true" />)}
       </nav>

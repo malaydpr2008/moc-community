@@ -1,0 +1,556 @@
+"""Spec 075: the coverage on the front page, and who puts photos there. Made-up people only."""
+
+from __future__ import annotations
+
+import io
+import json
+import uuid
+from datetime import datetime, timedelta
+from typing import Any
+
+import pytest
+from django.core.cache import cache
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
+from PIL import Image
+from rest_framework.test import APIClient
+
+from accounts.models import RoleAssignment
+from accounts.services.person_numbers import person_number
+from accounts.services.roles import assign_role
+from accounts.tests.test_member_register import _person
+from core.models import HistoryEntry
+from core.private_images import ContentFile, ratio_of, small_copy
+from events import models as m
+from events.services import coverage, winners
+from events.services.event_days import day_of, day_window
+from events.tests.control_client import act, make_admin, make_event, make_game, make_knockout, won
+from events.tests.test_entry_photos import SECRETS, add
+from events.tests.test_news import _photo
+from events.tests.test_site_layout import _no_private
+from events.tests.test_stage import make_songs
+
+pytestmark = pytest.mark.django_db
+Role = RoleAssignment.Role
+FAIR = "/api/v1/festivals/fair/"
+MINUTE = timedelta(minutes=1)
+
+
+@pytest.fixture(autouse=True)
+def _apart(settings, tmp_path):  # noqa: ANN001, ANN202
+    settings.MEDIA_ROOT = tmp_path
+    cache.clear()
+    yield
+    cache.clear()
+
+
+@pytest.fixture
+def event() -> m.Festival:
+    """Its second day is today, also in a test run after midnight."""
+    fair = make_event(0)
+    today = day_of(timezone.now())
+    fair.start_date, fair.end_date = today - timedelta(days=1), today + timedelta(days=1)
+    fair.save()
+    return fair
+
+
+@pytest.fixture
+def songs(event: m.Festival) -> list[m.EventRegistration]:
+    _, rows = make_songs(event)
+    for n, row in enumerate(rows):
+        card = row.member
+        card.phone, card.father_or_spouse_name = "+919876500011", "Secret Father"
+        card.district, card.date_of_birth = "Secret District", "2015-04-03"
+        card.full_name_hi, card.village_unit, card.village_unit_hi = f"नाम {n}", "Rampura", "रामपुरा"
+        card.save()
+    return rows
+
+
+@pytest.fixture
+def fan() -> APIClient:
+    return _person("fan@example.test", "Fan One")[0]
+
+
+@pytest.fixture
+def writer(event: m.Festival) -> APIClient:
+    client, card = _person("writer@example.test", "Writer One")
+    assign_role(card, Role.JOURNALIST, scope_festival_id=event.pk)
+    return client
+
+
+def look(client: APIClient | None = None, **ask: Any) -> dict[str, Any]:
+    cache.clear()
+    res = (client or APIClient()).get(f"{FAIR}coverage/", ask)
+    assert res.status_code == 200, res.content
+    return res.json()
+
+
+def cards(kind: str = "", **ask: Any) -> list[dict[str, Any]]:
+    return [c for c in look(**ask)["cards"] if kind in ("", c["kind"])]
+
+
+def photo_ids() -> list[str]:
+    return [p["id"] for c in cards("PHOTOS") for p in c["photos"]]
+
+
+def desk(client: APIClient) -> dict[str, Any]:
+    res = client.get(f"{FAIR}photos/front/")
+    assert res.status_code == 200, res.content
+    return res.json()
+
+
+def choose(client: APIClient, *changes: tuple[str, str, str]) -> Any:
+    body = {"photos": [{"id": i, "was": was, "front": front} for i, was, front in changes]}
+    return client.post(f"{FAIR}photos/front/", body, format="json")
+
+
+def put(photo_id: str, at: datetime) -> None:
+    m.EntryPhoto.objects.filter(pk=photo_id).update(front_at=at)
+
+
+def post_news(event: m.Festival, at: datetime | None = None, **more: Any) -> m.NewsPost:
+    return m.NewsPost.objects.create(
+        festival=event,
+        kind="MOMENT",
+        line_raw="A line",
+        line_raw_hi="एक पंक्ति",
+        line="A line",
+        line_hi="एक पंक्ति",
+        state="POSTED",
+        posted_at=at or timezone.now(),
+        **more,
+    )
+
+
+def finish(match: m.Match, side: str = "A", at: datetime | None = None, **more: Any) -> m.Match:
+    match.status, match.winner_side = "COMPLETED", side
+    match.winner_registration = {
+        "A": match.side_a_registration,
+        "B": match.side_b_registration,
+    }.get(side)
+    match.score_payload = {"sets": [{"a": 21, "b": 15}, {"a": 21, "b": 9}]}
+    match.ended_at = at or timezone.now()
+    for key, value in more.items():
+        setattr(match, key, value)
+    match.save()
+    return match
+
+
+# ---- Which photos ------------------------------------------------------------------------------
+
+
+def test_photos_of_admins_and_journalists_come_by_themselves_others_when_chosen(
+    event, songs, fan, writer
+) -> None:  # noqa: ANN001
+    assert look() | {"generated_at": 0, "version": 0} == {
+        "version": 0,
+        "unchanged": False,
+        "generated_at": 0,
+        "day": None,
+        "earlier": None,
+        "more": False,
+        "cards": [],
+    }
+    theirs = add(fan, songs[0]).json()["id"]
+    assert photo_ids() == []
+    mine = add(writer, songs[1]).json()["id"]
+    admin, _ = make_admin(event, area="STAGE")
+    third = add(admin, songs[2]).json()["id"]
+    assert photo_ids() == [third, mine]
+
+    board = desk(writer)
+    assert [p["id"] for p in board["new"]] == [theirs]
+    assert (board["new_count"], len(board["on"]), len(board["other"])) == (1, 2, 0)
+    assert writer.get(f"{FAIR}photos/front/count/").json() == {"new": 1}
+    # The page for choosing does not say who took a photo.
+    assert "Fan One" not in json.dumps(board)
+    after = choose(writer, (theirs, "NEW", "ON")).json()
+    assert (after["new_count"], len(after["on"])) == (0, 3)
+    assert photo_ids() == [theirs, third, mine]
+    assert HistoryEntry.objects.filter(action="photo.front_on").count() == 1
+
+    (card,) = cards("PHOTOS")
+    assert (card["game"], card["group"]) == ("Songs", "")
+    assert card["photos"][0] == {
+        "id": theirs,
+        "name": "Songs solo player 1",
+        "name_hi": "नाम 0",
+        "village": "Rampura",
+        "village_hi": "रामपुरा",
+        "number": person_number(songs[0].member),
+        "ratio": 200,
+    }
+
+
+def test_who_may_choose(event, songs, fan, writer) -> None:  # noqa: ANN001
+    theirs = add(fan, songs[0]).json()["id"]
+    elsewhere = m.Festival.objects.create(title="Other", slug="other", is_published=True)
+    other, card = _person("other@example.test", "Other Writer")
+    assign_role(card, Role.JOURNALIST, scope_festival_id=elsewhere.pk)
+    for client in (APIClient(), fan, other):
+        assert client.get(f"{FAIR}photos/front/").status_code in (401, 403)
+        assert client.get(f"{FAIR}photos/front/count/").status_code in (401, 403)
+        assert choose(client, (theirs, "NEW", "ON")).status_code in (401, 403)
+    assert photo_ids() == []
+    boss = _person("boss@example.test", "Boss", Role.ADMIN)[0]
+    for client in (boss, make_admin(event)[0], writer):
+        res = client.get(f"{FAIR}photos/front/")
+        assert (res.status_code, res["Cache-Control"]) == (200, "private, no-store")
+    # A photo of another event is not chosen here.
+    group = m.EventCategory.objects.create(
+        module=make_game(elsewhere, "Talks", template_type="JUDGE_RUBRIC"), name="All"
+    )
+    entry = m.EventRegistration.objects.create(category=group, member=songs[0].member)
+    foreign = m.EntryPhoto.objects.create(registration=entry)
+    choose(writer, (str(foreign.pk), "NEW", "ON"))
+    foreign.refresh_from_db()
+    assert foreign.front == "NEW"
+
+
+def test_two_people_choose_at_the_same_time(event, songs, fan, writer) -> None:  # noqa: ANN001
+    one, two = (add(fan, songs[n]).json()["id"] for n in (0, 1))
+    admin, _ = make_admin(event)
+    choose(writer, (one, "NEW", "ON"), (two, "NEW", "OFF"))
+    # The page of the admin still shows both as new. What the journalist decided stays.
+    after = choose(admin, (one, "NEW", "OFF"), (two, "NEW", "ON")).json()
+    assert [p["id"] for p in after["on"]] == [one]
+    assert [p["id"] for p in after["other"]] == [two]
+    assert photo_ids() == [one]
+
+
+def test_undo_and_a_photo_taken_off_by_mistake(event, songs, fan, writer) -> None:  # noqa: ANN001
+    old, new = (add(fan, songs[n]).json()["id"] for n in (0, 1))
+    choose(writer, (old, "NEW", "ON"), (new, "NEW", "OFF"))
+    choose(writer, (old, "ON", "NEW"), (new, "OFF", "NEW"))
+    assert m.EntryPhoto.objects.filter(front="NEW", front_at=None).count() == 2
+    assert photo_ids() == []
+
+    now = timezone.now()
+    choose(writer, (old, "NEW", "ON"))
+    put(old, now - 90 * MINUTE)
+    choose(writer, (new, "NEW", "ON"))
+    choose(writer, (old, "ON", "OFF"))
+    assert photo_ids() == [new]
+    assert HistoryEntry.objects.filter(action="photo.front_off").count() == 2
+    # Put back, it stands where it stood, and is not "new" for everybody again.
+    choose(writer, (old, "OFF", "ON"))
+    assert photo_ids() == [new, old]
+
+
+def test_a_photo_with_a_problem_leaves_the_front_page(event, songs, writer) -> None:  # noqa: ANN001
+    boss, card = _person("boss@example.test", "Boss", Role.ADMIN)
+    ids = [add(writer, songs[n]).json()["id"] for n in (0, 1, 2)]
+    path = "/api/v1/entry-photos/{}/"
+    assert APIClient().post(path.format(ids[0]) + "report/").status_code == 204
+    assert photo_ids() == [ids[2], ids[1]]
+    # Choosing says nothing about a report: the first one hides at once also here.
+    assert m.EntryPhoto.objects.get(pk=ids[1]).checked is False
+    boss.post(path.format(ids[0]) + "decide/", {"decision": "SHOW"}, format="json")
+    assert len(photo_ids()) == 3
+    boss.post(path.format(ids[1]) + "decide/", {"decision": "HIDE"}, format="json")
+    assert photo_ids() == [ids[2], ids[0]]
+    assert writer.delete(path.format(ids[2])).status_code == 204
+    assert photo_ids() == [ids[0]]
+    m.PhotoStop.objects.create(festival=event, registration=songs[0], stopped_by=card)
+    assert photo_ids() == []
+
+
+def test_photos_of_one_programme_that_came_together_are_one_card(event, songs, writer) -> None:  # noqa: ANN001
+    _, dances = make_songs(event, "Dances", 1)
+    ids = [add(writer, e).json()["id"] for e in (*songs, dances[0], songs[0])]
+    now = timezone.now()
+    for photo_id, ago in zip(ids, (70, 60, 41, 50, 10), strict=True):
+        put(photo_id, now - ago * MINUTE)
+    first, dance, second = ids[:3], ids[3], ids[4]
+    found = cards("PHOTOS")
+    assert [[p["id"] for p in c["photos"]] for c in found] == [[second], first[::-1], [dance]]
+    # The key stays when a card grows, so that the page knows it again.
+    assert [c["key"] for c in found] == [f"photos-{i}" for i in (second, first[0], dance)]
+
+
+# ---- The other cards ---------------------------------------------------------------------------
+
+
+def test_a_result_is_told_once(event) -> None:  # noqa: ANN001
+    now = timezone.now()
+    draw = make_knockout(make_game(event, name_hi="जाल"))
+    finish(draw["one"], "B", now - 50 * MINUTE)
+    finish(draw["two"], "A", now - 40 * MINUTE)
+    (card,) = cards()
+    assert card["key"] == f"results-{draw['one'].pk}"
+    assert [r["id"] for r in card["results"]] == [str(draw["two"].pk), str(draw["one"].pk)]
+    assert card["results"][1] | {"at": "", "id": ""} == {
+        "id": "",
+        "at": "",
+        "game": "Net game",
+        "game_hi": "जाल",
+        "outcome": "WON",
+        "winner": "Open player 2",
+        "winner_hi": "",
+        "loser": "Open player 1",
+        "loser_hi": "",
+        "score": "15–21, 9–21",
+        "words": "",
+    }
+    # Something between two results parts them.
+    post_news(event, now - 45 * MINUTE)
+    assert [c["kind"] for c in cards()] == ["RESULTS", "NEWS", "RESULTS"]
+
+    # News about a match tells its result, and the winners tell that of the final.
+    post_news(event, now - 30 * MINUTE, match=draw["one"])
+    final = draw["final"]
+    final.side_a_registration = draw["one"].side_b_registration
+    final.side_b_registration = draw["two"].side_a_registration
+    finish(final, "A", now - 20 * MINUTE)
+    found = cards()
+    assert [c["kind"] for c in found] == ["WINNERS", "NEWS", "RESULTS", "NEWS"]
+    assert [r["id"] for r in found[2]["results"]] == [str(draw["two"].pk)]
+    prize = found[0]["winners"]
+    assert [(p["rank"], p["name"]) for p in prize["places"]] == [
+        (1, "Open player 2"),
+        (2, "Open player 3"),
+        (3, "Open player 1"),
+        (3, "Open player 4"),
+    ]
+    assert (prize["final"]["id"], prize["final"]["score"]) == (str(final.pk), "21–15, 21–9")
+    # The time of the final, not of the last change of the list.
+    m.EventCategory.objects.update(updated_at=now - timedelta(days=3))
+    (row,) = winners.festival_winners(event)
+    assert row["decided_at"] == final.ended_at
+    assert [w["category_id"] for w in APIClient().get(f"{FAIR}live/").json()["highlights"]] == [
+        str(final.category_id)
+    ]
+
+
+def test_winners_belong_to_the_day_of_the_final(event) -> None:  # noqa: ANN001
+    today = day_of(timezone.now())
+    begins, _ = day_window(today)
+    draw = make_knockout(make_game(event))
+    finish(draw["one"], "A", begins - 90 * MINUTE)
+    finish(draw["two"], "A", begins - 60 * MINUTE)
+    final = draw["final"]
+    final.side_a_registration = draw["one"].side_a_registration
+    final.side_b_registration = draw["two"].side_a_registration
+    finish(final, "B", timezone.now())
+    assert [c["kind"] for c in cards()] == ["WINNERS"]
+    before = cards(day=str(today - timedelta(days=1)))
+    assert [(c["kind"], len(c["results"])) for c in before] == [("RESULTS", 2)]
+
+
+def test_scores_read_right_in_any_language(event) -> None:  # noqa: ANN001
+    def one(payload: dict[str, Any], side: str = "B", style: str = "GENERIC_SCORE", **more: Any):  # noqa: ANN202
+        m.ActivityModule.objects.filter(festival=event).delete()
+        match = make_knockout(make_game(event, template_type=style))["one"]
+        finish(match, side, score_payload=payload, **more)
+        (row,) = cards("RESULTS")[0]["results"]
+        return row["outcome"], row["winner"][-1], row["score"], row["words"]
+
+    points = {"score_a": 30, "score_b": 42, "summary": "30 – 42 Points"}
+    assert one(points) == ("WON", "2", "42–30", "")
+    assert one({"score_a": 2, "score_b": 2}, "", is_draw=True) == ("DRAW", "1", "2–2", "")
+    walkover = {"summary": "Walkover — Open player 1"}
+    assert one(walkover, "A", status="WALKOVER") == ("WALKOVER", "1", "", "")
+    quick = {"quick": True, "summary": "Open player 2 won"}
+    assert one(quick, style="WIN_DRAW_LOSS") == ("WON", "2", "", "")
+    said = {"quick": True, "summary": "Hurt hand"}
+    assert one(said, style="WIN_DRAW_LOSS") == ("WON", "2", "", "Hurt hand")
+    innings = [
+        {"side": "A", "runs": 98, "wickets": 9, "overs": "10.0"},
+        {"side": "B", "runs": 99, "wickets": 2, "overs": "8.3"},
+    ]
+    full = {"innings": innings, "mode": "QUICK", "summary": "B won by 8 wickets"}
+    assert one(full, style="CRICKET_INNINGS")[2:] == ("99/2 (8.3) – 98/9 (10.0)", "")
+    told = {"innings": [], "mode": "QUICK", "summary": "Won by 8 runs"}
+    assert one(told, style="CRICKET_INNINGS")[2:] == ("", "Won by 8 runs")
+
+
+def test_unfinished_byes_and_results_to_come_are_not_there(event) -> None:  # noqa: ANN001
+    draw = make_knockout(make_game(event))
+    finish(draw["one"], "A", score_payload={"bye": True})
+    finish(draw["two"], "", score_payload={"result_later": True})
+    assert cards() == []
+
+
+def test_posted_winners_of_a_stage_programme_and_notices(event, songs) -> None:  # noqa: ANN001
+    now = timezone.now()
+    group = songs[0].category
+    for rank, entry in enumerate(songs, start=1):
+        m.CategoryPodium.objects.create(category=group, rank=rank, registration=entry)
+    assert cards() == []
+    group.winners_published, group.winners_published_at = True, now - 5 * MINUTE
+    group.save()
+    m.EventNotice.objects.create(festival=event, text="Lunch", text_hi="भोजन")
+    m.EventNotice.objects.create(festival=event, text="Gone", is_removed=True)
+    notice, prize = cards()
+    assert (notice["kind"], notice["notice"]["text_hi"]) == ("NOTICE", "भोजन")
+    assert prize["winners"]["places"][0] | {"registration_id": ""} == {
+        "rank": 1,
+        "registration_id": "",
+        "name": "Songs solo player 1",
+        "name_hi": "नाम 0",
+        "village": "Rampura",
+        "village_hi": "रामपुरा",
+        "note": "",
+    }
+    assert prize["winners"]["final"] is None
+
+
+# ---- The day -----------------------------------------------------------------------------------
+
+
+def test_the_evening_ends_at_four_in_the_morning(event) -> None:  # noqa: ANN001
+    today = day_of(timezone.now())
+    begins, _ = day_window(today)
+    late, early = begins - 5 * MINUTE, begins - timedelta(hours=20)
+    kept = [post_news(event, at) for at in (late, early)]
+    long_ago = post_news(event, begins - timedelta(days=9))
+    page = look()
+    yesterday = str(today - timedelta(days=1))
+    # Nothing of today yet: people see what there was last.
+    assert (page["day"], page["earlier"]) == (yesterday, None)
+    assert [c["news"]["id"] for c in page["cards"]] == [str(p.pk) for p in kept]
+    now = post_news(event, timezone.now())
+    page = look()
+    assert (page["day"], page["earlier"]) == (str(today), yesterday)
+    assert [c["news"]["id"] for c in page["cards"]] == [str(now.pk)]
+    assert [c["news"]["id"] for c in look(day=yesterday)["cards"]] == [str(p.pk) for p in kept]
+    # Weeks before the event are no part of it, and neither is tomorrow.
+    assert str(long_ago.pk) not in json.dumps(look(day=str(today - timedelta(days=9))))
+    assert look(day=str(today + timedelta(days=1)))["cards"] == []
+    assert look(day="nonsense")["day"] == str(today)
+
+
+def test_a_phone_that_has_it_all_gets_a_short_answer(event) -> None:  # noqa: ANN001
+    now = timezone.now()
+    for n in range(4):
+        post_news(event, now - n * MINUTE)
+    page = look(limit=3)
+    assert (len(page["cards"]), page["more"]) == (3, True)
+    assert look(limit=3, v=page["version"]) == {"version": page["version"], "unchanged": True}
+    # More cards are asked for: that is another answer.
+    more = look(limit=10, v=page["version"])
+    assert (len(more["cards"]), more["more"]) == (4, False)
+    post_news(event)
+    assert look(limit=3, v=page["version"])["unchanged"] is False
+    for odd in ("0", "-1", "x", ""):
+        assert len(look(limit=odd)["cards"]) == 5
+
+
+# ---- Private details, and the load -------------------------------------------------------------
+
+
+def test_nothing_private_and_nothing_of_a_hidden_event(event, songs, fan, writer) -> None:  # noqa: ANN001
+    now = timezone.now()
+    theirs = add(fan, songs[0]).json()["id"]
+    add(writer, songs[1])
+    choose(writer, (theirs, "NEW", "ON"))
+    draw = make_knockout(make_game(event))
+    finish(draw["one"], at=now - MINUTE)
+    line = m.PunchLine.objects.filter(kind="MOMENT")[0]
+    body = {"id": str(uuid.uuid4()), "kind": "MOMENT", "line": str(line.pk), "photo": _photo()}
+    assert writer.post(f"{FAIR}news/", body, format="multipart").status_code == 201
+    m.NewsPost.objects.update(state="POSTED", posted_at=now)
+    m.EventNotice.objects.create(festival=event, text="Lunch")
+    group = songs[0].category
+    m.CategoryPodium.objects.create(category=group, rank=1, registration=songs[2])
+    m.EventCategory.objects.filter(pk=group.pk).update(
+        winners_published=True, winners_published_at=now
+    )
+    page = look()
+    assert {c["kind"] for c in page["cards"]} == set(coverage.KINDS)
+    _no_private(page)
+    text = json.dumps(page, ensure_ascii=False)
+    phones = [p.phone for p in type(songs[0].member).objects.exclude(phone="") if p.phone]
+    for secret in (*SECRETS, *phones, "Fan One", "Writer One", "private/", "added_by", "author"):
+        assert secret not in text, secret
+
+    # Everybody may see the photos in it, also the one of the news, without signing in.
+    news_id = next(c["news"]["id"] for c in page["cards"] if c["news"])
+    visitor = APIClient()
+    for path in (f"news/{news_id}/photo/", f"entry-photos/{theirs}/"):
+        assert visitor.get(f"/api/v1/{path}?size=small").status_code == 200
+    event.is_published = False
+    event.save()
+    assert visitor.get(f"{FAIR}coverage/").status_code == 404
+    assert make_admin(event)[0].get(f"{FAIR}coverage/").status_code == 200
+
+
+def test_more_to_show_does_not_ask_the_database_more_often(event, songs, writer) -> None:  # noqa: ANN001
+    game = make_game(event)
+
+    def queries() -> int:
+        with CaptureQueriesContext(connection) as seen:
+            coverage.build(event)
+        return len(seen)
+
+    def more() -> None:
+        group = m.EventCategory.objects.create(module=game, name="Friendly", format="MANUAL")
+        pair = [
+            m.EventRegistration.objects.create(category=group, member=s.member) for s in songs[:2]
+        ]
+        for _ in range(3):
+            match = m.Match.objects.create(
+                category=group, side_a_registration=pair[0], side_b_registration=pair[1]
+            )
+            finish(match)
+            post_news(event, match=match)
+            finish(m.Match.objects.create(category=group, side_a_registration=pair[0]))
+            m.EventNotice.objects.create(festival=event, text="Lunch", module=game)
+        for song in songs:
+            add(writer, song, side=60)
+
+    more()
+    first, before = queries(), len(coverage.build(event)["cards"])
+    more()
+    assert len(coverage.build(event)["cards"]) > before
+    assert queries() == first
+
+
+# ---- What else came with it --------------------------------------------------------------------
+
+
+def test_the_board_has_names_in_hindi(event, songs) -> None:  # noqa: ANN001
+    group = songs[0].category
+    m.PerformanceEntry.objects.create(category=group, registration=songs[0], status="PERFORMING")
+    game = make_game(event, live_status="LIVE")
+    draw = make_knockout(game)
+    draw["one"].side_a_registration.member.full_name_hi = "पहला"
+    draw["one"].side_a_registration.member.save()
+    act(make_admin(event)[0], "START", draw["one"])
+    live = {i["kind"]: i for i in APIClient().get(f"{FAIR}live/").json()["live"]}
+    assert live["performance"]["performer_name_hi"] == "नाम 0"
+    assert (live["match"]["side_a_name_hi"], live["match"]["side_b_name_hi"]) == ("पहला", "")
+
+
+def test_a_result_entered_in_control_is_there(event) -> None:  # noqa: ANN001
+    admin, _ = make_admin(event)
+    draw = make_knockout(make_game(event))
+    assert act(admin, "RESULT", draw["one"], **won("B"))["status"] != "REJECTED"
+    ((row,),) = (c["results"] for c in cards("RESULTS"))
+    assert (row["winner"], row["score"]) == ("Open player 2", "21–15, 21–15")
+
+
+def test_an_upright_photo_is_as_wide_as_the_others_in_lists() -> None:
+    def tall(width: int, height: int) -> tuple[int, tuple[int, int]]:
+        out = io.BytesIO()
+        Image.new("RGB", (width, height)).save(out, format="JPEG")
+        photo = ContentFile(out.getvalue())
+        return ratio_of(photo), Image.open(small_copy(photo)).size
+
+    assert tall(1500, 2000) == (75, (640, 853))
+    assert tall(2000, 1500) == (133, (640, 480))
+    assert tall(2000, 3)[0] == 1000
+
+
+def test_a_site_admin_can_go_back_to_the_old_front_page(fan) -> None:  # noqa: ANN001
+    path = "/api/v1/site/"
+    assert APIClient().get(path).json()["coverage_front_page"] is True
+    change = {"coverage_front_page": False}
+    assert fan.patch(path, change, format="json").status_code == 403
+    boss = _person("boss@example.test", "Boss", Role.ADMIN)[0]
+    assert boss.patch(path, change, format="json").status_code == 200
+    assert APIClient().get(path).json()["coverage_front_page"] is False
+    # The settings page sends a form. What it does not name stays.
+    assert boss.patch(path, {"short_name": "S"}, format="multipart").status_code == 200
+    assert APIClient().get(path).json()["coverage_front_page"] is False

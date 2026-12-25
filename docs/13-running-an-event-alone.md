@@ -156,7 +156,8 @@ entered. Chess, carrom, races and stage programs need no points: winner, order o
 
 A result already holds the words: who won, what, against whom. So the site writes a draft in both languages, and a person
 adds a photo and posts it. Helpers with this right send photos from where they stand. The site knows the place and the
-match, so nobody types them. Children are in many photos, so photos are for members unless the organizer opens one, and
+match, so nobody types them. Everybody sees the photo, unless the writer or an admin keeps it for members
+([0027](adr/0027-chosen-photos-and-news-photos-are-public.md)). Children are in many photos, so the writer asks first, and
 everyone can ask to have a photo taken down.
 
 ## Order, and what is left out before the event

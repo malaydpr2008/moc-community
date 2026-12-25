@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { bigDate, dayAndTime, gameKinds, homePlan, timeInWords } from "./event-home.ts";
+import { bigDate, dayAndTime, eventDay, gameKinds, homePlan, timeInWords } from "./event-home.ts";
 
 test("the big date: two days, one day, a longer one, and over a month's end", () => {
   assert.deepEqual(bigDate("en", "2027-01-02", "2027-01-03"), {
@@ -54,6 +54,16 @@ test("during it: what is on now, only when a schedule is filled in", () => {
   assert.equal(homePlan(event, { schedule: false }, during).action, "register");
   const closed = { ...event, public_intake_open: false, status: "LIVE" };
   assert.equal(homePlan(closed, { schedule: false }, during).action, "participants");
+});
+
+test("until 4 in the morning it is still the evening before", () => {
+  // 3:59 and 4:00 in the night after the last day, and the first morning.
+  assert.equal(eventDay(new Date("2027-01-03T22:29:00Z")), "2027-01-03");
+  assert.equal(eventDay(new Date("2027-01-03T22:30:00Z")), "2027-01-04");
+  assert.equal(homePlan(event, null, new Date("2027-01-03T22:29:00Z")).phase, "during");
+  assert.equal(homePlan(event, null, new Date("2027-01-03T22:30:00Z")).phase, "after");
+  assert.equal(homePlan(event, null, new Date("2027-01-01T19:00:00Z")).phase, "before");
+  assert.equal(homePlan(event, null, new Date("2027-01-02T19:00:00Z")).day, 1);
 });
 
 test("after it: results when there are any, and no late requests", () => {

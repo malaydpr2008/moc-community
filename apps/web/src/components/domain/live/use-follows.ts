@@ -148,12 +148,16 @@ function storeFor(slug: string): FollowsStore {
   return store;
 }
 
-export function useFollows(slug: string) {
+/** Whether this device follows somebody without being signed in. */
+export const followsHere = (slug: string): boolean => deviceIds(slug).length > 0;
+
+/** `ask`: false while there is surely nothing to ask for, so that a visitor sends no needless request. */
+export function useFollows(slug: string, ask = true) {
   const store = storeFor(slug);
   const state = React.useSyncExternalStore(store.subscribe, store.getSnapshot, () => EMPTY);
   React.useEffect(() => {
-    void store.load();
-  }, [store]);
+    if (ask) void store.load();
+  }, [store, ask]);
   return {
     ...state,
     isFollowed: (id: string) => state.followed.includes(id),

@@ -2998,6 +2998,45 @@ paths:
                 items:
                   $ref: '#/components/schemas/FoundPerson'
           description: ''
+  /api/v1/festivals/{slug}/coverage/:
+    get:
+      operationId: getCoverage
+      summary: Photos, winners, results, news and notices of one event day, newest
+        first
+      parameters:
+      - in: query
+        name: day
+        schema:
+          type: string
+          format: date
+        description: Without it the newest day with something.
+      - in: query
+        name: limit
+        schema:
+          type: integer
+        description: Only the newest cards.
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      - in: query
+        name: v
+        schema:
+          type: string
+        description: The version the phone has; unchanged reply when equal
+      tags:
+      - Coverage
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Coverage'
+          description: ''
   /api/v1/festivals/{slug}/dashboard/:
     get:
       operationId: getEventDashboard
@@ -4523,6 +4562,80 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PhotoDesk'
+          description: ''
+  /api/v1/festivals/{slug}/photos/front/:
+    get:
+      operationId: getFrontPhotos
+      summary: Photos to choose from for the front page (admins and journalists)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Coverage
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FrontPhotos'
+          description: ''
+    post:
+      operationId: chooseFrontPhotos
+      summary: Put photos on the front page, take them off, or undo that
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Coverage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FrontPhotosChoose'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/FrontPhotosChoose'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FrontPhotosChoose'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FrontPhotos'
+          description: ''
+  /api/v1/festivals/{slug}/photos/front/count/:
+    get:
+      operationId: countFrontPhotos
+      summary: How many photos nobody has looked at yet (admins and journalists)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Coverage
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FrontPhotosCount'
           description: ''
   /api/v1/festivals/{slug}/photos/stops/:
     post:
@@ -10834,6 +10947,237 @@ components:
       - made_at
       - note
       - who
+    Coverage:
+      type: object
+      properties:
+        version:
+          type: string
+        unchanged:
+          type: boolean
+          description: 'True: nothing below is sent.'
+        generated_at:
+          type: string
+          format: date-time
+        day:
+          type: string
+          format: date
+          nullable: true
+        earlier:
+          type: string
+          format: date
+          nullable: true
+          description: The day before with something to show.
+        more:
+          type: boolean
+          description: There are more cards than asked.
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoverageCard'
+      required:
+      - unchanged
+      - version
+    CoverageCard:
+      type: object
+      properties:
+        game:
+          type: string
+        game_hi:
+          type: string
+        group:
+          type: string
+        group_hi:
+          type: string
+        key:
+          type: string
+          description: Stays the same while the card grows.
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/CoverageKindEnum'
+          description: |-
+            Says which part below is filled.
+
+            * `PHOTOS` - PHOTOS
+            * `NEWS` - NEWS
+            * `RESULTS` - RESULTS
+            * `WINNERS` - WINNERS
+            * `NOTICE` - NOTICE
+        at:
+          type: string
+          format: date-time
+          description: The newest thing in it.
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoveragePhoto'
+        news:
+          allOf:
+          - $ref: '#/components/schemas/NewsPost'
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoverageResult'
+        winners:
+          allOf:
+          - $ref: '#/components/schemas/CoverageWinners'
+          nullable: true
+        notice:
+          allOf:
+          - $ref: '#/components/schemas/EventNotice'
+          nullable: true
+      required:
+      - at
+      - game
+      - game_hi
+      - group
+      - group_hi
+      - key
+      - kind
+      - news
+      - notice
+      - photos
+      - results
+      - winners
+    CoverageKindEnum:
+      enum:
+      - PHOTOS
+      - NEWS
+      - RESULTS
+      - WINNERS
+      - NOTICE
+      type: string
+      description: |-
+        * `PHOTOS` - PHOTOS
+        * `NEWS` - NEWS
+        * `RESULTS` - RESULTS
+        * `WINNERS` - WINNERS
+        * `NOTICE` - NOTICE
+    CoverageOutcomeEnum:
+      enum:
+      - WON
+      - DRAW
+      - WALKOVER
+      type: string
+      description: |-
+        * `WON` - WON
+        * `DRAW` - DRAW
+        * `WALKOVER` - WALKOVER
+    CoveragePhoto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        village:
+          type: string
+        village_hi:
+          type: string
+        number:
+          type: string
+          description: The page with all photos of this participant.
+        ratio:
+          type: integer
+          nullable: true
+          description: 100 times the width over the height.
+      required:
+      - id
+      - name
+      - name_hi
+      - number
+      - ratio
+      - village
+      - village_hi
+    CoveragePlace:
+      type: object
+      properties:
+        rank:
+          type: integer
+        registration_id:
+          type: string
+        name:
+          type: string
+        name_hi:
+          type: string
+        village:
+          type: string
+        village_hi:
+          type: string
+        note:
+          type: string
+      required:
+      - name
+      - name_hi
+      - note
+      - rank
+      - registration_id
+      - village
+      - village_hi
+    CoverageResult:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The match.
+        at:
+          type: string
+          format: date-time
+        game:
+          type: string
+        game_hi:
+          type: string
+        outcome:
+          $ref: '#/components/schemas/CoverageOutcomeEnum'
+        winner:
+          type: string
+          description: Side A when nobody won.
+        winner_hi:
+          type: string
+        loser:
+          type: string
+        loser_hi:
+          type: string
+        score:
+          type: string
+          description: Digits only, the winner first.
+        words:
+          type: string
+          description: What staff wrote instead of a score.
+      required:
+      - at
+      - game
+      - game_hi
+      - id
+      - loser
+      - loser_hi
+      - outcome
+      - score
+      - winner
+      - winner_hi
+      - words
+    CoverageWinners:
+      type: object
+      properties:
+        category_id:
+          type: string
+          format: uuid
+        places:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoveragePlace'
+        final:
+          allOf:
+          - $ref: '#/components/schemas/CoverageResult'
+          nullable: true
+      required:
+      - category_id
+      - final
+      - places
     CurrentFestival:
       type: object
       properties:
@@ -13753,6 +14097,103 @@ components:
       - confirm
       - keep
       - seen
+    FrontPhoto:
+      type: object
+      properties:
+        game:
+          type: string
+        game_hi:
+          type: string
+        group:
+          type: string
+        group_hi:
+          type: string
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - created_at
+      - game
+      - game_hi
+      - group
+      - group_hi
+      - id
+      - name
+      - name_hi
+    FrontPhotoChange:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        front:
+          $ref: '#/components/schemas/PhotoFrontEnum'
+        was:
+          allOf:
+          - $ref: '#/components/schemas/PhotoFrontEnum'
+          description: |-
+            As the page showed it.
+
+            * `NEW` - Nobody has looked yet
+            * `ON` - On the front page
+            * `OFF` - Not chosen
+      required:
+      - front
+      - id
+      - was
+    FrontPhotos:
+      type: object
+      properties:
+        event_title:
+          type: string
+        event_title_hi:
+          type: string
+        new:
+          type: array
+          items:
+            $ref: '#/components/schemas/FrontPhoto'
+          description: Nobody has looked at these, newest first.
+        new_count:
+          type: integer
+        'on':
+          type: array
+          items:
+            $ref: '#/components/schemas/FrontPhoto'
+        other:
+          type: array
+          items:
+            $ref: '#/components/schemas/FrontPhoto'
+          description: Looked at, and not chosen.
+      required:
+      - event_title
+      - event_title_hi
+      - new
+      - new_count
+      - 'on'
+      - other
+    FrontPhotosChoose:
+      type: object
+      properties:
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/FrontPhotoChange'
+      required:
+      - photos
+    FrontPhotosCount:
+      type: object
+      properties:
+        new:
+          type: integer
+      required:
+      - new
     GameRanking:
       type: object
       properties:
@@ -15696,7 +16137,11 @@ components:
           type: boolean
         side_a_name:
           type: string
+        side_a_name_hi:
+          type: string
         side_b_name:
+          type: string
+        side_b_name_hi:
           type: string
         side_a_registration_id:
           type: string
@@ -15718,6 +16163,8 @@ components:
         is_draw:
           type: boolean
         performer_name:
+          type: string
+        performer_name_hi:
           type: string
         title_or_topic:
           type: string
@@ -15744,6 +16191,7 @@ components:
       - module_slug
       - order_number
       - performer_name
+      - performer_name_hi
       - place
       - round_label
       - round_label_hi
@@ -15752,9 +16200,11 @@ components:
       - score_summary
       - side_a_avatar_url
       - side_a_name
+      - side_a_name_hi
       - side_a_registration_id
       - side_b_avatar_url
       - side_b_name
+      - side_b_name_hi
       - side_b_registration_id
       - stale
       - status
@@ -17242,6 +17692,10 @@ components:
             * `NONE` - No photo
             * `MEMBERS` - Members only
             * `EVERYONE` - Everyone
+        photo_ratio:
+          type: integer
+          nullable: true
+          description: 100 times the width over the height.
         posted_at:
           type: string
           format: date-time
@@ -17278,6 +17732,7 @@ components:
       - line_hi
       - match_id
       - photo
+      - photo_ratio
       - posted_at
       - ready
       - state
@@ -17349,6 +17804,10 @@ components:
             * `NONE` - No photo
             * `MEMBERS` - Members only
             * `EVERYONE` - Everyone
+        photo_ratio:
+          type: integer
+          nullable: true
+          description: 100 times the width over the height.
         posted_at:
           type: string
           format: date-time
@@ -17368,6 +17827,7 @@ components:
       - line_hi
       - match_id
       - photo
+      - photo_ratio
       - posted_at
     NewsSend:
       type: object
@@ -17400,7 +17860,8 @@ components:
           maxLength: 1500
         photo_public:
           type: boolean
-          default: false
+          nullable: true
+          description: Everybody sees it, unless false.
         photo:
           type: string
           format: uri
@@ -19819,6 +20280,8 @@ components:
         whatsapp_channel:
           type: string
           maxLength: 200
+        coverage_front_page:
+          type: boolean
         is_default:
           type: boolean
           readOnly: true
@@ -20356,6 +20819,16 @@ components:
         * `NONE` - No photo
         * `MEMBERS` - Members only
         * `EVERYONE` - Everyone
+    PhotoFrontEnum:
+      enum:
+      - NEW
+      - 'ON'
+      - 'OFF'
+      type: string
+      description: |-
+        * `NEW` - Nobody has looked yet
+        * `ON` - On the front page
+        * `OFF` - Not chosen
     PhotoStop:
       type: object
       properties:
@@ -22709,6 +23182,8 @@ components:
         whatsapp_channel:
           type: string
           maxLength: 200
+        coverage_front_page:
+          type: boolean
         is_default:
           type: boolean
           readOnly: true

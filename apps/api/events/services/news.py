@@ -18,7 +18,12 @@ from django.utils import timezone
 
 from accounts.models import MemberProfile, RoleAssignment
 from core.history import diff, record
-from core.private_images import PrivateImageError, sanitize_private_image, small_copy
+from core.private_images import (
+    PrivateImageError,
+    ratio_of,
+    sanitize_private_image,
+    small_copy,
+)
 from events.models import (
     ActivityModule,
     EventCategory,
@@ -32,6 +37,7 @@ from events.models import (
 )
 from events.permissions import can_post_notice, can_send_news, posts_news_at_once
 from events.services import push, volunteer_work
+from events.services.names import entry_name, entry_village
 from events.services.winners import category_podium
 
 State = NewsPost.State
@@ -85,22 +91,6 @@ def fill(text: str, values: Values, language: str) -> str | None:
     return PLACE.sub(put, text)
 
 
-def _name(entry: EventRegistration | None) -> tuple[str, str]:
-    if entry is None:
-        return "", ""
-    if entry.team is not None:
-        return entry.team.name, entry.team.name_hi
-    if entry.member is not None:
-        return entry.member.full_name, entry.member.full_name_hi
-    return "", ""
-
-
-def _village(entry: EventRegistration | None) -> tuple[str, str]:
-    if entry is None or entry.member is None:
-        return "", ""
-    return entry.member.village_unit, entry.member.village_unit_hi
-
-
 def _game(category: EventCategory) -> Values:
     module = category.module
     return {
@@ -140,9 +130,13 @@ def match_values(match: Match, champion_id: str | None) -> Values:
     if match.status not in (Match.Status.COMPLETED, Match.Status.WALKOVER) or winner is None:
         return values
     score = score_text(match)
-    values |= {"winner": _name(winner), "village": _village(winner), "score": (score, score)}
+    values |= {
+        "winner": entry_name(winner),
+        "village": entry_village(winner),
+        "score": (score, score),
+    }
     if champion_id == str(winner.pk):
-        values["champion"] = _name(winner)
+        values["champion"] = entry_name(winner)
     return values
 
 
@@ -154,8 +148,8 @@ def category_values(category: EventCategory, champion_id: str | None) -> Values:
         else None
     )
     if entry is not None:
-        name = _name(entry)
-        values |= {"winner": name, "champion": name, "village": _village(entry)}
+        name = entry_name(entry)
+        values |= {"winner": name, "champion": name, "village": entry_village(entry)}
     return values
 
 
@@ -163,8 +157,8 @@ def performance_values(entry: PerformanceEntry) -> Values:
     if entry.status in (PerformanceEntry.Status.ABSENT, PerformanceEntry.Status.SCHEDULED):
         return _game(entry.category)
     return _game(entry.category) | {
-        "name": _name(entry.registration),
-        "village": _village(entry.registration),
+        "name": entry_name(entry.registration),
+        "village": entry_village(entry.registration),
     }
 
 
@@ -234,7 +228,7 @@ def subjects(festival: Festival) -> list[dict[str, Any]]:
             del values["champion"]
         if "champion" in values:
             told.add(m.category_id)
-        a, b = _name(m.side_a_registration), _name(m.side_b_registration)
+        a, b = entry_name(m.side_a_registration), entry_name(m.side_b_registration)
         both = tuple(
             " – ".join(n for n in names if n)
             for names in ((a[0] or a[1], b[0] or b[1]), (a[1] or a[0], b[1] or b[0]))
@@ -256,7 +250,9 @@ def subjects(festival: Festival) -> list[dict[str, Any]]:
             out.append(_subject("category", pk, values["winner"], values))
     for entry in _performances(festival).order_by("-updated_at")[:SUBJECTS]:
         out.append(
-            _subject("performance", entry.pk, _name(entry.registration), performance_values(entry))
+            _subject(
+                "performance", entry.pk, entry_name(entry.registration), performance_values(entry)
+            )
         )
     return out
 
@@ -349,9 +345,7 @@ def send(
             raise NewsError("photo_missing")
         if not heading and not body:
             raise NewsError("words_missing")
-    decides = can_post_notice(author, festival.pk)
-    # A trusted journalist posts at once, but who sees the photo stays the choice of the admins.
-    may_post = decides or posts_news_at_once(author, festival.pk)
+    may_post = can_post_notice(author, festival.pk) or posts_news_at_once(author, festival.pk)
     now = timezone.now()
     post = NewsPost(
         id=data["id"],
@@ -363,7 +357,8 @@ def send(
         heading=heading,
         body=body,
         state=State.POSTED if may_post else State.WAITING,
-        photo_public=decides and data.get("photo_public", False),
+        # ADR 0027: for everybody, unless whoever sends it, or later an admin, says no.
+        photo_public=data.get("photo_public") is not False,
         posted_at=now if may_post else None,
         decided_by=author if may_post else None,
         decided_at=now if may_post else None,
@@ -378,6 +373,7 @@ def send(
             clean = sanitize_private_image(photo)
         except PrivateImageError as exc:
             raise NewsError(exc.code, exc.http_status) from exc
+        post.photo_ratio = ratio_of(clean)
         post.photo_small.save("small.jpg", small_copy(clean), save=False)
         post.photo.save("photo.jpg", clean, save=False)
     try:
@@ -543,6 +539,7 @@ def shown(post: NewsPost) -> dict[str, Any]:
         "heading": post.heading,
         "body": post.body,
         "photo": "NONE" if not post.photo else "EVERYONE" if post.photo_public else "MEMBERS",
+        "photo_ratio": post.photo_ratio,
         "posted_at": post.posted_at,
     }
 

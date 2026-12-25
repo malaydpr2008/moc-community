@@ -28,6 +28,7 @@ from events.models import (
     TeamMember,
 )
 from events.services.caps import ACTIVE_STATUSES
+from events.services.event_days import day_of
 from events.services.rally import live_scored
 
 CURRENT_CACHE_KEY = "moc_community:current_festival_id"
@@ -61,7 +62,8 @@ def _resolve_current() -> Festival | None:
     flagged = qs.filter(is_current=True).first()
     if flagged is not None:
         return flagged
-    on = today()
+    # Spec 075: the last evening goes on after midnight, and the front page with it.
+    on = day_of(timezone.now())
     live = (
         qs.filter(start_date__lte=on)
         .filter(Q(end_date__gte=on) | Q(end_date__isnull=True, start_date=on))

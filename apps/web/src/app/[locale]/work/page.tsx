@@ -24,6 +24,7 @@ import { useLocale, useTranslations } from "next-intl";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { ControlLinks } from "@/components/domain/control/control-links";
+import { FrontPhotosLink } from "@/components/domain/coverage/front-bar";
 import { QuickResultSheet } from "@/components/domain/events/quick-result-sheet";
 import { NewsLink } from "@/components/domain/news/news-link";
 import { useSite } from "@/components/domain/site-provider";
@@ -196,6 +197,7 @@ export default function WorkspacePage() {
             {mainEvent && <ControlLinks slug={mainEvent.slug} />}
             {mainEvent && <VolunteersLink slug={mainEvent.slug} />}
             {mainEvent && <NewsLink slug={mainEvent.slug} />}
+            {mainEvent && <FrontPhotosLink slug={mainEvent.slug} />}
             {mainEvent && (
               <Button
                 asChild
@@ -255,6 +257,7 @@ export default function WorkspacePage() {
           {worksInControl(session.profile?.roles, false, null) && <ControlLinks slug={mainEvent.slug} large />}
           {runsEvent && <VolunteersLink slug={mainEvent.slug} />}
           <NewsLink slug={mainEvent.slug} />
+          <FrontPhotosLink slug={mainEvent.slug} />
         </div>
       )}
 

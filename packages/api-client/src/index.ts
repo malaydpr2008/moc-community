@@ -403,3 +403,14 @@ export type PhotoDeskRow = components["schemas"]["PhotoDeskRow"];
 export type PhotoDecision = components["schemas"]["PhotoDecisionEnum"];
 export type PhotoStopKind = components["schemas"]["PhotoStopKindEnum"];
 export type PhotoChoice = components["schemas"]["PhotoChoice"];
+// Spec 075: the coverage on the front page, and choosing its photos
+export type Coverage = components["schemas"]["Coverage"];
+export type CoverageCard = components["schemas"]["CoverageCard"];
+export type CoverageKind = components["schemas"]["CoverageKindEnum"];
+export type CoveragePhoto = components["schemas"]["CoveragePhoto"];
+export type CoverageResult = components["schemas"]["CoverageResult"];
+export type CoverageWinners = components["schemas"]["CoverageWinners"];
+export type FrontPhotos = components["schemas"]["FrontPhotos"];
+export type FrontPhoto = components["schemas"]["FrontPhoto"];
+export type FrontPhotoChange = components["schemas"]["FrontPhotoChange"];
+export type PhotoFront = components["schemas"]["PhotoFrontEnum"];

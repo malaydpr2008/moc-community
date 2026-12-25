@@ -11,7 +11,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 MAX_IMAGE_DIM = 2000
-SMALL_SIDE = 640  # For lists.
+SMALL_WIDTH, SMALL_HEIGHT = 640, 1138  # For lists. One taken upright is as wide as the others.
 ALLOWED_IMAGE_FORMATS = frozenset({"JPEG", "PNG", "WEBP"})
 
 
@@ -78,8 +78,18 @@ def small_copy(photo: ContentFile) -> ContentFile:
     """The copy for lists, of a photo that is already clean."""
     photo.seek(0)
     with Image.open(io.BytesIO(photo.read())) as img:
-        img.thumbnail((SMALL_SIDE, SMALL_SIDE), Image.Resampling.LANCZOS)
+        img.thumbnail((SMALL_WIDTH, SMALL_HEIGHT), Image.Resampling.LANCZOS)
         out = io.BytesIO()
         img.save(out, format="JPEG", quality=80, optimize=True)
     photo.seek(0)
     return ContentFile(out.getvalue(), name="small.jpg")
+
+
+def ratio_of(photo: ContentFile) -> int:
+    """100 times the width over the height of a photo that is already clean. At most 1000: a page
+    cuts a thin strip anyway."""
+    photo.seek(0)
+    with Image.open(photo) as img:
+        width, height = img.size
+    photo.seek(0)
+    return min(1000, round(100 * width / height))

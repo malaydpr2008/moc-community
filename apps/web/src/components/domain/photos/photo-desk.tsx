@@ -1,7 +1,7 @@
 "use client";
 
 import type { PhotoDesk, PhotoDeskRow } from "@moc-community/api-client";
-import { ArrowLeft, QrCode as CodeIcon } from "lucide-react";
+import { ArrowLeft, Images, QrCode as CodeIcon } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 /** For the admins: reported photos first, then where nobody adds any, and the code to hang up. */
 export function PhotoDeskPage({ slug }: { slug: string }) {
   const t = useTranslations("photos");
+  const tFront = useTranslations("coverage.choose");
   const locale = useLocale();
   const signedIn = useSignedIn(`/work/events/${slug}/photos`);
   const [data, setData] = React.useState<PhotoDesk | null>(null);
@@ -139,10 +140,14 @@ export function PhotoDeskPage({ slug }: { slug: string }) {
       {!data && !trouble && <LoadingBox className="h-64 rounded-xl bg-secondary" />}
       {data && (
         <>
-          <div className="space-y-1">
+          <div className="space-y-2">
             <Link href={`/work/events/${slug}/print-photo-code`} className={cn(BUTTON, DARK, "w-full")}>
               <CodeIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
               {t("printCode")}
+            </Link>
+            <Link href={`/work/events/${slug}/front-photos`} className={cn(BUTTON, LINE, "w-full")}>
+              <Images className="h-5 w-5 shrink-0" aria-hidden="true" />
+              {tFront("title")}
             </Link>
             <TextLink href={`/events/${slug}/photos`}>{t("openPublic")}</TextLink>
           </div>

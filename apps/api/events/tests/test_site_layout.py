@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import datetime
+from zoneinfo import ZoneInfo
 
 import pytest
+from django.conf import settings
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
@@ -96,6 +98,30 @@ def test_current_event_fallback_order_and_flag():
     # Removing the flag goes back to the automatic choice
     admin.post(f"/api/v1/festivals/{past.slug}/make-current/", {"is_current": False}, format="json")
     assert current_festival() == live
+
+
+@pytest.mark.django_db
+def test_an_event_stays_in_front_through_its_last_night(monkeypatch):
+    two_days = Festival.objects.create(
+        title="Two Days",
+        is_published=True,
+        start_date=datetime.date(2031, 3, 1),
+        end_date=datetime.date(2031, 3, 2),
+    )
+    later = Festival.objects.create(
+        title="Later", is_published=True, start_date=datetime.date(2031, 5, 1)
+    )
+    zone = ZoneInfo(settings.COMMUNITY_TIME_ZONE)
+    for day, hour, expected in [
+        (1, 0, two_days),
+        (3, 0, two_days),
+        (3, 3, two_days),
+        (3, 4, later),
+    ]:
+        moment = datetime.datetime(2031, 3, day, hour, 30, tzinfo=zone)
+        monkeypatch.setattr(timezone, "now", lambda moment=moment: moment)
+        cache.clear()
+        assert current_festival() == expected, (day, hour)
 
 
 @pytest.mark.django_db

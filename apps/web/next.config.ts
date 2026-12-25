@@ -10,21 +10,33 @@ const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 // version, because their HTML points at that build's files.
 const offlinePagesVersion = randomUUID();
 
+// On the phone the app keeps only what these pages need: the frame of the site, the pages and the texts. All files
+// of the site are 1.5 MB, and on a slow line they came before the first photos.
+const OFFLINE_PARTS = ["main-app", "app/[locale]/layout", "app/[locale]/offline/page"];
+const TEXTS = /\/texts-(en|hi)\b/;
+type Build = { entrypoints: ReadonlyMap<string, { getFiles(): readonly string[] }> };
+
+function offlineFiles({ entrypoints }: Build): string[] {
+  return OFFLINE_PARTS.flatMap((part) => {
+    const files = entrypoints.get(part)?.getFiles();
+    if (!files) throw new Error(`The offline pages need "${part}", and this build has no such part.`);
+    return [...files];
+  });
+}
+
 const withSerwist = withSerwistInit({
   swSrc: "src/app/sw.ts",
   swDest: "public/sw.js",
   // On by default: it reloaded every page when the internet came back, which lost unsaved typing and
   // cut off the first sync. Screens that need fresh data then use `useBackOnline`.
   reloadOnOnline: false,
-  // Added here and not with `additionalPrecacheEntries`, which would replace the files from `public/`.
+  // In place of all files from `public/`, which would come by themselves: these pages show none of them.
+  additionalPrecacheEntries: ["/offline", "/hi/offline"].map((url) => ({ url, revision: offlinePagesVersion })),
   manifestTransforms: [
-    async (entries) => ({
-      manifest: [
-        ...entries,
-        ...["/offline", "/hi/offline"].map((url) => ({ url, revision: offlinePagesVersion, size: 0 })),
-      ],
-      warnings: [],
-    }),
+    async (entries, build) => {
+      const needed = offlineFiles(build as Build);
+      return { manifest: entries.filter(({ url }) => TEXTS.test(url) || needed.some((file) => url.endsWith(file))), warnings: [] };
+    },
   ],
   disable: process.env.NODE_ENV === "development",
 });

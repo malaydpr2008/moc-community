@@ -2,6 +2,8 @@
 
 **Changed on 2026-12-24** by [spec 060](../../specs/060-roles-first-control/spec.md): nobody moves times, breaks or "running late" in Control any more.
 
+**Changed on 2026-12-25** by [spec 071](../../specs/071-give-scoring-to-anybody/spec.md): the preparation of point 4 begins when the owner chooses the person.
+
 **Status**: Accepted 2026-12-23, with the owner's yes to the pictures. Built in
 [spec 054](../../specs/054-event-admins/spec.md).
 

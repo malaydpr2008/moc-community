@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from importlib import import_module
 from typing import Any
 
@@ -15,8 +14,8 @@ from accounts.models import MemberProfile, RoleAssignment
 from accounts.tests.test_member_register import _person
 from core.models import HistoryEntry
 from events import models as m
+from events.permissions import event_admin_phase
 from events.services.access import FOR_VOLUNTEERS, RIGHTS
-from events.services.event_days import event_days
 from events.tests.control_client import make_admin, make_event
 
 pytestmark = pytest.mark.django_db
@@ -145,15 +144,16 @@ def test_event_admin_with_an_area_and_at_most_so_many(event, owner) -> None:  # 
     assert again[0]["area"] == "PEOPLE"
 
 
-def test_a_role_given_early_says_when_it_begins(owner) -> None:  # noqa: ANN001
+def test_an_event_admin_begins_at_once(owner) -> None:  # noqa: ANN001
     event = make_event(20)
     client, person = _person("p@example.test", "Person")
     held = switch(owner[0], person, "EVENT_ADMIN").json()["rights"]
-    assert datetime.fromisoformat(held[0]["begins_at"]) == event_days(event).prepare_from
+    assert held[0]["begins_at"] is None
+    assert event_admin_phase(person, event.pk) == "PREPARE"
     # What a site admin gives for every event is there at once.
     held = switch(owner[0], person, "JOURNALIST").json()["rights"]
     assert next(r["begins_at"] for r in held if r["right"] == "JOURNALIST") is None
-    assert client.get(URL).status_code == 403
+    assert client.get(URL).status_code == 200
 
 
 def test_what_is_refused(event, owner) -> None:  # noqa: ANN001

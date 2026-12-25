@@ -76,7 +76,7 @@ def test_the_rights_open_in_steps_and_close_by_themselves() -> None:
     with at(local(first - timedelta(days=20), 12)):
         client, kavya = make_admin(event)
     steps = [
-        (local(first - timedelta(days=6), 12), ""),
+        (local(first - timedelta(days=19), 12), "PREPARE"),
         (local(first - timedelta(days=5), 0, 1), "PREPARE"),
         (local(first - timedelta(days=1), 23, 59), "PREPARE"),
         (local(first, 0, 1), "LIVE"),
@@ -99,12 +99,9 @@ def test_the_rights_follow_new_dates() -> None:
     event.start_date += timedelta(days=40)
     event.end_date += timedelta(days=40)
     event.save()
-    assert event_admin_phase(kavya, event.pk) == ""
+    assert event_admin_phase(kavya, event.pk) == "PREPARE"
     row = RoleAssignment.everything.get(role=Role.EVENT_ADMIN)
-    assert (row.starts_at, row.ends_at) == (
-        event_days(event).prepare_from,
-        event_days(event).ends_at,
-    )
+    assert (row.starts_at, row.ends_at) == (None, event_days(event).ends_at)
 
 
 def test_what_the_role_never_opens() -> None:

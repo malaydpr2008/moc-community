@@ -101,19 +101,16 @@ export function EventAdminsBox({ slug, glance, onGlance, onBack }: { slug: strin
   const now = Date.now();
   const phase = !data.prepare_from
     ? "noDate"
-    : now < Date.parse(data.prepare_from)
-      ? "wait"
-      : data.live_from && now < Date.parse(data.live_from)
-        ? "prepare"
-        : data.ends_at && now < Date.parse(data.ends_at)
-          ? "live"
-          : "over";
+    : data.live_from && now < Date.parse(data.live_from)
+      ? "prepare"
+      : data.ends_at && now < Date.parse(data.ends_at)
+        ? "live"
+        : "over";
   return (
     <section className="space-y-3 border-t border-border pt-5">
       <h2 className={H2}>{t("title")}</h2>
       <p>
         {t(`phase.${phase}`, {
-          prepare: data.prepare_from ? dayAndTime(locale, data.prepare_from) : "",
           live: data.live_from ? dayAndTime(locale, data.live_from) : "",
         })}{" "}
         {data.ends_at && phase !== "over" && t("endsBySelf", { time: dayAndTime(locale, data.ends_at) })}

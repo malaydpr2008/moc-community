@@ -8,7 +8,7 @@ from typing import Any
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.utils import timezone
@@ -99,7 +99,8 @@ def choose(festival: Festival, member_id: UUID, area: str, actor: MemberProfile)
         scope_festival_id=festival.pk,
         area=area,
         half_day=WHOLE_EVENT,
-        starts_at=days.prepare_from,
+        # From now on (spec 071). `event_admin_phase` opens the games on the first event day.
+        starts_at=None,
         ends_at=days.ends_at,
         # Somebody added while all are stopped is stopped too.
         paused_at=others.filter(paused_at__isnull=False)
@@ -177,11 +178,10 @@ SAME_TAP = timedelta(seconds=1)
 
 def did(festival: Festival, limit: int = 40) -> list[HistoryEntry]:
     """What the event admins did, newest first."""
-    ids = [r.member_id for r in team(festival)]
-    since = event_days(festival)
-    rows = HistoryEntry.objects.filter(actor_id__in=ids)
-    if since is not None:
-        rows = rows.filter(created_at__gte=since.prepare_from)
+    since = Q(pk__in=[])
+    for row in team(festival):
+        since |= Q(actor_id=row.member_id, created_at__gte=row.created_at)
+    rows = HistoryEntry.objects.filter(since)
     # One tap in Control also notes the game or performance it changed. The tap says it all.
     out: list[HistoryEntry] = []
     taps: dict[Any, datetime] = {}
@@ -223,6 +223,8 @@ def _follow_the_dates(sender: type[Festival], instance: Festival, **_kwargs: Any
         if hours is None or days is None:
             # Without a day there is no right. The page shows it, and somebody gives it again.
             hours = (row.starts_at, min(row.ends_at or timezone.now(), timezone.now()))
+        if row.role == Role.EVENT_ADMIN:
+            hours = (None, hours[1])
         if (row.starts_at, row.ends_at) != hours:
             row.starts_at, row.ends_at = hours
             row.save(update_fields=["starts_at", "ends_at"])

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ControlItem, ControlPlace, MatchScorers, Scorer, ScorerChoice, WhichMatch } from "@moc-community/api-client";
+import type { ControlItem, ControlPlace, MatchScorers, PersonAccess, Scorer, WhichMatch } from "@moc-community/api-client";
 import { QrCode } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
@@ -8,13 +8,15 @@ import * as React from "react";
 import { MatchCode } from "@/components/domain/control/match-code";
 import { CARD, H2, Head, MAIN, SOFT, useNames } from "@/components/domain/control/bits";
 import { BUTTON, DARK, LINE, PROBLEM } from "@/components/domain/news/bits";
+import { SearchBox } from "@/components/domain/search-box";
 import { ShareButton } from "@/components/domain/ShareButton";
-import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
 import { sideName } from "@/lib/draw";
+import { fetchAccess } from "@/lib/events/alerts-api";
 import { fetchMatchScorers, giveMatch, takeMatchBack } from "@/lib/events/control-api";
 import { timeInWords } from "@/lib/events/event-home";
 import { giveAnswer, type GiveAnswer } from "@/lib/events/scoring";
+import { choicesFrom, type Choice } from "@/lib/events/scorer-search";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
@@ -24,7 +26,31 @@ const AGAIN_MS = 10_000;
 /** Somebody stands here with the phone in the hand. */
 const CODE_AGAIN_MS = 3_000;
 
-type Tried = { person: ScorerChoice | null; instead: string | null };
+type Tried = { person: Choice | null; instead: string | null };
+
+/** Anybody who has signed in once, by name or village, while the admin types. */
+function useFound(slug: string, text: string) {
+  const [found, setFound] = React.useState<PersonAccess[] | null>(null);
+  const [problem, setProblem] = React.useState<"offline" | "denied" | "failed" | null>(null);
+  const wanted = text.trim();
+  React.useEffect(() => {
+    setFound(null);
+    setProblem(null);
+    if (wanted.length < 2) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      const res = await orOffline(fetchAccess(slug, wanted));
+      if (!active) return;
+      if (res.ok && res.data) setFound(res.data.people);
+      else setProblem(res.status === 0 ? "offline" : res.status === 401 || res.status === 403 ? "denied" : "failed");
+    }, 300);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [slug, wanted]);
+  return { found, problem, searching: wanted.length >= 2 };
+}
 
 /** Who scores this match? Give it, move it, take it back, or score it yourself (spec 055, stories 1, 5 and 6). */
 export function ScorerView({
@@ -60,6 +86,8 @@ export function ScorerView({
   const [answer, setAnswer] = React.useState<(GiveAnswer & { tried: Tried }) | null>(null);
   const [busy, setBusy] = React.useState(false);
   const box = React.useRef<HTMLDivElement>(null);
+  const [text, setText] = React.useState("");
+  const { found, problem, searching } = useFound(slug, text);
   const id = item.id;
   /** Which match it is, in one line: the admin must never have to guess (ADR 0021). */
   const which = (m: WhichMatch | null | undefined) =>
@@ -97,10 +125,16 @@ export function ScorerView({
     if (answer) box.current?.scrollIntoView({ block: "center" });
   }, [answer]);
 
-  const give = async (person: ScorerChoice | null, instead: string | null, sure = false) => {
+  const give = async (person: Choice | null, instead: string | null, sure = false) => {
     setBusy(true);
     const res = await orOffline(
-      giveMatch(slug, id, { member_id: person?.id ?? null, instead_of: instead, sure, asked_for: person?.asked ?? false }),
+      giveMatch(slug, id, {
+        member_id: person?.id ?? null,
+        instead_of: instead,
+        sure,
+        asked_for: person?.asked ?? false,
+        appoint: person?.byName ?? false,
+      }),
     );
     setBusy(false);
     if (!res.ok || !res.data) {
@@ -109,6 +143,7 @@ export function ScorerView({
       return;
     }
     setAnswer(null);
+    setText("");
     void load();
     onSaid(person ? t("given", { name: nameOf(person) }) : t("givenMe"));
   };
@@ -134,7 +169,8 @@ export function ScorerView({
       <span className="min-w-0 break-words">{text}</span>
     </button>
   );
-  const people = (data?.people ?? []).filter((p) => !code || p.asked);
+  const offered = data?.people ?? [];
+  const people: Choice[] = searching ? choicesFrom(found ?? [], offered, holder?.id) : offered.filter((p) => !code || p.asked);
   const triedName = answer?.tried.person ? nameOf(answer.tried.person) : "";
 
   // Whoever scanned the code stands above it: the admin must not have to scroll to them.
@@ -244,15 +280,16 @@ export function ScorerView({
           <section className="space-y-3" aria-live={code ? "polite" : undefined}>
             <h2 className={H2}>{t(code ? "codeAsked" : holder ? "giveElse" : "giveTo")}</h2>
             {code && people.length === 0 && <p className={SOFT}>{t("codeNobody")}</p>}
-            {!code && data.people.length === 0 && (
-              <div className={cn(SOFT, "space-y-3")}>
-                <p>{t(holder ? "noOther" : "noPeople")}</p>
-                <Link href={`/work/events/${slug}/roles`} className={cn(BUTTON, LINE, "w-full")}>
-                  {tc("giveRole")}
-                </Link>
-              </div>
+            {!code && <SearchBox label={t("find")} value={text} onChange={setText} />}
+            {searching && !found && !problem && <LoadingBox className="h-20 rounded-xl bg-secondary" />}
+            {problem && (
+              <p role="alert" className={PROBLEM}>
+                {t(`problem.${problem}`)}
+              </p>
             )}
-            {!code && !holder && people.length > 0 && !people.some((p) => p.asked) && <p className={SOFT}>{t("nobodyAsks")}</p>}
+            {searching && found && people.length === 0 && <p className={SOFT}>{t("notFound")}</p>}
+            {!code && !searching && data.people.length === 0 && <p className={SOFT}>{t(holder ? "noOther" : "noPeople")}</p>}
+            {!code && !searching && !holder && people.length > 0 && !people.some((p) => p.asked) && <p className={SOFT}>{t("nobodyAsks")}</p>}
             <ul className="grid gap-2">
               {people.map((p) => (
                 <li key={p.id} className="flex items-center gap-3 rounded-[14px] border border-border bg-card p-3">

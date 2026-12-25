@@ -6,7 +6,7 @@ import { EventHome } from "@/components/domain/event-site/event-home";
 import { InstallPwaBanner } from "@/components/domain/install-pwa-banner";
 import { EventMeta, EventRow, EventStateBadge, SectionTitle, WinnersGrid } from "@/components/domain/site/event-bits";
 import { HomeNews } from "@/components/domain/news/home-news";
-import { AdminStartHint, MemberQuickButtons } from "@/components/domain/site/home-client-bits";
+import { AdminStartHint, AskAgain, MemberQuickButtons } from "@/components/domain/site/home-client-bits";
 import { ChannelBox } from "@/components/domain/site/channel";
 import { SiteInvite } from "@/components/domain/site/invite";
 import { Hero, HERO_BUTTON, PlainList, TextLink } from "@/components/domain/site/plain-list";
@@ -36,20 +36,21 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
   const t = await getTranslations("site.home");
   const [site, home] = await Promise.all([getSite(), fetchPublicJson<HomePayload>("/api/v1/home/", 30)]);
 
-  const current = home?.current.festival ?? null;
+  // Without an answer nobody knows whether there is an event, and a first page without it would be wrong.
+  if (!home) return <AskAgain />;
+
+  const current = home.current.festival;
   if (current?.slug) {
     const detail = await fetchPublicJson<FestivalDetail>(`/api/v1/festivals/${encodeURIComponent(current.slug)}/`, 30);
     return (
       <div className="space-y-8">
-        <EventHome slug={current.slug} {...await eventFirst(current.slug, detail, home?.current.sections ?? null)} />
+        <EventHome slug={current.slug} {...await eventFirst(current.slug, detail, home.current.sections ?? null)} />
         <AdminStartHint hasEvents />
       </div>
     );
   }
 
-  const upcoming = home?.upcoming ?? [];
-  const finished = home?.finished ?? [];
-  const winners = home?.latest_winners ?? [];
+  const { upcoming, finished, latest_winners: winners } = home;
   const next = upcoming[0];
   const aboutLine = siteTagline(site, locale) || siteAbout(site, locale);
 
@@ -86,7 +87,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
         </section>
       )}
 
-      <HomeNews first={home?.latest_news ?? []} />
+      <HomeNews first={home.latest_news} />
 
       {winners.length > 0 && (
         <section>

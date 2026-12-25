@@ -7,6 +7,17 @@ A decision that changes several features or is hard to undo also gets a [decisio
 States: **Decided** by the owner, **Our choice** (made while building, the owner can change it), **Open** (waits for the owner),
 **Replaced** (with a link to the newer one).
 
+## 2026-12-26
+
+| No. | Decision | Why | State | Where |
+|---|---|---|---|---|
+| 1 | The front page with the coverage goes live. Visitors see it from the first event day; until then the front page stays as it is | The owner said yes after the checks | Decided | PR 107 |
+| 2 | Whoever wants to see it earlier on a phone uses the practice event. Nothing was built for that | Tried: admins see a result, photos and news there, a member and a visitor see nothing | Our choice | [075](../specs/075-coverage-on-the-front-page/spec.md) |
+| 3 | The database is asked for the winners of all groups together, not for each group alone. The answers stay the same | Seen on the live site: 0.9 seconds for each live list and 1.7 for the front page, because the event has 110 groups. The trial in 68 of 2026-12-25 used a far smaller event. Tried again in the real size, 1000 phones and 3 visitors a second: 95 of 100 scores came within 0.6 to 1.2 seconds before and within 0.08 now | Our choice, built 2026-12-26 | [075](../specs/075-coverage-on-the-front-page/spec.md) |
+| 4 | The live list carries the three newest winners of the day, no longer all of them | The front page shows three. All of them made the list 19 kB instead of 3, and every phone loads it after each point | Our choice, built 2026-12-26 | [075](../specs/075-coverage-on-the-front-page/spec.md) |
+| 5 | When the server gives no answer, the front page waits and asks again by itself. Before, it showed a page without the event until somebody loaded it again | Tried: a website that has just started, with an overloaded server, showed all 60 visitors a front page without the event | Our choice, built 2026-12-26 | [075](../specs/075-coverage-on-the-front-page/spec.md) |
+| 6 | 3 to 5 go live before the event | The owner said yes after the checks | Decided | PR 108 |
+
 ## 2026-12-25
 
 | No. | Decision | Why | State | Where |

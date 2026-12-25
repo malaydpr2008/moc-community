@@ -9,9 +9,7 @@ from __future__ import annotations
 import hashlib
 from datetime import timedelta
 from typing import Any
-from zoneinfo import ZoneInfo
 
-from django.conf import settings
 from django.db.models import Count, Max, Q
 from django.utils import timezone
 
@@ -26,6 +24,7 @@ from events.models import (
     PerformanceEntry,
 )
 from events.services.current import phase_of, today
+from events.services.event_days import day_of
 from events.services.innings import slim_score
 from events.services.names import entry_name
 from events.services.rally import live_scored
@@ -244,12 +243,7 @@ def build_feed(festival: Festival) -> dict[str, Any]:
     from events.services.winners import festival_winners
 
     on = today()
-    zone = ZoneInfo(settings.COMMUNITY_TIME_ZONE)
-    highlights = [
-        w
-        for w in festival_winners(festival, None)
-        if timezone.localtime(w["decided_at"], zone).date() == on
-    ]
+    highlights = [w for w in festival_winners(festival, None) if day_of(w["decided_at"]) == on]
     for w in highlights:
         w["decided_at"] = w["decided_at"].isoformat()
 

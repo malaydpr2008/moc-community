@@ -2,7 +2,7 @@
 
 **Status**: Step 1 built 2026-12-25, after the owner's yes to the pictures. Not tried on real phones yet. Steps 2 and 3 are not begun.
 **Pictures**: [Design canvas](https://claude.ai/artifact/D1w51qKA6uzTsoLD5vAq9P), private to the owner.
-**Decisions**: [decision log](../../docs/14-decision-log.md) of 2026-12-25, 44 to 69, and [0027](../../docs/adr/0027-chosen-photos-and-news-photos-are-public.md).
+**Decisions**: [decision log](../../docs/14-decision-log.md) of 2026-12-25, 44 to 70, and [0027](../../docs/adr/0027-chosen-photos-and-news-photos-are-public.md).
 Builds on [013](../013-news-feed-and-sharing/spec.md) (news), [064](../064-photos-of-participants/spec.md) (photos of participants),
 [069](../069-schedule-and-monitor/spec.md) (monitor) and [074](../074-a-score-anybody-can-read/spec.md) (scores).
 
@@ -77,7 +77,8 @@ On a phone only 640 high the first screen has six of the seven things that are o
 - **FR-011** "Become a member" moves below the first cards. Before and after the event the front page stays as it is today.
 - **FR-012** A site admin can go back to the front page of before with one switch, if something is wrong during the event.
 - **FR-013** An important notice stands red above the board for 24 hours. A long one ends after four lines, with "Read more".
-- **FR-014** The day of an event ends at 4 in the morning. Until there is something of a new day, the list shows the day before.
+- **FR-014** The day of an event ends at 4 in the morning, on every page that says what is on. Until there is something of a new day,
+  the list shows the day before.
 - **FR-015** While somebody looks, scores are at most about 20 seconds old and the list about 40.
 
 ## Edge cases

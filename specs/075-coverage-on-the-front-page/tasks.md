@@ -30,5 +30,6 @@ Only step 1 of the [spec](spec.md). Steps 2 ("links go on") and 3 ("Watch") get 
 - [x] T018 A look at 360 px and on a computer, English and Hindi, as visitor, journalist and admin
 - [x] T019 No answer from the server, a reported photo, a slow network
 - [x] T020 Many phones at once on a copy: 1000 phones and 3 new visitors a second, no error
+- [x] T023 After GitHub's check failed past midnight: one rule for "today" on the server and the web, and tests that pass at every hour (FR-014)
 - [ ] T021 The upload line of the home server, measured there by the owner
 - [ ] T022 A look on real phones, an iPhone too

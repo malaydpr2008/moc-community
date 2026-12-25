@@ -24,8 +24,17 @@ from core.models import HistoryEntry
 from core.private_images import ContentFile, ratio_of, small_copy
 from events import models as m
 from events.services import coverage, winners
-from events.services.event_days import day_of, day_window
-from events.tests.control_client import act, make_admin, make_event, make_game, make_knockout, won
+from events.services.current import today
+from events.services.event_days import day_window
+from events.tests.control_client import (
+    act,
+    local,
+    make_admin,
+    make_event,
+    make_game,
+    make_knockout,
+    won,
+)
 from events.tests.test_entry_photos import SECRETS, add
 from events.tests.test_news import _photo
 from events.tests.test_site_layout import _no_private
@@ -38,8 +47,12 @@ MINUTE = timedelta(minutes=1)
 
 
 @pytest.fixture(autouse=True)
-def _apart(settings, tmp_path):  # noqa: ANN001, ANN202
+def _apart(settings, tmp_path, monkeypatch):  # noqa: ANN001, ANN202
+    """Always 9 in the evening: "90 minutes ago" is the same day, whenever these tests run."""
     settings.MEDIA_ROOT = tmp_path
+    real = timezone.now
+    ahead = local(today(), 21) - real()
+    monkeypatch.setattr(timezone, "now", lambda: real() + ahead)
     cache.clear()
     yield
     cache.clear()
@@ -47,10 +60,9 @@ def _apart(settings, tmp_path):  # noqa: ANN001, ANN202
 
 @pytest.fixture
 def event() -> m.Festival:
-    """Its second day is today, also in a test run after midnight."""
-    fair = make_event(0)
-    today = day_of(timezone.now())
-    fair.start_date, fair.end_date = today - timedelta(days=1), today + timedelta(days=1)
+    """Three days, and the second is today."""
+    fair = make_event(-1)
+    fair.end_date = today() + timedelta(days=1)
     fair.save()
     return fair
 
@@ -323,19 +335,35 @@ def test_a_result_is_told_once(event) -> None:  # noqa: ANN001
     ]
 
 
-def test_winners_belong_to_the_day_of_the_final(event) -> None:  # noqa: ANN001
-    today = day_of(timezone.now())
-    begins, _ = day_window(today)
+def play_to_the_end(event: m.Festival, semis: datetime, last: datetime) -> None:
     draw = make_knockout(make_game(event))
-    finish(draw["one"], "A", begins - 90 * MINUTE)
-    finish(draw["two"], "A", begins - 60 * MINUTE)
+    finish(draw["one"], "A", semis - 30 * MINUTE)
+    finish(draw["two"], "A", semis)
     final = draw["final"]
     final.side_a_registration = draw["one"].side_a_registration
     final.side_b_registration = draw["two"].side_a_registration
-    finish(final, "B", timezone.now())
+    finish(final, "B", last)
+
+
+def test_winners_belong_to_the_day_of_the_final(event) -> None:  # noqa: ANN001
+    begins, _ = day_window(today())
+    play_to_the_end(event, begins - 60 * MINUTE, timezone.now())
     assert [c["kind"] for c in cards()] == ["WINNERS"]
-    before = cards(day=str(today - timedelta(days=1)))
+    before = cards(day=str(today() - timedelta(days=1)))
     assert [(c["kind"], len(c["results"])) for c in before] == [("RESULTS", 2)]
+
+
+def test_winners_of_the_last_evening_stay_until_four(event, monkeypatch) -> None:  # noqa: ANN001
+    event.end_date = today()
+    event.save()
+    late = local(event.end_date, 23, 30)
+    play_to_the_end(event, late - 60 * MINUTE, late)
+    # Half past midnight, half past 3 and half past 4.
+    for hours, expected in ((1, ("during", 1)), (4, ("during", 1)), (5, ("after", 0))):
+        monkeypatch.setattr(timezone, "now", lambda hours=hours: late + timedelta(hours=hours))
+        cache.clear()
+        feed = APIClient().get(f"{FAIR}live/").json()
+        assert (feed["phase"], len(feed["highlights"])) == expected, hours
 
 
 def test_scores_read_right_in_any_language(event) -> None:  # noqa: ANN001
@@ -400,25 +428,24 @@ def test_posted_winners_of_a_stage_programme_and_notices(event, songs) -> None: 
 
 
 def test_the_evening_ends_at_four_in_the_morning(event) -> None:  # noqa: ANN001
-    today = day_of(timezone.now())
-    begins, _ = day_window(today)
+    begins, _ = day_window(today())
     late, early = begins - 5 * MINUTE, begins - timedelta(hours=20)
     kept = [post_news(event, at) for at in (late, early)]
     long_ago = post_news(event, begins - timedelta(days=9))
     page = look()
-    yesterday = str(today - timedelta(days=1))
+    yesterday = str(today() - timedelta(days=1))
     # Nothing of today yet: people see what there was last.
     assert (page["day"], page["earlier"]) == (yesterday, None)
     assert [c["news"]["id"] for c in page["cards"]] == [str(p.pk) for p in kept]
     now = post_news(event, timezone.now())
     page = look()
-    assert (page["day"], page["earlier"]) == (str(today), yesterday)
+    assert (page["day"], page["earlier"]) == (str(today()), yesterday)
     assert [c["news"]["id"] for c in page["cards"]] == [str(now.pk)]
     assert [c["news"]["id"] for c in look(day=yesterday)["cards"]] == [str(p.pk) for p in kept]
     # Weeks before the event are no part of it, and neither is tomorrow.
-    assert str(long_ago.pk) not in json.dumps(look(day=str(today - timedelta(days=9))))
-    assert look(day=str(today + timedelta(days=1)))["cards"] == []
-    assert look(day="nonsense")["day"] == str(today)
+    assert str(long_ago.pk) not in json.dumps(look(day=str(today() - timedelta(days=9))))
+    assert look(day=str(today() + timedelta(days=1)))["cards"] == []
+    assert look(day="nonsense")["day"] == str(today())
 
 
 def test_a_phone_that_has_it_all_gets_a_short_answer(event) -> None:  # noqa: ANN001

@@ -112,16 +112,21 @@ def test_an_event_stays_in_front_through_its_last_night(monkeypatch):
         title="Later", is_published=True, start_date=datetime.date(2031, 5, 1)
     )
     zone = ZoneInfo(settings.COMMUNITY_TIME_ZONE)
-    for day, hour, expected in [
-        (1, 0, two_days),
-        (3, 0, two_days),
-        (3, 3, two_days),
-        (3, 4, later),
+    for day, hour, expected, phase, live, over in [
+        (1, 0, two_days, "before", [], []),
+        (3, 0, two_days, "during", ["Two Days"], []),
+        (3, 3, two_days, "during", ["Two Days"], []),
+        (3, 4, later, "before", [], ["Two Days"]),
     ]:
         moment = datetime.datetime(2031, 3, day, hour, 30, tzinfo=zone)
         monkeypatch.setattr(timezone, "now", lambda moment=moment: moment)
         cache.clear()
         assert current_festival() == expected, (day, hour)
+        # The other parts of the site say the same.
+        home = _client().get("/api/v1/home/").data
+        assert home["current"]["festival"]["phase"] == phase, (day, hour)
+        assert [f["title"] for f in home["live_now"]] == live, (day, hour)
+        assert [f["title"] for f in home["finished"]] == over, (day, hour)
 
 
 @pytest.mark.django_db

@@ -16,7 +16,7 @@ import { dayInWords } from "@/lib/event-desk";
 import { withExtras, type Extra } from "@/lib/events/coverage";
 import { photoProblem } from "@/lib/events/entry-photos";
 import { reportEntryPhoto } from "@/lib/events/entry-photos-api";
-import { eventDay } from "@/lib/events/event-home";
+import { eventDay } from "@/lib/events/dates";
 import { choosesPhotos, leadsEvent } from "@/lib/leads";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";

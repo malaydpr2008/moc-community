@@ -4,9 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 from typing import Any
-from zoneinfo import ZoneInfo
 
-from django.conf import settings
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Q
@@ -36,8 +34,9 @@ CURRENT_CACHE_SECONDS = 60
 
 
 def today() -> date:
-    """Today in the samaj's own time zone (events happen on local dates, the server runs in UTC)."""
-    return timezone.localdate(timezone=ZoneInfo(settings.COMMUNITY_TIME_ZONE))
+    """The event day it is now, in the samaj's own time zone (the server runs in UTC). Until 4 in
+    the morning it is still the evening before: nothing calls an evening over while it goes on."""
+    return day_of(timezone.now())
 
 
 def _public_festivals():  # noqa: ANN202
@@ -62,8 +61,7 @@ def _resolve_current() -> Festival | None:
     flagged = qs.filter(is_current=True).first()
     if flagged is not None:
         return flagged
-    # Spec 075: the last evening goes on after midnight, and the front page with it.
-    on = day_of(timezone.now())
+    on = today()
     live = (
         qs.filter(start_date__lte=on)
         .filter(Q(end_date__gte=on) | Q(end_date__isnull=True, start_date=on))

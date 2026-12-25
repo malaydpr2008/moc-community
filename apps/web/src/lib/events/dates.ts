@@ -12,6 +12,13 @@ export function todayIso(now = new Date()): string {
   }).format(now);
 }
 
+const NIGHT_END_HOURS = 4;
+
+/** The event day at a moment: until 4 in the morning it is still the evening before, as on the server. */
+export function eventDay(now: Date = new Date()): string {
+  return todayIso(new Date(now.getTime() - NIGHT_END_HOURS * 3_600_000));
+}
+
 function toUtcDay(iso: string): number {
   const [y, m, d] = iso.split("-").map(Number);
   return Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1) / 86_400_000;
@@ -48,15 +55,17 @@ export type EventState =
   | { kind: "live"; day: number; of: number }
   | { kind: "finished" };
 
-/** A plain state for an event: starts in N days, live (day X of Y), or finished. */
+/** A plain state for an event: starts in N days, live (day X of Y, its last evening too), or finished. */
 export function eventState(
   start: string | null | undefined,
   end: string | null | undefined,
-  today = todayIso(),
+  now: Date = new Date(),
 ): EventState {
   if (!start) return { kind: "undated" };
   const last = end || start;
-  if (today < start) return { kind: "startsIn", days: daysBetween(today, start) };
-  if (today > last) return { kind: "finished" };
-  return { kind: "live", day: daysBetween(start, today) + 1, of: daysBetween(start, last) + 1 };
+  const day = eventDay(now);
+  // Days to wait are counted by the calendar: just after midnight the first day is "today".
+  if (day < start) return { kind: "startsIn", days: daysBetween(todayIso(now), start) };
+  if (day > last) return { kind: "finished" };
+  return { kind: "live", day: daysBetween(start, day) + 1, of: daysBetween(start, last) + 1 };
 }

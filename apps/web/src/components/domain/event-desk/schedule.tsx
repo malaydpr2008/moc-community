@@ -14,7 +14,7 @@ import { ScheduleLiveTab } from "@/components/domain/events/schedule-live-tab";
 import { orOffline } from "@/lib/connection";
 import { deskHref, readDesk } from "@/lib/event-desk";
 import { fetchControl } from "@/lib/events/control-api";
-import { formatDate, todayIso } from "@/lib/events/dates";
+import { eventDay, eventState, formatDate } from "@/lib/events/dates";
 import { timeInWords } from "@/lib/events/event-home";
 import { dateOfDay, dayItems, firstDay, isOver, type DayItem } from "@/lib/events/schedule-day";
 import type { ProjectedScheduleTrack } from "@/lib/events/schedule";
@@ -80,8 +80,7 @@ export function SchedulePage() {
   const [chosen, setChosen] = React.useState<number | null>(null);
   const [board, setBoard] = React.useState<ControlBoard | null>(null);
   const start = festival?.start_date ?? null;
-  const today = todayIso();
-  const running = Boolean(start && today >= start && today <= (festival?.end_date ?? start));
+  const running = eventState(start, festival?.end_date).kind === "live";
   const { control } = may;
   // Only on the days of the event does it matter who scores next.
   React.useEffect(() => {
@@ -113,7 +112,7 @@ export function SchedulePage() {
 
   const tracks = data?.tracks ?? [];
   const days = [...new Set(tracks.map((x) => x.day_number))].sort((a, b) => a - b);
-  const day = chosen !== null && days.includes(chosen) ? chosen : firstDay(days, start, today);
+  const day = chosen !== null && days.includes(chosen) ? chosen : firstDay(days, start, eventDay());
   const lookup = {
     modules: bundle?.modules ?? festival.modules,
     categories: bundle?.categories ?? festival.modules.flatMap((m) => m.categories.map((c) => ({ ...c, module_id: m.id }))),

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { finalRules, inningsAreOver, setsProblem, setsToAsk, setsWinner } from "./final-score.ts";
+import { computeClientScoreSummary } from "./events/templates.ts";
+import { finalRules, inningsAreOver, setsProblem, setsToAsk, setsWinner, stillRunning } from "./final-score.ts";
 
 interface Case {
   game: string;
@@ -45,4 +46,16 @@ test("two typed innings are over when the second one is", () => {
 test("the winner has more sets", () => {
   assert.equal(setsWinner([{ a: 21, b: 3 }, { a: 1, b: 21 }, { a: 21, b: 19 }]), "A");
   assert.equal(setsWinner([{ a: 21, b: 3 }, { a: 1, b: 21 }]), "");
+});
+
+test("the set that is being played belongs to nobody yet", () => {
+  const rules = finalRules({ best_of: 3, points_to_win: 25 });
+  assert.equal(stillRunning([], rules), false);
+  assert.equal(stillRunning([{ a: 21, b: 19 }], rules), true);
+  assert.equal(stillRunning([{ a: 21, b: 19 }, { a: 25, b: 3 }], rules), false);
+  assert.equal(stillRunning([{ a: 25, b: 19 }, { a: 3, b: 25 }, { a: 15, b: 3 }], rules), false);
+  const score = (sets: { a: number; b: number }[], goesOn: boolean) =>
+    computeClientScoreSummary("SETS_POINTS", { points_to_win: 25 }, { sets }, "A", "B", goesOn).summary;
+  assert.equal(score([{ a: 25, b: 19 }, { a: 1, b: 0 }], true), "1–0 (25-19, 1-0)");
+  assert.equal(score([{ a: 25, b: 19 }, { a: 1, b: 0 }], false), "2–0 (25-19, 1-0)");
 });

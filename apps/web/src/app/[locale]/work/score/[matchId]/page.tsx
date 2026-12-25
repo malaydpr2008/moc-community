@@ -3,15 +3,17 @@
 import { ArrowLeft, Lock, ShieldAlert } from "lucide-react";
 import { useParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { ScoredByMe } from "@/components/domain/scored-by-me";
-import { MatchScorerPanel } from "@/components/domain/MatchScorerPanel";
+import { MatchScorerPanel, type SaveState } from "@/components/domain/MatchScorerPanel";
 import { useSync } from "@/components/domain/sync-provider";
+import { BackLink } from "@/components/domain/way-back";
 import { Link } from "@/i18n/routing";
 import { fetchFestivalDetail, fetchMatchDetail } from "@/lib/events/api";
 import { startWaits } from "@/lib/control";
+import { gameHref } from "@/lib/event-desk";
 import { leadsEvent } from "@/lib/leads";
 import { NOT_REACHED } from "@/lib/direct-save";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
@@ -49,7 +51,17 @@ export default function MatchScorerPage() {
   const { session } = useAuth();
   const { syncNow, refreshLocalState, outboxItems } = useSync();
 
-  const [match, setMatch] = useState<LocalMatchRecord | null>(null);
+  const [match, showMatch] = useState<LocalMatchRecord | null>(null);
+  // Changes go out one after the other, each from the match as the one before left it.
+  const latest = useRef<LocalMatchRecord | null>(null);
+  const setMatch = useCallback((m: LocalMatchRecord) => {
+    latest.current = m;
+    showMatch(m);
+  }, []);
+  const [saveState, setSaveState] = useState<SaveState>("");
+  const next = useRef<SavePayload | null>(null);
+  const sending = useRef(false);
+  const byButton = useRef(false);
   const [moduleLiveStatus, setModuleLiveStatus] = useState<string | null>(null);
   const [isCasual, setIsCasual] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -62,14 +74,22 @@ export default function MatchScorerPage() {
 
   // The form is filled once. What it was filled from is what the person saw, also when a newer copy
   // of the match comes in later. As long as nothing was typed, the form takes the newer one.
-  const [filledFrom, setFilledFrom] = useState<LocalMatchRecord | null>(null);
+  const [filledFrom, showFilledFrom] = useState<LocalMatchRecord | null>(null);
+  const seen = useRef<LocalMatchRecord | null>(null);
+  const setFilledFrom = useCallback((m: LocalMatchRecord) => {
+    seen.current = m;
+    showFilledFrom(m);
+  }, []);
   const typed = useRef(false);
   const [formRound, setFormRound] = useState(0);
-  const fill = (m: LocalMatchRecord) => {
-    setFilledFrom(m);
-    typed.current = false;
-    setFormRound((n) => n + 1);
-  };
+  const fill = useCallback(
+    (m: LocalMatchRecord) => {
+      setFilledFrom(m);
+      typed.current = false;
+      setFormRound((n) => n + 1);
+    },
+    [setFilledFrom],
+  );
 
   const rejectedText = (code: string) =>
     /^[a-z0-9_]+$/i.test(code) && tReq.has(`syncErrorCode.${code}`)
@@ -150,7 +170,7 @@ export default function MatchScorerPage() {
       active = false;
     };
     // Once the start has gone out, the game is asked for again.
-  }, [matchId, waits]);
+  }, [matchId, waits, fill, setMatch]);
 
   useEffect(() => {
     if (!pendingOverride) return;
@@ -166,7 +186,7 @@ export default function MatchScorerPage() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [pendingOverride, refreshLocalState]);
+  }, [pendingOverride, refreshLocalState, setMatch]);
 
   if (loading && !match) {
     return <LoadingBox className="h-64 rounded-xl border border-border bg-card" />;
@@ -189,6 +209,10 @@ export default function MatchScorerPage() {
   const siteAdmin = Boolean(session.is_global_admin) || (session.profile?.roles ?? []).some((r) => r.role === "ADMIN");
   const finished = match.status === "COMPLETED" || match.status === "WALKOVER";
   const lockedForUser = nonLive && !canOverride;
+  // Points or balls that were counted one by one are replaced only on purpose, by the button.
+  const counted = Boolean(match.score_payload?.rally_setup) || match.score_payload?.mode === "FULL";
+  // Who won a game without points is said once, at the end.
+  const savesItself = match.status === "IN_PROGRESS" && !nonLive && !counted && match.module_template_type !== "WIN_DRAW_LOSS";
   const nonLiveMessage =
     moduleLiveStatus === "COMPLETED" ? tLive("activityEnded") : tLive("activityNotLive");
 
@@ -196,13 +220,15 @@ export default function MatchScorerPage() {
     result: SavePayload,
     overrideNotLive = false,
     explicitPrevMatch?: LocalMatchRecord,
-  ) => {
+    byItself = false,
+  ): Promise<SaveState> => {
     if (lockedForUser) {
       setLockNotice(nonLiveMessage);
-      return;
+      return "";
     }
-    const prevMatch = explicitPrevMatch ?? match;
-    setSaving(true);
+    const prevMatch = explicitPrevMatch ?? latest.current ?? match;
+    const shown = seen.current ?? prevMatch;
+    if (!byItself) setSaving(true);
     setToast(null);
     setLockNotice(null);
     try {
@@ -224,8 +250,8 @@ export default function MatchScorerPage() {
       };
       const outboxItem = await enqueueMatchMutation({
         entityId: prevMatch.id,
-        shown: filledFrom ?? prevMatch,
-        baseVersion: (filledFrom ?? prevMatch).version ?? 1,
+        shown,
+        baseVersion: shown.version ?? 1,
         payload,
         localRecord: updatedLocal,
         summary: `${prevMatch.module_name || "Match"}: ${prevMatch.side_a_name} vs ${prevMatch.side_b_name} (${result.status})`,
@@ -243,23 +269,67 @@ export default function MatchScorerPage() {
             prevMatch,
             rejectedMutationId: outboxItem.mutation_id,
           });
-          return;
+          return "";
         }
         await dismissRejectedMutation(outboxItem.mutation_id).catch(() => {});
         const now = await matchAfterRefusal(prevMatch, code);
         if (code === CHANGED_MEANWHILE) fill(now);
         setMatch(now);
-        setLockNotice(code === "activity_not_live" ? nonLiveMessage : rejectedText(code));
+        // Without an answer the line below the points says so, beside the button to save again.
+        if (!byItself || code !== NOT_REACHED) setLockNotice(code === "activity_not_live" ? nonLiveMessage : rejectedText(code));
         await refreshLocalState();
-        return;
+        return code === CHANGED_MEANWHILE ? "" : "unsaved";
       }
       const refreshed = await localDb.matches.get(prevMatch.id);
       setFilledFrom(refreshed ?? updatedLocal);
-      typed.current = false;
+      if (!next.current) typed.current = false;
       setMatch(refreshed ?? updatedLocal);
-      setCorrecting(false);
-      setToast(t("savedAndSynced"));
+      if (!byItself) {
+        setCorrecting(false);
+        setToast(t("savedAndSynced"));
+      }
+      return "saved";
     } finally {
+      if (!byItself) setSaving(false);
+    }
+  };
+
+  /** While one change is on its way, only the newest of the next ones waits for it. */
+  const sendChange = async (result: SavePayload) => {
+    if (byButton.current) return; // After "Finish" nothing may set the match back to live.
+    next.current = result;
+    if (sending.current) return;
+    sending.current = true;
+    setSaveState("saving");
+    let state: SaveState = "";
+    try {
+      while (next.current) {
+        const change: SavePayload = next.current;
+        next.current = null;
+        state = await persistScore(change, false, undefined, true);
+        if (state !== "saved") next.current = null;
+      }
+    } catch {
+      state = "unsaved";
+    } finally {
+      sending.current = false;
+      setSaveState(state);
+    }
+  };
+
+  /** A tap on a button: after the change that is on its way, and instead of the ones that wait. */
+  const saveByButton = async (result: SavePayload) => {
+    if (byButton.current) return;
+    byButton.current = true;
+    next.current = null;
+    setSaving(true);
+    try {
+      while (sending.current) await new Promise((go) => window.setTimeout(go, 50));
+      const state = await persistScore(result);
+      setSaveState(state);
+      if (state === "saved" && result.status !== "IN_PROGRESS") setFinishedAt(new Date().toISOString());
+    } finally {
+      byButton.current = false;
       setSaving(false);
     }
   };
@@ -287,7 +357,7 @@ export default function MatchScorerPage() {
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <div className="flex items-center justify-between gap-3">
-        <Link
+        <BackLink
           href={
             leads && match.festival_slug
               ? `/work/events/${match.festival_slug}/control#matches`
@@ -299,7 +369,7 @@ export default function MatchScorerPage() {
         >
           <ArrowLeft className="h-4 w-4" />
           {t("back")}
-        </Link>
+        </BackLink>
         {match.court_or_table && (
           <span className="rounded-full bg-muted px-3 py-1 text-xs font-bold">
             {match.court_or_table}
@@ -416,10 +486,10 @@ export default function MatchScorerPage() {
           mustBeFinal={!isCasual}
           leads={leads}
           finished={finished}
-          onSave={(result) => {
-            if (result.status !== "IN_PROGRESS") setFinishedAt(new Date().toISOString());
-            return persistScore(result, false);
-          }}
+          savesItself={savesItself}
+          saveState={saveState}
+          rulesHref={siteAdmin && match.festival_slug && match.module_slug ? gameHref(match.festival_slug, match.module_slug, "settings") : undefined}
+          onSave={(result, byItself) => (byItself ? sendChange(result) : saveByButton(result))}
         />
       </div>
       )}

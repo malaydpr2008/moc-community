@@ -2,10 +2,11 @@
 
 import { Check, Crown, Plus, Save, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useScoreNeeds } from "@/components/domain/score-needs";
-import { finalRules, inningsAreOver, setsProblem } from "@/lib/final-score";
+import { Link } from "@/i18n/routing";
+import { finalRules, inningsAreOver, setIsOver, setsProblem } from "@/lib/final-score";
 import {
   computeClientScoreSummary,
   type CricketInningsEntry,
@@ -13,6 +14,8 @@ import {
 } from "@/lib/events/templates";
 
 import { TouchScoreStepper } from "./TouchScoreStepper";
+
+export type SaveState = "" | "saving" | "saved" | "unsaved";
 
 interface MatchScorerPanelProps {
   templateType: string;
@@ -29,13 +32,22 @@ interface MatchScorerPanelProps {
   /** Correcting a result: the match stays finished, and only Control opens it again. */
   finished?: boolean;
   saving?: boolean;
-  onSave: (result: {
-    score_payload: Record<string, unknown>;
-    status: "IN_PROGRESS" | "COMPLETED" | "WALKOVER";
-    winner_side: "" | "A" | "B";
-    is_draw: boolean;
-    notes: string;
-  }) => Promise<void> | void;
+  /** The match is live: every change is sent at once, so that everybody sees the score (spec 073). */
+  savesItself?: boolean;
+  saveState?: SaveState;
+  /** Where the points of this game are set, for whoever may change them. */
+  rulesHref?: string;
+  onSave: (
+    result: {
+      score_payload: Record<string, unknown>;
+      status: "IN_PROGRESS" | "COMPLETED" | "WALKOVER";
+      winner_side: "" | "A" | "B";
+      is_draw: boolean;
+      notes: string;
+    },
+    /** Sent by the page itself, not by a tap on a button. */
+    byItself?: boolean,
+  ) => Promise<void> | void;
 }
 
 const CHESS_TERMINATIONS = ["Checkmate", "Resignation", "Timeout", "Stalemate", "Agreement"];
@@ -52,6 +64,9 @@ export function MatchScorerPanel({
   leads = false,
   finished = false,
   saving = false,
+  savesItself = false,
+  saveState = "",
+  rulesHref,
   onSave,
 }: MatchScorerPanelProps) {
   const t = useTranslations("scorer");
@@ -59,6 +74,7 @@ export function MatchScorerPanel({
   const needs = useScoreNeeds();
   const [askAgain, setAskAgain] = useState(false);
   const [askStopped, setAskStopped] = useState(false);
+  const [askEarly, setAskEarly] = useState(false);
 
   // SETS_POINTS state
   const initSets: SetScore[] =
@@ -66,7 +82,7 @@ export function MatchScorerPanel({
       ? (initialPayload.sets as SetScore[])
       : [{ a: 0, b: 0 }];
   const [sets, setSets] = useState<SetScore[]>(initSets);
-  const [activeSetIdx, setActiveSetIdx] = useState(0);
+  const [activeSetIdx, setActiveSetIdx] = useState(initSets.length - 1);
 
   // WIN_DRAW_LOSS state
   const [wdlResult, setWdlResult] = useState<string>(String(initialPayload.result ?? ""));
@@ -113,9 +129,9 @@ export function MatchScorerPanel({
   const scoreUnit = String(templateConfig.score_unit ?? "Points");
   const maxWickets = Math.max(1, Number(templateConfig.players_per_team ?? 11) - 1);
 
-  const buildPayload = (): Record<string, unknown> => {
+  const buildPayload = (goesOn = false): Record<string, unknown> => {
     if (templateType === "SETS_POINTS") {
-      return { sets: mustBeFinal ? sets.filter((s, i) => i === 0 || s.a || s.b) : sets };
+      return { sets: mustBeFinal && !goesOn ? sets.filter((s, i) => i === 0 || s.a || s.b) : sets };
     }
     if (templateType === "WIN_DRAW_LOSS") {
       return {
@@ -148,8 +164,13 @@ export function MatchScorerPanel({
     sideAName,
     sideBName,
   );
+  // As everybody sees it now: the set that is being played belongs to nobody yet.
+  const now = computeClientScoreSummary(templateType, templateConfig, buildPayload(!finished), sideAName, sideBName, !finished);
 
-  const handleSubmit = async (targetStatus: "IN_PROGRESS" | "COMPLETED" | "WALKOVER", walkoverSide?: "A" | "B") => {
+  const handleSubmit = async (
+    targetStatus: "IN_PROGRESS" | "COMPLETED" | "WALKOVER",
+    { walkoverSide, early = false, byItself = false }: { walkoverSide?: "A" | "B"; early?: boolean; byItself?: boolean } = {},
+  ) => {
     setError(null);
     if (targetStatus === "WALKOVER" && walkoverSide) {
       const wName = walkoverSide === "A" ? sideAName : sideBName;
@@ -174,14 +195,32 @@ export function MatchScorerPanel({
       }
     }
 
-    await onSave({
-      score_payload: liveOutcome.normalized,
-      status: targetStatus,
-      winner_side: liveOutcome.winnerSide,
-      is_draw: liveOutcome.isDraw,
-      notes,
-    });
+    const outcome = targetStatus === "IN_PROGRESS" ? now : liveOutcome;
+    await onSave(
+      {
+        score_payload: { ...outcome.normalized, ...(early ? { end_early: true } : {}) },
+        status: targetStatus,
+        winner_side: outcome.winnerSide,
+        is_draw: outcome.isDraw,
+        notes,
+      },
+      byItself,
+    );
   };
+
+  // What was sent last. A tap on + or − goes at once, typed text when the person leaves the field.
+  const words = JSON.stringify([buildPayload(true), notes]);
+  const sent = useRef(words);
+  const sendChange = () => {
+    if (!savesItself || sent.current === words) return;
+    sent.current = words;
+    void handleSubmit("IN_PROGRESS", { byItself: true });
+  };
+  const send = useRef(sendChange);
+  useEffect(() => {
+    send.current = sendChange;
+  });
+  useEffect(() => send.current(), [sets, scoreA, scoreB]);
 
   // A set that was only opened is not part of the score.
   const played = sets.filter((s) => s.a || s.b);
@@ -193,6 +232,11 @@ export function MatchScorerPanel({
       : templateType === "CRICKET_INNINGS" && !fullCard && (leads ? innings.every((i) => !i.runs && !i.wickets && !Number(i.overs)) : !inningsAreOver(innings, templateConfig))
         ? tFinal("inningsNeeds")
         : "";
+  // An event admin may end typed sets early, or when a game was played to other points (spec 073).
+  const mayEndEarly =
+    Boolean(missing) && leads && templateType === "SETS_POINTS" && played.length > 0 && (!isKnockout || Boolean(liveOutcome.winnerSide));
+  const lastSet = rules.best_of > 1 && activeSetIdx === rules.best_of - 1;
+  const target = lastSet ? rules.last_points : rules.points;
   // No rule can tell that the time is up, so the screen asks once.
   const byTheClock = mustBeFinal && templateType === "GENERIC_SCORE";
 
@@ -202,20 +246,47 @@ export function MatchScorerPanel({
     setSets((prev) => prev.map((s, idx) => (idx === activeSetIdx ? { ...s, ...patch } : s)));
   };
 
+  /** A set that was added by mistake. One with points in it asks first. */
+  const removeSet = () => {
+    const { a, b } = currentSet;
+    if ((a || b) && !window.confirm(t("removeSure", { unit: unitLabel, n: activeSetIdx + 1, score: `${a}–${b}` }))) return;
+    setSets((prev) => prev.filter((_, i) => i !== activeSetIdx));
+    setActiveSetIdx(Math.max(0, Math.min(activeSetIdx, sets.length - 2)));
+  };
+
   const updateInning = (idx: number, patch: Partial<CricketInningsEntry>) => {
     setInnings((prev) => prev.map((inn, i) => (i === idx ? { ...inn, ...patch } : inn)));
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5" onBlur={sendChange}>
       {/* Live Summary Banner */}
       <div className="rounded-xl border border-orange-200 bg-orange-50/60 p-4 dark:border-orange-900 dark:bg-orange-950/30">
         <div className="text-base font-semibold tracking-wide text-orange-700 uppercase dark:text-orange-300">
           {t("liveSummary")}
         </div>
         <div className="mt-1 font-heading text-lg font-bold text-foreground tabular-nums">
-          {liveOutcome.summary || `${sideAName} vs ${sideBName}`}
+          {now.summary || `${sideAName} vs ${sideBName}`}
         </div>
+        {/* Beside the score, so that nobody has to scroll to learn whether it is saved. */}
+        {savesItself && (
+          <div className="mt-2 space-y-2">
+            <p role="status" className={`text-base ${saveState === "unsaved" ? "font-bold text-destructive" : "text-muted-foreground"}`}>
+              {t(`itself.${saveState || "ready"}`)}
+            </p>
+            {saveState === "unsaved" && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleSubmit("IN_PROGRESS")}
+                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-base font-bold text-primary-foreground"
+              >
+                <Save className="h-5 w-5" aria-hidden="true" />
+                {t("saveAgain")}
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Template-specific scoring controls */}
@@ -243,13 +314,42 @@ export function MatchScorerPanel({
                   setSets((prev) => [...prev, { a: 0, b: 0 }]);
                   setActiveSetIdx(sets.length);
                 }}
-                className="inline-flex min-h-12 items-center gap-1 rounded-full border border-dashed border-border px-3 py-1.5 text-base font-medium text-muted-foreground hover:border-primary hover:text-primary"
+                className={`inline-flex min-h-12 items-center gap-1 rounded-full border px-4 py-1.5 text-base font-semibold hover:border-primary hover:text-primary ${
+                  mustBeFinal && missing && currentSet === sets.at(-1) && setIsOver(currentSet.a, currentSet.b, target, rules)
+                    ? "border-2 border-primary text-primary"
+                    : "border-dashed border-border text-muted-foreground"
+                }`}
               >
                 <Plus className="h-4 w-4" />
                 {t("addUnit", { unit: unitLabel })}
               </button>
             )}
           </div>
+
+          {mustBeFinal && (
+            <p className="text-base">
+              {t(rules.win_by_two ? "playToTwo" : "playTo", { unit: unitLabel, n: activeSetIdx + 1, points: target })}
+              {rulesHref && (
+                <>
+                  {" "}
+                  <Link href={rulesHref} className="inline-flex min-h-12 items-center font-semibold text-primary underline underline-offset-4">
+                    {t("changeRules")}
+                  </Link>
+                </>
+              )}
+            </p>
+          )}
+
+          {sets.length > 1 && (
+            <button
+              type="button"
+              onClick={removeSet}
+              className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border bg-card px-4 text-base font-semibold hover:border-destructive hover:text-destructive"
+            >
+              <Trash2 className="h-5 w-5" aria-hidden="true" />
+              {t("removeUnit", { unit: unitLabel, n: activeSetIdx + 1 })}
+            </button>
+          )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <TouchScoreStepper
@@ -583,7 +683,43 @@ export function MatchScorerPanel({
             {missing}
           </p>
         )}
-        {!finished && <button
+        {mayEndEarly &&
+          (askEarly ? (
+            <div role="alert" className="space-y-3 rounded-xl border-2 border-primary/40 bg-primary/5 p-4">
+              <p className="text-lg font-bold">
+                {liveOutcome.winnerSide
+                  ? t("earlyAsk", { name: liveOutcome.winnerSide === "A" ? sideAName : sideBName, score: liveOutcome.summary })
+                  : t("earlyAskLevel", { score: liveOutcome.summary })}
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => {
+                    setAskEarly(false);
+                    void handleSubmit("COMPLETED", { early: true });
+                  }}
+                  className="min-h-12 rounded-lg bg-primary px-3 text-base font-bold text-primary-foreground"
+                >
+                  {t("completeMatch")}
+                </button>
+                <button type="button" onClick={() => setAskEarly(false)} className="min-h-12 rounded-lg border border-border bg-card px-3 text-base font-semibold">
+                  {tFinal("notYet")}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => setAskEarly(true)}
+              className="min-h-12 w-full rounded-xl border-2 border-primary bg-card px-4 text-base font-bold text-primary"
+            >
+              {t("finishEarly")}
+            </button>
+          ))}
+        {missing && !leads && templateType === "SETS_POINTS" && <p className="text-base text-muted-foreground">{t("askAdmin")}</p>}
+        {!finished && !savesItself && <button
           type="button"
           disabled={saving}
           onClick={() => handleSubmit("IN_PROGRESS")}
@@ -607,7 +743,7 @@ export function MatchScorerPanel({
                 key={side}
                 type="button"
                 disabled={saving}
-                onClick={() => handleSubmit("WALKOVER", side)}
+                onClick={() => handleSubmit("WALKOVER", { walkoverSide: side })}
                 className="min-h-12 rounded-lg border border-border bg-card px-3 text-base font-semibold hover:border-primary"
               >
                 {t("walkoverSide", { name: side === "A" ? sideAName : sideBName })}

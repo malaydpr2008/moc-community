@@ -141,6 +141,30 @@ def test_nobody_finishes_with_a_score_that_is_not_final(event, games, boss) -> N
     assert games["final"].side_a_registration_id == match.side_a_registration_id
 
 
+def test_who_leads_the_event_may_end_typed_sets_early(event, games, boss) -> None:  # noqa: ANN001
+    """Spec 073: a game was played to other points than the site knows."""
+    phone, ravi = volunteer(event, "Ravi")
+    match = games["one"]
+    give(boss, match, ravi)
+    act(phone, "START", match)
+    # Every point is sent while the match goes on, and the running set belongs to nobody yet.
+    now = {"sets": [{"a": 15, "b": 9}, {"a": 1, "b": 0}]}
+    assert send(phone, match, status="IN_PROGRESS", score_payload=now) == "APPLIED"
+    match.refresh_from_db()
+    assert match.score_payload["summary"] == "1–0 (15-9, 1-0)"
+    early = {**typed((15, 9), (15, 4)), "end_early": True}
+    assert send(phone, match, status="COMPLETED", score_payload=early) == "score_not_final"
+    level = {**typed((15, 9), (4, 15)), "end_early": True}
+    assert send(boss, match, status="COMPLETED", score_payload=level) != "APPLIED"
+    assert send(boss, match, status="COMPLETED", score_payload=early) == "APPLIED"
+    match.refresh_from_db()
+    assert (match.status, match.winner_side) == ("COMPLETED", "A")
+    assert match.score_payload["summary"] == "2–0 (15-9, 15-4)"
+    assert "end_early" not in match.score_payload
+    games["final"].refresh_from_db()
+    assert games["final"].side_a_registration_id == match.side_a_registration_id
+
+
 def test_counted_points_decide_and_an_early_end_needs_a_reason(event, games, boss) -> None:  # noqa: ANN001
     phone, ravi = volunteer(event, "Ravi")
     match = games["one"]

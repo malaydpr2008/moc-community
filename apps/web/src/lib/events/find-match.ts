@@ -1,4 +1,5 @@
 /** Spec 057, story 1: every match, race and stage programme of the event in one list, to find one quickly. */
+import { winnerFirst } from "../score-view.ts";
 import { sideName } from "../draw.ts";
 import { hasWords, searchText, wordsOf } from "../find-words.ts";
 import { pick, pickField } from "../pick.ts";
@@ -38,6 +39,8 @@ export interface MatchRow {
   round: string;
   place: string;
   score: string;
+  /** The sets of a finished match, those of the winner first. */
+  sets: { a: number; b: number; points: string } | null;
   /** Who won, as in `names`; "" while nobody did or nobody knows. */
   winner: string;
   entryIds: string[];
@@ -188,6 +191,7 @@ export function matchRows(source: RowSource, tracks: readonly ProjectedScheduleT
         round: "",
         place: same(place, what.game) ? "" : place,
         score: "",
+        sets: null,
         winner: "",
         entryIds: [],
         words: searchText([...words, block.title, block.title_hi, ...placeWords]),
@@ -224,6 +228,7 @@ export function matchRows(source: RowSource, tracks: readonly ProjectedScheduleT
         round: [pickField(locale, m, "round_label"), numbers.get(m.id)].filter(Boolean).join(" "),
         place: same(place, what.game) ? "" : place,
         score: scoreOf(m),
+        sets: state === "finished" ? winnerFirst(m.score_payload, m.winner_side) : null,
         winner: state !== "finished" ? "" : m.winner_side === "A" ? (names[0] ?? "") : m.winner_side === "B" ? (names[1] ?? "") : "",
         entryIds,
         words: searchText([
@@ -267,6 +272,7 @@ export function matchRows(source: RowSource, tracks: readonly ProjectedScheduleT
         round: "",
         place: spot && !same(spot.place, what.game) ? spot.place : "",
         score: "",
+        sets: null,
         winner: "",
         entryIds,
         words: searchText([...words, ...entryIds.flatMap((id) => entries.get(id) ?? []), ...(spot?.placeWords ?? [])]),
@@ -298,6 +304,7 @@ export function matchRows(source: RowSource, tracks: readonly ProjectedScheduleT
         round: "",
         place: "",
         score: "",
+        sets: null,
         winner: "",
         entryIds: [],
         words: searchText(words),

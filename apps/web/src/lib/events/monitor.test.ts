@@ -7,7 +7,7 @@ import { spotsOf } from "./monitor.ts";
 const row = (id: string, more: Partial<MatchRow>): MatchRow => ({
   id, itemId: id, kind: "match", state: "upcoming", day: "", time: null, soon: false, ended: "", onStage: "",
   names: ["Asha", "Mina"], from: [], gameId: "g", gameSlug: "net", game: "Net", groupKey: "", group: "", round: "",
-  place: "", score: "", winner: "", entryIds: [], words: "", ...more,
+  place: "", score: "", sets: null, winner: "", entryIds: [], words: "", ...more,
 });
 
 test("each place has what runs there and what comes next", () => {

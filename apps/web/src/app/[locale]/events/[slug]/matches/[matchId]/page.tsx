@@ -7,6 +7,7 @@ import { MatchDesk } from "@/components/domain/control/match-desk";
 import { ShareButton } from "@/components/domain/ShareButton";
 import { MatchAlertButton } from "@/components/domain/live/match-bell";
 import { MatchLivePanel } from "@/components/domain/events/match-live-panel";
+import { SetTable } from "@/components/domain/score-board";
 import { BackLink } from "@/components/domain/way-back";
 import { Link } from "@/i18n/routing";
 import { tossFrom } from "@/lib/balls";
@@ -23,6 +24,7 @@ import {
 } from "@/lib/innings";
 import { pickField } from "@/lib/pick";
 import { keepPolling } from "@/lib/events/live-score";
+import { scoreView } from "@/lib/score-view";
 import { buildPageMetadata } from "@/lib/seo/metadata";
 import { fetchPublicJson } from "@/lib/site/server";
 
@@ -101,7 +103,11 @@ export default async function MatchScorecardPage({ params }: { params: Params })
       const side: Side = String(raw.side) === "B" ? "B" : "A";
       return inningsFrom(raw, side, []);
     });
-  const sets = Array.isArray(p.sets) ? (p.sets as { a: number; b: number }[]) : [];
+  const score = scoreView(p);
+  // Typed totals of a match that goes on stand in the live card, and only there.
+  const cards = keepPolling(m.status, false) && !p.ball_setup ? innings.filter((i) => i.batting.length > 0 || i.bowling.length > 0) : innings;
+  // The single balls and points are many, and the live card asks for its own.
+  const slim = Object.fromEntries(Object.entries(p).filter(([key]) => key !== "balls" && key !== "points"));
   const tr = await getTranslations({ locale, namespace: "rally" });
   const line = await resultLine(locale, data);
   // A quick score fills the toss in by itself; ball by ball a Scorer recorded it.
@@ -134,7 +140,7 @@ export default async function MatchScorecardPage({ params }: { params: Params })
         </p>
         <h1 className="font-heading text-[26px] font-extrabold leading-tight tracking-tight lg:text-[34px]">{title}</h1>
         <ul className="space-y-1 text-base">
-          {innings.map((inn) => (
+          {cards.map((inn) => (
             <li key={inn.side} className="flex justify-between gap-3">
               <span className={m.winner_side === inn.side ? "font-bold text-success dark:text-emerald-400" : ""}>
                 {sideLabel(inn.side)}
@@ -161,34 +167,23 @@ export default async function MatchScorecardPage({ params }: { params: Params })
       </header>
 
       {keepPolling(m.status, false) && (
-        <MatchLivePanel matchId={m.id} status={m.status ?? ""} sideLabel={{ A: sideLabel("A"), B: sideLabel("B") }} />
+        <MatchLivePanel matchId={m.id} status={m.status ?? ""} sideLabel={{ A: sideLabel("A"), B: sideLabel("B") }} payload={slim} />
       )}
 
-      {/* While a match is scored point by point, the live card above has the newest sets. */}
-      {sets.length > 0 && !(p.rally_setup && keepPolling(m.status, false)) && (
+      {/* While the match goes on, the live card above has the newest sets. */}
+      {score?.kind === "sets" && !keepPolling(m.status, false) && (
         <section className="border-t border-border pt-4">
           <h2 className="font-heading text-lg font-bold">{tr("setScores")}</h2>
-          <ol className="mt-2 divide-y divide-border/70">
-            {sets.map((s, i) => (
-              <li key={i} className="flex justify-between gap-3 py-2 text-base">
-                <span>{tr("setN", { n: i + 1 })}</span>
-                <span className="font-bold tabular-nums">
-                  {s.a}–{s.b}
-                </span>
-              </li>
-            ))}
-          </ol>
+          <SetTable score={score} names={[sideLabel("A"), sideLabel("B")]} />
         </section>
       )}
 
-      {innings.length === 0 && sets.length === 0 && !p.rally_setup && (
-        <p className="rounded-xl bg-secondary p-5 text-base">
-          {tp(m.status === "IN_PROGRESS" ? "liveNoPoints" : "notStarted")}
-        </p>
+      {innings.length === 0 && !score && !p.rally_setup && m.status !== "IN_PROGRESS" && !line && (
+        <p className="rounded-xl bg-secondary p-5 text-base">{tp("notStarted")}</p>
       )}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        {innings.map((inn) => (
+        {cards.map((inn) => (
           <InningsCard key={inn.side} inn={inn} side={sideLabel(inn.side)} nameOf={nameOf} t={t} tp={tp} />
         ))}
       </div>

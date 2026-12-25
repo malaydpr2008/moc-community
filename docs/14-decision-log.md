@@ -51,6 +51,9 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 38 | The bar "Your match is live" says when the match belongs to the practice event | It named a match that is not in the schedule | Our choice | [073](../specs/073-points-save-themselves/spec.md) |
 | 39 | The owner sets the rules of the games as admin. They are not known yet, so the page must bear other points and more sets than the rule says | Owner: "keep them feasible because we dont know yet" | Decided 2026-12-25; the rules themselves are open | [073](../specs/073-points-save-themselves/spec.md) |
 | 40 | An extra set is removed with a visible button for the open set. One with points asks first | Owner asked for it, by long press and dragging to a bin, "or you have better idea". A button is seen at once and works with a mouse too | Built 2026-12-25; the button is our choice | [073](../specs/073-points-save-themselves/spec.md) |
+| 41 | A score is shown as a small board: each number beside its team, with "Sets won" and the set being played, and one sentence below | Owner: "not understable easily". "2–0 (25-0, 25-0)" does not say whose numbers these are | Built 2026-12-25 | [074](../specs/074-a-score-anybody-can-read/spec.md) |
+| 42 | The match page has one row for each set and a column for each team, and renews typed scores by itself | Owner: "same for next screen". Five sets fit a phone that way | Built 2026-12-25; the form is our choice | [074](../specs/074-a-score-anybody-can-read/spec.md) |
+| 43 | A finished match in sets reads "X won by 2 sets to 1", with the points of the winner first | The points stood in the order of the draw, also when the second side had won | Our choice | [074](../specs/074-a-score-anybody-can-read/spec.md) |
 
 ## 2026-12-24
 

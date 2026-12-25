@@ -3,11 +3,12 @@
 import { useLocale, useTranslations } from "next-intl";
 import type { LiveItem } from "@moc-community/api-client";
 
+import { ScoreBoard } from "@/components/domain/score-board";
 import { Link } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
 import { chaseFrom } from "@/lib/events/live-score";
 import { pickField } from "@/lib/pick";
-import { rallyLiveFrom } from "@/lib/rally";
+import { scoreView } from "@/lib/score-view";
 import { cn } from "@/lib/utils";
 
 /** A dot and a word, so that nobody has to know the color. */
@@ -24,25 +25,15 @@ export function OnNow({ className }: { className?: string }) {
 /** One game or performance that is going on: who plays, and the score in big numbers. */
 export function NowCard({ item, slug, className }: { item: LiveItem; slug: string; className?: string }) {
   const t = useTranslations("live");
-  const tRally = useTranslations("rally");
   const tScore = useTranslations("liveScoreboard");
   const locale = useLocale();
-  const rally = rallyLiveFrom(item.score_payload);
+  const score = scoreView(item.score_payload);
   const chase = chaseFrom(item.score_payload);
   const place = item.place;
   const href =
     item.kind === "match" ? `/events/${slug}/matches/${item.id}` : `/events/${slug}/activities/${item.module_slug}`;
 
-  const side = (name: string, points: number | null, leads: boolean) => (
-    <span className="flex items-baseline justify-between gap-3">
-      <span className={cn("min-w-0 break-words text-lg leading-6", leads ? "font-bold" : "font-medium")}>
-        {sideName(name, locale) || t("tbd")}
-      </span>
-      {points !== null && (
-        <span className="font-heading text-[28px] font-extrabold leading-8 tabular-nums">{points}</span>
-      )}
-    </span>
-  );
+  const names = [sideName(item.side_a_name, locale) || t("tbd"), sideName(item.side_b_name, locale) || t("tbd")] as const;
 
   return (
     <Link
@@ -69,21 +60,18 @@ export function NowCard({ item, slug, className }: { item: LiveItem; slug: strin
         </span>
       ) : (
         <>
-          {side(item.side_a_name, rally ? rally.a : null, rally ? rally.a > rally.b : false)}
-          {side(item.side_b_name, rally ? rally.b : null, rally ? rally.b > rally.a : false)}
+          {score ? (
+            <ScoreBoard score={score} names={names} />
+          ) : (
+            names.map((name, i) => (
+              <span key={i} className="block min-w-0 break-words text-lg font-medium leading-6">
+                {name}
+              </span>
+            ))
+          )}
+          {/* A game without points, such as a win or a draw, has only words. */}
+          {!score && <span className="block text-muted-foreground">{(item.template_type !== "SETS_POINTS" && item.score_summary) || t("noPoints")}</span>}
         </>
-      )}
-      {rally ? (
-        <span className="block text-muted-foreground">
-          {tRally("setN", { n: rally.set })} · {tRally("setsWon", { a: rally.sets_won_a, b: rally.sets_won_b })}
-        </span>
-      ) : (
-        item.kind === "match" &&
-        (item.score_summary ? (
-          <span className="block font-heading text-xl font-extrabold tabular-nums">{item.score_summary}</span>
-        ) : (
-          <span className="block text-muted-foreground">{t("noPoints")}</span>
-        ))
       )}
       {chase && <span className="block font-semibold">{tScore("need", { runs: chase.need, balls: chase.balls })}</span>}
     </Link>

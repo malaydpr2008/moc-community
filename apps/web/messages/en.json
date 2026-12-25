@@ -2223,6 +2223,18 @@
     "confirmNotLive": "{list} is not live now. Save its winners all the same? The change is noted in the history.",
     "confirmNotLiveButton": "Save anyway"
   },
+  "scoreBoard": {
+    "set": "Set",
+    "setN": "Set {n}",
+    "setsWon": "Sets won",
+    "now": "now",
+    "leads": "{name} leads by {a, plural, one {# set} other {# sets}} to {b}.",
+    "level": "Level: {n, plural, one {# set} other {# sets}} each.",
+    "playing": "Set {n} is being played.",
+    "over": "Set {n} is over.",
+    "overs": "{overs} overs",
+    "notBatted": "not batted yet"
+  },
   "liveScoreboard": {
     "title": "Live scoreboard",
     "liveBadge": "LIVE SCOREBOARD",
@@ -4225,7 +4237,7 @@
     "tapHint": "Tap the side that won the point.",
     "undo": "Undo last point",
     "won": "{side} won the match {summary}",
-    "wonSets": "{side} won by {a} sets to {b}",
+    "wonSets": "{side} won by {a, plural, one {# set} other {# sets}} to {b}",
     "drawn": "The match is a draw {summary}",
     "finish": "Finish the match",
     "finished": "Finished: {summary}",

@@ -40,6 +40,10 @@ States: **Decided** by the owner, **Our choice** (made while building, the owner
 | 27 | Event admins begin when they are chosen, not five days before the event. They approve volunteers and give matches from then on | Owner: "every job allocation rely on me that way" | Built 2026-12-25 | [071](../specs/071-give-scoring-to-anybody/spec.md) |
 | 28 | Event admins still start games and enter results only from the first event day. The schedule names that day | A wrong tap would make the real event live and ring phones | Our choice, told to the owner | [071](../specs/071-give-scoring-to-anybody/spec.md) |
 | 29 | Somebody who scores another match cannot get a second one through the search either | 16 of 2026-12-24 stays | Our choice | [071](../specs/071-give-scoring-to-anybody/spec.md) |
+| 30 | Schedule, "On now" and the match page show the score in brief, and say so when a live match has no points yet | Owner: "should not open each game to see whats going on" | Built 2026-12-25 | [072](../specs/072-score-at-a-glance-and-way-back/spec.md) |
+| 31 | Back leads to the page somebody came from, with the same filters and place in the list. From a link it leads to the schedule | Owner: "i have to go through many clicks again" | Built 2026-12-25 | [072](../specs/072-score-at-a-glance-and-way-back/spec.md) |
+| 32 | The scorer of a live match has "Enter points" on its card. The bar "Your match is live" is as wide as the page | On a wide screen its button stood at the far edge and was missed | Our choice | [072](../specs/072-score-at-a-glance-and-way-back/spec.md) |
+| 33 | The page of a finished match says who won for every kind of score | It showed only the sets | Our choice | [072](../specs/072-score-at-a-glance-and-way-back/spec.md) |
 
 ## 2026-12-24
 

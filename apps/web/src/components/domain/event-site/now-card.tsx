@@ -78,9 +78,12 @@ export function NowCard({ item, slug, className }: { item: LiveItem; slug: strin
           {tRally("setN", { n: rally.set })} · {tRally("setsWon", { a: rally.sets_won_a, b: rally.sets_won_b })}
         </span>
       ) : (
-        item.score_summary && (
+        item.kind === "match" &&
+        (item.score_summary ? (
           <span className="block font-heading text-xl font-extrabold tabular-nums">{item.score_summary}</span>
-        )
+        ) : (
+          <span className="block text-muted-foreground">{t("noPoints")}</span>
+        ))
       )}
       {chase && <span className="block font-semibold">{tScore("need", { runs: chase.need, balls: chase.balls })}</span>}
     </Link>

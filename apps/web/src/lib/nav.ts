@@ -171,6 +171,7 @@ export function backHref(pathname: string, event: NavEvent | null): string | nul
     const [, , , place, sub] = pathname.split("/");
     if (!place) return event?.slug === slug && event.isCurrent ? "/" : "/events";
     if (place === "people" || (place === "participants" && sub)) return `${eventBase(slug)}/participants`;
+    if (place === "matches") return `${eventBase(slug)}/schedule`;
     if (place === "news" && sub) return `${eventBase(slug)}/news`;
     if (place === "digitize" && sub) return `${eventBase(slug)}/digitize`;
     return home;

@@ -42,6 +42,8 @@ import { LiveStrip } from "@/components/domain/alerts/live-strip";
 import { useMyAlerts } from "@/components/domain/alerts/use-my-alerts";
 import { useAuth } from "@/components/domain/auth-provider";
 import { ControlButton } from "@/components/domain/control/control-button";
+import { BackLink, useTrail } from "@/components/domain/way-back";
+import { cameFromMany } from "@/lib/way-back";
 import { useSite } from "@/components/domain/site-provider";
 import { useSync } from "@/components/domain/sync-provider";
 import { SyncStatusPill } from "@/components/domain/sync-status-pill";
@@ -197,6 +199,7 @@ function ProfileMenu({ items }: { items: NavItem[] }) {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  useTrail();
   const locale = useLocale();
   const tNav = useTranslations("nav");
   const tSync = useTranslations("sync");
@@ -233,6 +236,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   });
   const active = activeNavKey(pathname, event);
   const back = backHref(pathname, event);
+  const Back = cameFromMany(pathname) ? BackLink : Link;
   const syncVisible = showSyncBadge({
     isOnline,
     // A save on its way is not "left": the badge must not flash with every tap.
@@ -258,13 +262,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-40 border-b border-border bg-background print:hidden">
         <div className={cn("mx-auto flex min-h-14 items-center gap-2 pl-4 pr-1 sm:px-6 lg:min-h-17", width)}>
           {back && (
-            <Link
+            <Back
               href={back}
               aria-label={tNav("back")}
               className="-ml-3 inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-lg hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
             >
               <ChevronLeft className="h-6 w-6" aria-hidden="true" />
-            </Link>
+            </Back>
           )}
           <Link
             href="/"
@@ -328,7 +332,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        <LiveStrip items={alerts.items} />
+        <LiveStrip items={alerts.items} width={width} />
 
         {!isOnline && (
           <div

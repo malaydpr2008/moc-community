@@ -24,8 +24,10 @@ export interface RowJob {
 
 /** The scorer of a match as one line under it. A plain link: the sheet opens over this page. */
 export function JobLine({ job, about, className }: { job: RowJob; about: string; className?: string }) {
+  // A "#" opens over this page, any other address is a page of its own.
+  const To = job.href.startsWith("#") ? "a" : Link;
   return (
-    <a
+    <To
       href={job.href}
       aria-label={`${job.text}: ${about}`}
       className={cn(
@@ -37,7 +39,7 @@ export function JobLine({ job, about, className }: { job: RowJob; about: string;
       <Pencil className="h-5 w-5 shrink-0" aria-hidden="true" />
       <span className="min-w-0 flex-1 break-words">{job.text}</span>
       <ChevronRight className="h-5 w-5 shrink-0" aria-hidden="true" />
-    </a>
+    </To>
   );
 }
 

@@ -623,6 +623,7 @@
     "needOne": "Fill at least one: English or Hindi."
   },
   "live": {
+    "noPoints": "No points entered yet",
     "tbd": "To be decided",
     "winner": "Winner",
     "waitingForScorer": "Waiting for the scorer's update",
@@ -1908,6 +1909,8 @@
     }
   },
   "scorecardPublic": {
+    "back": "Back",
+    "liveNoPoints": "The match is on. No points are entered yet.",
     "notFound": "We could not find this match.",
     "unknown": "Player",
     "live": "Match in progress.",
@@ -5736,6 +5739,7 @@
     "inningsNeeds": "Finish works when both sides have batted and the second innings is over."
   },
   "findMatch": {
+    "enterPoints": "Enter points",
     "title": "Schedule",
     "day": "Day",
     "notYet": "The schedule is not ready yet. Please look again later.",

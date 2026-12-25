@@ -7,6 +7,7 @@ import { MatchDesk } from "@/components/domain/control/match-desk";
 import { ShareButton } from "@/components/domain/ShareButton";
 import { MatchAlertButton } from "@/components/domain/live/match-bell";
 import { MatchLivePanel } from "@/components/domain/events/match-live-panel";
+import { BackLink } from "@/components/domain/way-back";
 import { Link } from "@/i18n/routing";
 import { tossFrom } from "@/lib/balls";
 import { sideName } from "@/lib/draw";
@@ -41,7 +42,7 @@ async function resultLine(locale: string, data: MatchScorecard): Promise<string>
   const p = (m.score_payload ?? {}) as Payload;
   if (p.no_result) return t("noResult");
   if (m.is_draw) return t("tie");
-  if (p.rally_setup && m.status === "COMPLETED" && (m.winner_side === "A" || m.winner_side === "B")) {
+  if (Array.isArray(p.sets) && p.sets.length > 0 && m.status === "COMPLETED" && (m.winner_side === "A" || m.winner_side === "B")) {
     const won = [Number(p.sets_won_a) || 0, Number(p.sets_won_b) || 0];
     const [a, b] = m.winner_side === "A" ? won : [won[1], won[0]];
     const tr = await getTranslations({ locale, namespace: "rally" });
@@ -53,7 +54,10 @@ async function resultLine(locale: string, data: MatchScorecard): Promise<string>
     const side = sideName(m.winner_side === "A" ? m.side_a_name : m.side_b_name, locale);
     return t(by[2] === "wicket" ? "byWickets" : "byRuns", { side, count: Number(by[1]) });
   }
-  return locale === "hi" ? "" : text;
+  if (text && locale !== "hi") return text;
+  if (m.status !== "COMPLETED" || (m.winner_side !== "A" && m.winner_side !== "B")) return "";
+  const tf = await getTranslations({ locale, namespace: "findMatch" });
+  return tf("won", { name: sideName(m.winner_side === "A" ? m.side_a_name : m.side_b_name, locale) });
 }
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
@@ -108,12 +112,21 @@ export default async function MatchScorecardPage({ params }: { params: Params })
 
   return (
     <div className="space-y-4 pb-8">
-      <Link
-        href={`/events/${slug}/activities/${m.module_slug ?? ""}`}
-        className="inline-flex min-h-12 items-center text-base font-semibold text-muted-foreground hover:text-foreground"
-      >
-        ← {pickField(locale, m, "module_name")} · {pickField(locale, m, "category_name")}
-      </Link>
+      <div className="flex flex-wrap items-center gap-x-5">
+        {/* On a phone the arrow at the top does the same. */}
+        <BackLink
+          href={`/events/${slug}/schedule`}
+          className="hidden min-h-12 items-center gap-2 rounded-[10px] border border-input bg-background px-4 font-bold hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:inline-flex"
+        >
+          ← {tp("back")}
+        </BackLink>
+        <Link
+          href={`/events/${slug}/activities/${m.module_slug ?? ""}`}
+          className="inline-flex min-h-12 items-center text-base font-semibold text-muted-foreground underline underline-offset-4 hover:text-foreground"
+        >
+          {pickField(locale, m, "module_name")} · {pickField(locale, m, "category_name")}
+        </Link>
+      </div>
       <header className="space-y-2">
         <p className="text-base font-semibold text-primary">
           {pickField(locale, m, "round_label")}
@@ -170,7 +183,7 @@ export default async function MatchScorecardPage({ params }: { params: Params })
 
       {innings.length === 0 && sets.length === 0 && !p.rally_setup && (
         <p className="rounded-xl bg-secondary p-5 text-base">
-          {tp("notStarted")}
+          {tp(m.status === "IN_PROGRESS" ? "liveNoPoints" : "notStarted")}
         </p>
       )}
 

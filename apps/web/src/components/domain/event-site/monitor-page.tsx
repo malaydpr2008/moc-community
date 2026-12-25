@@ -4,6 +4,7 @@ import { CalendarDays, Coffee, Maximize2, Minimize2, WifiOff } from "lucide-reac
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
+import { useAuth } from "@/components/domain/auth-provider";
 import { PageDesk } from "@/components/domain/control/page-desk";
 import { LiveSpot } from "@/components/domain/event-site/live-spot";
 import { Row, type RowJob } from "@/components/domain/event-site/match-row";
@@ -23,6 +24,7 @@ import { inSections, type MatchRow } from "@/lib/events/find-match";
 import { spotsOf } from "@/lib/events/monitor";
 import { askedFor } from "@/lib/events/scoring";
 import { pickField } from "@/lib/pick";
+import { scoresThis } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
 const NEXT = 8;
@@ -44,6 +46,7 @@ export function MonitorPage({ slug }: { slug: string }) {
   const { feed, offline, checkedAt, refresh } = useLiveFeed(slug);
   const festivalId = bundle?.festival.id;
   const { news, admin, reload: reloadScoring } = useScoring(slug, festivalId, false);
+  const { session } = useAuth();
   const now = useNow(10_000);
   const box = React.useRef<HTMLDivElement>(null);
   const [hall, setHall] = React.useState(false);
@@ -92,6 +95,9 @@ export function MonitorPage({ slug }: { slug: string }) {
   const runs = admin && !hall;
   const manageOf = (r: MatchRow) => (runs && r.itemId ? manageHref(r.itemId) : undefined);
   const jobOf = (r: MatchRow): RowJob | null => {
+    if (!hall && r.state === "live" && r.kind === "match" && scoresThis(session.profile?.roles, r.itemId)) {
+      return { href: `/work/score/${r.itemId}`, text: tFind("enterPoints"), strong: true };
+    }
     const about = runs ? news?.items.get(r.itemId) : undefined;
     if (!about || about.scorer || (!about.asked && r.state !== "live")) return null;
     return {

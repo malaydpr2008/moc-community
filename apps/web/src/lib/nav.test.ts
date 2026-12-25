@@ -58,6 +58,7 @@ test("with news there are still five places: Results moves to the ☰ menu", () 
   assert.equal(activeNavKey("/events/annual-meet/news/1", event), "news");
   assert.equal(backHref("/events/annual-meet/news/1", event), "/events/annual-meet/news");
   assert.equal(backHref("/events/annual-meet/news", event), "/");
+  assert.equal(backHref("/events/annual-meet/matches/1", event), "/events/annual-meet/schedule");
 });
 
 test("the phone bar and the computer menu hold the same places", () => {

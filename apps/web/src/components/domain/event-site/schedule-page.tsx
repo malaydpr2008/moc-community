@@ -39,6 +39,7 @@ import { askHref, manageHref, scorerHref } from "@/lib/events/desk-links";
 import { firstDay } from "@/lib/events/schedule-day";
 import { dayLabel } from "@/lib/live";
 import { pickField } from "@/lib/pick";
+import { scoresThis } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
 
@@ -71,6 +72,9 @@ function useFilter() {
   return [filter, change] as const;
 }
 
+/** How far each list was opened, for whoever comes back from a match. */
+const longer = new Map<string, Record<string, number>>();
+
 /** Every match of the event, to search and to filter (spec 057, story 1). */
 export function SchedulePage({ slug }: { slug: string }) {
   const t = useTranslations("findMatch");
@@ -88,7 +92,11 @@ export function SchedulePage({ slug }: { slug: string }) {
   const filter = React.useMemo(() => (admin || asked.scorer !== "asked" ? asked : { ...asked, scorer: "" as const }), [admin, asked]);
   const helps = !admin && filter.scorer === "free";
   const [filtersOpen, setFiltersOpen] = React.useState(false);
-  const [more, setMore] = React.useState<Record<string, number>>({});
+  const [more, setMoreHere] = React.useState<Record<string, number>>(() => longer.get(slug) ?? {});
+  const setMore = (next: Record<string, number>) => {
+    longer.set(slug, next);
+    setMoreHere(next);
+  };
   const search = React.useDeferredValue(filter);
   const today = todayIso();
   const startDate = bundle?.festival.start_date ?? null;
@@ -161,8 +169,9 @@ export function SchedulePage({ slug }: { slug: string }) {
 
   const toAnswer = admin ? askedFor(news) : 0;
   const manageOf = (r: MatchRow) => (admin && r.itemId ? manageHref(r.itemId) : undefined);
-  const jobOf = ({ itemId: id, state }: MatchRow): RowJob | null => {
+  const jobOf = ({ itemId: id, state, kind }: MatchRow): RowJob | null => {
     if (!id || state === "finished") return null;
+    if (state === "live" && kind === "match" && scoresThis(session.profile?.roles, id)) return { href: `/work/score/${id}`, text: t("enterPoints"), strong: true };
     const about = news?.items.get(id);
     if (!admin) {
       if (about?.mine) return { href: askHref(id), text: t("youAsked"), strong: false };

@@ -1,7 +1,7 @@
 "use client";
 
 import type { ActivityType } from "@moc-community/api-client";
-import { CalendarCog, ChevronRight, Plus, X } from "lucide-react";
+import { CalendarCog, ChevronRight, FileSpreadsheet, Plus, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
@@ -213,7 +213,11 @@ export function GamesPage() {
             {t("dates")}
           </Go>
         )}
-        {forEntry && <Go href={deskHref(slug, "entries", { part: "lists" })}>{t("importInstead")}</Go>}
+        {may.manage && (
+          <Go href={deskHref(slug, "files")} icon={FileSpreadsheet} className="max-sm:w-full">
+            {t(forEntry ? "importInstead" : "fromFile")}
+          </Go>
+        )}
       </div>
     </div>
   );

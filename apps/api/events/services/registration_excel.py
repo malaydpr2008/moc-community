@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import csv
 import io
 import re
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field, replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID
 
@@ -16,7 +15,7 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
 from django.db.models import Q
-from openpyxl import Workbook, load_workbook
+from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.datavalidation import DataValidation
@@ -24,9 +23,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from accounts.models import MemberProfile, community_today
 from accounts.services.guests import generate_claim_code
 from accounts.services.member_import import (
-    DATE_FORMATS,
     GENDERS,
-    SENSITIVE_IGNORED_HEADERS,
     _same_identity_with_namesake_isolation,
     _strip_excel_quote,
 )
@@ -35,8 +32,10 @@ from accounts.services.member_import import (
 )
 from accounts.services.name_match import Card, Lookalikes, card_of, similar, surely_same
 from accounts.services.person_numbers import holders, read_number, show_number
-from accounts.services.phones import normalize_phone
+from accounts.services.phones import first_phone, normalize_phone
+from core import files, filewords
 from core.history import record
+from core.names import birth_day, birth_year
 from events.models import (
     ActivityModule,
     CategoryModule,
@@ -66,6 +65,7 @@ from events.services.excel_io import (
     contains_devanagari,
     iter_festival_translation_rows,
 )
+from events.services.files import words as files_words
 from events.services.final_lists import need_unlocked
 from events.services.import_undo import AddedByImport
 from events.services.pairing import carry_into_pair
@@ -112,287 +112,43 @@ NEGATIVE_TICK_KEYS = {normalize_text_key(t) for t in (TICK_COLUMN_TOKENS - TRUTH
 # "Registrations" is the name in files made before the rename (ADR 0010).
 ENTRIES_SHEETS = (ENTRIES_SHEET, "Registrations")
 
+# The words above a column are the same for every file the site reads (spec 076). Here a team and a
+# partner share one field, and "Group" holds who a group is for, beside its name in "Category".
+_SHARED = {
+    "partner": ("partner", "team", "partner_or_team"),
+    "partner_hi": ("partner_hi", "team_hi", "partner_or_team_hi"),
+    "group": ("group", "for_whom"),
+}
 REGISTRATION_HEADERS: dict[str, list[str]] = {
-    "registration_id": [
-        "digitization id",
-        "registration id",
-        "reg id",
-        "registration uuid",
-        "पंजीकरण आईडी",
-    ],
-    "member_id": [
-        "member id",
-        "player id",
-        "member uuid",
-        "सदस्य आईडी",
-    ],
-    "serial_no": [
-        "serial no",
-        "serial no.",
-        "sr no",
-        "sr no.",
-        "sr. no",
-        "sr. no.",
-        "s.no",
-        "s.no.",
-        "sno",
-        "क्र.",
-        "क्रम संख्या",
-        "क्रमांक",
-    ],
-    "full_name": [
-        "player name",
-        "player name (en)",
-        "player name en",
-        "name (en)",
-        "name en",
-        "full name (en)",
-        "english name",
-        "player name english",
-        "name",
-        "full name",
-        "display name",
-        "member name",
-        "member",
-        "participant",
-        "participant name",
-        "खिलाड़ी का नाम",
-        "खिलाडी का नाम",
-        "नाम",
-        "पूरा नाम",
-        "सदस्य का नाम",
-    ],
-    "full_name_hi": [
-        "player name (hi)",
-        "player name hi",
-        "name (hi)",
-        "name hi",
-        "full name (hi)",
-        "hindi name",
-        "player name hindi",
-    ],
-    "activity": [
-        "game / activity",
-        "game/activity",
-        "game",
+    name: [word for part in _SHARED.get(name, (name,)) for word in filewords.HEADERS[part]]
+    for name in (
+        "registration_id",
+        "member_id",
+        "serial_no",
+        "full_name",
+        "full_name_hi",
         "activity",
-        "sport",
-        "event",
-        "खेल / कार्यक्रम",
-        "खेल/कार्यक्रम",
-        "खेल",
-        "कार्यक्रम",
-        "गतिविधि",
-    ],
-    "play_format": [
-        "play format",
-        "format",
-        "entry type",
-        "type",
-        "प्रारूप",
-        "खेल प्रारूप",
-    ],
-    "group": [
+        "play_format",
         "group",
-        "gender group",
-        "section",
-        "division",
-        "वर्ग",
-    ],
-    "age_tier": [
-        "age tier",
-        "age group",
-        "age category",
-        "tier",
-        "आयु वर्ग",
-        "आयु श्रेणी",
-    ],
-    "category": [
+        "age_tier",
         "category",
-        "category name",
-        "sub category",
-        "subcategory",
-        "श्रेणी",
-        "उपश्रेणी",
-    ],
-    "partner": [
-        "partner / team",
-        "partner/team",
-        "partner / team (en)",
-        "partner/team (en)",
-        "partner / team en",
-        "partner (en)",
-        "partner en",
-        "team (en)",
-        "team en",
-        "team name (en)",
         "partner",
-        "partner name",
-        "doubles partner",
-        "requested partner",
-        "team",
-        "team name",
-        "जोड़ीदार / टीम",
-        "जोड़ीदार/टीम",
-        "जोड़ीदार",
-        "पार्टनर",
-        "टीम",
-        "टीम का नाम",
-    ],
-    "partner_hi": [
-        "partner / team (hi)",
-        "partner/team (hi)",
-        "partner/team hi",
-        "partner / team hi",
-        "partner (hi)",
-        "partner hi",
-        "team (hi)",
-        "team hi",
-        "team name (hi)",
-    ],
-    "village_unit": [
-        "village / unit",
-        "village/unit",
-        "village / unit (en)",
-        "village/unit (en)",
-        "village/unit en",
-        "village / unit en",
-        "village (en)",
-        "village en",
-        "unit (en)",
-        "unit en",
-        "village",
-        "unit",
-        "branch",
-        "गाँव / इकाई",
-        "गांव / इकाई",
-        "गाँव/इकाई",
-        "गांव/इकाई",
-        "गाँव",
-        "गांव",
-        "इकाई",
-    ],
-    "village_unit_hi": [
-        "village / unit (hi)",
-        "village/unit (hi)",
-        "village/unit hi",
-        "village / unit hi",
-        "village (hi)",
-        "village hi",
-        "unit (hi)",
-        "unit hi",
-    ],
-    "status": [
+        "partner_hi",
+        "village_unit",
+        "village_unit_hi",
         "status",
-        "entry status",
-        "digitization status",
-        "registration status",
-        "स्थिति",
-        "दर्जा",
-    ],
-    "gender": ["gender", "sex", "लिंग"],
-    "age": [
+        "gender",
         "age",
-        "approx age",
-        "approx. age",
-        "approximate age",
-        "आयु",
-        "अनुमानित आयु",
-        "उम्र",
-    ],
-    "date_of_birth": [
-        "date of birth",
-        "dob",
-        "birth date",
-        "birthdate",
-        "birthday",
-        "जन्म दिनांक",
-        "जन्म तिथि",
-        "जन्मतिथि",
-    ],
-    "age_dob": [
-        "age / dob",
-        "age/dob",
-        "dob / age",
-        "dob/age",
-        "age & dob",
-        "age and dob",
-        "आयु / जन्मदिनांक",
-        "आयु / जन्म तिथि",
-        "आयु/जन्मदिनांक",
-        "आयु/जन्म तिथि",
-    ],
-    "father_or_spouse_name": [
-        "father's / husband's name",
-        "father's/husband's name",
-        "father / husband name",
-        "father/husband name",
-        "father name",
-        "father's name",
-        "husband name",
-        "guardian",
-        "guardian name",
-        "father / spouse",
-        "पिता / पति का नाम",
-        "पिता/पति का नाम",
-        "पिता का नाम",
-        "पति का नाम",
-    ],
-    # Spec 037 FR-007: the person's own permanent number.
-    "person_number": [
-        "person no",
-        "person no.",
-        "person number",
-        "person id",
-        "व्यक्ति नंबर",
-        "व्यक्ति नं.",
-    ],
-    "phone": [
-        "mobile no",
-        "mobile no.",
-        "mobile number",
-        "mobile",
+        "date_of_birth",
+        "age_dob",
+        "father_or_spouse_name",
+        "person_number",
         "phone",
-        "phone no",
-        "phone no.",
-        "phone number",
-        "contact",
-        "contact no",
-        "contact number",
-        "मोबाइल नं",
-        "मोबाइल नं.",
-        "मोबाइल नंबर",
-        "मोबाइल नम्बर",
-        "मोबाइल",
-        "फ़ोन",
-        "फोन",
-        "फ़ोन नंबर",
-        "फोन नंबर",
-    ],
-    "district": ["district", "city / district", "जिला", "ज़िला"],
-    "email": ["email", "e-mail", "email address", "email id", "ईमेल", "ई-मेल"],
-    "notes": [
+        "district",
+        "email",
         "notes",
-        "note",
-        "remark",
-        "remarks",
-        "comment",
-        "comments",
-        "टिप्पणी",
-        "नोट",
-        "नोट्स",
-    ],
-    # Spec 033 FR-021: the song, poem or topic of a performance.
-    "performance_title": [
-        "title / topic",
-        "title/topic",
-        "title",
-        "topic",
-        "performance title",
-        "शीर्षक / विषय",
-        "शीर्षक",
-        "विषय",
-    ],
+        "performance_title",
+    )
 }
 
 # Spec 033 FR-020: words people write for a format, whatever the library calls it.
@@ -407,6 +163,7 @@ _DUAL_HI_COUNTERPART: dict[str, str] = {
     "village_unit": "village_unit_hi",
     "partner": "partner_hi",
 }
+_DUAL_PRIMARY = {hindi: first for first, hindi in _DUAL_HI_COUNTERPART.items()}
 
 COLUMN_ORDER = [
     "registration_id",
@@ -451,7 +208,11 @@ STATUS_ALIASES: dict[str, str] = {
     "registered": EventRegistration.Status.REGISTERED,
     "register": EventRegistration.Status.REGISTERED,
     "active": EventRegistration.Status.REGISTERED,
+    "entered": EventRegistration.Status.REGISTERED,
+    "confirmed": EventRegistration.Status.REGISTERED,
+    "playing": EventRegistration.Status.REGISTERED,
     "पंजीकृत": EventRegistration.Status.REGISTERED,
+    "पक्का": EventRegistration.Status.REGISTERED,
     "checked in": EventRegistration.Status.CHECKED_IN,
     "checked-in": EventRegistration.Status.CHECKED_IN,
     "checkedin": EventRegistration.Status.CHECKED_IN,
@@ -463,6 +224,10 @@ STATUS_ALIASES: dict[str, str] = {
     "withdraw": EventRegistration.Status.WITHDRAWN,
     "cancelled": EventRegistration.Status.WITHDRAWN,
     "canceled": EventRegistration.Status.WITHDRAWN,
+    "out": EventRegistration.Status.WITHDRAWN,
+    "left": EventRegistration.Status.WITHDRAWN,
+    "not playing": EventRegistration.Status.WITHDRAWN,
+    "नाम वापस लिया": EventRegistration.Status.WITHDRAWN,
     "नाम वापस": EventRegistration.Status.WITHDRAWN,
     "वापस": EventRegistration.Status.WITHDRAWN,
     "रद्द": EventRegistration.Status.WITHDRAWN,
@@ -474,15 +239,6 @@ STATUS_ALIASES: dict[str, str] = {
 GENDER_ALIASES: dict[str, str] = {
     **GENDERS,
     "prefer not to say": MemberProfile.Gender.PREFER_NOT_TO_SAY,
-    "boy": MemberProfile.Gender.MALE,
-    "boys": MemberProfile.Gender.MALE,
-    "girl": MemberProfile.Gender.FEMALE,
-    "girls": MemberProfile.Gender.FEMALE,
-    "बालक": MemberProfile.Gender.MALE,
-    "बालिका": MemberProfile.Gender.FEMALE,
-    "बालिकाएँ": MemberProfile.Gender.FEMALE,
-    "लड़का": MemberProfile.Gender.MALE,
-    "लड़की": MemberProfile.Gender.FEMALE,
 }
 
 MEMBER_UPDATE_FIELDS = (
@@ -575,6 +331,31 @@ class RegistrationImportError(Exception):
         return {"code": self.code, "detail": self.code, **self.params}
 
 
+@dataclass
+class ReadyRow:
+    """Spec 076: one person of a file whose group and team are known already."""
+
+    values: dict[str, Any]
+    category: EventCategory
+    # Two rows with the same word here are a pair.
+    pair: str = ""
+    # Staff said who this is: this member, or one new person for all rows with the same word, or
+    # nobody who is on the site or elsewhere in the file.
+    member: MemberProfile | None = None
+    person: str = ""
+    apart: bool = False
+    # Whom somebody without a partner would like to play with.
+    wish: str = ""
+
+
+@dataclass
+class ReadyRows:
+    """What the front part (``services/files``) gives instead of a file. Rows count from 1."""
+
+    name: str
+    rows: list[ReadyRow]
+
+
 def _now_iso() -> str:
     return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
@@ -598,12 +379,7 @@ def _norm_slash_key(text: Any) -> str:
 
 
 def _is_sensitive_header(text: Any) -> bool:
-    raw = str(text or "")
-    for part in (raw, *raw.split("/")):
-        key = normalize_text_key(part).rstrip(".")
-        if key in SENSITIVE_IGNORED_HEADERS:
-            return True
-    return False
+    return filewords.is_sensitive(text)
 
 
 def _match_header_exact_alias(text: Any) -> str | None:
@@ -661,34 +437,37 @@ def _column_looks_like_ticks(body: list[list[Any]], col_idx: int) -> bool:
     return all(_is_recognized_tick_token(val) for val in non_blank)
 
 
-def _read_uploaded_rows(filename: str, content: bytes) -> list[list[Any]]:
+def _known_column(text: Any) -> str | None:
+    """A column of this list, or a play format that people tick."""
+    return None if _is_sensitive_header(text) else _match_header_alias(text)
+
+
+def _read_uploaded_lines(filename: str, content: bytes) -> list[files.Line]:
+    """The lines of the first sheet that has a head with names, from the head on.
+
+    Every line keeps its number in the file, and a title above the head does no harm.
+    """
     if not content:
         raise RegistrationImportError("bad_file", http_status=400, reason="empty")
     if len(content) > MAX_BYTES:
         raise RegistrationImportError("too_big", http_status=400, max_bytes=MAX_BYTES)
-    lower = (filename or "").lower()
-    if lower.endswith(".xlsx"):
-        try:
-            book = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
-        except Exception as exc:  # noqa: BLE001
-            raise RegistrationImportError("bad_file", http_status=400, reason="unreadable") from exc
-        try:
-            name = next((n for n in ENTRIES_SHEETS if n in book.sheetnames), None)
-            sheet = book[name] if name else book.worksheets[0]
-            return [list(r) for r in sheet.iter_rows(values_only=True)]
-        finally:
-            book.close()
-    if lower.endswith(".csv"):
-        for encoding in ("utf-8-sig", "cp1252"):
-            try:
-                text = content.decode(encoding)
-                break
-            except UnicodeDecodeError:
-                continue
-        else:
-            raise RegistrationImportError("bad_file", http_status=400, reason="unreadable")
-        return [list(r) for r in csv.reader(io.StringIO(text))]
-    raise RegistrationImportError("bad_file", http_status=400, reason="file_type")
+    try:
+        sheets = [files.as_table(s, _known_column) for s in files.read(filename, content)]
+    except files.FileError as exc:
+        reason = exc.code if exc.code in ("empty", "unreadable") else "file_type"
+        raise RegistrationImportError("bad_file", http_status=400, reason=reason) from exc
+    sheets = [s for s in sheets if s.lines]
+    sheets.sort(key=lambda s: s.name not in ENTRIES_SHEETS)
+    heads = [(s, files.find_header(s.lines, _known_column, enough=["full_name"])) for s in sheets]
+    found = [(s, at) for s, at in heads if at is not None]
+    named = [
+        (s, at)
+        for s, at in found
+        if any(_known_column(c) in ("full_name", "full_name_hi") for c in s.lines[at].cells)
+    ]
+    for sheet, at in named or found:
+        return sheet.lines[at:]
+    return sheets[0].lines
 
 
 def _extract_upload(file_obj: Any) -> tuple[str, bytes]:
@@ -707,43 +486,9 @@ def _try_parse_date(raw: Any, eval_day: date) -> tuple[date | None, bool]:
     """Return ``(date_or_none, has_error)`` supporting Excel dates & informal strings."""
     if raw is None or (isinstance(raw, str) and not _cell_str(raw)):
         return None, False
-    if isinstance(raw, datetime):
-        parsed = raw.date()
-        if parsed > eval_day or eval_day.year - parsed.year > 125:
-            return None, True
-        return parsed, False
-    if isinstance(raw, date):
-        if raw > eval_day or eval_day.year - raw.year > 125:
-            return None, True
-        return raw, False
-    if isinstance(raw, (int, float)) and 1 < raw < 80000:
-        parsed = date(1899, 12, 30) + timedelta(days=int(raw))
-        if parsed > eval_day or eval_day.year - parsed.year > 125:
-            return None, True
-        return parsed, False
-
-    text = _cell_str(raw).translate(_DEVANAGARI_DIGITS)
-    if not text:
-        return None, False
-    cleaned = _DOB_PREFIX_RE.sub("", text).strip().split(" ")[0].strip(".,;:")
-    if not cleaned:
-        return None, True
-    for fmt in DATE_FORMATS:
-        try:
-            parsed = datetime.strptime(cleaned, fmt).date()
-        except ValueError:
-            continue
-        if "%y" in fmt and parsed > eval_day:
-            try:
-                adjusted = parsed.replace(year=parsed.year - 100)
-                if eval_day.year - adjusted.year <= 120:
-                    parsed = adjusted
-            except ValueError:
-                pass
-        if parsed > eval_day or eval_day.year - parsed.year > 125:
-            return None, True
-        return parsed, False
-    return None, True
+    said = _DOB_PREFIX_RE.sub("", _cell_str(raw)) if isinstance(raw, str) else raw
+    parsed = birth_day(said, eval_day)
+    return parsed, parsed is None
 
 
 def _try_parse_age(raw: Any) -> tuple[int | None, bool]:
@@ -843,6 +588,13 @@ def _parse_age_and_dob(
     parsed_dob: date | None = None
     uncertain_reasons: list[str] = []
 
+    if _is_blank(raw_age):
+        # "1985" where a date belongs: only the year is known, so only the age is.
+        year = birth_year(raw_dob, eval_day) or birth_year(raw_combined, eval_day)
+        if year is not None and eval_day.year > year:
+            raw_age = eval_day.year - year
+    raw_dob = None if birth_year(raw_dob, eval_day) else raw_dob
+    raw_combined = None if birth_year(raw_combined, eval_day) else raw_combined
     if not _is_blank(raw_age):
         age_val, age_bad = _try_parse_age(raw_age)
         parsed_age = age_val
@@ -1061,6 +813,9 @@ class _EntryDraft:
     village_unit_hi: str = ""
     team_name_hi: str = ""
     performance_title: str = ""
+    chosen: MemberProfile | None = None
+    same_as: str = ""
+    apart: bool = False
 
     def as_row_dict(self) -> dict[str, Any]:
         return {
@@ -1111,6 +866,20 @@ def _has_category_mismatch(
         if explicit_age.age_min != cat_min or explicit_age.age_max != cat_max:
             return True
     return False
+
+
+def _speaks_against(
+    category: EventCategory, group: CategoryModule | None, age: CategoryModule | None
+) -> bool:
+    """The row names a gender or an age that the group is not for."""
+    division = category.division if category.division_id is not None else None
+    gender = category.gender_filter or (division.gender if division is not None else "")
+    if group is not None and gender and (group.gender or "") != gender:
+        return True
+    low = category.age_min if category.age_min is not None else getattr(division, "age_min", None)
+    high = category.age_max if category.age_max is not None else getattr(division, "age_max", None)
+    limited = low is not None or high is not None
+    return age is not None and limited and (age.age_min, age.age_max) != (low, high)
 
 
 def _unique_row_key(base: str, used_keys: set[str]) -> str:
@@ -1256,6 +1025,53 @@ def _without_respelling(existing: MemberProfile, values: dict[str, Any]) -> dict
     return {k: v for k, v in values.items() if k not in _SPELLED_FIELDS or not getattr(existing, k)}
 
 
+def _only_filling(existing: MemberProfile, values: dict[str, Any]) -> dict[str, Any]:
+    """Spec 076: what the site has already stays. A name that only moves to its Hindi place, because
+    the sheet brings the English one, is not lost and may move."""
+    effective = _resolve_bilingual_member_values(existing, values)
+    out = dict(values)
+    for fname in MEMBER_UPDATE_FIELDS:
+        old, new = getattr(existing, fname), effective.get(fname)
+        if old in (None, "") or new in (None, ""):
+            continue
+        twin = _DUAL_HI_COUNTERPART.get(fname)
+        if twin and new != old and not getattr(existing, twin) and effective.get(twin) == old:
+            continue
+        out.pop(fname, None)
+    return out
+
+
+_NAMES_OF_A_PERSON = (
+    "full_name",
+    "full_name_hi",
+    "village_unit",
+    "village_unit_hi",
+    "father_or_spouse_name",
+    "district",
+)
+
+
+def replaced_by_sheet(draft: _EntryDraft) -> list[str]:
+    """The details of a known person that the sheet says differently (spec 076)."""
+    person = draft.matched_member
+    if person is None:
+        return []
+    values = _merge_member_values(draft)
+    if draft.keep_spelling:
+        values = _without_respelling(person, values)
+    same = set(_member_changes(person, _only_filling(person, values)))
+    if draft.preserve_existing_phone:
+        same.add("phone")
+    effective = _resolve_bilingual_member_values(person, values)
+    for fname in _NAMES_OF_A_PERSON:
+        # A comma or a capital letter more is not another name.
+        if files_words.name_key(getattr(person, fname)) == files_words.name_key(
+            effective.get(fname)
+        ):
+            same.add(fname)
+    return [f for f in _member_changes(person, values) if f not in same]
+
+
 def _member_changes(existing: MemberProfile, values: dict[str, Any]) -> list[str]:
     effective = _resolve_bilingual_member_values(existing, values)
     changed: list[str] = []
@@ -1265,6 +1081,9 @@ def _member_changes(existing: MemberProfile, values: dict[str, Any]) -> list[str
             continue
         if fname == "email" and existing.user_id is not None:
             continue
+        first = _DUAL_PRIMARY.get(fname, "")
+        if first and new_val == getattr(existing, first) == effective.get(first):
+            continue  # The name in Hindi letters once more, in its second place.
         if getattr(existing, fname) != new_val:
             changed.append(fname)
     return changed
@@ -1413,6 +1232,12 @@ def _is_coed_doubles_draft(draft: _EntryDraft) -> bool:
     )
 
 
+def _entry_type_of(draft: _EntryDraft) -> str:
+    if draft.category is not None:
+        return draft.category.entry_type
+    return draft.format_mod.entry_type if draft.format_mod is not None else ""
+
+
 def _pair_category_key(draft: _EntryDraft) -> str:
     if draft.category is not None:
         return f"cat:{draft.category.id}"
@@ -1554,21 +1379,126 @@ def _with_named_partners(
     return out
 
 
+def _take_decisions(ready: ReadyRows, drafts: list[_EntryDraft]) -> None:
+    pairs: dict[str, list[_EntryDraft]] = {}
+    for draft in drafts:
+        row = ready.rows[draft.source_row - 1]
+        draft.chosen, draft.same_as, draft.apart = row.member, row.person, row.apart
+        if row.pair:
+            pairs.setdefault(row.pair, []).append(draft)
+    for word, two in pairs.items():
+        if len(two) != 2:
+            continue
+        for this, other in (two, reversed(two)):
+            this.pair_group_id = f"ready:{word}"
+            this.needs_partner = False
+            this.requested_partner_name = ""
+            this.partner_name_display = other.player_name
+            this.registration_action = "pair_linked"
+
+
+def _people_here(
+    entries: list[EventRegistration], members: dict[UUID, MemberProfile]
+) -> dict[tuple[UUID, str], list[MemberProfile]]:
+    """Who is in a group already, by group and name (spec 076): the same name in the same group is
+    the same person, unless something else on the row disagrees. Who is out of it by now counts
+    where nobody else has the name."""
+    now: dict[tuple[UUID, str], list[MemberProfile]] = {}
+    before: dict[tuple[UUID, str], list[MemberProfile]] = {}
+    for entry in entries:
+        out = now if entry.status in ACTIVE_STATUSES else before
+        ids = [entry.member_id]
+        if entry.team is not None:
+            ids += [player.member_id for player in entry.team.members.all()]
+        for person in (members[i] for i in ids if i in members):
+            names = (person.full_name, person.full_name_hi)
+            for key in {files_words.name_key(n) for n in names} - {""}:
+                same = out.setdefault((entry.category_id, key), [])
+                if person not in same:
+                    same.append(person)
+    return {**before, **now}
+
+
+def _disagrees(draft: _EntryDraft, person: MemberProfile) -> bool:
+    """Something both know is different: then it is a namesake."""
+    pairs: list[tuple[Any, Any]] = [
+        (draft.phone, person.phone),
+        (draft.parsed_dob, person.date_of_birth),
+        (draft.gender, person.gender),
+        (
+            normalize_text_key(draft.father_or_spouse_name),
+            normalize_text_key(person.father_or_spouse_name),
+        ),
+    ]
+    if any(a and b and a != b for a, b in pairs):
+        return True
+    ours = {normalize_text_key(v) for v in (draft.village_unit, draft.village_unit_hi)} - {""}
+    theirs = {normalize_text_key(v) for v in (person.village_unit, person.village_unit_hi)} - {""}
+    return bool(ours and theirs and not ours & theirs)
+
+
+def _listed_again(
+    drafts: list[_EntryDraft],
+    active: dict[tuple[UUID, UUID], EventRegistration],
+    known: dict[tuple[UUID, UUID], EventRegistration],
+) -> None:
+    """Spec 076: what a line means for an entry that is there. Whoever withdrew and stands in the
+    new list takes part again, unless the list says how it is about one of the two of a pair.
+    "Digitized" takes no check-in back: the list may be from the evening before."""
+    status = EventRegistration.Status
+    said = {d.pair_group_id for d in drafts if d.pair_group_id and d.status_explicit}
+    for d in drafts:
+        if d.is_team_entry or d.category is None or d.matched_member is None:
+            continue
+        place = (d.matched_member.id, d.category.id)
+        entry = known.get(place)
+        if entry is None:
+            continue
+        if d.status_explicit:
+            same_kind = bool(entry.team_id) == bool(d.pair_group_id)
+            here = entry.status == status.CHECKED_IN
+            if here and same_kind and d.status_target == status.REGISTERED:
+                d.status_target = entry.status
+        elif (
+            d.pair_group_id not in said and place not in active and entry.status == status.WITHDRAWN
+        ):
+            d.status_explicit = True
+            d.status_target = status.REGISTERED
+
+
 def _save_titles(
     drafts: list[_EntryDraft], people: dict[str, MemberProfile], *, actor_stamp: str
 ) -> None:
     """A title in the sheet fills or corrects the title of that person's entry."""
-    for d in drafts:
-        member = people.get(d.person_key)
-        if not d.performance_title or d.category is None or member is None:
-            continue
-        entry = (
-            EventRegistration.objects.filter(category=d.category, status__in=ACTIVE_STATUSES)
-            .filter(Q(member=member) | Q(team__members__member=member))
-            .exclude(performance_title=d.performance_title)
-            .first()
-        )
-        if entry is not None:
+    titled = [
+        (d, member, d.category)
+        for d in drafts
+        if d.performance_title
+        and d.category is not None
+        and (member := people.get(d.person_key)) is not None
+    ]
+    if not titled:
+        return
+    members = {member.pk for _, member, _ in titled}
+    entry_of: dict[tuple[UUID, UUID | None], EventRegistration] = {}
+    for reg in (
+        EventRegistration.objects.filter(category__in={group.pk for _, _, group in titled})
+        .filter(Q(member__in=members) | Q(team__members__member__in=members))
+        .distinct()
+        .prefetch_related("team__members")
+        .order_by("created_at", "pk")
+    ):
+        players = reg.team.members.all() if reg.team is not None else ()
+        for pk in {reg.member_id, *(m.member_id for m in players)}:
+            other = entry_of.get((reg.category_id, pk))
+            # Of two entries it is the one that takes part.
+            if other is None or (
+                reg.status in ACTIVE_STATUSES and other.status not in ACTIVE_STATUSES
+            ):
+                entry_of[reg.category_id, pk] = reg
+    for d, member, group in titled:
+        entry = entry_of.get((group.pk, member.pk))
+        if entry is not None and entry.performance_title != d.performance_title:
             entry.performance_title = d.performance_title
             entry.version += 1
             entry.field_updated_at = {
@@ -1589,14 +1519,21 @@ def _analyze_registration_sheet(
     skip_row_keys: set[str] | None = None,
 ) -> tuple[dict[str, Any], list[_EntryDraft], dict[str, dict[str, Any]], bool]:
     """Parse, expand, match, and validate a registration spreadsheet without DB writes."""
-    if on_match not in ("update", "skip"):
+    if on_match not in ("update", "skip", "fill"):
         on_match = "update"
     skip_set = set(skip_row_keys or ())
-    filename, content = _extract_upload(file_obj)
-    raw_rows = _read_uploaded_rows(filename, content)
-    non_empty = [r for r in raw_rows if any(not _is_blank(c) for c in r)]
-    if not non_empty:
-        raise RegistrationImportError("bad_file", http_status=400, reason="empty")
+    ready = file_obj if isinstance(file_obj, ReadyRows) else None
+    if ready is not None:
+        filled = {"full_name", *(f for r in ready.rows for f in r.values)}
+        fields = [f for f in COLUMN_ORDER if f in filled]
+        header: list[Any] = list(fields)
+        body = [[r.values.get(f) for f in fields] for r in ready.rows]
+        numbers = list(range(1, len(body) + 1))
+    else:
+        fields = []
+        lines = _read_uploaded_lines(*_extract_upload(file_obj))
+        header, body = lines[0].cells, [x.cells for x in lines[1:]]
+        numbers = [x.no for x in lines[1:]]
 
     eval_day = festival.start_date or community_today()
     festival_modules = list(
@@ -1638,18 +1575,17 @@ def _analyze_registration_sheet(
             if key:
                 activity_lookup.setdefault(key, mod)
 
-    header, body = non_empty[0], non_empty[1:]
-    if len(body) > MAX_ROWS:
+    if ready is None and len(body) > MAX_ROWS:
         raise RegistrationImportError("too_many_rows", http_status=400, limit=MAX_ROWS)
 
-    col_map: dict[int, str] = {}
+    col_map: dict[int, str] = dict(enumerate(fields))
     col_labels: dict[int, str] = {}
     tick_cols: dict[int, CategoryModule] = {}
     tick_formats: list[str] = []
     unknown_cols: list[str] = []
     ignored_sensitive: list[str] = []
 
-    for idx, cell in enumerate(header):
+    for idx, cell in enumerate(header if ready is None else ()):
         if _is_blank(cell):
             continue
         label = _cell_str(cell)[:60]
@@ -1723,7 +1659,8 @@ def _analyze_registration_sheet(
     person_no_by_row: dict[int, int] = {}
     drafts: list[_EntryDraft] = []
 
-    for offset, cells in enumerate(body, start=2):
+    for offset, cells in zip(numbers, body, strict=True):
+        ready_row = ready.rows[offset - 1] if ready is not None else None
         raw_name_en = _cell_str(_get(cells, "full_name"))
         raw_name_hi = _cell_str(_get(cells, "full_name_hi"))[:150]
         if raw_name_en:
@@ -1734,6 +1671,9 @@ def _analyze_registration_sheet(
             raw_name = raw_name_hi
         if EXAMPLE_NAME.fullmatch(raw_name):
             continue  # The template's own example rows are never people.
+        if files_words.letters_lost(raw_name):
+            # A list in Hindi saved as plain CSV: "??? ??" is nobody's name.
+            raw_name = raw_name_hi = ""
         raw_activity = _cell_str(_get(cells, "activity"))
         raw_format = _cell_str(_get(cells, "play_format"))
         raw_group = _cell_str(_get(cells, "group"))
@@ -1783,7 +1723,7 @@ def _analyze_registration_sheet(
         row_problems: list[dict[str, Any]] = []
         phone = ""
         if not _is_blank(raw_phone):
-            phone_val = normalize_phone(_cell_str(raw_phone))
+            phone_val = first_phone(_cell_str(raw_phone))
             if phone_val is None:
                 age_warnings.append(
                     {
@@ -1820,7 +1760,9 @@ def _analyze_registration_sheet(
 
         # Resolve target activity.
         activity_mod: ActivityModule | None = None
-        if raw_activity:
+        if ready_row is not None:
+            activity_mod = ready_row.category.module
+        elif raw_activity:
             activity_mod = activity_lookup.get(normalize_text_key(raw_activity))
         elif scoped_module is not None:
             activity_mod = scoped_module
@@ -1919,7 +1861,11 @@ def _analyze_registration_sheet(
                     else {"code": "missing_name", "detail": "Player name is required."}
                 )
 
-            if activity_mod is not None:
+            if ready_row is not None:
+                resolved_cat = ready_row.category
+                cat_name = resolved_cat.display_name
+                resolved_fmt = format_by_entry.get(resolved_cat.entry_type)
+            elif activity_mod is not None:
                 mod_cats = cats_by_mod.get(activity_mod.id, [])
                 # Prefer explicit Category column match when no tick-column expansion overrides it.
                 if raw_category and not ticked_mods:
@@ -2095,10 +2041,14 @@ def _analyze_registration_sheet(
                             if existing_match is None:
                                 # Spec 031: a game with one group of this kind (say one team
                                 # group named "Team Event") takes the rows, with a warning.
+                                # A row that says "Women" never goes into the group for men
+                                # (spec 076).
                                 same_kind = [
                                     c for c in mod_cats if c.entry_type == resolved_fmt.entry_type
                                 ]
-                                if len(same_kind) == 1:
+                                if len(same_kind) == 1 and not _speaks_against(
+                                    same_kind[0], explicit_group, explicit_age
+                                ):
                                     existing_match = same_kind[0]
                                     entry_warnings.append(
                                         {
@@ -2168,7 +2118,9 @@ def _analyze_registration_sheet(
             is_doubles = eff_entry_type == EventCategory.EntryType.DOUBLES
 
             # Combined A + B split on DOUBLES.
-            combined_split = _split_combined_doubles_name(raw_name) if is_doubles else None
+            combined_split = (
+                _split_combined_doubles_name(raw_name) if is_doubles and ready_row is None else None
+            )
             if combined_split is not None:
                 name_a, name_b = combined_split
                 hi_split = (
@@ -2327,7 +2279,10 @@ def _analyze_registration_sheet(
                 )
             )
 
-    drafts = _with_named_partners(festival, drafts, used_row_keys, skip_set)
+    if ready is None:
+        drafts = _with_named_partners(festival, drafts, used_row_keys, skip_set)
+    else:
+        _take_decisions(ready, drafts)
     for draft in drafts:
         title = _cell_str(title_by_row.get(draft.source_row, ""))
         if title and draft.split_from is None:
@@ -2335,7 +2290,7 @@ def _analyze_registration_sheet(
     _warn_team_sheet_shape(drafts)
 
     # Family-safe batched MemberProfile loading & matching (zero N+1).
-    existing_members = list(MemberProfile.objects.filter(deleted_at__isnull=True))
+    existing_members = list(MemberProfile.objects.filter(deleted_at__isnull=True).order_by("pk"))
     by_phone_name: dict[tuple[str, str], MemberProfile] = {}
     by_email: dict[str, list[MemberProfile]] = {}
     by_name: dict[str, list[MemberProfile]] = {}
@@ -2364,6 +2319,15 @@ def _analyze_registration_sheet(
         if m.date_of_birth is not None:
             by_born.setdefault(m.date_of_birth, []).append(m)
 
+    # Preload existing festival registrations & teams once (zero N+1).
+    existing_regs = list(
+        EventRegistration.objects.filter(category__module__festival=festival)
+        .select_related("category__module", "member", "team")
+        .prefetch_related("team__members")
+        .order_by("-updated_at")
+    )
+    # Lines of `events/services/files` say themselves whom they mean in their group (`chosen`).
+    people_here = {} if ready is not None else _people_here(existing_regs, members_by_id)
     # Track distinct identities in this sheet so repeat rows share one person_key.
     lookalikes = Lookalikes(card_of(m) for m in existing_members)
     sheet_identities: list[dict[str, Any]] = []
@@ -2495,6 +2459,22 @@ def _analyze_registration_sheet(
                             },
                         }
                     )
+        # 5. The same name in the same group, or whom staff chose (spec 076).
+        if matched is None and draft.chosen is not None:
+            matched = draft.chosen
+            matched_via = "chosen"
+        if matched is None and draft.category is not None and not draft.apart:
+            written = {files_words.name_key(n) for n in (draft.player_name, draft.player_name_hi)}
+            same = [
+                m
+                for m in {
+                    m.id: m for k in written for m in people_here.get((draft.category.id, k), [])
+                }.values()
+                if not _disagrees(draft, m)
+            ]
+            if len(same) == 1:
+                matched = same[0]
+                matched_via = "same_group"
 
         if matched is not None:
             draft.matched_member = matched
@@ -2504,9 +2484,11 @@ def _analyze_registration_sheet(
             if matched_via == "birth_date":
                 draft.keep_spelling = True
                 values = _without_respelling(matched, values)
+            if on_match == "fill":
+                values = _only_filling(matched, values)
             draft.member_changes = _member_changes(matched, values)
             if (
-                matched_via in ("email", "identity")
+                matched_via in ("email", "identity", "chosen")
                 and draft.phone
                 and matched.phone
                 and draft.phone != matched.phone
@@ -2537,6 +2519,9 @@ def _analyze_registration_sheet(
         reused_ident: dict[str, Any] | None = None
         for ident in sheet_identities:
             if surely_same(card, ident["card"]):
+                reused_ident = ident
+                break
+            if draft.same_as and ident["same_as"] == draft.same_as:
                 reused_ident = ident
                 break
             if ident["nk"] != nk:
@@ -2573,7 +2558,7 @@ def _analyze_registration_sheet(
             continue
 
         # Distinct new person; check namesake warnings without merging.
-        db_namesakes = by_name.get(nk, [])
+        db_namesakes = [] if draft.apart else by_name.get(nk, [])
         if db_namesakes:
             sample = db_namesakes[0]
             draft.warnings.append(
@@ -2590,7 +2575,7 @@ def _analyze_registration_sheet(
                     },
                 }
             )
-        elif sheet_seen_names.get(nk):
+        elif sheet_seen_names.get(nk) and not draft.apart:
             prev_row = sheet_seen_names[nk][0]
             draft.warnings.append(
                 {
@@ -2635,6 +2620,7 @@ def _analyze_registration_sheet(
                 "phone": draft.phone,
                 "email": draft.email,
                 "card": card,
+                "same_as": draft.same_as,
             }
         )
         sheet_seen_names.setdefault(nk, []).append(str(draft.source_row))
@@ -2740,8 +2726,7 @@ def _analyze_registration_sheet(
         and not d.is_team_entry
         and not d.is_duplicate_in_sheet
         and not d.problems
-        and d.format_mod is not None
-        and d.format_mod.entry_type == EventCategory.EntryType.DOUBLES
+        and _entry_type_of(d) == EventCategory.EntryType.DOUBLES
         and d.requested_partner_name
         and normalize_text_key(d.requested_partner_name) not in LOOKING_PARTNER_TOKENS
     ]
@@ -2804,13 +2789,12 @@ def _analyze_registration_sheet(
                     this_d.registration_action = "pair_linked"
                     paired_keys.add(this_d.row_key)
 
-    # Preload existing festival registrations & teams once (zero N+1).
-    existing_regs = list(
-        EventRegistration.objects.filter(category__module__festival=festival)
-        .select_related("category__module", "member", "team")
-        .prefetch_related("team__members")
-        .order_by("-updated_at")
-    )
+    if ready is not None:
+        for d in drafts:
+            if d.needs_partner and not d.requested_partner_name:
+                # Written down as it is said. It pairs nobody, so it comes after the pairs.
+                d.requested_partner_name = ready.rows[d.source_row - 1].wish[:150]
+
     active_reg_by_member_cat: dict[tuple[UUID, UUID], EventRegistration] = {}
     active_solo_reg_by_member_cat: dict[tuple[UUID, UUID], EventRegistration] = {}
     active_team_reg_by_member_cat: dict[tuple[UUID, UUID], EventRegistration] = {}
@@ -2849,6 +2833,13 @@ def _analyze_registration_sheet(
                     active_reg_by_member_cat.setdefault((mid, reg.category_id), reg)
                     active_team_reg_by_member_cat.setdefault((mid, reg.category_id), reg)
                     existing_mods_by_member.setdefault(mid, set()).add(reg.category.module_id)
+
+    if ready is not None:
+        _listed_again(
+            drafts,
+            active_reg_by_member_cat,
+            {**any_team_reg_by_member_cat, **any_reg_by_member_cat},
+        )
 
     # T053: preload pending WAITING RegistrationRequest activity modules (zero N+1).
     waiting_mods_by_member: dict[UUID, set[UUID]] = {}
@@ -3227,10 +3218,7 @@ def _analyze_registration_sheet(
                 existing_reg = active_reg_by_member_cat.get(
                     (draft.matched_member.id, draft.category.id)
                 ) or any_reg_by_member_cat.get((draft.matched_member.id, draft.category.id))
-                if (
-                    existing_reg is None
-                    and draft.status_target == EventRegistration.Status.WITHDRAWN
-                ):
+                if existing_reg is None and draft.status_target not in ACTIVE_STATUSES:
                     existing_reg = any_team_reg_by_member_cat.get(
                         (draft.matched_member.id, draft.category.id)
                     )
@@ -3650,6 +3638,18 @@ def _name_matches_candidate(cand: dict[str, Any], name_keys: set[str]) -> bool:
     return False
 
 
+def _may_be(cand: dict[str, Any], raw_name_en: str, raw_name_hi: str, name_keys: set[str]) -> bool:
+    """The number of a row moves when entries are added, so the name has to agree with it
+    (spec 076): otherwise people get the name of whoever stands there now."""
+    if _name_matches_candidate(cand, name_keys):
+        return True
+    who = cand.get("member") or cand.get("team")
+    if who is None:
+        return False
+    have = (who.full_name, who.full_name_hi) if cand.get("member") else (who.name, who.name_hi)
+    return any(similar(a, b) for a in (raw_name_en, raw_name_hi) if a for b in have if b)
+
+
 def _partner_matches_other_member(
     raw_partner_en: str,
     raw_partner_hi: str,
@@ -3725,13 +3725,8 @@ def _analyze_enrich_sheet(
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Match uploaded bilingual sheet rows to existing festival records without creating rows."""
     skip_set = set(skip_row_keys or ())
-    filename, content = _extract_upload(file_obj)
-    raw_rows = _read_uploaded_rows(filename, content)
-    non_empty = [r for r in raw_rows if any(not _is_blank(c) for c in r)]
-    if not non_empty:
-        raise RegistrationImportError("bad_file", http_status=400, reason="empty")
-
-    header, body = non_empty[0], non_empty[1:]
+    lines = _read_uploaded_lines(*_extract_upload(file_obj))
+    header, body = lines[0].cells, [x.cells for x in lines[1:]]
     if len(body) > MAX_ROWS:
         raise RegistrationImportError("too_many_rows", http_status=400, limit=MAX_ROWS)
 
@@ -3831,7 +3826,8 @@ def _analyze_enrich_sheet(
     doubles_teams_touched: dict[UUID, Team] = {}
     warnings_total = 0
 
-    for offset, cells in enumerate(body, start=2):
+    for line in lines[1:]:
+        offset, cells = line.no, line.cells
         row_key = f"{offset}:enrich"
         raw_reg_id = _parse_uuid_text(_get(cells, "registration_id"))
         raw_member_id = _parse_uuid_text(_get(cells, "member_id"))
@@ -3985,6 +3981,9 @@ def _analyze_enrich_sheet(
                 serial_cands: list[dict[str, Any]] = []
                 for cid in cat_candidates:
                     serial_cands.extend(by_serial_cat.get((raw_serial, cid), []))
+                serial_cands = [
+                    c for c in serial_cands if _may_be(c, raw_name_en, raw_name_hi, name_keys)
+                ]
                 if serial_cands:
                     matched_cand, is_ambiguous, ambiguous_count = _pick_enrich_candidate(
                         serial_cands,
@@ -3998,7 +3997,11 @@ def _analyze_enrich_sheet(
                         matched_via = "serial_category"
             elif raw_serial in by_serial:
                 matched_cand, is_ambiguous, ambiguous_count = _pick_enrich_candidate(
-                    by_serial[raw_serial],
+                    [
+                        c
+                        for c in by_serial[raw_serial]
+                        if _may_be(c, raw_name_en, raw_name_hi, name_keys)
+                    ],
                     raw_member_id=raw_member_id,
                     phone=phone,
                     cat_candidates=cat_candidates,
@@ -4453,6 +4456,553 @@ def _save_registration_updates(
     return False
 
 
+def save_drafts(
+    festival: Festival,
+    valid_drafts: list[_EntryDraft],
+    *,
+    actor: MemberProfile | None,
+    on_match: str,
+    added: AddedByImport,
+) -> tuple[dict[str, MemberProfile], bool]:
+    """People, teams and entries of a sheet that was checked, inside the caller's transaction.
+
+    Returns the person behind each ``person_key``, and whether saving gave new warnings.
+    """
+    now_iso = _now_iso()
+    for d in valid_drafts:
+        if (entry := d.existing_registration) is not None:
+            added.speaks_of.update({entry.pk, entry.team_id} - {None})
+    # 1. Upsert MemberProfiles once per distinct person_key.
+    member_by_person: dict[str, MemberProfile] = {}
+    drafts_by_person: dict[str, list[_EntryDraft]] = {}
+    for d in valid_drafts:
+        if d.person_key and not d.pair_conflict:
+            drafts_by_person.setdefault(d.person_key, []).append(d)
+
+    for pkey, person_drafts in drafts_by_person.items():
+        merged: dict[str, Any] = {}
+        preserve_phone = any(d.preserve_existing_phone for d in person_drafts)
+        for d in person_drafts:
+            for fname, val in _merge_member_values(d).items():
+                if val not in (None, "") and fname not in merged:
+                    merged[fname] = val
+        existing = next((d.matched_member for d in person_drafts if d.matched_member), None)
+        if existing is not None:
+            if preserve_phone and existing.phone:
+                merged.pop("phone", None)
+            if any(d.keep_spelling for d in person_drafts):
+                merged = _without_respelling(existing, merged)
+            if on_match == "fill":
+                merged = _only_filling(existing, merged)
+            if on_match != "skip":
+                effective = _resolve_bilingual_member_values(existing, merged)
+                changes = _member_changes(existing, merged)
+                if changes:
+                    stamps = dict(existing.field_updated_at or {})
+                    needs_age_group_save = "date_of_birth" in changes and not existing.age_group
+                    for fname in changes:
+                        setattr(existing, fname, effective[fname])
+                        stamps[fname] = now_iso
+                    existing.field_updated_at = stamps
+                    existing.version += 1
+                    update_fields = [*changes, "field_updated_at", "version", "updated_at"]
+                    if needs_age_group_save and "age_group" not in update_fields:
+                        update_fields.append("age_group")
+                    existing.save(update_fields=update_fields)
+            member_by_person[pkey] = existing
+        else:
+            effective = _resolve_bilingual_member_values(None, merged)
+            create_vals = {k: v for k, v in effective.items() if v not in (None, "")}
+            card = MemberProfile.objects.create(
+                **create_vals,
+                is_guest_profile=True,
+                directory_opt_in=False,
+                claim_code=generate_claim_code(),
+                added_by=actor,
+                version=1,
+                field_updated_at=dict.fromkeys(create_vals, now_iso),
+            )
+            member_by_person[pkey] = card
+            added.people.append(card.id)
+
+    # 2. Upsert Teams, TeamMembers, and EventRegistrations (additive / update-only!).
+    # T054: batch/prefetch teams, members, and registrations once (zero per-row SELECTs).
+    festival_teams = list(
+        Team.objects.filter(category__module__festival=festival).prefetch_related("members")
+    )
+    team_by_cat_name: dict[tuple[UUID, str], Team] = {}
+    team_member_ids_by_team: dict[UUID, set[UUID]] = {}
+    for team_obj in festival_teams:
+        team_member_ids_by_team[team_obj.id] = {
+            tm.member_id for tm in team_obj.members.all() if tm.member_id is not None
+        }
+
+    festival_regs = list(
+        EventRegistration.objects.filter(category__module__festival=festival)
+        .select_related("category", "member", "team")
+        .prefetch_related("team__members")
+        .order_by("-updated_at")
+    )
+    pair_reg_by_cat_members: dict[tuple[UUID, frozenset[UUID]], EventRegistration] = {}
+    active_solo_regs_by_cat_member: dict[tuple[UUID, UUID], list[EventRegistration]] = {}
+    active_team_regs_by_cat_member: dict[tuple[UUID, UUID], list[EventRegistration]] = {}
+    any_solo_reg_by_cat_member: dict[tuple[UUID, UUID], EventRegistration] = {}
+    any_team_reg_by_cat_member: dict[tuple[UUID, UUID], EventRegistration] = {}
+    team_reg_by_cat_team: dict[tuple[UUID, UUID], EventRegistration] = {}
+    team_by_cat_name_reg: dict[tuple[UUID, str], EventRegistration] = {}
+
+    for reg in festival_regs:
+        is_active = reg.status in ACTIVE_STATUSES
+        if reg.member_id is not None:
+            any_solo_reg_by_cat_member.setdefault((reg.category_id, reg.member_id), reg)
+            if is_active:
+                active_solo_regs_by_cat_member.setdefault(
+                    (reg.category_id, reg.member_id), []
+                ).append(reg)
+        elif reg.team is not None:
+            existing_tr = team_reg_by_cat_team.get((reg.category_id, reg.team_id))
+            if existing_tr is None or (is_active and existing_tr.status not in ACTIVE_STATUSES):
+                team_reg_by_cat_team[(reg.category_id, reg.team_id)] = reg
+            tname_k = normalize_text_key(reg.team.name)
+            if tname_k:
+                existing_tn = team_by_cat_name_reg.get((reg.category_id, tname_k))
+                if existing_tn is None or (is_active and existing_tn.status not in ACTIVE_STATUSES):
+                    team_by_cat_name_reg[(reg.category_id, tname_k)] = reg
+                    team_by_cat_name[(reg.category_id, tname_k)] = reg.team
+            m_ids = team_member_ids_by_team.get(reg.team_id)
+            if m_ids is None:
+                m_ids = {tm.member_id for tm in reg.team.members.all() if tm.member_id is not None}
+                team_member_ids_by_team[reg.team_id] = m_ids
+            if m_ids:
+                pair_key_idx = (reg.category_id, frozenset(m_ids))
+                existing_pr = pair_reg_by_cat_members.get(pair_key_idx)
+                if existing_pr is None or (is_active and existing_pr.status not in ACTIVE_STATUSES):
+                    pair_reg_by_cat_members[pair_key_idx] = reg
+            for mid in m_ids:
+                any_team_reg_by_cat_member.setdefault((reg.category_id, mid), reg)
+                if is_active:
+                    active_team_regs_by_cat_member.setdefault((reg.category_id, mid), []).append(
+                        reg
+                    )
+
+    for team_obj in festival_teams:
+        tname_k = normalize_text_key(team_obj.name)
+        if tname_k:
+            team_by_cat_name.setdefault((team_obj.category_id, tname_k), team_obj)
+
+    withdrawn_team_reg_by_cat_member: dict[tuple[UUID, UUID], EventRegistration] = {}
+    paired_member_ids_by_cat: dict[UUID, set[UUID]] = {}
+    commit_warnings_updated = False
+
+    def _withdraw_reg(reg: EventRegistration) -> None:
+        if reg.status == EventRegistration.Status.WITHDRAWN:
+            return
+        stamps_w = dict(reg.field_updated_at or {})
+        reg.status = EventRegistration.Status.WITHDRAWN
+        stamps_w["status"] = now_iso
+        reg.field_updated_at = stamps_w
+        reg.version += 1
+        reg.save(update_fields=["status", "field_updated_at", "version", "updated_at"])
+
+    def _record_team_withdrawal(reg: EventRegistration) -> None:
+        if reg.team_id is None:
+            return
+        for mid in team_member_ids_by_team.get(reg.team_id, set()):
+            withdrawn_team_reg_by_cat_member[(reg.category_id, mid)] = reg
+            active_list = active_team_regs_by_cat_member.get((reg.category_id, mid))
+            if active_list:
+                active_team_regs_by_cat_member[(reg.category_id, mid)] = [
+                    r for r in active_list if r.id != reg.id
+                ]
+
+    def _withdraw_active_solos_for_pair(
+        cat_id: UUID, member_ids: tuple[UUID, UUID]
+    ) -> list[EventRegistration]:
+        withdrawn: list[EventRegistration] = []
+        for mid in member_ids:
+            for solo_reg in list(active_solo_regs_by_cat_member.get((cat_id, mid), [])):
+                added.status_before[solo_reg.id] = solo_reg.status
+                _withdraw_reg(solo_reg)
+                withdrawn.append(solo_reg)
+            active_solo_regs_by_cat_member[(cat_id, mid)] = []
+        return withdrawn
+
+    def _carry_solos_into_pair(
+        pair_reg: EventRegistration, solo_regs: list[EventRegistration]
+    ) -> None:
+        if not solo_regs:
+            return
+        stamps_p = dict(pair_reg.field_updated_at or {})
+        carry_into_pair(pair_reg, solo_regs, stamps=stamps_p, now_iso=now_iso)
+        pair_reg.field_updated_at = stamps_p
+        pair_reg.save()
+
+    def _ensure_unpaired_doubles_member(
+        cat: EventCategory, draft_ref: _EntryDraft, mem: MemberProfile
+    ) -> None:
+        if active_solo_regs_by_cat_member.get(
+            (cat.id, mem.id)
+        ) or active_team_regs_by_cat_member.get((cat.id, mem.id)):
+            return
+        prev = any_solo_reg_by_cat_member.get((cat.id, mem.id))
+        if prev is not None:
+            _save_registration_updates(
+                prev,
+                status_target=draft_ref.status_target,
+                status_explicit=draft_ref.status_explicit,
+                notes=draft_ref.notes,
+                needs_partner=True,
+                requested_partner_name="",
+                now_iso=now_iso,
+                added=added,
+            )
+            if prev.status in ACTIVE_STATUSES:
+                active_solo_regs_by_cat_member.setdefault((cat.id, mem.id), []).append(prev)
+            return
+        stamps_s = {"status": now_iso}
+        if draft_ref.notes:
+            stamps_s["notes"] = now_iso
+        created = EventRegistration.objects.create(
+            category=cat,
+            member=mem,
+            status=draft_ref.status_target,
+            notes=draft_ref.notes[:500],
+            needs_partner=True,
+            requested_partner_name="",
+            registered_by=actor,
+            version=1,
+            field_updated_at=stamps_s,
+        )
+        added.entries.append(created.id)
+        any_solo_reg_by_cat_member[(cat.id, mem.id)] = created
+        if created.status in ACTIVE_STATUSES:
+            active_solo_regs_by_cat_member.setdefault((cat.id, mem.id), []).append(created)
+
+    # Track paired doubles groups first.
+    handled_keys: set[str] = set()
+    pair_groups: dict[str, list[_EntryDraft]] = {}
+    for d in valid_drafts:
+        if d.pair_group_id and d.category is not None:
+            pair_groups.setdefault(d.pair_group_id, []).append(d)
+
+    for _pid, p_drafts in pair_groups.items():
+        # Always mark all pair draft keys handled so none fall through as needs_partner=False.
+        for pd in p_drafts:
+            handled_keys.add(pd.row_key)
+        if any(pd.pair_conflict or pd.is_duplicate_in_sheet for pd in p_drafts):
+            continue
+        if len(p_drafts) != 2:
+            seen_survivors: set[UUID] = set()
+            for pd in p_drafts:
+                mem = member_by_person.get(pd.person_key)
+                if pd.category is not None and mem is not None and mem.id not in seen_survivors:
+                    seen_survivors.add(mem.id)
+                    _ensure_unpaired_doubles_member(pd.category, pd, mem)
+            continue
+        d_a, d_b = p_drafts
+        cat = d_a.category
+        m_a = member_by_person.get(d_a.person_key)
+        m_b = member_by_person.get(d_b.person_key)
+        if cat is None or m_a is None or m_b is None:
+            continue
+        if m_a.id == m_b.id:
+            _ensure_unpaired_doubles_member(cat, d_a, m_a)
+            continue
+
+        pair_ids = frozenset((m_a.id, m_b.id))
+        existing_pair_reg = pair_reg_by_cat_members.get((cat.id, pair_ids))
+        combined_notes = _join_distinct_notes([d_a.notes, d_b.notes])
+        status_target, status_explicit = _resolve_pair_status_target(
+            d_a,
+            d_b,
+            existing_status=existing_pair_reg.status if existing_pair_reg is not None else None,
+        )
+        if existing_pair_reg is not None:
+            prev_status = existing_pair_reg.status
+            is_reactivating = (
+                status_explicit
+                and prev_status not in ACTIVE_STATUSES
+                and status_target in ACTIVE_STATUSES
+            )
+            if is_reactivating and any(
+                r.id != existing_pair_reg.id
+                for mid in pair_ids
+                for r in active_team_regs_by_cat_member.get((cat.id, mid), [])
+            ):
+                continue
+            _save_registration_updates(
+                existing_pair_reg,
+                status_target=status_target,
+                status_explicit=status_explicit,
+                notes=combined_notes,
+                now_iso=now_iso,
+                added=added,
+            )
+            if (
+                prev_status in ACTIVE_STATUSES
+                and existing_pair_reg.status == EventRegistration.Status.WITHDRAWN
+            ):
+                _record_team_withdrawal(existing_pair_reg)
+            elif existing_pair_reg.status in ACTIVE_STATUSES:
+                if is_reactivating:
+                    solo_regs = _withdraw_active_solos_for_pair(cat.id, (m_a.id, m_b.id))
+                    _carry_solos_into_pair(existing_pair_reg, solo_regs)
+                paired_member_ids_by_cat.setdefault(cat.id, set()).update(pair_ids)
+                for mid in pair_ids:
+                    active_list = active_team_regs_by_cat_member.setdefault((cat.id, mid), [])
+                    if all(r.id != existing_pair_reg.id for r in active_list):
+                        active_list.append(existing_pair_reg)
+            continue
+
+        # T046: never create a second active Doubles pair when either player is already paired.
+        if active_team_regs_by_cat_member.get(
+            (cat.id, m_a.id)
+        ) or active_team_regs_by_cat_member.get((cat.id, m_b.id)):
+            continue
+
+        # Withdraw any active solo unpaired reg for either partner in this category.
+        solo_regs = _withdraw_active_solos_for_pair(cat.id, (m_a.id, m_b.id))
+
+        has_hi_pair = bool(m_a.full_name_hi or m_b.full_name_hi)
+        team_hi = (
+            f"{m_a.full_name_hi or m_a.full_name} & {m_b.full_name_hi or m_b.full_name}"[:120]
+            if has_hi_pair
+            else ""
+        )
+        team = Team.objects.create(
+            category=cat,
+            name=f"{m_a.full_name} & {m_b.full_name}"[:120],
+            name_hi=team_hi,
+            captain_member=m_a,
+        )
+        TeamMember.objects.create(team=team, member=m_a)
+        TeamMember.objects.create(team=team, member=m_b)
+        team_member_ids_by_team[team.id] = set(pair_ids)
+        tname_k = normalize_text_key(team.name)
+        if tname_k:
+            team_by_cat_name.setdefault((cat.id, tname_k), team)
+
+        stamps = {"status": now_iso}
+        if combined_notes:
+            stamps["notes"] = now_iso
+        new_pair_reg = EventRegistration.objects.create(
+            category=cat,
+            team=team,
+            status=status_target,
+            notes=combined_notes,
+            needs_partner=False,
+            requested_partner_name="",
+            registered_by=actor,
+            version=1,
+            field_updated_at=stamps,
+        )
+        added.entries.append(new_pair_reg.id)
+        added.pair_of.update({s.id: new_pair_reg.id for s in solo_regs})
+        _carry_solos_into_pair(new_pair_reg, solo_regs)
+        pair_reg_by_cat_members[(cat.id, pair_ids)] = new_pair_reg
+        team_reg_by_cat_team[(cat.id, team.id)] = new_pair_reg
+        for mid in pair_ids:
+            any_team_reg_by_cat_member[(cat.id, mid)] = new_pair_reg
+        if new_pair_reg.status in ACTIVE_STATUSES:
+            paired_member_ids_by_cat.setdefault(cat.id, set()).update(pair_ids)
+            for mid in pair_ids:
+                active_team_regs_by_cat_member.setdefault((cat.id, mid), []).append(new_pair_reg)
+
+    # Group team entries by (category.id, norm(team_name)).
+    team_buckets: dict[tuple[UUID, str], list[_EntryDraft]] = {}
+    for d in valid_drafts:
+        if d.row_key in handled_keys or d.category is None or not d.is_team_entry:
+            continue
+        handled_keys.add(d.row_key)
+        tkey = normalize_text_key(d.team_name or d.player_name)
+        team_buckets.setdefault((d.category.id, tkey), []).append(d)
+
+    for (cat_id, tkey), t_drafts in team_buckets.items():
+        cat = t_drafts[0].category
+        assert cat is not None
+        display_team_name = (t_drafts[0].team_name or t_drafts[0].player_name)[:120]
+        incoming_team_hi = next((td.team_name_hi for td in t_drafts if td.team_name_hi), "")
+        team = team_by_cat_name.get((cat_id, tkey))
+        if team is None:
+            t_name_en, t_name_hi = _merge_bilingual_values(
+                "", "", display_team_name, incoming_team_hi, max_length=120
+            )
+            team = Team.objects.create(
+                category=cat,
+                name=t_name_en,
+                name_hi=t_name_hi,
+            )
+            team_by_cat_name[(cat_id, tkey)] = team
+            team_member_ids_by_team[team.id] = set()
+        elif display_team_name or incoming_team_hi:
+            t_name_en, t_name_hi = _merge_bilingual_values(
+                team.name, team.name_hi, display_team_name, incoming_team_hi, max_length=120
+            )
+            changed_team_fields: list[str] = []
+            if t_name_en != team.name:
+                team.name = t_name_en
+                changed_team_fields.append("name")
+            if t_name_hi != team.name_hi:
+                team.name_hi = t_name_hi
+                changed_team_fields.append("name_hi")
+            if changed_team_fields:
+                team.save(update_fields=changed_team_fields)
+        existing_tm_ids = team_member_ids_by_team.setdefault(team.id, set())
+        added_member = False
+        for td in t_drafts:
+            mem = member_by_person.get(td.person_key)
+            if mem is not None and mem.id not in existing_tm_ids:
+                player = TeamMember.objects.create(team=team, member=mem)
+                added.players.append(player.id)
+                existing_tm_ids.add(mem.id)
+                added_member = True
+        team_reg = team_reg_by_cat_team.get((cat.id, team.id))
+        team_notes = _join_distinct_notes([td.notes for td in t_drafts])
+        status_draft = next((td for td in t_drafts if td.status_explicit), t_drafts[0])
+        if team_reg is not None:
+            prev_status = team_reg.status
+            _save_registration_updates(
+                team_reg,
+                status_target=status_draft.status_target,
+                status_explicit=status_draft.status_explicit,
+                notes=team_notes,
+                added_members=added_member,
+                now_iso=now_iso,
+                added=added,
+            )
+            if (
+                prev_status in ACTIVE_STATUSES
+                and team_reg.status == EventRegistration.Status.WITHDRAWN
+            ):
+                _record_team_withdrawal(team_reg)
+            elif team_reg.status in ACTIVE_STATUSES:
+                for mid in existing_tm_ids:
+                    active_list = active_team_regs_by_cat_member.setdefault((cat.id, mid), [])
+                    if all(r.id != team_reg.id for r in active_list):
+                        active_list.append(team_reg)
+            for mid in existing_tm_ids:
+                any_team_reg_by_cat_member.setdefault((cat.id, mid), team_reg)
+        else:
+            stamps = {"status": now_iso}
+            if team_notes:
+                stamps["notes"] = now_iso
+            team_reg = EventRegistration.objects.create(
+                category=cat,
+                team=team,
+                status=status_draft.status_target,
+                notes=team_notes,
+                registered_by=actor,
+                version=1,
+                field_updated_at=stamps,
+            )
+            added.entries.append(team_reg.id)
+            team_reg_by_cat_team[(cat.id, team.id)] = team_reg
+            for mid in existing_tm_ids:
+                any_team_reg_by_cat_member[(cat.id, mid)] = team_reg
+                if team_reg.status in ACTIVE_STATUSES:
+                    active_team_regs_by_cat_member.setdefault((cat.id, mid), []).append(team_reg)
+
+    # Solo and unpaired Doubles entries.
+    for d in valid_drafts:
+        if d.row_key in handled_keys or d.category is None or d.is_duplicate_in_sheet:
+            continue
+        member = member_by_person.get(d.person_key)
+        if member is None:
+            continue
+        cat = d.category
+        if member.id in paired_member_ids_by_cat.get(cat.id, set()):
+            continue
+        # Check active solo reg, active team reg, withdrawn team reg from this commit (T056),
+        # then any solo reg, or a team reg that is out when the incoming status says "out" too.
+        active_solos = active_solo_regs_by_cat_member.get((cat.id, member.id), [])
+        active_teams = active_team_regs_by_cat_member.get((cat.id, member.id), [])
+        withdrawn_in_commit = withdrawn_team_reg_by_cat_member.get((cat.id, member.id))
+        if active_solos:
+            existing_reg = active_solos[0]
+        elif active_teams:
+            existing_reg = active_teams[0]
+        elif withdrawn_in_commit is not None:
+            # Row 1 withdrew this shared team reg in this same commit; never spawn a solo reg.
+            if d.notes:
+                merged_note, merged_len = _join_distinct_notes_checked(
+                    [withdrawn_in_commit.notes, d.notes]
+                )
+                if merged_len > 500:
+                    had_trunc = any(w["code"] == "notes_truncated" for w in d.warnings)
+                    _maybe_add_notes_truncated_warning([d], merged_len)
+                    if not had_trunc:
+                        commit_warnings_updated = True
+                _save_registration_updates(
+                    withdrawn_in_commit,
+                    status_target=withdrawn_in_commit.status,
+                    status_explicit=False,
+                    notes=merged_note,
+                    now_iso=now_iso,
+                    added=added,
+                )
+            continue
+        else:
+            existing_reg = any_solo_reg_by_cat_member.get((cat.id, member.id))
+            if existing_reg is None and d.status_target not in ACTIVE_STATUSES:
+                existing_reg = any_team_reg_by_cat_member.get((cat.id, member.id))
+
+        if existing_reg is not None:
+            prev_status = existing_reg.status
+            _save_registration_updates(
+                existing_reg,
+                status_target=d.status_target,
+                status_explicit=d.status_explicit,
+                notes=d.notes,
+                needs_partner=d.needs_partner if existing_reg.member_id else None,
+                requested_partner_name=(
+                    d.requested_partner_name if existing_reg.member_id else None
+                ),
+                now_iso=now_iso,
+                added=added,
+            )
+            if existing_reg.team_id is not None:
+                if (
+                    prev_status in ACTIVE_STATUSES
+                    and existing_reg.status == EventRegistration.Status.WITHDRAWN
+                ):
+                    _record_team_withdrawal(existing_reg)
+            elif (
+                prev_status in ACTIVE_STATUSES
+                and existing_reg.status == EventRegistration.Status.WITHDRAWN
+            ):
+                active_solo_regs_by_cat_member[(cat.id, member.id)] = [
+                    r for r in active_solos if r.id != existing_reg.id
+                ]
+            elif existing_reg.status in ACTIVE_STATUSES and not active_solos:
+                active_solo_regs_by_cat_member.setdefault((cat.id, member.id), []).append(
+                    existing_reg
+                )
+        else:
+            stamps = {"status": now_iso}
+            if d.notes:
+                stamps["notes"] = now_iso
+            created_reg = EventRegistration.objects.create(
+                category=cat,
+                member=member,
+                status=d.status_target,
+                notes=d.notes[:500],
+                needs_partner=d.needs_partner,
+                requested_partner_name=d.requested_partner_name[:150],
+                registered_by=actor,
+                version=1,
+                field_updated_at=stamps,
+            )
+            added.entries.append(created_reg.id)
+            any_solo_reg_by_cat_member[(cat.id, member.id)] = created_reg
+            if created_reg.status in ACTIVE_STATUSES:
+                active_solo_regs_by_cat_member.setdefault((cat.id, member.id), []).append(
+                    created_reg
+                )
+
+    _save_titles(valid_drafts, member_by_person, actor_stamp=now_iso)
+    return member_by_person, commit_warnings_updated
+
+
 def commit_festival_registration_import(
     festival: Festival,
     file_obj: Any,
@@ -4522,7 +5072,6 @@ def commit_festival_registration_import(
                 count=len(cap_rows),
             )
 
-        now_iso = _now_iso()
         # 1. Create missing categories idempotently.
         created_categories: list[dict[str, str]] = []
         created_cat_by_key: dict[str, EventCategory] = {}
@@ -4580,545 +5129,12 @@ def commit_festival_registration_import(
             if d.category is None and d.missing_category_key in created_cat_by_key:
                 d.category = created_cat_by_key[d.missing_category_key]
 
-        # 2. Upsert MemberProfiles once per distinct person_key.
+        # 2. People, teams and entries.
         added = AddedByImport()
-        member_by_person: dict[str, MemberProfile] = {}
-        drafts_by_person: dict[str, list[_EntryDraft]] = {}
-        for d in valid_drafts:
-            if d.person_key and not d.pair_conflict:
-                drafts_by_person.setdefault(d.person_key, []).append(d)
-
-        for pkey, person_drafts in drafts_by_person.items():
-            merged: dict[str, Any] = {}
-            preserve_phone = any(d.preserve_existing_phone for d in person_drafts)
-            for d in person_drafts:
-                for fname, val in _merge_member_values(d).items():
-                    if val not in (None, "") and fname not in merged:
-                        merged[fname] = val
-            existing = next((d.matched_member for d in person_drafts if d.matched_member), None)
-            if existing is not None:
-                if preserve_phone and existing.phone:
-                    merged.pop("phone", None)
-                if any(d.keep_spelling for d in person_drafts):
-                    merged = _without_respelling(existing, merged)
-                if on_match == "update":
-                    effective = _resolve_bilingual_member_values(existing, merged)
-                    changes = _member_changes(existing, merged)
-                    if changes:
-                        stamps = dict(existing.field_updated_at or {})
-                        needs_age_group_save = "date_of_birth" in changes and not existing.age_group
-                        for fname in changes:
-                            setattr(existing, fname, effective[fname])
-                            stamps[fname] = now_iso
-                        existing.field_updated_at = stamps
-                        existing.version += 1
-                        update_fields = [*changes, "field_updated_at", "version", "updated_at"]
-                        if needs_age_group_save and "age_group" not in update_fields:
-                            update_fields.append("age_group")
-                        existing.save(update_fields=update_fields)
-                member_by_person[pkey] = existing
-            else:
-                effective = _resolve_bilingual_member_values(None, merged)
-                create_vals = {k: v for k, v in effective.items() if v not in (None, "")}
-                card = MemberProfile.objects.create(
-                    **create_vals,
-                    is_guest_profile=True,
-                    directory_opt_in=False,
-                    claim_code=generate_claim_code(),
-                    added_by=actor,
-                    version=1,
-                    field_updated_at=dict.fromkeys(create_vals, now_iso),
-                )
-                member_by_person[pkey] = card
-                added.people.append(card.id)
-
-        # 3. Upsert Teams, TeamMembers, and EventRegistrations (additive / update-only!).
-        # T054: batch/prefetch teams, members, and registrations once (zero per-row SELECTs).
-        festival_teams = list(
-            Team.objects.filter(category__module__festival=festival).prefetch_related("members")
+        added.look(festival)
+        _, commit_warnings_updated = save_drafts(
+            festival, valid_drafts, actor=actor, on_match=on_match, added=added
         )
-        team_by_cat_name: dict[tuple[UUID, str], Team] = {}
-        team_member_ids_by_team: dict[UUID, set[UUID]] = {}
-        for team_obj in festival_teams:
-            team_member_ids_by_team[team_obj.id] = {
-                tm.member_id for tm in team_obj.members.all() if tm.member_id is not None
-            }
-
-        festival_regs = list(
-            EventRegistration.objects.filter(category__module__festival=festival)
-            .select_related("category", "member", "team")
-            .prefetch_related("team__members")
-            .order_by("-updated_at")
-        )
-        pair_reg_by_cat_members: dict[tuple[UUID, frozenset[UUID]], EventRegistration] = {}
-        active_solo_regs_by_cat_member: dict[tuple[UUID, UUID], list[EventRegistration]] = {}
-        active_team_regs_by_cat_member: dict[tuple[UUID, UUID], list[EventRegistration]] = {}
-        any_solo_reg_by_cat_member: dict[tuple[UUID, UUID], EventRegistration] = {}
-        any_team_reg_by_cat_member: dict[tuple[UUID, UUID], EventRegistration] = {}
-        team_reg_by_cat_team: dict[tuple[UUID, UUID], EventRegistration] = {}
-        team_by_cat_name_reg: dict[tuple[UUID, str], EventRegistration] = {}
-
-        for reg in festival_regs:
-            is_active = reg.status in ACTIVE_STATUSES
-            if reg.member_id is not None:
-                any_solo_reg_by_cat_member.setdefault((reg.category_id, reg.member_id), reg)
-                if is_active:
-                    active_solo_regs_by_cat_member.setdefault(
-                        (reg.category_id, reg.member_id), []
-                    ).append(reg)
-            elif reg.team is not None:
-                existing_tr = team_reg_by_cat_team.get((reg.category_id, reg.team_id))
-                if existing_tr is None or (is_active and existing_tr.status not in ACTIVE_STATUSES):
-                    team_reg_by_cat_team[(reg.category_id, reg.team_id)] = reg
-                tname_k = normalize_text_key(reg.team.name)
-                if tname_k:
-                    existing_tn = team_by_cat_name_reg.get((reg.category_id, tname_k))
-                    if existing_tn is None or (
-                        is_active and existing_tn.status not in ACTIVE_STATUSES
-                    ):
-                        team_by_cat_name_reg[(reg.category_id, tname_k)] = reg
-                        team_by_cat_name[(reg.category_id, tname_k)] = reg.team
-                m_ids = team_member_ids_by_team.get(reg.team_id)
-                if m_ids is None:
-                    m_ids = {
-                        tm.member_id for tm in reg.team.members.all() if tm.member_id is not None
-                    }
-                    team_member_ids_by_team[reg.team_id] = m_ids
-                if m_ids:
-                    pair_key_idx = (reg.category_id, frozenset(m_ids))
-                    existing_pr = pair_reg_by_cat_members.get(pair_key_idx)
-                    if existing_pr is None or (
-                        is_active and existing_pr.status not in ACTIVE_STATUSES
-                    ):
-                        pair_reg_by_cat_members[pair_key_idx] = reg
-                for mid in m_ids:
-                    any_team_reg_by_cat_member.setdefault((reg.category_id, mid), reg)
-                    if is_active:
-                        active_team_regs_by_cat_member.setdefault(
-                            (reg.category_id, mid), []
-                        ).append(reg)
-
-        for team_obj in festival_teams:
-            tname_k = normalize_text_key(team_obj.name)
-            if tname_k:
-                team_by_cat_name.setdefault((team_obj.category_id, tname_k), team_obj)
-
-        withdrawn_team_reg_by_cat_member: dict[tuple[UUID, UUID], EventRegistration] = {}
-        paired_member_ids_by_cat: dict[UUID, set[UUID]] = {}
-        commit_warnings_updated = False
-
-        def _withdraw_reg(reg: EventRegistration) -> None:
-            if reg.status == EventRegistration.Status.WITHDRAWN:
-                return
-            stamps_w = dict(reg.field_updated_at or {})
-            reg.status = EventRegistration.Status.WITHDRAWN
-            stamps_w["status"] = now_iso
-            reg.field_updated_at = stamps_w
-            reg.version += 1
-            reg.save(update_fields=["status", "field_updated_at", "version", "updated_at"])
-
-        def _record_team_withdrawal(reg: EventRegistration) -> None:
-            if reg.team_id is None:
-                return
-            for mid in team_member_ids_by_team.get(reg.team_id, set()):
-                withdrawn_team_reg_by_cat_member[(reg.category_id, mid)] = reg
-                active_list = active_team_regs_by_cat_member.get((reg.category_id, mid))
-                if active_list:
-                    active_team_regs_by_cat_member[(reg.category_id, mid)] = [
-                        r for r in active_list if r.id != reg.id
-                    ]
-
-        def _withdraw_active_solos_for_pair(
-            cat_id: UUID, member_ids: tuple[UUID, UUID]
-        ) -> list[EventRegistration]:
-            withdrawn: list[EventRegistration] = []
-            for mid in member_ids:
-                for solo_reg in list(active_solo_regs_by_cat_member.get((cat_id, mid), [])):
-                    added.status_before[solo_reg.id] = solo_reg.status
-                    _withdraw_reg(solo_reg)
-                    withdrawn.append(solo_reg)
-                active_solo_regs_by_cat_member[(cat_id, mid)] = []
-            return withdrawn
-
-        def _carry_solos_into_pair(
-            pair_reg: EventRegistration, solo_regs: list[EventRegistration]
-        ) -> None:
-            if not solo_regs:
-                return
-            stamps_p = dict(pair_reg.field_updated_at or {})
-            carry_into_pair(pair_reg, solo_regs, stamps=stamps_p, now_iso=now_iso)
-            pair_reg.field_updated_at = stamps_p
-            pair_reg.save()
-
-        def _ensure_unpaired_doubles_member(
-            cat: EventCategory, draft_ref: _EntryDraft, mem: MemberProfile
-        ) -> None:
-            if active_solo_regs_by_cat_member.get(
-                (cat.id, mem.id)
-            ) or active_team_regs_by_cat_member.get((cat.id, mem.id)):
-                return
-            prev = any_solo_reg_by_cat_member.get((cat.id, mem.id))
-            if prev is not None:
-                _save_registration_updates(
-                    prev,
-                    status_target=draft_ref.status_target,
-                    status_explicit=draft_ref.status_explicit,
-                    notes=draft_ref.notes,
-                    needs_partner=True,
-                    requested_partner_name="",
-                    now_iso=now_iso,
-                    added=added,
-                )
-                if prev.status in ACTIVE_STATUSES:
-                    active_solo_regs_by_cat_member.setdefault((cat.id, mem.id), []).append(prev)
-                return
-            stamps_s = {"status": now_iso}
-            if draft_ref.notes:
-                stamps_s["notes"] = now_iso
-            created = EventRegistration.objects.create(
-                category=cat,
-                member=mem,
-                status=draft_ref.status_target,
-                notes=draft_ref.notes[:500],
-                needs_partner=True,
-                requested_partner_name="",
-                registered_by=actor,
-                version=1,
-                field_updated_at=stamps_s,
-            )
-            added.entries.append(created.id)
-            any_solo_reg_by_cat_member[(cat.id, mem.id)] = created
-            if created.status in ACTIVE_STATUSES:
-                active_solo_regs_by_cat_member.setdefault((cat.id, mem.id), []).append(created)
-
-        # Track paired doubles groups first.
-        handled_keys: set[str] = set()
-        pair_groups: dict[str, list[_EntryDraft]] = {}
-        for d in valid_drafts:
-            if d.pair_group_id and d.category is not None:
-                pair_groups.setdefault(d.pair_group_id, []).append(d)
-
-        for _pid, p_drafts in pair_groups.items():
-            # Always mark all pair draft keys handled so none fall through as needs_partner=False.
-            for pd in p_drafts:
-                handled_keys.add(pd.row_key)
-            if any(pd.pair_conflict or pd.is_duplicate_in_sheet for pd in p_drafts):
-                continue
-            if len(p_drafts) != 2:
-                seen_survivors: set[UUID] = set()
-                for pd in p_drafts:
-                    mem = member_by_person.get(pd.person_key)
-                    if pd.category is not None and mem is not None and mem.id not in seen_survivors:
-                        seen_survivors.add(mem.id)
-                        _ensure_unpaired_doubles_member(pd.category, pd, mem)
-                continue
-            d_a, d_b = p_drafts
-            cat = d_a.category
-            m_a = member_by_person.get(d_a.person_key)
-            m_b = member_by_person.get(d_b.person_key)
-            if cat is None or m_a is None or m_b is None:
-                continue
-            if m_a.id == m_b.id:
-                _ensure_unpaired_doubles_member(cat, d_a, m_a)
-                continue
-
-            pair_ids = frozenset((m_a.id, m_b.id))
-            existing_pair_reg = pair_reg_by_cat_members.get((cat.id, pair_ids))
-            combined_notes = _join_distinct_notes([d_a.notes, d_b.notes])
-            status_target, status_explicit = _resolve_pair_status_target(
-                d_a,
-                d_b,
-                existing_status=existing_pair_reg.status if existing_pair_reg is not None else None,
-            )
-            if existing_pair_reg is not None:
-                prev_status = existing_pair_reg.status
-                is_reactivating = (
-                    status_explicit
-                    and prev_status not in ACTIVE_STATUSES
-                    and status_target in ACTIVE_STATUSES
-                )
-                if is_reactivating and any(
-                    r.id != existing_pair_reg.id
-                    for mid in pair_ids
-                    for r in active_team_regs_by_cat_member.get((cat.id, mid), [])
-                ):
-                    continue
-                _save_registration_updates(
-                    existing_pair_reg,
-                    status_target=status_target,
-                    status_explicit=status_explicit,
-                    notes=combined_notes,
-                    now_iso=now_iso,
-                    added=added,
-                )
-                if (
-                    prev_status in ACTIVE_STATUSES
-                    and existing_pair_reg.status == EventRegistration.Status.WITHDRAWN
-                ):
-                    _record_team_withdrawal(existing_pair_reg)
-                elif existing_pair_reg.status in ACTIVE_STATUSES:
-                    if is_reactivating:
-                        solo_regs = _withdraw_active_solos_for_pair(cat.id, (m_a.id, m_b.id))
-                        _carry_solos_into_pair(existing_pair_reg, solo_regs)
-                    paired_member_ids_by_cat.setdefault(cat.id, set()).update(pair_ids)
-                    for mid in pair_ids:
-                        active_list = active_team_regs_by_cat_member.setdefault((cat.id, mid), [])
-                        if all(r.id != existing_pair_reg.id for r in active_list):
-                            active_list.append(existing_pair_reg)
-                continue
-
-            # T046: never create a second active Doubles pair when either player is already paired.
-            if active_team_regs_by_cat_member.get(
-                (cat.id, m_a.id)
-            ) or active_team_regs_by_cat_member.get((cat.id, m_b.id)):
-                continue
-
-            # Withdraw any active solo unpaired reg for either partner in this category.
-            solo_regs = _withdraw_active_solos_for_pair(cat.id, (m_a.id, m_b.id))
-
-            has_hi_pair = bool(m_a.full_name_hi or m_b.full_name_hi)
-            team_hi = (
-                f"{m_a.full_name_hi or m_a.full_name} & {m_b.full_name_hi or m_b.full_name}"[:120]
-                if has_hi_pair
-                else ""
-            )
-            team = Team.objects.create(
-                category=cat,
-                name=f"{m_a.full_name} & {m_b.full_name}"[:120],
-                name_hi=team_hi,
-                captain_member=m_a,
-            )
-            TeamMember.objects.create(team=team, member=m_a)
-            TeamMember.objects.create(team=team, member=m_b)
-            team_member_ids_by_team[team.id] = set(pair_ids)
-            tname_k = normalize_text_key(team.name)
-            if tname_k:
-                team_by_cat_name.setdefault((cat.id, tname_k), team)
-
-            stamps = {"status": now_iso}
-            if combined_notes:
-                stamps["notes"] = now_iso
-            new_pair_reg = EventRegistration.objects.create(
-                category=cat,
-                team=team,
-                status=status_target,
-                notes=combined_notes,
-                needs_partner=False,
-                requested_partner_name="",
-                registered_by=actor,
-                version=1,
-                field_updated_at=stamps,
-            )
-            added.entries.append(new_pair_reg.id)
-            added.pair_of.update({s.id: new_pair_reg.id for s in solo_regs})
-            _carry_solos_into_pair(new_pair_reg, solo_regs)
-            pair_reg_by_cat_members[(cat.id, pair_ids)] = new_pair_reg
-            team_reg_by_cat_team[(cat.id, team.id)] = new_pair_reg
-            for mid in pair_ids:
-                any_team_reg_by_cat_member[(cat.id, mid)] = new_pair_reg
-            if new_pair_reg.status in ACTIVE_STATUSES:
-                paired_member_ids_by_cat.setdefault(cat.id, set()).update(pair_ids)
-                for mid in pair_ids:
-                    active_team_regs_by_cat_member.setdefault((cat.id, mid), []).append(
-                        new_pair_reg
-                    )
-
-        # Group team entries by (category.id, norm(team_name)).
-        team_buckets: dict[tuple[UUID, str], list[_EntryDraft]] = {}
-        for d in valid_drafts:
-            if d.row_key in handled_keys or d.category is None or not d.is_team_entry:
-                continue
-            handled_keys.add(d.row_key)
-            tkey = normalize_text_key(d.team_name or d.player_name)
-            team_buckets.setdefault((d.category.id, tkey), []).append(d)
-
-        for (cat_id, tkey), t_drafts in team_buckets.items():
-            cat = t_drafts[0].category
-            assert cat is not None
-            display_team_name = (t_drafts[0].team_name or t_drafts[0].player_name)[:120]
-            incoming_team_hi = next((td.team_name_hi for td in t_drafts if td.team_name_hi), "")
-            team = team_by_cat_name.get((cat_id, tkey))
-            if team is None:
-                first_member = member_by_person.get(t_drafts[0].person_key)
-                t_name_en, t_name_hi = _merge_bilingual_values(
-                    "", "", display_team_name, incoming_team_hi, max_length=120
-                )
-                team = Team.objects.create(
-                    category=cat,
-                    name=t_name_en,
-                    name_hi=t_name_hi,
-                    captain_member=first_member,
-                )
-                team_by_cat_name[(cat_id, tkey)] = team
-                team_member_ids_by_team[team.id] = set()
-            elif display_team_name or incoming_team_hi:
-                t_name_en, t_name_hi = _merge_bilingual_values(
-                    team.name, team.name_hi, display_team_name, incoming_team_hi, max_length=120
-                )
-                changed_team_fields: list[str] = []
-                if t_name_en != team.name:
-                    team.name = t_name_en
-                    changed_team_fields.append("name")
-                if t_name_hi != team.name_hi:
-                    team.name_hi = t_name_hi
-                    changed_team_fields.append("name_hi")
-                if changed_team_fields:
-                    team.save(update_fields=changed_team_fields)
-            existing_tm_ids = team_member_ids_by_team.setdefault(team.id, set())
-            added_member = False
-            for td in t_drafts:
-                mem = member_by_person.get(td.person_key)
-                if mem is not None and mem.id not in existing_tm_ids:
-                    player = TeamMember.objects.create(team=team, member=mem)
-                    added.players.append(player.id)
-                    existing_tm_ids.add(mem.id)
-                    added_member = True
-            team_reg = team_reg_by_cat_team.get((cat.id, team.id))
-            team_notes = _join_distinct_notes([td.notes for td in t_drafts])
-            status_draft = next((td for td in t_drafts if td.status_explicit), t_drafts[0])
-            if team_reg is not None:
-                prev_status = team_reg.status
-                _save_registration_updates(
-                    team_reg,
-                    status_target=status_draft.status_target,
-                    status_explicit=status_draft.status_explicit,
-                    notes=team_notes,
-                    added_members=added_member,
-                    now_iso=now_iso,
-                    added=added,
-                )
-                if (
-                    prev_status in ACTIVE_STATUSES
-                    and team_reg.status == EventRegistration.Status.WITHDRAWN
-                ):
-                    _record_team_withdrawal(team_reg)
-                elif team_reg.status in ACTIVE_STATUSES:
-                    for mid in existing_tm_ids:
-                        active_list = active_team_regs_by_cat_member.setdefault((cat.id, mid), [])
-                        if all(r.id != team_reg.id for r in active_list):
-                            active_list.append(team_reg)
-                for mid in existing_tm_ids:
-                    any_team_reg_by_cat_member.setdefault((cat.id, mid), team_reg)
-            else:
-                stamps = {"status": now_iso}
-                if team_notes:
-                    stamps["notes"] = now_iso
-                team_reg = EventRegistration.objects.create(
-                    category=cat,
-                    team=team,
-                    status=status_draft.status_target,
-                    notes=team_notes,
-                    registered_by=actor,
-                    version=1,
-                    field_updated_at=stamps,
-                )
-                added.entries.append(team_reg.id)
-                team_reg_by_cat_team[(cat.id, team.id)] = team_reg
-                for mid in existing_tm_ids:
-                    any_team_reg_by_cat_member[(cat.id, mid)] = team_reg
-                    if team_reg.status in ACTIVE_STATUSES:
-                        active_team_regs_by_cat_member.setdefault((cat.id, mid), []).append(
-                            team_reg
-                        )
-
-        # Solo and unpaired Doubles entries.
-        for d in valid_drafts:
-            if d.row_key in handled_keys or d.category is None or d.is_duplicate_in_sheet:
-                continue
-            member = member_by_person.get(d.person_key)
-            if member is None:
-                continue
-            cat = d.category
-            if member.id in paired_member_ids_by_cat.get(cat.id, set()):
-                continue
-            # Check active solo reg, active team reg, withdrawn team reg from this commit (T056),
-            # then any solo reg, or already-withdrawn team reg when incoming status is WITHDRAWN.
-            active_solos = active_solo_regs_by_cat_member.get((cat.id, member.id), [])
-            active_teams = active_team_regs_by_cat_member.get((cat.id, member.id), [])
-            withdrawn_in_commit = withdrawn_team_reg_by_cat_member.get((cat.id, member.id))
-            if active_solos:
-                existing_reg = active_solos[0]
-            elif active_teams:
-                existing_reg = active_teams[0]
-            elif withdrawn_in_commit is not None:
-                # Row 1 withdrew this shared team reg in this same commit; never spawn a solo reg.
-                if d.notes:
-                    merged_note, merged_len = _join_distinct_notes_checked(
-                        [withdrawn_in_commit.notes, d.notes]
-                    )
-                    if merged_len > 500:
-                        had_trunc = any(w["code"] == "notes_truncated" for w in d.warnings)
-                        _maybe_add_notes_truncated_warning([d], merged_len)
-                        if not had_trunc:
-                            commit_warnings_updated = True
-                    _save_registration_updates(
-                        withdrawn_in_commit,
-                        status_target=withdrawn_in_commit.status,
-                        status_explicit=False,
-                        notes=merged_note,
-                        now_iso=now_iso,
-                        added=added,
-                    )
-                continue
-            else:
-                existing_reg = any_solo_reg_by_cat_member.get((cat.id, member.id))
-                if existing_reg is None and d.status_target == EventRegistration.Status.WITHDRAWN:
-                    existing_reg = any_team_reg_by_cat_member.get((cat.id, member.id))
-
-            if existing_reg is not None:
-                prev_status = existing_reg.status
-                _save_registration_updates(
-                    existing_reg,
-                    status_target=d.status_target,
-                    status_explicit=d.status_explicit,
-                    notes=d.notes,
-                    needs_partner=d.needs_partner if existing_reg.member_id else None,
-                    requested_partner_name=(
-                        d.requested_partner_name if existing_reg.member_id else None
-                    ),
-                    now_iso=now_iso,
-                    added=added,
-                )
-                if existing_reg.team_id is not None:
-                    if (
-                        prev_status in ACTIVE_STATUSES
-                        and existing_reg.status == EventRegistration.Status.WITHDRAWN
-                    ):
-                        _record_team_withdrawal(existing_reg)
-                elif (
-                    prev_status in ACTIVE_STATUSES
-                    and existing_reg.status == EventRegistration.Status.WITHDRAWN
-                ):
-                    active_solo_regs_by_cat_member[(cat.id, member.id)] = [
-                        r for r in active_solos if r.id != existing_reg.id
-                    ]
-                elif existing_reg.status in ACTIVE_STATUSES and not active_solos:
-                    active_solo_regs_by_cat_member.setdefault((cat.id, member.id), []).append(
-                        existing_reg
-                    )
-            else:
-                stamps = {"status": now_iso}
-                if d.notes:
-                    stamps["notes"] = now_iso
-                created_reg = EventRegistration.objects.create(
-                    category=cat,
-                    member=member,
-                    status=d.status_target,
-                    notes=d.notes[:500],
-                    needs_partner=d.needs_partner,
-                    requested_partner_name=d.requested_partner_name[:150],
-                    registered_by=actor,
-                    version=1,
-                    field_updated_at=stamps,
-                )
-                added.entries.append(created_reg.id)
-                any_solo_reg_by_cat_member[(cat.id, member.id)] = created_reg
-                if created_reg.status in ACTIVE_STATUSES:
-                    active_solo_regs_by_cat_member.setdefault((cat.id, member.id), []).append(
-                        created_reg
-                    )
-
-        _save_titles(valid_drafts, member_by_person, actor_stamp=now_iso)
 
         if commit_warnings_updated:
             payload["rows"] = [d.as_row_dict() for d in drafts]
@@ -5573,19 +5589,16 @@ def held_rows_xlsx(file_obj: Any, reasons: dict[int, str]) -> bytes:
 
     The sheet can be corrected and uploaded again; the ``Reason`` column is ignored then.
     """
-    filename, content = _extract_upload(file_obj)
-    rows = [r for r in _read_uploaded_rows(filename, content) if any(not _is_blank(c) for c in r)]
-    if not rows:
-        raise RegistrationImportError("bad_file", http_status=400, reason="empty")
+    lines = _read_uploaded_lines(*_extract_upload(file_obj))
     book = Workbook()
     sheet = book.active
     sheet.title = ENTRIES_SHEET
-    width = max(len(r) for r in rows)
-    for number, row in enumerate(rows, start=1):
-        if number > 1 and number not in reasons:
+    width = max(len(x.cells) for x in lines)
+    for line in lines:
+        if line is not lines[0] and line.no not in reasons:
             continue
-        extra = "Reason" if number == 1 else reasons[number][:300]
-        _append_safe(sheet, [*row, *[""] * (width - len(row)), extra])
+        extra = "Reason" if line is lines[0] else reasons[line.no][:300]
+        _append_safe(sheet, [*line.cells, *[""] * (width - len(line.cells)), extra])
     _style_header(sheet, [20] * width + [50])
     out = io.BytesIO()
     book.save(out)

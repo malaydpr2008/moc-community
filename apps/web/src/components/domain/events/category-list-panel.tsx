@@ -28,7 +28,7 @@ import {
   fetchCategoryDetail,
 } from "@/lib/events/api";
 import { combineCategoryPair } from "@/lib/events/intake-api";
-import { downloadRegistrationsExcel } from "@/lib/events/ops-api";
+import { getEntriesFile } from "@/lib/events/files-api";
 import { localDb, type LocalRegistrationRecord } from "@/lib/offline/db";
 import {
   enqueueMemberMutation,
@@ -444,7 +444,7 @@ export function CategoryListPanel({
     setError(null);
     setNotice(null);
     try {
-      const res = await downloadRegistrationsExcel(eventSlug, "public", category.id);
+      const res = await getEntriesFile(eventSlug, "xlsx", { group: category.id, lang: locale });
       if (!res.ok) {
         if (res.status === 401) setError(tManager("exportExcelUnauthorized"));
         else if (res.status === 403) setError(tManager("exportExcelForbidden"));

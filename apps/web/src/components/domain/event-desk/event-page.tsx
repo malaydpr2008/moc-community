@@ -6,6 +6,7 @@ import * as React from "react";
 
 import { Go, Nothing, Waits } from "@/components/domain/event-desk/bits";
 import { EntriesPage } from "@/components/domain/event-desk/entries";
+import { FilesPage } from "@/components/domain/event-desk/files/page";
 import { GamePage } from "@/components/domain/event-desk/game";
 import { GamesPage } from "@/components/domain/event-desk/games";
 import { MorePage } from "@/components/domain/event-desk/more";
@@ -21,6 +22,7 @@ const PAGES: Record<DeskPage, React.ComponentType> = {
   entries: EntriesPage,
   games: GamesPage,
   game: GamePage,
+  files: FilesPage,
   schedule: SchedulePage,
   settings: SettingsPage,
   more: MorePage,

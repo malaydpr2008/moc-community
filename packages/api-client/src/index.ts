@@ -152,6 +152,17 @@ export type ChangedResult = components["schemas"]["ChangedResult"];
 export type LaterMatch = components["schemas"]["LaterMatch"];
 export type ImportUndone = components["schemas"]["ImportUndone"];
 export type PastImport = components["schemas"]["PastImport"];
+// Spec 076: import and export
+export type FileCheck = components["schemas"]["FileCheck"];
+export type FileSaved = components["schemas"]["FileSaved"];
+export type FileGame = components["schemas"]["FileGame"];
+export type FileGroup = components["schemas"]["FileGroup"];
+export type FileTeam = components["schemas"]["FileTeam"];
+export type FilePerson = components["schemas"]["FilePerson"];
+export type FileQuestion = components["schemas"]["FileQuestion"];
+export type FileChange = components["schemas"]["FileChange"];
+export type FileNote = components["schemas"]["FileNote"];
+export type FileLeft = components["schemas"]["FileLeft"];
 export type EventPerson = components["schemas"]["EventPerson"];
 export type MaybeSamePair = components["schemas"]["MaybeSamePair"];
 export type PairDecision = components["schemas"]["PairDecision"];

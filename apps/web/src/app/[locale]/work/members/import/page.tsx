@@ -9,6 +9,7 @@ import { apiFetch, type FestivalList, type MemberImportResult } from "@moc-commu
 import { MemberStaffGate } from "@/components/domain/members/member-staff-gate";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/routing";
+import { deskHref } from "@/lib/event-desk";
 import { fetchFestivals } from "@/lib/events/api";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
@@ -36,6 +37,7 @@ function ImportMembersContent() {
   const tf = useTranslations("register.form");
   const tReq = useTranslations("requests");
   const tRegExcel = useTranslations("registrationExcel");
+  const tFile = useTranslations("desk.files.error");
   const searchParams = useSearchParams();
   const initialEvent = (searchParams.get("event") ?? "").trim();
   const [file, setFile] = React.useState<File | null>(null);
@@ -68,15 +70,18 @@ function ImportMembersContent() {
     setBusy(false);
     if (!res.ok || !res.data) {
       const code = (res.error ?? "").trim();
-      setError(t.has(`fileProblem.${code}`) ? t(`fileProblem.${code}`) : t("fileProblem.unreadable"));
+      const known = t.has(`fileProblem.${code}`) ? t(`fileProblem.${code}`) : null;
+      setError(known ?? (tFile.has(code) ? tFile(code, { limit: 0 }) : t("fileProblem.unreadable")));
       setResult(null);
       return;
     }
     setResult(res.data);
   }
 
+  // "14", or "14 (Men)" when it stands on another sheet.
+  const rowOf = (p: { row?: number; sheet?: string }) => (p.sheet ? `${p.row ?? 0} (${p.sheet})` : String(p.row ?? 0));
   const problemText = (p: Problem) => {
-    if (p.code === "same_phone" || p.code === "same_email") return t(`problem.${p.code}`, { row: p.row ?? 0 });
+    if (p.code === "same_phone" || p.code === "same_email") return t(`problem.${p.code}`, { row: rowOf(p) });
     return t(`problem.${p.code}`, { value: p.value ?? "" });
   };
 
@@ -93,6 +98,8 @@ function ImportMembersContent() {
       district: tf("district"),
       address: tf("address"),
       work_occupation: tf("occupation"),
+      full_name_hi: t("field.full_name_hi"),
+      village_unit_hi: t("field.village_unit_hi"),
     };
     return map[name] ?? name;
   };
@@ -126,13 +133,14 @@ function ImportMembersContent() {
   const warningRows =
     result?.rows.filter((r) => r.status !== "problem" && (r.warnings?.length ?? 0) > 0) ?? [];
   const ignoredSensitive = result?.columns.ignored_sensitive ?? [];
+  const notRead = result?.columns.not_read ?? [];
   const entryText = (e: Entry) =>
     e.game ? t(`entry.${e.status}`, { name: `${e.game} - ${e.group ?? ""}` }) : t(`entry.${e.status}`, { name: e.text });
 
   return (
     <MemberStaffGate next="/work/members/import">
       <div className="mx-auto max-w-3xl space-y-5">
-        <Link href="/work/members" className="inline-flex min-h-12 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground">
+        <Link href="/work/members" className="inline-flex min-h-12 items-center gap-1.5 text-base font-semibold text-muted-foreground hover:text-foreground">
           <ArrowLeft className="h-4 w-4" />
           {t("back")}
         </Link>
@@ -165,7 +173,7 @@ function ImportMembersContent() {
                 </option>
               ))}
             </select>
-            <span className="mt-1 block text-sm text-muted-foreground">{eventSlug ? t("eventHint") : t("noEventHint")}</span>
+            <span className="mt-1 block text-base text-muted-foreground">{eventSlug ? t("eventHint") : t("noEventHint")}</span>
           </label>
           {eventSlug && (
             <div className="mb-3 flex flex-col gap-3 rounded-xl border border-primary/40 bg-primary/5 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -178,7 +186,7 @@ function ImportMembersContent() {
                 </p>
               </div>
               <Link
-                href={`/work/events/${encodeURIComponent(eventSlug)}?excel=1#registration-excel`}
+                href={deskHref(eventSlug, "files")}
                 className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-base font-bold text-primary-foreground hover:opacity-95"
               >
                 {tRegExcel("openEventExcelImporter")}
@@ -200,10 +208,9 @@ function ImportMembersContent() {
           <label className="flex min-h-24 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border p-4 text-center hover:border-primary">
             <Upload className="h-6 w-6 text-primary" />
             <span className="text-base font-semibold">{file ? file.name : t("chooseFile")}</span>
-            <span className="text-sm text-muted-foreground">{t("fileTypes")}</span>
+            <span className="text-muted-foreground">{t("fileTypes")}</span>
             <input
               type="file"
-              accept=".xlsx,.csv"
               className="sr-only"
               onChange={(e) => {
                 const chosen = e.target.files?.[0] ?? null;
@@ -253,22 +260,28 @@ function ImportMembersContent() {
             )}
 
             {ignoredSensitive.length > 0 && (
-              <p className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
+              <p className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-base text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
                 {t("ignoredSensitive", { columns: ignoredSensitive.join(", ") })}
               </p>
             )}
 
+            {notRead.length > 0 && (
+              <p className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-base text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
+                {t("notRead", { count: notRead.length, sheets: notRead.join(", ") })}
+              </p>
+            )}
+
             {result.columns.unknown.length > 0 && (
-              <p className="mt-4 text-sm text-muted-foreground">{t("unknownColumns", { columns: result.columns.unknown.join(", ") })}</p>
+              <p className="mt-4 text-base text-muted-foreground">{t("unknownColumns", { columns: result.columns.unknown.join(", ") })}</p>
             )}
 
             {warningRows.length > 0 && (
               <div className="mt-4 space-y-2">
                 <h3 className="font-bold text-amber-700 dark:text-amber-400">{t("warningsTitle")}</h3>
                 {warningRows.slice(0, 50).map((r) => (
-                  <div key={r.row} className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm dark:border-amber-900 dark:bg-amber-950/40">
+                  <div key={rowOf(r)} className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-base dark:border-amber-900 dark:bg-amber-950/40">
                     <p className="font-semibold">
-                      {t("rowLabel", { row: r.row })} · {r.name}
+                      {t("rowLabel", { row: rowOf(r) })} · {r.name}
                       {r.village_unit ? ` (${r.village_unit})` : ""}
                     </p>
                     <ul className="mt-1 space-y-0.5">
@@ -286,7 +299,7 @@ function ImportMembersContent() {
                           const limit = Number(wRec.limit ?? 0);
                           return (
                             <li key={i} className="pt-1">
-                              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400 bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-950 dark:border-amber-700 dark:bg-amber-900/50 dark:text-amber-100">
+                              <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400 bg-amber-100 px-3 py-1 text-base font-semibold text-amber-950 dark:border-amber-700 dark:bg-amber-900/50 dark:text-amber-100">
                                 <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
                                 {t("warning.entry_limit_exceeded", {
                                   bucket: bucketLabel,
@@ -300,7 +313,7 @@ function ImportMembersContent() {
                         if (w.code === "possible_duplicate_row") {
                           return (
                             <li key={i}>
-                              {t("warning.possible_duplicate_row", { row: w.row ?? 0 })}
+                              {t("warning.possible_duplicate_row", { row: rowOf(w) })}
                             </li>
                           );
                         }
@@ -343,19 +356,19 @@ function ImportMembersContent() {
               <div className="mt-4 space-y-2">
                 <h3 className="font-bold text-rose-700 dark:text-rose-400">{t("problemsTitle")}</h3>
                 {problems.map((r) => (
-                  <div key={r.row} className="rounded-lg border border-rose-200 bg-rose-50 p-3 dark:border-rose-900 dark:bg-rose-950/40">
+                  <div key={rowOf(r)} className="rounded-lg border border-rose-200 bg-rose-50 p-3 dark:border-rose-900 dark:bg-rose-950/40">
                     <p className="font-semibold">
-                      {t("rowLabel", { row: r.row })}
+                      {t("rowLabel", { row: rowOf(r) })}
                       {r.name ? ` · ${r.name}` : ""}
                     </p>
-                    <ul className="text-sm">
+                    <ul>
                       {r.problems.map((p, i) => (
                         <li key={i}>{problemText(p)}</li>
                       ))}
                     </ul>
                   </div>
                 ))}
-                <p className="text-sm text-muted-foreground">{t("problemsHint")}</p>
+                <p className="text-muted-foreground">{t("problemsHint")}</p>
               </div>
             )}
 
@@ -364,15 +377,15 @@ function ImportMembersContent() {
                 <h3 className="font-bold text-amber-800 dark:text-amber-300">
                   {t("lookingSectionTitle", { count: lookingRows.reduce((s, x) => s + x.items.length, 0) })}
                 </h3>
-                <p className="text-sm text-muted-foreground">{t("lookingSectionHint")}</p>
+                <p className="text-muted-foreground">{t("lookingSectionHint")}</p>
                 {lookingRows.slice(0, 50).map(({ row, items }) => (
-                  <div key={row.row} className="rounded-lg border border-amber-300 bg-amber-50/60 p-3 dark:border-amber-800 dark:bg-amber-950/30">
+                  <div key={rowOf(row)} className="rounded-lg border border-amber-300 bg-amber-50/60 p-3 dark:border-amber-800 dark:bg-amber-950/30">
                     <p className="font-semibold">
-                      {t("rowLabel", { row: row.row })}
+                      {t("rowLabel", { row: rowOf(row) })}
                       {row.name ? ` · ${row.name}` : ""}
                       {row.village_unit ? ` (${row.village_unit})` : ""}
                     </p>
-                    <ul className="text-sm">
+                    <ul>
                       {items.map((e, i) => (
                         <li key={i}>{entryText(e)}</li>
                       ))}
@@ -386,19 +399,19 @@ function ImportMembersContent() {
               <div className="mt-4 space-y-2">
                 <h3 className="font-bold text-amber-700 dark:text-amber-400">{t("entryIssuesTitle")}</h3>
                 {entryIssues.slice(0, 50).map(({ row, bad }) => (
-                  <div key={row.row} className="rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950/40">
+                  <div key={rowOf(row)} className="rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950/40">
                     <p className="font-semibold">
-                      {t("rowLabel", { row: row.row })}
+                      {t("rowLabel", { row: rowOf(row) })}
                       {row.name ? ` · ${row.name}` : ""}
                     </p>
-                    <ul className="text-sm">
+                    <ul>
                       {bad.map((e, i) => (
                         <li key={i}>{entryText(e)}</li>
                       ))}
                     </ul>
                   </div>
                 ))}
-                <p className="text-sm text-muted-foreground">{t("entryIssuesHint")}</p>
+                <p className="text-muted-foreground">{t("entryIssuesHint")}</p>
               </div>
             )}
 
@@ -406,7 +419,7 @@ function ImportMembersContent() {
               <div className="mt-4 space-y-2">
                 <h3 className="font-bold">{t("updatesTitle")}</h3>
                 {updates.slice(0, 50).map((r) => (
-                  <div key={r.row} className="rounded-lg border border-border p-3 text-sm">
+                  <div key={rowOf(r)} className="rounded-lg border border-border p-3 text-base">
                     <span className="font-semibold">{r.existing_name || r.name}</span>
                     {" · "}
                     {t("willChange", { fields: r.changes.map(fieldName).join(", ") })}
@@ -466,7 +479,7 @@ function Tile({ label, value, tone }: { label: string; value: number; tone: keyo
   return (
     <div className={cn("rounded-lg p-3", TONES[tone])}>
       <p className="text-2xl font-extrabold tabular-nums">{value}</p>
-      <p className="text-sm font-semibold">{label}</p>
+      <p className="font-semibold">{label}</p>
     </div>
   );
 }

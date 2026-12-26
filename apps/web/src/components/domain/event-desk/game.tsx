@@ -110,7 +110,7 @@ function GroupEntries({ game, group, onChanged }: { game: Game; group: EventCate
         eventStartDate={festival.start_date ?? null}
         frozen={frozen}
         also={also}
-        importHref={may.manage ? deskHref(slug, "entries", { part: "lists" }) : undefined}
+        importHref={may.manage ? deskHref(slug, "files", { game: game.slug }) : undefined}
         matchesHref={gameHref(slug, game.slug ?? "", "matches", group.id)}
         peopleHref={deskHref(slug, "entries", { part: "people" })}
         onChanged={onChanged}

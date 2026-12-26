@@ -14,10 +14,12 @@ from events.models import (
     EventCategory,
     EventRegistration,
     Festival,
+    Team,
     TeamGame,
     TeamMember,
 )
 from events.services import teams as svc
+from events.services.current import today
 
 
 def _event(title: str = "Winter Meet"):  # noqa: ANN202
@@ -260,3 +262,67 @@ def test_an_organizer_can_enter_a_team_without_the_answers():
     assert res.status_code == 201
     entry = EventRegistration.objects.get(category=group)
     assert entry.custom_intake_responses == {} and entry.rules_declaration_accepted_at is None
+
+
+@pytest.mark.django_db
+def test_a_new_name_of_the_team_reaches_the_events_that_are_not_over():
+    """Spec 076: the team page had the new name and the event kept the old one for good."""
+    org, org_p = _person("org@samaj.test", "Org", RoleAssignment.Role.ADMIN)
+    team = _team(org_p, "Bhat XI", 11)
+    _, _, past = _event("Last Year")
+    _, _, now = _event("Winter Meet")
+    _, _, other = _event("Summer Meet")
+    for group in (past, now, other):
+        res = org.post(_url(group), {"team_id": str(team.id)}, format="json")
+        assert res.status_code == 201, res.json()
+    day = today()
+    Festival.objects.filter(title="Last Year").update(
+        start_date=day - timedelta(days=9), end_date=day - timedelta(days=8)
+    )
+    Team.objects.filter(category=other).update(name="Bhatt Juniors")
+    entry = EventRegistration.objects.get(category=now)
+
+    url = f"/api/v1/teams/{team.id}/"
+    body = {"name": "Bhatt XI", "name_hi": "भट्ट एकादश"}
+    assert org.patch(url, body, format="json").status_code == 200
+    names = dict(Team.objects.values_list("category", "name"))
+    assert names == {past.pk: "Bhat XI", now.pk: "Bhatt XI", other.pk: "Bhatt Juniors"}
+    assert Team.objects.get(category=now).name_hi == "भट्ट एकादश"
+    after = EventRegistration.objects.get(pk=entry.pk)
+    assert after.version == entry.version + 1 and after.updated_at > entry.updated_at
+    # Another change of the page touches no event.
+    assert org.patch(url, {"short_name": "BXI"}, format="json").status_code == 200
+    assert EventRegistration.objects.get(pk=entry.pk).version == after.version
+
+
+@pytest.mark.django_db
+def test_a_manager_renames_the_team_in_an_event_only_while_they_may_change_the_entry():
+    ravi, ravi_p = _person("ravi@samaj.test", "Ravi")
+    team = _team(ravi_p, "Bhat XI", 11)
+    fest, _, group = _event()
+    assert ravi.post(_url(group), {"team_id": str(team.id)}, format="json").status_code == 201
+    url = f"/api/v1/teams/{team.id}/"
+
+    def shown() -> str:
+        return Team.objects.get(category=group).name
+
+    assert ravi.patch(url, {"name": "Bhatt XI"}, format="json").status_code == 200
+    assert shown() == "Bhatt XI"
+    Festival.objects.filter(pk=fest.pk).update(lists_locked=True)
+    assert ravi.patch(url, {"name": "Best Team"}, format="json").status_code == 200
+    assert shown() == "Bhatt XI"
+    Festival.objects.filter(pk=fest.pk).update(lists_locked=False)
+    EventCategory.objects.filter(pk=group.pk).update(registration_open=False)
+    assert ravi.patch(url, {"name": "Bhatt XI"}, format="json").status_code == 200
+    assert ravi.patch(url, {"name": "Best Team"}, format="json").status_code == 200
+    assert shown() == "Bhatt XI"
+
+
+@pytest.mark.django_db
+def test_a_team_enters_with_its_hindi_name():
+    org, org_p = _person("org@samaj.test", "Org", RoleAssignment.Role.ADMIN)
+    team = _team(org_p, "Bhatt XI", 11)
+    svc.update_team(org_p, team, {"name_hi": "भट्ट एकादश"})
+    _, _, group = _event()
+    assert org.post(_url(group), {"team_id": str(team.id)}, format="json").status_code == 201
+    assert Team.objects.get(category=group).name_hi == "भट्ट एकादश"

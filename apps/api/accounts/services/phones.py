@@ -7,6 +7,7 @@ import re
 from django.conf import settings
 
 from accounts.models import E164_REGEX
+from core.names import cut_private
 
 
 def normalize_phone(raw: object, country_code: str | None = None) -> str | None:
@@ -19,6 +20,8 @@ def normalize_phone(raw: object, country_code: str | None = None) -> str | None:
         text = text[:-2]
     if not text:
         return ""
+    if re.fullmatch(r"\d(?:\.\d+)?[eE]\+?\d+", text):
+        return None  # 9.19825E+11: a spreadsheet left digits out
     cc = country_code or getattr(settings, "COMMUNITY_PHONE_COUNTRY_CODE", "91")
     plus = text.startswith("+")
     digits = re.sub(r"\D", "", text)
@@ -33,3 +36,16 @@ def normalize_phone(raw: object, country_code: str | None = None) -> str | None:
             return None
     phone = f"+{digits}"
     return phone if E164_REGEX.match(phone) and len(digits) >= 10 else None
+
+
+def first_phone(raw: object) -> str | None:
+    """As `normalize_phone`, for the cell of a list: of `98250 00001 / 98250 00002` the first."""
+    whole = normalize_phone(raw)
+    if whole is not None:
+        return whole
+    for part in re.split(r"[,/;&|\n]+|\bor\b|\band\b", str(raw)):
+        phone = normalize_phone(part)
+        if phone:
+            return phone
+    beside = cut_private(raw)[1].get("phone")  # "Mob. 98250 00001 (father)"
+    return normalize_phone(beside) if beside else None

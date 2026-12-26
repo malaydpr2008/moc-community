@@ -91,6 +91,14 @@ from events.views_draws import (
     DrawUnlockView,
     DrawView,
 )
+from events.views_files import (
+    FestivalFileCheckView,
+    FestivalFileEmptyView,
+    FestivalFileEntriesView,
+    FestivalFileGamesView,
+    FestivalFileGuideView,
+    FestivalFilesView,
+)
 from events.views_intake import (
     CategoryPairCombineView,
     FestivalRequestsListView,
@@ -500,6 +508,33 @@ urlpatterns = [
         "festivals/<slug:slug>/people/list.xlsx",
         FestivalPeopleListFileView.as_view(),
         name="festival-people-list-file",
+    ),
+    # Spec 076: import and export of games, groups, teams and people
+    path(
+        "festivals/<slug:slug>/files/check/",
+        FestivalFileCheckView.as_view(),
+        name="festival-file-check",
+    ),
+    path("festivals/<slug:slug>/files/", FestivalFilesView.as_view(), name="festival-files"),
+    path(
+        "festivals/<slug:slug>/files/entries.<str:kind>",
+        FestivalFileEntriesView.as_view(),
+        name="festival-file-entries",
+    ),
+    path(
+        "festivals/<slug:slug>/files/games.<str:kind>",
+        FestivalFileGamesView.as_view(),
+        name="festival-file-games",
+    ),
+    path(
+        "festivals/<slug:slug>/files/empty.xlsx",
+        FestivalFileEmptyView.as_view(),
+        name="festival-file-empty",
+    ),
+    path(
+        "festivals/<slug:slug>/files/guide.md",
+        FestivalFileGuideView.as_view(),
+        name="festival-file-guide",
     ),
     path(
         "festivals/<slug:slug>/registrations/imports/",

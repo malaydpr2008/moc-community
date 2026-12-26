@@ -1685,6 +1685,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/files/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save what a check has shown */
+        post: operations["saveFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/files/check/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What a file or pasted text would do; nothing is saved */
+        post: operations["checkFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/files/empty.xlsx": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An empty sheet with the event's games and groups to choose from */
+        get: operations["downloadEmptySheet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/files/entries.{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The entries of an event, one line for each person */
+        get: operations["downloadEntriesFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/files/games.{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The games and groups of an event with their settings */
+        get: operations["downloadGamesFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/files/guide.md": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** For an AI model: how to write files for this event */
+        get: operations["downloadFilesGuide"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/follows/": {
         parameters: {
             query?: never;
@@ -6424,6 +6526,223 @@ export interface components {
          * @enum {string}
          */
         FestivalStatusEnum: "DRAFT" | "OPEN_FOR_REGISTRATION" | "REGISTRATION_CLOSED" | "LIVE" | "COMPLETED" | "ARCHIVED";
+        /** @description The words of a question; which ones are there depends on its kind. */
+        FileAbout: {
+            name?: string;
+            game?: string;
+            group?: string;
+            team?: string;
+            places?: string[];
+            names?: string[];
+            count?: number;
+            bucket?: string;
+            combined?: number;
+            /** @description What the file says about this name and the site does not. */
+            differs?: string;
+            limit?: number;
+            people?: components["schemas"]["FileDifferent"][];
+        };
+        FileChange: {
+            what: string;
+            was: string;
+            will: string;
+        };
+        /** @description What a file would do. The seal goes along when it is saved. */
+        FileCheck: {
+            file: components["schemas"]["FileRead"];
+            questions: components["schemas"]["FileQuestion"][];
+            games: components["schemas"]["FileGame"][];
+            left: components["schemas"]["FileLeft"][];
+            counts: {
+                [key: string]: number;
+            };
+            seal: string;
+        };
+        FileChoice: {
+            value: string;
+            name: string;
+            name_hi: string;
+            note: string;
+        };
+        FileColumn: {
+            text: string;
+            field: string;
+        };
+        FileDifferent: {
+            name: string;
+            fields: string[];
+        };
+        FileGame: {
+            /** Format: uuid */
+            id: string | null;
+            name: string;
+            name_hi: string;
+            status: components["schemas"]["FileStatusEnum"];
+            changes: components["schemas"]["FileChange"][];
+            notes: components["schemas"]["FileNote"][];
+            written_as: string[];
+            groups: components["schemas"]["FileGroup"][];
+        };
+        FileGroup: {
+            /** Format: uuid */
+            id: string | null;
+            name: string;
+            name_hi: string;
+            status: components["schemas"]["FileStatusEnum"];
+            changes: components["schemas"]["FileChange"][];
+            notes: components["schemas"]["FileNote"][];
+            written_as: string[];
+            kind: components["schemas"]["EntryTypeEnum"];
+            teams: components["schemas"]["FileTeam"][];
+            entries: components["schemas"]["FilePerson"][];
+        };
+        FileLeft: {
+            sheet: string;
+            line: number;
+            text: string;
+            why: string;
+        };
+        FileLine: {
+            sheet: string;
+            line: number;
+            text: string;
+        };
+        FileNotSaved: {
+            /** @description questions_open: answer them first. changed_meanwhile: look at the new check. */
+            code: string;
+            detail: string;
+            check: components["schemas"]["FileCheck"];
+        };
+        /** @description Something to look at. ``code`` is translated by the page; the rest are its words. */
+        FileNote: {
+            code: string;
+            what?: string;
+            value?: string;
+            date?: string;
+            count?: number;
+            limit?: number;
+            names?: string[];
+        };
+        FilePerson: {
+            name: string;
+            name_hi: string;
+            partner: string;
+            partner_hi: string;
+            partner_known: boolean;
+            village: string;
+            roles: string[];
+            status: components["schemas"]["FileStatusEnum"];
+            /** @description The person is on the site already. */
+            known: boolean;
+            /** @description Details of the person that the file adds. */
+            fills: string[];
+            /** @description Looks for a partner. */
+            looking: boolean;
+            /** @description Status, title or note of the entry. */
+            changes: components["schemas"]["FileChange"][];
+            sheet: string;
+            line: number;
+            notes: components["schemas"]["FileNote"][];
+        };
+        FileQuestion: {
+            id: string;
+            kind: components["schemas"]["FileQuestionKindEnum"];
+            about: components["schemas"]["FileAbout"];
+            choices: components["schemas"]["FileChoice"][];
+            suggest: string;
+            answer: string;
+            lines: components["schemas"]["FileLine"][];
+            count: number;
+            /** @description Nothing is saved before it is answered. */
+            needed: boolean;
+        };
+        /**
+         * @description * `game` - Which game
+         *     * `group` - Which group
+         *     * `team` - Which team
+         *     * `person` - Who is it
+         *     * `limit` - More games than one person may play
+         *     * `withdrawn` - Players who do not play any more, says the file
+         *     * `missing` - Players the file does not name
+         *     * `details` - Details that differ from the site
+         * @enum {string}
+         */
+        FileQuestionKindEnum: "game" | "group" | "team" | "person" | "limit" | "withdrawn" | "missing" | "details";
+        FileRead: {
+            name: string;
+            layout: string;
+            sheets: components["schemas"]["FileSheet"][];
+            columns: components["schemas"]["FileColumn"][];
+            unused: string[];
+            private: string[];
+            nameless: string[];
+        };
+        /** @description A file or pasted text, and what was answered so far. */
+        FileSave: {
+            /** Format: uri */
+            file?: string;
+            text?: string;
+            /** Format: uuid */
+            game?: string | null;
+            /** @description JSON: the id of a question to the answer. */
+            answers?: string;
+            /** @default en */
+            lang: components["schemas"]["LangEnum"];
+            /** @description From the check: only what was shown is saved. */
+            seal: string;
+        };
+        /** @description What a file would do. The seal goes along when it is saved. */
+        FileSaved: {
+            file: components["schemas"]["FileRead"];
+            questions: components["schemas"]["FileQuestion"][];
+            games: components["schemas"]["FileGame"][];
+            left: components["schemas"]["FileLeft"][];
+            counts: {
+                [key: string]: number;
+            };
+            seal: string;
+            saved: boolean;
+            /**
+             * Format: uuid
+             * @description Empty when nothing changed.
+             */
+            import_id: string | null;
+        };
+        FileSheet: {
+            name: string;
+            count: number;
+        };
+        /**
+         * @description * `new` - New
+         *     * `changed` - Changed
+         *     * `same` - The same
+         * @enum {string}
+         */
+        FileStatusEnum: "new" | "changed" | "same";
+        FileTeam: {
+            /** Format: uuid */
+            id: string | null;
+            name: string;
+            name_hi: string;
+            status: components["schemas"]["FileStatusEnum"];
+            changes: components["schemas"]["FileChange"][];
+            notes: components["schemas"]["FileNote"][];
+            players: components["schemas"]["FilePerson"][];
+            /** @description Who leaves the team. */
+            out: string[];
+        };
+        /** @description A file or pasted text, and what was answered so far. */
+        FileUpload: {
+            /** Format: uri */
+            file?: string;
+            text?: string;
+            /** Format: uuid */
+            game?: string | null;
+            /** @description JSON: the id of a question to the answer. */
+            answers?: string;
+            /** @default en */
+            lang: components["schemas"]["LangEnum"];
+        };
         /** @description Only shown when the phone number and the email of the account are both on the card. */
         FittingCard: {
             /** Format: uuid */
@@ -6735,6 +7054,8 @@ export interface components {
             matched: string[];
             unknown: string[];
             ignored_sensitive?: string[];
+            /** @description Sheets without a column for names. */
+            not_read: string[];
         };
         ImportCounts: {
             new: number;
@@ -6774,9 +7095,13 @@ export interface components {
             code: string;
             value?: string;
             row?: number;
+            sheet?: string;
         };
         ImportRow: {
+            /** @description The number of the line in the file. */
             row: number;
+            /** @description Its sheet, when people stand on more than one. */
+            sheet: string;
             name: string;
             phone: string;
             /** @default  */
@@ -6806,12 +7131,17 @@ export interface components {
             removed: number;
             people_removed: number;
             restored: number;
+            games: number;
+            groups: number;
+            /** @description Changed details that are as before again. */
+            put_back: number;
             kept: components["schemas"]["ImportEntryKept"][];
         };
         ImportWarning: {
             code: string;
             value?: string;
             row?: number;
+            sheet?: string;
             existing_name?: string;
             existing_village?: string;
             existing_father?: string;
@@ -7212,6 +7542,12 @@ export interface components {
          * @enum {string}
          */
         Kind5b9Enum: "MATCH" | "RACE" | "PROGRAMME";
+        /**
+         * @description * `en` - en
+         *     * `hi` - hi
+         * @enum {string}
+         */
+        LangEnum: "en" | "hi";
         /**
          * @description * `en` - en
          *     * `hi` - hi
@@ -8570,14 +8906,29 @@ export interface components {
             /** Format: uuid */
             id: string;
             file_name: string;
+            /** @description The games of the file. */
+            about: components["schemas"]["PastImportGame"][];
             /** Format: date-time */
             made_at: string;
             made_by: string;
             entries: number;
             team_players: number;
             people: number;
+            games: number;
+            groups: number;
+            /** @description Games, groups, teams, entries and people it changed or took out. */
+            changed: number;
             /** Format: date-time */
             undone_at: string | null;
+            /**
+             * Format: uuid
+             * @description A later upload that builds on this one has to go back first.
+             */
+            waits_for: string | null;
+        };
+        PastImportGame: {
+            name: string;
+            name_hi: string;
         };
         PatchedActivityModule: {
             /** Format: uuid */
@@ -9555,9 +9906,14 @@ export interface components {
          * @description * `drawn` - In a draw or a match
          *     * `placed` - In a running order or a result
          *     * `changed` - Changed after the import
+         *     * `later` - A later import changed it, and that one was not taken back
+         *     * `used` - Something else belongs to it by now
+         *     * `elsewhere` - This person has something else on the site by now
+         *     * `note` - The note from before is not kept anywhere, so the note of the file stays
+         *     * `details` - An age or a phone number that the file replaced is not kept anywhere
          * @enum {string}
          */
-        ReasonEnum: "drawn" | "placed" | "changed";
+        ReasonEnum: "drawn" | "placed" | "changed" | "later" | "used" | "elsewhere" | "note" | "details";
         RegistrationEditSuggestionCreate: {
             /** Format: uuid */
             registration_id: string;
@@ -14047,6 +14403,172 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventFeedbackNote"];
+                };
+            };
+        };
+    };
+    saveFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["FileSave"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileSaved"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileNotSaved"];
+                };
+            };
+        };
+    };
+    checkFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": components["schemas"]["FileUpload"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileCheck"];
+                };
+            };
+        };
+    };
+    downloadEmptySheet: {
+        parameters: {
+            query?: {
+                /** @description For headings and fixed words. */
+                lang?: "en" | "hi";
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+        };
+    };
+    downloadEntriesFile: {
+        parameters: {
+            query?: {
+                /** @description Private details only for staff. */
+                for?: "all" | "staff";
+                game?: string;
+                group?: string;
+                /** @description Also the names in Hindi. */
+                hindi?: boolean;
+                /** @description For headings and fixed words. */
+                lang?: "en" | "hi";
+            };
+            header?: never;
+            path: {
+                /** @description The file. */
+                kind: "csv" | "md" | "xlsx";
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "text/csv": string;
+                    "text/markdown": string;
+                };
+            };
+        };
+    };
+    downloadGamesFile: {
+        parameters: {
+            query?: {
+                game?: string;
+                /** @description For headings and fixed words. */
+                lang?: "en" | "hi";
+            };
+            header?: never;
+            path: {
+                /** @description The file. */
+                kind: "csv" | "md" | "xlsx";
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                    "text/csv": string;
+                    "text/markdown": string;
+                };
+            };
+        };
+    };
+    downloadFilesGuide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/markdown": string;
                 };
             };
         };

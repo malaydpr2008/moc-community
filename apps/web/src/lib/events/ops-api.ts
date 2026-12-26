@@ -11,15 +11,9 @@ import {
   getCsrfToken,
   type components,
 } from "@moc-community/api-client";
-import {
-  festivalRegistrationTemplateUrl,
-  type RegistrationImportResult,
-} from "@/lib/events/api";
 
 export type RegistrationStateAction = components["schemas"]["FestivalRegistrationActionEnum"];
 export type RegistrationStateResponse = components["schemas"]["RegistrationStateResponse"];
-export type RegistrationsExportMode = "public" | "staff" | "translation";
-export type RegistrationImportMode = "import" | "enrich";
 
 export type ActivityLiveStatus = components["schemas"]["ActivityLiveStatusEnum"];
 export type ModuleLiveStatusResponse = components["schemas"]["ModuleLiveStatusResponse"];
@@ -154,109 +148,12 @@ export async function downloadExcelBlob(
   return { ok: true, status: res.status, filename };
 }
 
-export function downloadRegistrationsExcel(
-  slug: string,
-  mode: RegistrationsExportMode = "public",
-  categoryId?: string,
-  moduleId?: string,
-  bilingual?: boolean,
-) {
-  const qs = new URLSearchParams({ mode });
-  if (categoryId) qs.set("category", categoryId);
-  if (moduleId) qs.set("module", moduleId);
-  if (bilingual && (mode === "public" || mode === "staff")) {
-    qs.set("bilingual", "1");
-  }
-  const url = `/api/v1/festivals/${encodeURIComponent(slug)}/exports/registrations.xlsx?${qs.toString()}`;
-  const suffix = bilingual && (mode === "public" || mode === "staff") ? `${mode}-bilingual` : mode;
-  return downloadExcelBlob(url, `${slug}-entries-${suffix}.xlsx`);
-}
-
-export interface RegistrationImportUploadOptions {
-  moduleId?: string;
-  onMatch?: "update" | "skip";
-  mode?: RegistrationImportMode;
-  createMissingCategories?: boolean;
-  overrideCap?: boolean;
-  skipRowKeys?: string[];
-}
-
-export async function previewRegistrationImport(
-  slug: string,
-  file: File,
-  opts?: RegistrationImportUploadOptions,
-) {
-  const form = new FormData();
-  form.append("file", file);
-  if (opts?.moduleId) form.append("module_id", opts.moduleId);
-  if (opts?.onMatch) form.append("on_match", opts.onMatch);
-  if (opts?.mode) form.append("mode", opts.mode);
-  if (opts?.skipRowKeys && opts.skipRowKeys.length > 0) {
-    form.append("skip_row_keys", JSON.stringify(opts.skipRowKeys));
-  }
-  return apiFetch<RegistrationImportResult>(
-    `/api/v1/festivals/${encodeURIComponent(slug)}/registrations/import/preview/`,
-    {
-      method: "POST",
-      body: form,
-    },
-  );
-}
-
-export async function commitRegistrationImport(
-  slug: string,
-  file: File,
-  opts?: RegistrationImportUploadOptions,
-) {
-  const form = new FormData();
-  form.append("file", file);
-  if (opts?.moduleId) form.append("module_id", opts.moduleId);
-  if (opts?.onMatch) form.append("on_match", opts.onMatch);
-  if (opts?.mode) form.append("mode", opts.mode);
-  if (opts?.createMissingCategories !== undefined) {
-    form.append("create_missing_categories", opts.createMissingCategories ? "true" : "false");
-  }
-  if (opts?.overrideCap !== undefined) {
-    form.append("override_cap", opts.overrideCap ? "true" : "false");
-  }
-  if (opts?.skipRowKeys && opts.skipRowKeys.length > 0) {
-    form.append("skip_row_keys", JSON.stringify(opts.skipRowKeys));
-  }
-  return apiFetch<RegistrationImportResult>(
-    `/api/v1/festivals/${encodeURIComponent(slug)}/registrations/import/commit/`,
-    {
-      method: "POST",
-      body: form,
-    },
-  );
-}
-
-/** Spec 033 (FR-023): the rows that were left out, as uploaded, with the reason beside each. */
-export function downloadLeftOutRows(slug: string, file: File, reasons: Record<string, string>) {
-  const form = new FormData();
-  form.append("file", file);
-  form.append("reasons", JSON.stringify(reasons));
-  return downloadExcelBlob(
-    `/api/v1/festivals/${encodeURIComponent(slug)}/registrations/import/left-out/`,
-    `${slug}-left-out.xlsx`,
-    form,
-  );
-}
-
 /** Spec 033 (FR-026): one row per person. Staff only: it holds phones and fathers' names. */
 export function downloadPeopleList(slug: string) {
   return downloadExcelBlob(
     `/api/v1/festivals/${encodeURIComponent(slug)}/people/list.xlsx`,
     `${slug}-people.xlsx`,
   );
-}
-
-export function downloadRegistrationTemplate(slug: string, moduleId?: string) {
-  const url = festivalRegistrationTemplateUrl(slug, moduleId);
-  const fallback = moduleId
-    ? `${slug}-${moduleId}-entries-template.xlsx`
-    : `${slug}-entries-template.xlsx`;
-  return downloadExcelBlob(url, fallback);
 }
 
 export function downloadBracketsExcel(slug: string) {

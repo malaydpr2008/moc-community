@@ -56,6 +56,13 @@ def phase_of(festival: Festival, on: date | None = None) -> str:
     return "during"
 
 
+def is_over(festival: Festival) -> bool:
+    return festival.status in (
+        Festival.Status.COMPLETED,
+        Festival.Status.ARCHIVED,
+    ) or (phase_of(festival) == "after")
+
+
 def _resolve_current() -> Festival | None:
     qs = _public_festivals()
     flagged = qs.filter(is_current=True).first()

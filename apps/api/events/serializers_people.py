@@ -175,15 +175,29 @@ class CardsMadeSerializer(serializers.Serializer):
     made = serializers.IntegerField()
 
 
+class PastImportGameSerializer(serializers.Serializer):
+    name = serializers.CharField()
+    name_hi = serializers.CharField()
+
+
 class PastImportSerializer(serializers.Serializer):
     id = serializers.UUIDField()
     file_name = serializers.CharField()
+    about = PastImportGameSerializer(many=True, help_text="The games of the file.")
     made_at = serializers.DateTimeField()
     made_by = serializers.CharField()
     entries = serializers.IntegerField()
     team_players = serializers.IntegerField()
     people = serializers.IntegerField()
+    games = serializers.IntegerField()
+    groups = serializers.IntegerField()
+    changed = serializers.IntegerField(
+        help_text="Games, groups, teams, entries and people it changed or took out."
+    )
     undone_at = serializers.DateTimeField(allow_null=True)
+    waits_for = serializers.UUIDField(
+        allow_null=True, help_text="A later upload that builds on this one has to go back first."
+    )
 
 
 class ImportEntryKeptSerializer(serializers.Serializer):
@@ -197,6 +211,11 @@ class ImportEntryKeptSerializer(serializers.Serializer):
             ("drawn", "In a draw or a match"),
             ("placed", "In a running order or a result"),
             ("changed", "Changed after the import"),
+            ("later", "A later import changed it, and that one was not taken back"),
+            ("used", "Something else belongs to it by now"),
+            ("elsewhere", "This person has something else on the site by now"),
+            ("note", "The note from before is not kept anywhere, so the note of the file stays"),
+            ("details", "An age or a phone number that the file replaced is not kept anywhere"),
         ]
     )
 
@@ -205,4 +224,7 @@ class ImportUndoneSerializer(serializers.Serializer):
     removed = serializers.IntegerField()
     people_removed = serializers.IntegerField()
     restored = serializers.IntegerField()
+    games = serializers.IntegerField()
+    groups = serializers.IntegerField()
+    put_back = serializers.IntegerField(help_text="Changed details that are as before again.")
     kept = ImportEntryKeptSerializer(many=True)

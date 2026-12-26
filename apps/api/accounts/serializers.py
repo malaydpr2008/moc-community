@@ -324,12 +324,14 @@ class ImportProblemSerializer(serializers.Serializer):
     code = serializers.CharField()
     value = serializers.CharField(required=False)
     row = serializers.IntegerField(required=False)
+    sheet = serializers.CharField(required=False)
 
 
 class ImportWarningSerializer(serializers.Serializer):
     code = serializers.CharField()
     value = serializers.CharField(required=False)
     row = serializers.IntegerField(required=False)
+    sheet = serializers.CharField(required=False)
     existing_name = serializers.CharField(required=False)
     existing_village = serializers.CharField(required=False)
     existing_father = serializers.CharField(required=False)
@@ -355,7 +357,8 @@ class ImportEntrySerializer(serializers.Serializer):
 
 
 class ImportRowSerializer(serializers.Serializer):
-    row = serializers.IntegerField()
+    row = serializers.IntegerField(help_text="The number of the line in the file.")
+    sheet = serializers.CharField(help_text="Its sheet, when people stand on more than one.")
     name = serializers.CharField()
     phone = serializers.CharField()
     father_or_spouse_name = serializers.CharField(required=False, default="")
@@ -375,6 +378,9 @@ class ImportColumnsSerializer(serializers.Serializer):
     unknown = serializers.ListField(child=serializers.CharField())
     ignored_sensitive = serializers.ListField(
         child=serializers.CharField(), required=False, default=list
+    )
+    not_read = serializers.ListField(
+        child=serializers.CharField(), help_text="Sheets without a column for names."
     )
 
 

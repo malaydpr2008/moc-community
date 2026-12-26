@@ -2079,6 +2079,9 @@ class RegistrationImport(models.Model):
     # Places added to teams that were already there, and new people.
     players = models.JSONField(default=list, blank=True)
     people = models.JSONField(default=list, blank=True)
+    # Spec 076: games, groups, team pages and squads a file made, what it changed and took out.
+    # Old values only of what everybody may see, so of a person only a name and a village.
+    more = models.JSONField(default=dict, blank=True)
     undone_by = models.ForeignKey(
         "accounts.MemberProfile", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )

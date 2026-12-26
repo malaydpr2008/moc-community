@@ -30,7 +30,7 @@ Read the ones that touch your task. If they disagree, the higher one wins.
 | `apps/api/accounts` | Users, `MemberProfile`, `RoleAssignment`, sign-in, guests, member import |
 | `apps/api/events` | Events, activities, entries, draws, matches, judging, schedule, nominations |
 | `apps/api/sync_engine` | Saves and downloads of the web app, conflicts, handler registry (`handlers.py`). Goes away in steps (`docs/adr/0022`) |
-| `apps/api/core` | Site settings, change history, health check |
+| `apps/api/core` | Site settings, change history, health check, the reader for every file that people bring in |
 | `apps/web/src/app/[locale]` | Pages. `/work/*` is the staff workspace |
 | `apps/web/src/components` | `ui/` primitives, `domain/` feature components |
 | `apps/web/src/lib` | Logic and API wrappers. `offline/` holds the Dexie copy and the sending of saves |
@@ -142,6 +142,9 @@ keys.
 - Event dates are local dates in `COMMUNITY_TIME_ZONE`. `today()` in `events/services/current.py` is the event day: until 4 in the
   morning it is still the evening before, as `eventDay()` on the web. `community_today()` is the calendar day, for ages and last dates.
 - Escape Excel cells that start like a formula (`_safe_excel_cell` in `events/services/excel_io.py`).
+- Files (`docs/adr/0028`, `specs/076-files-in-and-out/plan.md`): read them with `core/files.py`, and write the words above columns only in
+  `core/filewords.py`. What the site gives out must come in again without a change. Never drop a line or a column without naming it. After a
+  change of these words or of `events/starter/files_guide.md`, write `docs/16-files-for-import.md` again: `manage.py files_guide`.
 - Avoid a query per row on lists; events can have thousands of entries. Also none per group: the real event has 110 groups,
   far more than `just seed` makes. Try the speed of public lists with an event of that size.
 - An answer that many phones ask for at the same time goes through `kept` in `apps/api/core/kept.py`: one request makes it for all.

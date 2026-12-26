@@ -126,7 +126,7 @@ export function Tabs({ label, tabs, on }: { label: string; tabs: readonly Tab[];
           scroll={false}
           aria-current={tab.key === on ? "page" : undefined}
           className={cn(
-            "inline-flex min-h-12 shrink-0 items-center whitespace-nowrap justify-center border-b-[3px] px-1.5 font-bold max-sm:flex-auto sm:px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+            "inline-flex min-h-12 min-w-12 shrink-0 items-center whitespace-nowrap justify-center border-b-[3px] px-1.5 font-bold max-sm:flex-auto sm:px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
             tab.key === on ? "border-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
           )}
         >

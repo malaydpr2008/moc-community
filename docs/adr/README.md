@@ -32,6 +32,7 @@ site works across several features, or is hard to undo. One decision per file, o
 | [0025](0025-admin-overrides-any-result.md) | Winners go on at once, and a site admin can change any result | Accepted 2026-12-24 |
 | [0026](0026-photos-of-participants-are-public.md) | Photos of participants are public, and people add them freely | Accepted 2026-12-24 |
 | [0027](0027-chosen-photos-and-news-photos-are-public.md) | Photos that admins and journalists choose are public, news photos too | Accepted 2026-12-25 |
+| [0028](0028-one-layout-for-files.md) | One layout for files, in and out, and nothing by a guess | Accepted 2026-12-27 |
 
 ## Rules
 

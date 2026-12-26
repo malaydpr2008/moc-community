@@ -1,15 +1,17 @@
 # 075: The coverage comes to the phone
 
-**Status**: Step 1 built 2026-12-25, after the owner's yes to the pictures. Not tried on real phones yet. Steps 2 and 3 are not begun.
-**Pictures**: [Design canvas](https://claude.ai/artifact/D1w51qKA6uzTsoLD5vAq9P), private to the owner.
-**Decisions**: [decision log](../../docs/14-decision-log.md) of 2026-12-25, 44 to 71, and [0027](../../docs/adr/0027-chosen-photos-and-news-photos-are-public.md).
+**Status**: Steps 1 and 2 are live since 2026-12-26. Neither was tried on real phones yet. Step 3 is not begun.
+**Pictures**: [Design canvas](https://claude.ai/artifact/D1w51qKA6uzTsoLD5vAq9P) and
+[the finished pages of step 2](https://claude.ai/artifact/4KLDrAmxEzZN5W9Xc3BFQh), private to the owner.
+**Decisions**: [decision log](../../docs/14-decision-log.md) of 2026-12-25, 44 to 71, and of 2026-12-26, and
+[0027](../../docs/adr/0027-chosen-photos-and-news-photos-are-public.md).
 Builds on [013](../013-news-feed-and-sharing/spec.md) (news), [064](../064-photos-of-participants/spec.md) (photos of participants),
 [069](../069-schedule-and-monitor/spec.md) (monitor) and [074](../074-a-score-anybody-can-read/spec.md) (scores).
 
 **Input**: owner, 2026-12-25: "our audiance is mostly all mobile phone watchers. i want you to research and figure out how we can deliver our
 coverage better so people can watch easily without searching. right now we have to enter into content but thats not good. our viewers
 should not struggle to view content. we should serve them content indeed." Asked whether to build step 1, with the photos chosen by admins
-and journalists open to everybody: "yes build".
+and journalists open to everybody: "yes build". 2026-12-26, asked about step 2: "build step 2 on a new branch, without putting it live yet".
 
 ## Before and after, measured
 
@@ -24,12 +26,23 @@ A copy of the site with a made-up event afternoon, seven things on at the same t
 | Photo of a participant | Link 3.8 screens down, find a name, page of the participant, tap | In the list, if an admin or a journalist took or chose it |
 | News photos | A visitor who is not signed in sees none, unless an admin opened the photo | Everybody sees them |
 | Length of the front page | 7.6 screens | 9.6 screens: the whole day first, then everything else of before |
-| Match opened from WhatsApp | 1.7 screens, then the page ends | The same. That is step 2 |
+| Match opened from WhatsApp | 1.7 screens, then the page ends | The same. Step 2 changes it |
 
 Scores, results, photos and news each had a page of their own, and the viewer had to know which one to open. These pages are still there.
 
 A first visit with a weak phone on a slow network (1.6 Mbit/s): words, scores and the first photo are there after 1.5 seconds, and taps work after
 4.9. In the first 26 seconds the phone loads 1.2 MB, before it was 2.7.
+
+What people see who open a link from a message:
+
+| Link to | Before | With step 2 |
+|---|---|---|
+| A match that is on | The match, then the page ends | The score at the top. What else is on begins 0.5 to 0.6 screens down, and the page goes on for 7 |
+| A finished match with three sets | The match, then the page ends | The result at the top. The event begins 0.7 screens down |
+| A photo of a participant | "Share" sent the page of the participant, and of several photos only the event | The photo in full width and who it is. The event begins 0.6 to 0.7 screens down |
+| The winners of a group | "Share" sent the list of all winners | The winners of this group. The event begins 0.5 screens down |
+| News with a photo | The post, then the page ends | The event begins 0.9 screens down |
+| A match with typed sets that ends while somebody looks | "The match is on. No points are entered yet.", still a minute later | The result, by itself |
 
 ## What the research says
 
@@ -49,11 +62,12 @@ A first visit with a weak phone on a slow network (1.6 Mbit/s): words, scores an
 
 Every card is complete. Nobody has to open anything, and a tap only gives more.
 
-**Step 1, built: the front page is the coverage.** From the first to the last day of the event it begins with one board of everything that
+**Step 1, live: the front page is the coverage.** From the first to the last day of the event it begins with one board of everything that
 is on, with all live scores. Below it stands one list, newest first: large photos, winners, results, news, notices and what starts soon.
 On a phone only 640 high the first screen has six of the seven things that are on.
 
-**Step 2, not begun: links go on.** A match, a news post or a photo opened from WhatsApp stands on top, and the event goes on below.
+**Step 2, live: links go on.** A match, a photo, the winners of a group or a news post opened from WhatsApp stands on top, and
+the event goes on below: what else is on now, and then the same list as on the front page.
 
 **Step 3, not begun: "Watch".** Full screen, one thing after the other, by itself, with large buttons for Pause, Back and Next.
 
@@ -82,6 +96,21 @@ On a phone only 640 high the first screen has six of the seven things that are o
 - **FR-015** While somebody looks, scores are at most about 20 seconds old and the list about 40.
 - **FR-016** Without an answer from the server the front page waits and asks again by itself. It never shows a page without the event.
 
+## Requirements for step 2
+
+- **FR-017** Below a match, a photo, the winners of a group and a news post the event goes on, with the board and the list of the front page. What stands
+  on top is not shown a second time below. FR-002, FR-005 and FR-006 hold there too.
+- **FR-018** A photo of a participant and the winners of a group have a link of their own, and "Share" sends it. These pages are for people who got the
+  link, not for search engines.
+- **FR-019** A match shows its game, both names, "On now" or when it begins, and the score in the form of 074. After the end the result stands first.
+  The full scorecard opens with a tap and is new at that moment.
+- **FR-020** While a match is not over, its page asks for the score every 12 seconds, for every kind of score. The start and the result come by themselves.
+- **FR-021** The preview of a link to a match says the result, the points and the game, in the language of the link. While the match goes on there is no
+  score in it, because a message stays as it was sent. A photo of a participant is in a preview only if an admin or a journalist took or chose it.
+- **FR-022** The event goes on below during the event and after it, not before. The switch of FR-012 is also for this. After the event nothing is "on now".
+- **FR-023** Without an answer from the server the last score stays, the page says so, and it asks again by itself.
+- **FR-024** The page of a match asks for somebody to score only while no points come in.
+
 ## Edge cases
 
 - Nothing is on: what starts next stands on top, and the list follows directly.
@@ -90,6 +119,10 @@ On a phone only 640 high the first screen has six of the seven things that are o
 - A slow network: words come first, and the place of a photo is kept free, so nothing jumps. A photo that did not load comes with a tap.
 - Safari on the iPhone does not keep the place of a reader by itself when something above changes. The page does it there.
 - The phone is set to less movement: "Watch" begins paused.
+- The photo of a link was reported or deleted: "This photo is no longer here.", and the event goes on below. What WhatsApp shows of it stays there.
+- A link to a match of the practice event: staff see it, and there is no "Share". For everybody else the match is not there.
+- Nobody ended a match: after the event it is no longer "on now".
+- The newest day has only what stands on top already: the day before opens by itself.
 
 ## How step 1 works
 
@@ -106,7 +139,22 @@ Tried on a copy like production, with points being scored all the time: 1000 pho
 second. There was no error, and 95 of 100 answers with scores came within 0.09 seconds. With only two processor cores and 5 new visitors a
 second it was 0.64 seconds, also without an error.
 
+## How step 2 works
+
+1. **One list for all pages**: `components/domain/coverage/event-day.tsx` is the board and the list. The front page is made of it, and `event-goes-on.tsx`
+   puts something on top of it. Each page remembers its own place for the way back.
+2. **New addresses**: `/events/<slug>/photos/<photo>` and `/events/<slug>/winners/<group>`. Links in messages cannot be changed any more, so these two stay.
+   `GET /festivals/<slug>/coverage/<photos or winners>/<id>/` gives the card. It has the same fields as in the list, so nothing private.
+3. **A match**: the scorecard and the live score are made once for each version of the match, for all phones together (`services/match_page.py`). A save makes
+   a new version, so nobody waits longer for a new point.
+4. **Previews** have the newest state at the moment somebody sends the link.
+
+Tried on a copy like production, with an event of 110 groups: 1000 phones on the pages of matches and 3 that open a link each second. There was no error,
+and 99 of 100 answers came within 0.07 seconds, before it was 0.12. With 300 phones and 30 openings a second there was no error either.
+
 ## Still open
+
+After 30 December there are only repairs before the event.
 
 1. **How much the home server can send.** All photos come over its internet line. Estimated from the sizes: about 6 Mbit/s with 300 phones and one new
    visitor a second, about 18 with 1000 phones and three. The owner measures the line. If it is too slow, Cloudflare would have to keep chosen photos for a

@@ -129,6 +129,7 @@ from events.services import (
     draws,
     eligibility,
     innings_stats,
+    match_page,
     needs,
     news,
     push,
@@ -171,7 +172,6 @@ from events.services.final_lists import is_day_work, need_unlocked
 from events.services.library import find_activity, module_values
 from events.services.live import _MATCH_RELATED, cached_feed, match_item, notice_item
 from events.services.live_guard import LiveGuardError, assert_activity_editable
-from events.services.live_score import live_summary
 from events.services.loading import with_groups, with_numbers
 from events.services.participant_sheet import has_active_registration_conflict
 from events.services.standings import compute_category_standings
@@ -3464,28 +3464,16 @@ class MatchScorecardView(APIView):
         responses={200: MatchScorecardSerializer},
     )
     def get(self, request: Request, match_id: str) -> Response:
-        match = get_object_or_404(
-            Match.objects.select_related(
-                "category__module__festival",
-                "side_a_registration__member",
-                "side_a_registration__team",
-                "side_b_registration__member",
-                "side_b_registration__team",
-                "winner_registration__member",
-                "winner_registration__team",
-            ),
-            pk=match_id,
-        )
-        festival = match.category.module.festival
-        if not can_view_festival(_request_profile(request), festival):
+        match = match_page.find(match_id)
+        if match is None or not can_view_festival(
+            _request_profile(request), match.category.module.festival
+        ):
             return Response({"detail": "Match not found."}, status=status.HTTP_404_NOT_FOUND)
-        data = {
-            "match": match,
-            "players": innings_svc.player_names(match),
-            "festival_title": festival.title,
-            "festival_title_hi": festival.title_hi,
-        }
-        return Response(MatchScorecardSerializer(data, context={"request": request}).data)
+
+        def make(whole: Match) -> dict[str, Any]:
+            return MatchScorecardSerializer(match_page.scorecard(whole)).data
+
+        return Response(match_page.kept_answer(match, "scorecard", make))
 
 
 class MatchLiveView(APIView):
@@ -3501,22 +3489,20 @@ class MatchLiveView(APIView):
         responses={200: MatchLiveSerializer},
     )
     def get(self, request: Request, match_id: str) -> Response:
-        match = get_object_or_404(
-            Match.objects.select_related(
-                "category__module__festival",
-                "side_a_registration__team",
-                "side_b_registration__team",
-            ),
-            pk=match_id,
-        )
-        if not can_view_festival(_request_profile(request), match.category.module.festival):
+        match = match_page.find(match_id)
+        if match is None or not can_view_festival(
+            _request_profile(request), match.category.module.festival
+        ):
             return Response({"detail": "Match not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        def make(whole: Match) -> dict[str, Any]:
+            return MatchLiveSerializer(match_page.live(whole)).data
+
         version = str(match.version)
         if request.query_params.get("v") == version:
             response = Response({"version": version, "unchanged": True})
         else:
-            body = live_summary(match, innings_svc.player_names(match))
-            response = Response(MatchLiveSerializer(body).data)
+            response = Response(match_page.kept_answer(match, "live", make))
         response["Cache-Control"] = "no-cache"
         return response
 

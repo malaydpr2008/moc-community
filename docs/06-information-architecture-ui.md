@@ -69,6 +69,7 @@ A compact status indicator in the top bar communicates sync state at all times:
 |---|---|---|---|
 | `/` | Everyone | Home: Now / Next card, quick buttons, latest winners, news feed, photos, upcoming events. On the days of the current event its coverage: scores, photos, winners, results, news | 015, 075 |
 | `/events/[slug]/photos` | Everyone | Behind the QR code of the event: choose a participant of a stage programme | 064 |
+| `/events/[slug]/photos/[photo]`, `/events/[slug]/winners/[group]` | Everyone who got the link | One photo of a participant, or the winners of one group, and below it the event goes on | 075 |
 | `/events/[slug]/people/[number]` | Everyone | One participant: photos, games and times. Adding photos needs a sign-in | 038, 064 |
 | `/work/events/[slug]/photos`, `/work/events/[slug]/print-photo-code` | Admins, event admins | Reported photos, switches for adding, and the QR code to print | 064 |
 | `/work/events/[slug]/front-photos` | Admins, event admins, journalists | Choose photos of participants for the front page | 075 |
@@ -83,7 +84,7 @@ A compact status indicator in the top bar communicates sync state at all times:
 | `/stats/players/[id]` | Everyone (hidden stats: members) | A player's record per game, medals, ranking, cricket figures | 016, 018 |
 | `/teams`, `/teams/[slug]` | Everyone | Teams: squad, manager, results, titles | 017 |
 | `/work/teams/[slug]` | Team managers | Squad, team roles, entries, playing lineups | 017 |
-| `/events/[slug]/activities/[activity]/matches/[id]` | Everyone | Match page; full cricket scorecard | 018 |
+| `/events/[slug]/matches/[id]` | Everyone | One match with its score, the full scorecard with a tap, and below it the event goes on | 018, 074, 075 |
 | `/gallery`, `/gallery/[slug]` | Everyone (members-only albums need sign-in) | Albums and photos | 014 |
 | `/about` | Everyone | About the samaj, contact, address | 015 |
 | `/members` (was `/directory`) | Members | Find samaj people (opt-in; search by name, village, city) | 015 |

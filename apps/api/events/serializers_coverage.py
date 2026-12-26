@@ -78,6 +78,15 @@ class CoverageSerializer(serializers.Serializer):
     cards = CoverageCardSerializer(many=True, required=False)
 
 
+class CoverageLinkSerializer(serializers.Serializer):
+    card = CoverageCardSerializer(help_text="The photo of the link is the first one in it.")
+    chosen = serializers.BooleanField(
+        help_text="An admin or a journalist took or chose the photo. Only such a photo may stand "
+        "in the preview of a link, which a whole chat sees."
+    )
+    generated_at = serializers.DateTimeField()
+
+
 class FrontPhotoSerializer(ProgrammeNameSerializer):
     id = serializers.UUIDField()
     name = serializers.CharField()

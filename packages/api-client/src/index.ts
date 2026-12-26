@@ -410,6 +410,7 @@ export type CoverageKind = components["schemas"]["CoverageKindEnum"];
 export type CoveragePhoto = components["schemas"]["CoveragePhoto"];
 export type CoverageResult = components["schemas"]["CoverageResult"];
 export type CoverageWinners = components["schemas"]["CoverageWinners"];
+export type CoverageLink = components["schemas"]["CoverageLink"];
 export type FrontPhotos = components["schemas"]["FrontPhotos"];
 export type FrontPhoto = components["schemas"]["FrontPhoto"];
 export type FrontPhotoChange = components["schemas"]["FrontPhotoChange"];

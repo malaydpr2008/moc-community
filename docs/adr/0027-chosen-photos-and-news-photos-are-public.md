@@ -27,6 +27,8 @@ Asked whether to build it "with the photos chosen by admins and journalists open
 - The photo of a journalist is seen by everybody before a second person has looked at it. The page tells the writer to ask the people in it first.
 - Anybody can take a photo off the front page by reporting it. An admin brings it back with one tap.
 - Whoever has saved or passed on a public photo keeps it, also after it is deleted here.
+- The same is true for the preview that WhatsApp makes of a link. It shows the photo of a participant only if an admin or a journalist took or chose it
+  (added 2026-12-26 with step 2 of spec 075).
 - All photos come over the internet line of the home server. Lists load small copies only, each when it comes near the screen.
 
 ## Alternatives considered

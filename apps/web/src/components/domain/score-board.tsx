@@ -27,8 +27,9 @@ function SetWords({ score, names }: { score: SetsView; names: Names }) {
 }
 
 /** Both sides one below the other, each number beside the side it belongs to (spec 074). */
-export function ScoreBoard({ score, names }: { score: ScoreView; names: Names }) {
+export function ScoreBoard({ score, names, serving = "" }: { score: ScoreView; names: Names; serving?: string }) {
   const t = useTranslations("scoreBoard");
+  const tRally = useTranslations("rally");
   const sets = score.kind === "sets" ? score : null;
   const lead = ahead(score);
   const head = "text-right text-base leading-5 text-muted-foreground";
@@ -46,7 +47,10 @@ export function ScoreBoard({ score, names }: { score: ScoreView; names: Names })
           const card = score.kind === "innings" ? score.sides[i] : null;
           return (
             <span key={i} className="contents">
-              <span className={cn("min-w-0 break-words text-lg leading-6", lead === (i ? "B" : "A") ? "font-bold" : "font-medium")}>{names[i]}</span>
+              <span className={cn("min-w-0 break-words text-lg leading-6", lead === (i ? "B" : "A") ? "font-bold" : "font-medium")}>
+                {names[i]}
+                {serving === (i ? "B" : "A") && <span className="block text-base font-normal leading-5 text-muted-foreground">{tRally("serving")}</span>}
+              </span>
               {sets && <span className={cn(BIG, "text-right")}>{sets.won[i]}</span>}
               {score.kind !== "innings" ? (
                 <span className={cn(BIG, "text-right", sets?.playing && "text-primary")}>{score.points[i]}</span>

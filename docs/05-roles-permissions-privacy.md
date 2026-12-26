@@ -85,4 +85,5 @@ To support kids, elders, and walk-in participants who do not have a phone or acc
   signed in adds them without an approval; only admins see who did. Everybody can report one, which hides it until an admin
   decides. The participant, a linked parent, whoever added it and admins can delete it.
 - **Photos on the front page** are only those that an admin, an event admin or a journalist took, or chose with a tap (0027).
+  Only these also stand in the preview of a link, which WhatsApp keeps.
 - **Member export** (Excel): Admins only, each export recorded.

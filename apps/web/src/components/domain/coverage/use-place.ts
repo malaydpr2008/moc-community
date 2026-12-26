@@ -57,6 +57,21 @@ export function useSteady(box: Box) {
   }, [box]);
 }
 
+/** Everything below the top of the screen, so that a jump over the mark is noticed too. */
+const FROM_TOP = "0px 0px 1000000px 0px";
+
+/** Whether somebody has scrolled past this mark, which has no height. */
+export function usePassed(mark: Box) {
+  const [passed, setPassed] = React.useState(false);
+  React.useEffect(() => {
+    if (!mark.current) return;
+    const watch = new IntersectionObserver((found) => setPassed(!found[found.length - 1].isIntersecting), { rootMargin: FROM_TOP });
+    watch.observe(mark.current);
+    return () => watch.disconnect();
+  }, [mark]);
+  return passed;
+}
+
 /** The key of what stands in the box, once somebody has had it on the screen. */
 export function useSeen(box: Box, key: string) {
   const [seen, setSeen] = React.useState("");

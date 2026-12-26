@@ -1472,6 +1472,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/coverage/{kind}/{item_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What a link to one photo, or to the winners of one group, shows on top */
+        get: operations["getCoverageLink"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/dashboard/": {
         parameters: {
             query?: never;
@@ -5274,6 +5291,14 @@ export interface components {
          * @enum {string}
          */
         CoverageKindEnum: "PHOTOS" | "NEWS" | "RESULTS" | "WINNERS" | "NOTICE";
+        CoverageLink: {
+            /** @description The photo of the link is the first one in it. */
+            card: components["schemas"]["CoverageCard"];
+            /** @description An admin or a journalist took or chose the photo. Only such a photo may stand in the preview of a link, which a whole chat sees. */
+            chosen: boolean;
+            /** Format: date-time */
+            generated_at: string;
+        };
         /**
          * @description * `WON` - WON
          *     * `DRAW` - DRAW
@@ -7606,6 +7631,10 @@ export interface components {
             players: {
                 [key: string]: string;
             };
+            side_a_name_hi: string;
+            side_b_name_hi: string;
+            /** @description What staff wrote instead of a score. */
+            words: string;
             festival_title: string;
             festival_title_hi: string;
         };
@@ -13626,6 +13655,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Coverage"];
+                };
+            };
+        };
+    };
+    getCoverageLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Photo or group. */
+                item_id: string;
+                kind: "photos" | "winners";
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoverageLink"];
                 };
             };
         };

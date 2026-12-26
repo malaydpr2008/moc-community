@@ -25,7 +25,7 @@ from core.private_images import ContentFile, ratio_of, small_copy
 from events import models as m
 from events.services import coverage, live, setup, winners
 from events.services.current import sections_of, today
-from events.services.event_days import day_window
+from events.services.event_days import day_of, day_window
 from events.tests.control_client import (
     act,
     local,
@@ -515,6 +515,145 @@ def test_nothing_private_and_nothing_of_a_hidden_event(event, songs, fan, writer
     assert make_admin(event)[0].get(f"{FAIR}coverage/").status_code == 200
 
 
+# ---- The link to one photo, or to the winners of one group -------------------------------------
+
+
+def link(kind: str, item: Any, client: APIClient | None = None, slug: str = "fair") -> Any:
+    cache.clear()
+    path = f"/api/v1/festivals/{slug}/coverage/{kind}/{item}/"
+    return (client or APIClient()).get(path)
+
+
+def test_a_shared_photo_stands_first_and_the_others_of_its_card_follow(
+    event, songs, fan, writer
+) -> None:  # noqa: ANN001
+    ids = [add(writer, song).json()["id"] for song in songs]
+    (card,) = cards("PHOTOS")
+    assert [p["id"] for p in card["photos"]] == ids[::-1]
+    for asked in ids:
+        found = link("photos", asked).json()
+        assert (found["chosen"], found["card"]["key"]) == (True, card["key"])
+        others = [p for p in card["photos"] if p["id"] != asked]
+        assert found["card"]["photos"][1:] == others
+        assert found["card"]["photos"][0]["id"] == asked
+    # Hours later the same programme is another card.
+    put(ids[0], timezone.now() - 5 * 60 * MINUTE)
+    assert [p["id"] for p in link("photos", ids[0]).json()["card"]["photos"]] == [ids[0]]
+    # The day before stands no more on the front page, and its links still open.
+    yesterday = timezone.now() - timedelta(days=1)
+    put(ids[1], yesterday)
+    found = link("photos", ids[1]).json()["card"]
+    at = datetime.fromisoformat(found["at"])
+    assert (len(found["photos"]), day_of(at)) == (1, today() - timedelta(days=1))
+
+    # One that nobody chose stands alone, and not in the preview of the link.
+    theirs = add(fan, songs[0]).json()["id"]
+    found = link("photos", theirs).json()
+    assert (found["chosen"], [p["id"] for p in found["card"]["photos"]]) == (False, [theirs])
+    assert m.EntryPhoto.objects.get(pk=theirs).front_at is None
+
+
+def test_the_link_of_a_photo_that_is_gone(event, songs, writer) -> None:  # noqa: ANN001
+    boss, card = _person("boss@example.test", "Boss", Role.ADMIN)
+    ids = [add(writer, song).json()["id"] for song in songs]
+    path = "/api/v1/entry-photos/{}/"
+    assert APIClient().post(path.format(ids[0]) + "report/").status_code == 204
+    # The others stay, without it.
+    assert [link("photos", i).status_code for i in ids] == [404, 200, 200]
+    assert ids[0] not in link("photos", ids[1]).content.decode()
+    assert boss.delete(path.format(ids[1])).status_code == 204
+    m.PhotoStop.objects.create(festival=event, registration=songs[2], stopped_by=card)
+    assert [link("photos", i).status_code for i in ids] == [404] * 3
+    for kind, item in (("photos", uuid.uuid4()), ("winners", uuid.uuid4()), ("news", ids[0])):
+        assert link(kind, item).status_code == 404
+
+
+def test_the_link_to_the_winners_of_one_group(event) -> None:  # noqa: ANN001
+    begins, _ = day_window(today())
+    play_to_the_end(event, begins - 60 * MINUTE, begins - 30 * MINUTE, "Cup")
+    play_to_the_end(event, timezone.now() - 60 * MINUTE, timezone.now(), "Other cup")
+    draw = make_knockout(make_game(event, "Open cup"))
+    group = m.EventCategory.objects.get(module__name="Cup")
+    # Of yesterday, with its final, as it stood on the front page then.
+    (there,) = (
+        c for c in look(day=str(today() - timedelta(days=1)))["cards"] if c["kind"] == "WINNERS"
+    )
+    assert there["winners"]["final"]["score"] == "15–21, 9–21"
+    assert link("winners", group.pk).json()["card"] == there
+    # Nobody has won there yet.
+    assert link("winners", draw["one"].category_id).status_code == 404
+
+
+def test_a_league_has_winners_and_no_final(event) -> None:  # noqa: ANN001
+    group, rows = make_songs(event, "League", 2, template_type="SETS_POINTS")
+    m.EventCategory.objects.filter(pk=group.pk).update(format="ROUND_ROBIN")
+    for turn in (1, 2):
+        match = m.Match.objects.create(
+            category=group,
+            side_a_registration=rows[0],
+            side_b_registration=rows[1],
+            round_number=turn,
+        )
+        finish(match, "B", timezone.now() - (5 - turn) * MINUTE)
+    prize, results = cards()
+    assert (prize["kind"], prize["winners"]["final"]) == ("WINNERS", None)
+    assert len(results["results"]) == 2
+    assert link("winners", group.pk).json()["card"] == prize
+
+
+def test_a_link_shows_nothing_private_and_nothing_of_a_hidden_event(
+    event, songs, fan, writer
+) -> None:  # noqa: ANN001
+    group = songs[0].category
+    m.CategoryPodium.objects.create(category=group, rank=1, registration=songs[0])
+    m.EventCategory.objects.filter(pk=group.pk).update(
+        winners_published=True, winners_published_at=timezone.now()
+    )
+    items = [
+        ("photos", add(writer, songs[0]).json()["id"]),
+        ("photos", add(fan, songs[1]).json()["id"]),
+        ("winners", str(group.pk)),
+    ]
+    m.Festival.objects.create(title="Other", slug="other", is_published=True)
+    phones = [p.phone for p in type(songs[0].member).objects.exclude(phone="") if p.phone]
+    for item in items:
+        res = link(*item)
+        assert res.status_code == 200
+        _no_private(res.json())
+        text = res.content.decode()
+        for secret in (*SECRETS, *phones, "Fan One", "Writer One", "private/", "added_by"):
+            assert secret not in text, secret
+        # It belongs to its event, and to no other.
+        assert link(*item, slug="other").status_code == 404
+    event.is_published = False
+    event.save()
+    admin = make_admin(event)[0]
+    for item in items:
+        assert [link(*item, client).status_code for client in (None, fan, admin)] == [404, 404, 200]
+
+
+def test_a_link_asks_the_database_a_few_times_only(event, songs, writer) -> None:  # noqa: ANN001
+    """However many photos the card has, and however many groups the event."""
+
+    def queries() -> dict[str, int]:
+        found = {}
+        group = m.EventCategory.objects.get(module__name="First cup")
+        for kind, item in (("photos", first), ("winners", group.pk)):
+            with CaptureQueriesContext(connection) as seen:
+                assert coverage.LINKS[kind](event, item)
+            found[kind] = len(seen)
+        return found
+
+    first = uuid.UUID(add(writer, songs[0], side=60).json()["id"])
+    add_winners(event, "First")
+    before = queries()
+    for song in (*songs, *songs):
+        add(writer, song, side=60)
+    add_winners(event, "Second")
+    assert len(link("photos", first).json()["card"]["photos"]) == 7
+    assert queries() == before
+
+
 def add_winners(event: m.Festival, name: str) -> None:
     """One group of each kind that has winners, and one of each that has none yet."""
     now = timezone.now()
@@ -624,6 +763,19 @@ def test_the_board_has_names_in_hindi(event, songs) -> None:  # noqa: ANN001
     live = {i["kind"]: i for i in APIClient().get(f"{FAIR}live/").json()["live"]}
     assert live["performance"]["performer_name_hi"] == "नाम 0"
     assert (live["match"]["side_a_name_hi"], live["match"]["side_b_name_hi"]) == ("पहला", "")
+
+    # The page of the match calls them the same, and says what staff wrote instead of a score.
+    def page(match: m.Match) -> tuple[str, str, str]:
+        found = APIClient().get(f"/api/v1/matches/{match.pk}/scorecard/").json()
+        return found["side_a_name_hi"], found["side_b_name_hi"], found["words"]
+
+    assert page(draw["one"]) == ("पहला", "", "")
+    assert page(draw["final"]) == ("", "", "")
+    finish(draw["two"], score_payload={"quick": True, "summary": "Hurt hand"})
+    assert page(draw["two"]) == ("", "", "Hurt hand")
+    walkover = {"status": "WALKOVER", "score_payload": {"summary": "Walkover — Player 3"}}
+    finish(draw["two"], version=draw["two"].version + 1, **walkover)
+    assert page(draw["two"]) == ("", "", "")
 
 
 def test_a_result_entered_in_control_is_there(event) -> None:  # noqa: ANN001

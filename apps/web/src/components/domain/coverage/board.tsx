@@ -12,9 +12,9 @@ import { followsHere, useFollows } from "@/components/domain/live/use-follows";
 import { Link } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
 import { BOARD_ROWS, firstBoard, mineFirst, nextBoard, scoreRow, withoutOver, type Cell, type Head, type Slot } from "@/lib/events/board";
-import { AWAY_MS } from "@/lib/events/coverage";
 import { manageHref } from "@/lib/events/desk-links";
 import { chaseFrom } from "@/lib/events/live-score";
+import { remembered } from "@/lib/events/remembered";
 import { leadsEvent } from "@/lib/leads";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
@@ -22,15 +22,16 @@ import { cn } from "@/lib/utils";
 const GLOW_MS = 6_000;
 
 /** The rows as somebody left them to open a match: they come back to the same board. */
-const kept = new Map<string, { slots: Slot[]; feedAt: number; at: number }>();
+const kept = remembered<{ slots: Slot[]; feedAt: number }>();
 
 const timeOf = (feed: LiveFeed | null) => Date.parse(feed?.generated_at ?? "") || 0;
 
 /**
  * What is on now, as rows that keep their place. `renewed` counts how often the newest list was asked for:
- * what is over leaves then.
+ * what is over leaves then. `page`: what stands on top of the page; empty on the front page.
  */
-export function useBoard(slug: string, feed: LiveFeed | null, renewed: number) {
+export function useBoard(slug: string, feed: LiveFeed | null, renewed: number, page = "") {
+  const place = `${slug}|${page}`;
   const { session, isLoading } = useAuth();
   const [asks, setAsks] = React.useState(false);
   React.useEffect(() => {
@@ -48,10 +49,7 @@ export function useBoard(slug: string, feed: LiveFeed | null, renewed: number) {
   );
   const isMine = React.useCallback((item: LiveItem) => mine(item) !== null, [mine]);
 
-  const [old] = React.useState(() => {
-    const found = kept.get(slug);
-    return found && Date.now() - found.at < AWAY_MS ? found : null;
-  });
+  const [old] = React.useState(() => kept.get(place));
   const [slots, setSlots] = React.useState<Slot[]>(() => old?.slots ?? firstBoard(feed?.live ?? [], isMine));
   const feedAt = React.useRef(old?.feedAt ?? timeOf(feed));
 
@@ -73,12 +71,7 @@ export function useBoard(slug: string, feed: LiveFeed | null, renewed: number) {
   React.useEffect(() => {
     last.current = slots;
   }, [slots]);
-  React.useEffect(
-    () => () => {
-      kept.set(slug, { slots: last.current, feedAt: feedAt.current, at: Date.now() });
-    },
-    [slug],
-  );
+  React.useEffect(() => () => kept.set(place, { slots: last.current, feedAt: feedAt.current }), [place]);
 
   return { slots, on: slots.filter((s) => !s.over).length, mine };
 }

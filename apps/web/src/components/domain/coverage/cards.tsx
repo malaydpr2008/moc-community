@@ -1,6 +1,6 @@
 "use client";
 
-import type { CoverageCard, CoveragePhoto, CoverageResult, EventNotice, LiveItem, NewsPost } from "@moc-community/api-client";
+import type { CoverageCard, CoveragePhoto, CoverageResult, CoverageWinners, EventNotice, LiveItem, NewsPost } from "@moc-community/api-client";
 import { Megaphone, Share2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
@@ -14,9 +14,11 @@ import { useShare, type ShareContent } from "@/components/domain/use-share";
 import { Link } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
 import { dayInWords } from "@/lib/event-desk";
-import { agoOf, frame, namesOf, seesPhoto, shortTime, type Soon } from "@/lib/events/coverage";
+import { agoOf, frame, seesPhoto, shortTime, type Soon } from "@/lib/events/coverage";
+import { linkHref } from "@/lib/events/coverage-api";
 import { entryPhotoPath } from "@/lib/events/entry-photos-api";
 import { timeInWords } from "@/lib/events/event-home";
+import { cardTitle, peopleOf, programmeOf } from "@/lib/events/link-words";
 import { headline } from "@/lib/events/news";
 import { newsPhotoPath } from "@/lib/events/news-api";
 import { pickField } from "@/lib/pick";
@@ -99,14 +101,11 @@ function Actions({ share, children }: { share: ShareContent | null; children?: R
 function PhotosCard({ card, first, around }: { card: CoverageCard; first: boolean; around: Around }) {
   const t = useTranslations("coverage");
   const tPhotos = useTranslations("photos");
+  const say = useTranslations();
   const locale = useLocale();
   const when = useWhen(around.now);
   const { photos } = card;
   const name = (photo: CoveragePhoto) => pickField(locale, photo, "name");
-  const { names, more } = namesOf(photos, name);
-  const [a = "", b = ""] = names;
-  const title = more ? t("many", { a, b, count: more }) : b ? t("two", { a, b }) : a;
-  const programme = [pickField(locale, card, "game"), pickField(locale, card, "group")].filter(Boolean).join(", ");
   const hidden = photos.length - 4;
   const shot = (photo: CoveragePhoto, ratio: number, size: "large" | "half" | "small", count = 0) => (
     <Shot
@@ -143,8 +142,8 @@ function PhotosCard({ card, first, around }: { card: CoverageCard; first: boolea
         </>
       )}
       <div className="px-4 pb-0.5 pt-3">
-        <Label what={programme} when={when(card.at)} />
-        <p className="break-words text-[18px] font-bold leading-[25px]">{title}</p>
+        <Label what={programmeOf(card, locale)} when={when(card.at)} />
+        <p className="break-words text-[18px] font-bold leading-[25px]">{peopleOf(card, locale, say)}</p>
         {around.problem && photos.some((p) => p.id === around.problem?.id) && (
           <p role="alert" className={cn(PROBLEM, "mt-2")}>
             {around.problem.words}
@@ -152,15 +151,7 @@ function PhotosCard({ card, first, around }: { card: CoverageCard; first: boolea
         )}
       </div>
       <Actions
-        share={
-          around.shares
-            ? {
-                title: `${programme}: ${title}`,
-                text: around.title,
-                path: photos.length === 1 && photos[0].number ? `/events/${around.slug}/people/${photos[0].number}` : `/events/${around.slug}`,
-              }
-            : null
-        }
+        share={around.shares ? { title: cardTitle(card, locale, say), text: around.title, path: linkHref(around.slug, "photos", photos[0].id) } : null}
       >
         <button type="button" onClick={() => around.onPhotoButton(photos)} className={cn(TEXT_BUTTON, "font-medium text-muted-foreground")}>
           {around.photoButton}
@@ -241,18 +232,17 @@ function ResultsCard({ card, around }: { card: CoverageCard; around: Around }) {
   );
 }
 
-function WinnersCard({ card, around }: { card: CoverageCard; around: Around }) {
+function WinnersCard({ card, winners, around }: { card: CoverageCard; winners: CoverageWinners; around: Around }) {
   const t = useTranslations("coverage");
+  const say = useTranslations();
   const locale = useLocale();
   const when = useWhen(around.now);
-  const places = card.winners?.places ?? [];
-  const final = card.winners?.final;
-  const title = [pickField(locale, card, "game"), pickField(locale, card, "group")].filter(Boolean).join(", ");
+  const { places, final } = winners;
   return (
     <Box className="bg-accent">
       <div className="px-4 pt-3.5">
         <Label strong what={t("winners")} when={when(card.at)} />
-        <h2 className={cn(CARD_TITLE, "mb-1.5 mt-0.5")}>{title}</h2>
+        <h2 className={cn(CARD_TITLE, "mb-1.5 mt-0.5")}>{programmeOf(card, locale)}</h2>
         <ol>
           {places.map((place) => {
             const first = place.rank === 1;
@@ -279,7 +269,11 @@ function WinnersCard({ card, around }: { card: CoverageCard; around: Around }) {
         {final?.score && <p className="pt-1 font-semibold tabular-nums">{t("final", { score: final.score })}</p>}
       </div>
       <Actions
-        share={around.shares ? { title: `${t("winners")}: ${title}`, text: around.title, path: `/events/${around.slug}/winners` } : null}
+        share={
+          around.shares
+            ? { title: cardTitle(card, locale, say), text: around.title, path: linkHref(around.slug, "winners", winners.category_id) }
+            : null
+        }
       />
     </Box>
   );
@@ -308,7 +302,7 @@ export function Card({ card, first, around }: { card: CoverageCard; first: boole
   if (card.kind === "PHOTOS") return card.photos.length ? <PhotosCard card={card} first={first} around={around} /> : null;
   if (card.kind === "NEWS") return card.news && <NewsCard card={card} post={card.news} first={first} around={around} />;
   if (card.kind === "RESULTS") return <ResultsCard card={card} around={around} />;
-  if (card.kind === "WINNERS") return <WinnersCard card={card} around={around} />;
+  if (card.kind === "WINNERS") return card.winners && <WinnersCard card={card} winners={card.winners} around={around} />;
   return card.notice && <NoticeCard notice={card.notice} around={around} />;
 }
 

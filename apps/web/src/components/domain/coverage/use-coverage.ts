@@ -4,8 +4,9 @@ import type { Coverage, CoverageCard } from "@moc-community/api-client";
 import * as React from "react";
 
 import { orOffline } from "@/lib/connection";
-import { AWAY_MS, CARDS, limitFor, olderIn, settle, withoutPhotos } from "@/lib/events/coverage";
+import { AWAY_MS, CARDS, leaveOut, limitFor, olderIn, settle } from "@/lib/events/coverage";
 import { fetchCoverage } from "@/lib/events/coverage-api";
+import { remembered } from "@/lib/events/remembered";
 
 const AGAIN_MS = 30_000;
 const TICK_MS = 15_000;
@@ -22,10 +23,13 @@ interface State {
 }
 
 /** The list as somebody left it to open a match: the way back leads to the same place in it. */
-const kept = new Map<string, { state: State; now: number; at: number }>();
+const kept = remembered<{ state: State; now: number }>();
 const gone = new Map<string, number>();
+const NOTHING: ReadonlySet<string> = new Set();
 
-const goneNow = () => new Set([...gone].filter(([, until]) => until > Date.now()).map(([id]) => id));
+/** Reported or taken off by this person: it must not come back with an answer that is a little old. */
+export const hidePhoto = (photo: string) => void gone.set(photo, Date.now() + GONE_MS);
+export const hiddenPhotos = () => new Set([...gone].filter(([, until]) => until > Date.now()).map(([id]) => id));
 
 function taken(answer: Coverage): State {
   return { day: answer.day ?? null, earlier: answer.earlier ?? null, cards: (answer.cards ?? []).slice(0, CARDS), latest: answer };
@@ -45,17 +49,27 @@ const grown = (state: State): State => ({
 
 const EMPTY: State = { day: null, earlier: null, cards: [], latest: null };
 
+/** Where a list stands. */
+export interface CoveragePlace {
+  /** What the page shows on top, as a key for what is remembered of it. Empty on the front page. */
+  page?: string;
+  /** The ids of what stands there. The list does not show them again. */
+  top?: ReadonlySet<string>;
+}
+
 /**
  * The cards of the newest event day, or of `day`. It asks again while somebody looks. What is gone leaves the
  * screen at once, and what is new waits for a tap (`take`). `begin`: the time on the first picture.
  */
-export function useCoverage(slug: string, { first = null, day, begin }: { first?: Coverage | null; day?: string; begin: number }) {
-  const key = `${slug}|${day ?? ""}`;
-  const [old] = React.useState(() => {
-    const found = kept.get(key);
-    return found && Date.now() - found.at < AWAY_MS ? found : null;
-  });
-  const [state, setState] = React.useState<State>(() => old?.state ?? (first ? taken(first) : EMPTY));
+export function useCoverage(
+  slug: string,
+  { first = null, day, begin, page = "", top = NOTHING }: { first?: Coverage | null; day?: string; begin: number } & CoveragePlace,
+) {
+  const key = [slug, page, day ?? ""].join("|");
+  const [old] = React.useState(() => kept.get(key));
+  const [state, setState] = React.useState<State>(
+    () => old?.state ?? (first ? taken({ ...first, cards: leaveOut(first.cards ?? [], top) }) : EMPTY),
+  );
   // The time of the server: the clock of a phone may be wrong.
   const [now, setNow] = React.useState(old?.now ?? begin);
   const [failed, setFailed] = React.useState(false);
@@ -63,13 +77,15 @@ export function useCoverage(slug: string, { first = null, day, begin }: { first?
   const [renewed, setRenewed] = React.useState(0);
   const listRef = React.useRef<HTMLDivElement>(null);
   const stateRef = React.useRef(state);
+  const topRef = React.useRef(top);
   const skew = React.useRef(0);
   const turns = React.useRef(0);
   const begun = React.useRef(Boolean(old));
 
   React.useEffect(() => {
     stateRef.current = state;
-  }, [state]);
+    topRef.current = top;
+  }, [state, top]);
 
   const load = React.useCallback(
     async (anew = false) => {
@@ -87,7 +103,7 @@ export function useCoverage(slug: string, { first = null, day, begin }: { first?
       if (res.data.unchanged) {
         if (whole) setState((s) => (s.latest ? taken(s.latest) : s));
       } else {
-        const answer = { ...res.data, cards: withoutPhotos(res.data.cards ?? [], goneNow()) };
+        const answer = { ...res.data, cards: leaveOut(res.data.cards ?? [], new Set([...topRef.current, ...hiddenPhotos()])) };
         if (answer.generated_at) skew.current = Date.parse(answer.generated_at) - Date.now();
         setNow(Date.now() + skew.current);
         setState((s) => (whole || !s.cards.length ? taken(answer) : joined(s, answer)));
@@ -121,7 +137,7 @@ export function useCoverage(slug: string, { first = null, day, begin }: { first?
       clearInterval(tick);
       document.removeEventListener("visibilitychange", again);
       window.removeEventListener("online", ask);
-      kept.set(key, { state: stateRef.current, now: Date.now() + skew.current, at: Date.now() });
+      kept.set(key, { state: stateRef.current, now: Date.now() + skew.current });
     };
   }, [load, key, day]);
 
@@ -143,12 +159,12 @@ export function useCoverage(slug: string, { first = null, day, begin }: { first?
 
   /** Reported or taken off by this person. */
   const hide = React.useCallback((photo: string) => {
-    gone.set(photo, Date.now() + GONE_MS);
-    const ids = goneNow();
+    hidePhoto(photo);
+    const ids = hiddenPhotos();
     setState((s) => ({
       ...s,
-      cards: withoutPhotos(s.cards, ids),
-      latest: s.latest && { ...s.latest, version: "", cards: withoutPhotos(s.latest.cards ?? [], ids) },
+      cards: leaveOut(s.cards, ids),
+      latest: s.latest && { ...s.latest, version: "", cards: leaveOut(s.latest.cards ?? [], ids) },
     }));
   }, []);
 

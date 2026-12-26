@@ -5,67 +5,32 @@ import { ChevronRight } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
-import { BUTTON, LINE, NewsPhoto, PROBLEM } from "@/components/domain/news/bits";
+import { EventGoesOn, useBelow } from "@/components/domain/coverage/event-goes-on";
+import { NotHere, useFresh } from "@/components/domain/fresh";
+import { BUTTON, LINE, NewsPhoto } from "@/components/domain/news/bits";
 import { ShareButton } from "@/components/domain/ShareButton";
-import { NOTHING_BOX, PAGE_TITLE } from "@/components/domain/site/plain-list";
+import { PAGE_TITLE } from "@/components/domain/site/plain-list";
 import { Link } from "@/i18n/routing";
-import { orOffline } from "@/lib/connection";
+import type { BelowAnswer } from "@/lib/events/event-below";
 import { dayAndTime } from "@/lib/events/event-home";
 import { headline } from "@/lib/events/news";
 import { fetchNewsPost } from "@/lib/events/news-api";
 import { pickField } from "@/lib/pick";
-import { LoadingBox } from "@/components/ui/loading-box";
 import { cn } from "@/lib/utils";
 
-/** One piece of news, as it opens from a WhatsApp message. */
-export function NewsRead({ slug, id, first }: { slug: string; id: string; first: NewsPost | null }) {
+function Post({ slug, post }: { slug: string; post: NewsPost }) {
   const t = useTranslations("news");
   const locale = useLocale();
-  const [post, setPost] = React.useState(first);
-  const [state, setState] = React.useState<"loading" | "gone" | "failed" | "here">(first ? "here" : "loading");
-
-  // The server's copy can be a little old: news that was taken down goes away here at once.
-  React.useEffect(() => {
-    let active = true;
-    void orOffline(fetchNewsPost(id)).then((res) => {
-      if (!active) return;
-      if (res.ok && res.data) {
-        setPost(res.data);
-        setState("here");
-      } else if (res.status === 404) setState("gone");
-      else setState((now) => (now === "here" ? now : "failed"));
-    });
-    return () => {
-      active = false;
-    };
-  }, [id]);
-
-  const more = (
-    <Link href={`/events/${slug}/news`} className={cn(BUTTON, LINE, "w-full")}>
-      {t("moreNews")}
-    </Link>
-  );
-  const page = "mx-auto max-w-2xl space-y-5";
-
-  if (state === "loading") return <LoadingBox className={cn(page, "h-96 rounded-xl bg-secondary")} />;
-  if (state !== "here" || !post) {
-    return (
-      <div className={page}>
-        {state === "gone" ? <h1 className={NOTHING_BOX}>{t("gone")}</h1> : <p className={PROBLEM}>{t("listFailed")}</p>}
-        {more}
-      </div>
-    );
-  }
-
   const { title, small } = headline(post, locale);
-  const path = `/events/${slug}/news/${id}`;
+  const path = `/events/${slug}/news/${post.id}`;
   return (
-    <article className={page}>
+    <article className="space-y-5">
       <NewsPhoto
-        id={id}
+        id={post.id}
         who={post.photo}
+        ratio={post.photo_ratio}
         next={path}
-        className="-mx-4 -mt-5 max-h-[70vh] min-h-48 w-[calc(100%+2rem)] max-w-none object-contain sm:mx-0 sm:mt-0 sm:w-full sm:rounded-xl"
+        className="-mx-4 -mt-5 max-h-[70vh] w-[calc(100%+2rem)] max-w-none object-contain sm:mx-0 sm:mt-0 sm:w-full sm:rounded-xl"
       />
       <header className="space-y-1.5">
         <p>
@@ -86,7 +51,27 @@ export function NewsRead({ slug, id, first }: { slug: string; id: string; first:
         </Link>
       )}
       <ShareButton look="invite" className="w-full" title={title} text={small} path={path} />
-      {more}
     </article>
+  );
+}
+
+/** One piece of news, as it opens from a WhatsApp message, and below it the event goes on. */
+export function NewsRead({ slug, id, first, below: answer }: { slug: string; id: string; first: NewsPost | null; below: BelowAnswer }) {
+  const t = useTranslations("news");
+  const ask = React.useCallback(() => fetchNewsPost(id), [id]);
+  const { data: post, state, load } = useFresh(ask, first);
+  const below = useBelow(slug, answer);
+  const top = React.useMemo(() => new Set([`news-${id}`]), [id]);
+  return (
+    <EventGoesOn slug={slug} below={below} page={`news-${id}`} top={top}>
+      <div className="space-y-5">
+        {post && state === "here" ? <Post slug={slug} post={post} /> : <NotHere state={state} gone={t("gone")} again={() => void load()} />}
+        {!below && (
+          <Link href={`/events/${slug}/news`} className={cn(BUTTON, LINE, "w-full")}>
+            {t("moreNews")}
+          </Link>
+        )}
+      </div>
+    </EventGoesOn>
   );
 }

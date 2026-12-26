@@ -1,58 +1,42 @@
 "use client";
 
-import { ClipboardCheck, Download, Printer } from "lucide-react";
+import { ClipboardCheck, FileSpreadsheet, Printer } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
-import { Do, Go, PageHead, Tabs } from "@/components/domain/event-desk/bits";
+import { Do, Go, OpenRow, PageHead, Rows, Tabs } from "@/components/domain/event-desk/bits";
 import { useEventDesk } from "@/components/domain/event-desk/use-event-desk";
 import { EventPeoplePage } from "@/components/domain/events/event-people";
 import { FinalListsNote, FinalListsSwitch } from "@/components/domain/events/final-lists";
 import { IntakeRequestsTab } from "@/components/domain/events/intake-requests-tab";
-import { RegistrationExcelPanel } from "@/components/domain/events/registration-excel-panel";
 import { VerificationSummaryPanel } from "@/components/domain/events/verification-summary-panel";
 import { useRouter } from "@/i18n/routing";
-import { deskHref, gameHref, readDesk } from "@/lib/event-desk";
-import { downloadBracketsExcel } from "@/lib/events/ops-api";
+import { deskHref, readDesk } from "@/lib/event-desk";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
-/** All draws of the event in one file. */
-function BracketsExcel({ slug }: { slug: string }) {
-  const t = useTranslations("bracketExcel");
-  const { say } = useEventDesk();
-  const [busy, setBusy] = React.useState(false);
-  const get = async () => {
-    setBusy(true);
-    const res = await downloadBracketsExcel(slug).catch(() => ({ ok: false, status: 0 }));
-    setBusy(false);
-    if (res.ok) say(t("exportDone"));
-    else say(null, t(res.status === 401 ? "downloadUnauthorized" : res.status === 403 ? "downloadForbidden" : "exportFailed"));
-  };
-  return (
-    <Do icon={Download} disabled={busy} onClick={() => void get()}>
-      {t("exportAll")}
-    </Do>
-  );
-}
-
 function ListsPart() {
   const t = useTranslations("desk.lists");
+  const tMore = useTranslations("desk.more");
   const locale = useLocale();
   const router = useRouter();
-  const { slug, festival, may, changed, reload } = useEventDesk();
+  const { slug, festival, may, changed } = useEventDesk();
   const [summary, setSummary] = React.useState(false);
   if (!festival) return null;
-  const openGroup = (group: string) => {
-    const game = festival.modules.find((m) => m.categories.some((c) => c.id === group));
-    if (game) router.push(gameHref(slug, game.slug ?? "", "entries", group));
-  };
   return (
     <div className="space-y-6">
       <div className={cn("space-y-6", summary && "print:hidden")}>
         <FinalListsNote festival={festival} />
-        <RegistrationExcelPanel festivalSlug={slug} modules={festival.modules} onImported={reload} onSelectCategory={openGroup} more={<BracketsExcel slug={slug} />} />
+        <Rows className="border-y border-border print:hidden">
+          <OpenRow
+            href={deskHref(slug, "files")}
+            title={tMore("line.files")}
+            before={<FileSpreadsheet className="h-6 w-6 shrink-0" aria-hidden="true" />}
+          >
+            {tMore("sub.files")}
+          </OpenRow>
+        </Rows>
         {may.manage && <FinalListsSwitch festival={festival} onChanged={changed} />}
       </div>
       <section className="space-y-3">
@@ -79,7 +63,7 @@ function ListsPart() {
   );
 }
 
-/** Everything about who takes part: what waits for an answer, all people once, and the lists from and to Excel. */
+/** Everything about who takes part: what waits for an answer, all people once, and the lists for paper. */
 export function EntriesPage() {
   const t = useTranslations("desk.entries");
   const tDesk = useTranslations("desk");

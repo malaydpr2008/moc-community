@@ -15,8 +15,8 @@ Pages used:
 
 ## 1. Before the event (the day before)
 
-1. **Teams.** Import the team list from Excel, or make each team by hand. A team row needs a player name. The import
-   preview warns about one person in two teams and about short teams; decide each warning before you import.
+1. **Teams.** Bring in the team list on the page "Import and export" of the event, or make each team by hand. A team can come
+   without players. The check names a person who stands in two teams, and teams that are too short; look at both before you save.
 2. **Players added later.** On the team entry, use "Add player" and type the name. A name always becomes a guest card,
    so the player can be picked in the XI and counted in the stats.
 3. **Matches.** Make the draw or the fixtures. Set the overs per side on the game (and on a match if it is shortened).

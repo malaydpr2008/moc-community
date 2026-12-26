@@ -40,6 +40,8 @@ test("an address and what it shows belong together", () => {
   assert.equal(readDesk(q("tab=nonsense")).page, "today");
   assert.equal(readDesk(q("tab=entries&part=lists")).entries, "lists");
   assert.equal(readDesk(q("tab=schedule&part=edit")).open, "edit");
+  assert.equal(readDesk(q("tab=files")).files, "in");
+  assert.deepEqual([readDesk(q("tab=files&part=out&game=board")).files, readDesk(q("tab=files&game=board")).game], ["out", "board"]);
 });
 
 test("addresses from before keep working", () => {
@@ -49,7 +51,7 @@ test("addresses from before keep working", () => {
   for (const tab of ["lists", "brackets", "winners"]) {
     assert.equal(oldAddress("meet", q(`tab=${tab}`), "", modules), "/work/events/meet?tab=games");
   }
-  assert.equal(oldAddress("meet", q("excel=1"), "", null), "/work/events/meet?tab=entries&part=lists");
+  assert.equal(oldAddress("meet", q("excel=1"), "", null), "/work/events/meet?tab=files");
   assert.equal(oldAddress("meet", q("tab=lists"), "#category-g1", modules), "/work/events/meet?tab=game&game=board&group=g1");
   assert.equal(oldAddress("meet", q("tab=lists"), "#category-g1", null), null);
   assert.equal(oldAddress("meet", q("tab=lists"), "#category-gone", modules), "/work/events/meet?tab=games");

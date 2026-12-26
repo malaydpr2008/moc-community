@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
 from django.db import transaction
@@ -115,12 +116,17 @@ def update_team(actor: MemberProfile, team: LastingTeam, data: dict[str, Any]) -
     if "name" in fields and not fields["name"]:
         raise TeamError("name_needed")
     changes = {k: v for k, v in fields.items() if getattr(team, k) != v}
+    before = {k: getattr(team, k) for k in ("name", "name_hi") if k in changes}
     for key, value in changes.items():
         setattr(team, key, value)
     if changes:
         team.version += 1
         team.save()
         record(actor, "team.edit", "team", team.pk, team.name, changes)
+    if before:
+        from events.services.team_entries import rename_in_events
+
+        rename_in_events(actor, team, before)
     return team
 
 
@@ -232,15 +238,20 @@ def _apply_roles(team: LastingTeam, player: LastingTeamPlayer, roles: list[str])
             raise TeamError("bad_role", value=code)
         if code not in wanted:
             wanted.append(code)
-    for code in wanted:
-        if known[code].get("one"):
-            # Only one captain (or vice-captain): it moves from the old holder.
-            for other in team.players.filter(left_at__isnull=True).exclude(pk=player.pk):
-                if code in (other.roles or []):
-                    other.roles = [c for c in other.roles if c != code]
-                    other.save(update_fields=["roles"])
+    hand_on(team, player, wanted)
     player.roles = wanted
     player.save(update_fields=["roles"])
+
+
+def hand_on(team: LastingTeam, player: LastingTeamPlayer, roles: Iterable[str]) -> None:
+    """Only one captain (or vice-captain): the role moves from the old holder to this player."""
+    one = {r.get("code") for r in team.game.roles or [] if r.get("one")} & set(roles)
+    if not one:
+        return
+    for other in team.players.filter(left_at__isnull=True).exclude(pk=player.pk):
+        if one & set(other.roles or []):
+            other.roles = [c for c in other.roles if c not in one]
+            other.save(update_fields=["roles"])
 
 
 @transaction.atomic

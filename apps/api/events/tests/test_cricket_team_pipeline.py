@@ -18,6 +18,7 @@ from events.models import (
     EventRegistration,
     Festival,
     LastingTeam,
+    LastingTeamPlayer,
     Match,
     Team,
     TeamGame,
@@ -99,6 +100,26 @@ def test_imported_teams_get_team_pages_and_names_become_cards():
     )
     assert again.status_code == 200
     assert LastingTeam.objects.filter(game=cricket).count() == 2
+
+
+@pytest.mark.django_db
+def test_a_page_from_before_has_one_captain_after_linking():
+    fest, _, group = _event()
+    cricket = TeamGame.objects.get(name="Cricket")
+    captain = next(r["code"] for r in cricket.roles if r.get("one"))
+    page = LastingTeam.objects.create(game=cricket, name="River Side")
+    old = MemberProfile.objects.create(full_name="Old Captain")
+    LastingTeamPlayer.objects.create(team=page, member=old, roles=[captain])
+    _imported_team(group, "River Side", ["Asha Kumar", "Bina Rao"])
+    org, _ = _organizer(fest)
+    res = org.post(
+        f"/api/v1/categories/{group.id}/team-entry/link/",
+        {"game_id": str(cricket.id)},
+        format="json",
+    )
+    assert res.status_code == 200, res.json()
+    led = {p.member.full_name: p.roles for p in page.players.filter(left_at__isnull=True)}
+    assert led == {"Old Captain": [], "Asha Kumar": [captain], "Bina Rao": []}
 
 
 @pytest.mark.django_db

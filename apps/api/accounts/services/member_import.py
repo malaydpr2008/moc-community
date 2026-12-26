@@ -1,19 +1,18 @@
-"""Spec 010 US2: load member cards from an Excel or CSV sheet, with a preview first.
+"""Spec 010 US2: load member cards from a list, with a preview first.
 
-Columns are matched by their header (English or Hindi, any order); unknown columns are listed and
-ignored. Each row becomes "new", "update", "same" (nothing to change), "skip" or "problem" (with
-reasons). Nothing is saved until `run_import(..., save=True)`, which saves every good row in one
-transaction and writes one history entry.
+The file is read and cleaned like every other file of the site (`core.files`, `core.filewords`,
+`core.names`): Excel, CSV, text or Markdown, the columns in any order and in English or Hindi, on
+one sheet or several. Unknown columns are listed and ignored. Each row becomes "new", "update",
+"same" (nothing to change), "skip" or "problem" (with reasons). Nothing is saved until `save`,
+which saves every good row in one transaction and writes one history entry.
 """
 
 from __future__ import annotations
 
-import csv
 import io
 import re
-import unicodedata
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
 from django.core.exceptions import ValidationError
@@ -22,11 +21,26 @@ from django.db import transaction
 
 from accounts.models import MemberProfile, community_today
 from accounts.services.guests import generate_claim_code
-from accounts.services.phones import normalize_phone
+from accounts.services.phones import first_phone
+from core import files, filewords
+from core.files import Line, Sheet, as_table, clean, count_known, find_header
+from core.files import blank as _blank
+from core.filewords import key as _key
 from core.history import record
+from core.names import (
+    DIGITS,
+    birth_day,
+    birth_year,
+    cut_private,
+    is_stand_in,
+    is_total,
+    letters_lost,
+    tidy_name,
+    two_languages,
+)
 
 MAX_ROWS = 2000
-MAX_BYTES = 2 * 1024 * 1024
+MAX_BYTES = files.MAX_BYTES
 FIELDS = [
     "full_name",
     "phone",
@@ -39,48 +53,9 @@ FIELDS = [
     "village_unit",
     "district",
     "approx_age",
+    "full_name_hi",
+    "village_unit_hi",
 ]
-
-SENSITIVE_IGNORED_HEADERS = {
-    "aadhaar",
-    "aadhaar no",
-    "aadhaar number",
-    "aadhaar card",
-    "aadhaar id",
-    "aadhar",
-    "aadhar no",
-    "aadhar number",
-    "aadhar card",
-    "aadhar id",
-    "uid",
-    "uid no",
-    "uid number",
-    "uidai",
-    "आधार",
-    "आधार नं.",
-    "आधार नं",
-    "आधार नंबर",
-    "आधार नम्बर",
-    "आधार संख्या",
-    "आधार कार्ड",
-    "pan",
-    "pan id",
-    "pan no",
-    "pan number",
-    "pan card",
-    "पैन",
-    "पैन नंबर",
-    "पैन नम्बर",
-    "पैन कार्ड",
-    "passport",
-    "passport no",
-    "passport number",
-    "पासपोर्ट",
-    "पासपोर्ट नंबर",
-    "पासपोर्ट नम्बर",
-    "पासपोर्ट संख्या",
-    "यूआईडी",
-}
 
 LOOKING_FOR_PARTNER_MARKERS = (
     "looking for partner",
@@ -92,72 +67,9 @@ LOOKING_FOR_PARTNER_MARKERS = (
     "पार्टनर चाहिए",
 )
 
-# Header words people use, matched after lower-casing and dropping marks like "*" and ":".
-HEADERS: dict[str, list[str]] = {
-    "full_name": ["name", "full name", "member name", "member", "नाम", "पूरा नाम", "सदस्य का नाम"],
-    "father_or_spouse_name": [
-        "father name",
-        "father's name",
-        "father/husband name",
-        "father's/husband's name",
-        "husband name",
-        "guardian",
-        "पिता का नाम",
-        "पति का नाम",
-        "पिता/पति का नाम",
-    ],
-    "phone": [
-        "phone",
-        "mobile",
-        "phone number",
-        "mobile number",
-        "mobile no",
-        "phone no",
-        "contact",
-        "फ़ोन",
-        "फोन",
-        "मोबाइल",
-        "मोबाइल नंबर",
-        "फ़ोन नंबर",
-        "फोन नंबर",
-    ],
-    "email": ["email", "e-mail", "email address", "ईमेल"],
-    "gender": ["gender", "sex", "लिंग"],
-    "date_of_birth": [
-        "date of birth",
-        "dob",
-        "birth date",
-        "birthday",
-        "जन्म तिथि",
-        "जन्मतिथि",
-        "जन्म दिनांक",
-    ],
-    "approx_age": ["age", "approx age", "approx. age", "आयु", "अनुमानित आयु", "उम्र"],
-    "village_unit": [
-        "village",
-        "unit",
-        "village/unit",
-        "village / unit",
-        "गाँव",
-        "गांव",
-        "इकाई",
-        "गाँव / इकाई",
-    ],
-    "district": ["district", "जिला"],
-    "address": ["address", "पता"],
-    "work_occupation": [
-        "occupation",
-        "work",
-        "profession",
-        "job",
-        "काम",
-        "व्यवसाय",
-        "काम या व्यवसाय",
-        "पेशा",
-    ],
-    "entries": ["entries", "entry", "games", "events", "प्रविष्टियाँ", "प्रविष्टि", "खेल"],
-    "partner": ["partner", "doubles partner", "जोड़ीदार", "पार्टनर"],
-}
+# What a member's card calls a column that `core.filewords` knows by another name.
+_CARD = {"age": "approx_age", "activity": "entries", "partner_or_team": "partner"}
+_COLUMNS = {*FIELDS, "age_dob", "entries", "group", "partner"}
 SAMPLE_HEADERS = {
     "full_name": "Name / नाम",
     "father_or_spouse_name": "Father's/husband's name / पिता/पति का नाम",
@@ -170,33 +82,20 @@ SAMPLE_HEADERS = {
     "district": "District / जिला",
     "address": "Address / पता",
     "work_occupation": "Occupation / व्यवसाय",
+    "full_name_hi": "Name (Hindi) / नाम (हिंदी)",
+    "village_unit_hi": "Village (Hindi) / गाँव (हिंदी)",
     "entries": "Entries / प्रविष्टियाँ",
     "partner": "Partner / जोड़ीदार",
 }
 GENDERS = {
-    "male": "MALE",
-    "m": "MALE",
-    "man": "MALE",
-    "पुरुष": "MALE",
-    "पु": "MALE",
-    "female": "FEMALE",
-    "f": "FEMALE",
-    "woman": "FEMALE",
-    "महिला": "FEMALE",
-    "स्त्री": "FEMALE",
+    **dict.fromkeys(map(_key, filewords.MEN), "MALE"),
+    **dict.fromkeys(map(_key, filewords.WOMEN), "FEMALE"),
     "other": "OTHER",
+    "others": "OTHER",
     "अन्य": "OTHER",
 }
-DATE_FORMATS = ["%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%d.%m.%Y", "%d-%m-%y", "%d/%m/%y"]
-
-
-class ImportFileError(Exception):
-    """The file itself cannot be read (wrong type, too big, no name column)."""
-
-    def __init__(self, code: str, **params: Any) -> None:
-        super().__init__(code)
-        self.code = code
-        self.params = params
+# Raised when the file itself cannot be read: wrong kind, too big, no column for names.
+ImportFileError = files.FileError
 
 
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\n")
@@ -209,87 +108,27 @@ def _strip_excel_quote(text: str) -> str:
     return text
 
 
-def _key(text: Any) -> str:
-    value = _strip_excel_quote(unicodedata.normalize("NFC", str(text or "")).strip()).lower()
-    value = re.sub(r"[*:()\[\]]", " ", value)
-    return re.sub(r"\s+", " ", value).strip()
-
-
-_ALIASES = {_key(alias): name for name, aliases in HEADERS.items() for alias in aliases}
-
-
 def match_header(text: Any) -> str | None:
     """`Name / नाम`, `Mobile No.`, `फ़ोन*` → the field, or None."""
-    for part in [text, *str(text or "").split("/")]:
-        key = _key(part).rstrip(".")
-        if key in _ALIASES:
-            return _ALIASES[key]
-    return None
+    found = filewords.header_field(text)
+    name = _CARD.get(found, found) if found else None
+    return name if name in _COLUMNS else None
 
 
-def is_sensitive_ignored_header(text: Any) -> bool:
-    for part in [text, *str(text or "").split("/")]:
-        key = _key(part).rstrip(".")
-        if key in SENSITIVE_IGNORED_HEADERS:
-            return True
-    return False
+is_sensitive_ignored_header = filewords.is_sensitive
 
 
-def read_sheet(name: str, content: bytes) -> list[list[Any]]:
-    """All rows of the first sheet (xlsx) or the CSV, as lists of cell values."""
-    if len(content) > MAX_BYTES:
-        raise ImportFileError("too_big")
-    lower = name.lower()
-    if lower.endswith(".xlsx"):
-        from openpyxl import load_workbook
-
-        try:
-            book = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
-        except Exception as exc:  # noqa: BLE001  (any broken file is "cannot read")
-            raise ImportFileError("unreadable") from exc
-        sheet = book.worksheets[0]
-        rows = [list(r) for r in sheet.iter_rows(values_only=True)]
-        book.close()
-        return rows
-    if lower.endswith(".csv"):
-        for encoding in ("utf-8-sig", "cp1252"):
-            try:
-                text = content.decode(encoding)
-                break
-            except UnicodeDecodeError:
-                continue
-        else:
-            raise ImportFileError("unreadable")
-        return [list(r) for r in csv.reader(io.StringIO(text))]
-    raise ImportFileError("file_type")
-
-
-def _blank(value: Any) -> bool:
-    return value is None or str(value).strip() == ""
-
-
-def _date(value: Any) -> date | None | str:
-    """A date, None for empty, or "bad"."""
-    if _blank(value):
-        return None
-    if isinstance(value, datetime):
-        return value.date()
-    if isinstance(value, date):
-        return value
-    if isinstance(value, (int, float)) and 1 < value < 80000:  # an Excel day number
-        return date(1899, 12, 30) + timedelta(days=int(value))
-    text = str(value).strip().split(" ")[0]
-    for fmt in DATE_FORMATS:
-        try:
-            return datetime.strptime(text, fmt).date()
-        except ValueError:
-            continue
-    return "bad"
+def read_sheet(name: str, content: bytes) -> list[Sheet]:
+    """The sheets of a file, cut into cells."""
+    # One person is one row here, with all games in one cell.
+    sheets = files.read(name, content, one_row=files.GAMES)
+    return [as_table(sheet, match_header, least=1) for sheet in sheets]
 
 
 @dataclass
 class Row:
-    number: int
+    number: int  # as the file counts its lines
+    sheet: str = ""  # its name, when people stand on more than one
     values: dict[str, Any] = field(default_factory=dict)
     problems: list[dict[str, Any]] = field(default_factory=list)
     warnings: list[dict[str, Any]] = field(default_factory=list)
@@ -303,6 +142,7 @@ class Row:
     def as_dict(self) -> dict[str, Any]:
         return {
             "row": self.number,
+            "sheet": self.sheet,
             "name": self.values.get("full_name", ""),
             "phone": self.values.get("phone", ""),
             "father_or_spouse_name": self.values.get("father_or_spouse_name", ""),
@@ -318,60 +158,89 @@ class Row:
         }
 
 
-def _clean(number: int, raw: dict[str, Any]) -> Row:
-    row = Row(number=number)
-    name = str(raw.get("full_name") or "").strip()
-    if not name:
+_AGE = re.compile(r"(\d{1,3})(?:\.0+)?\s*\+?\s*(?:वर्ष|साल|yrs?|years?|y\.?o\.?)?\.?", re.IGNORECASE)
+
+
+def _clean(number: int, raw: dict[str, Any], sheet: str = "") -> Row:
+    row = Row(number=number, sheet=sheet)
+    today = community_today()
+
+    def fill(what: str, value: Any) -> None:
+        if _blank(raw.get(what)):
+            raw[what] = value
+
+    def wrong(code: str, value: Any, most: int = 30) -> None:
+        row.problems.append({"code": code, "value": clean(value)[:most]})
+
+    said = clean(raw.get("full_name")) or clean(raw.get("full_name_hi"))
+    name, hindi = two_languages(said)
+    fill("full_name_hi", hindi)
+    for what, value in cut_private(said)[1].items():  # "Asha One 98250 00001"
+        fill(what, value)
+    name = tidy_name(name)
+    if letters_lost(said):
+        wrong("letters", said, 60)
+    elif not name:
         row.problems.append({"code": "name_missing"})
+    elif is_stand_in(name):
+        wrong("not_a_name", name, 60)
     row.values["full_name"] = name[:150]
 
-    phone = normalize_phone(raw.get("phone"))
+    phone = first_phone(raw.get("phone"))
     if phone is None:
-        row.problems.append({"code": "phone", "value": str(raw.get("phone"))[:30]})
+        wrong("phone", raw.get("phone"))
     row.values["phone"] = phone or ""
 
-    email = str(raw.get("email") or "").strip().lower()
+    email = clean(raw.get("email")).lower()
     if email:
         try:
             validate_email(email)
         except ValidationError:
-            row.problems.append({"code": "email", "value": email[:60]})
+            wrong("email", email, 60)
             email = ""
     row.values["email"] = email
 
-    gender_raw = _key(raw.get("gender"))
+    gender_raw = _key(raw.get("gender")).rstrip(".")
     gender = GENDERS.get(gender_raw, "") if gender_raw else ""
     if gender_raw and not gender:
-        row.problems.append({"code": "gender", "value": str(raw.get("gender"))[:30]})
+        wrong("gender", raw.get("gender"))
     row.values["gender"] = gender
 
-    dob = _date(raw.get("date_of_birth"))
-    if dob == "bad" or (isinstance(dob, date) and dob > community_today()):
-        row.problems.append({"code": "date", "value": str(raw.get("date_of_birth"))[:30]})
-        dob = None
-    row.values["date_of_birth"] = dob
+    both = raw.get("age_dob")  # one column for "38" and for "12-05-1988"
+    if not _blank(both):
+        rest, beside = cut_private(both)
+        if birth_day(both, today) or birth_year(both, today):
+            fill("date_of_birth", both)
+        else:
+            fill("date_of_birth", beside.get("date_of_birth"))
+            fill("approx_age", re.sub(r"[()\[\]]", " ", rest).strip(" ,;:/-"))
+    born_raw = raw.get("date_of_birth")
+    year = birth_year(born_raw, today)
+    born = None if year else birth_day(born_raw, today)
+    if year and today.year > year:
+        fill("approx_age", today.year - year)
+    if not _blank(born_raw) and not year and born is None:
+        wrong("date", born_raw)
+    row.values["date_of_birth"] = born
 
-    approx_age_raw = raw.get("approx_age")
-    approx_age_val: int | None = None
-    if not _blank(approx_age_raw):
-        cleaned_age = re.sub(r"\+$", "", str(approx_age_raw).strip())
-        if cleaned_age.endswith(".0"):
-            cleaned_age = cleaned_age[:-2]
-        try:
-            parsed_age = int(cleaned_age)
-            if 1 <= parsed_age <= 120:
-                approx_age_val = parsed_age
-            else:
-                row.problems.append({"code": "approx_age", "value": str(approx_age_raw)[:20]})
-        except ValueError:
-            row.problems.append({"code": "approx_age", "value": str(approx_age_raw)[:20]})
-    row.values["approx_age"] = approx_age_val
+    age: int | None = None
+    if not _blank(raw.get("approx_age")):
+        found = _AGE.fullmatch(clean(raw["approx_age"]).translate(DIGITS))
+        age = int(found[1]) if found and 1 <= int(found[1]) <= 120 else None
+        if age is None:
+            wrong("approx_age", raw["approx_age"], 20)
+    row.values["approx_age"] = age
 
-    row.values["father_or_spouse_name"] = str(raw.get("father_or_spouse_name") or "").strip()[:150]
-    row.values["village_unit"] = str(raw.get("village_unit") or "").strip()[:120]
-    row.values["district"] = str(raw.get("district") or "").strip()[:120]
-    row.values["address"] = str(raw.get("address") or "").strip()[:500]
-    row.values["work_occupation"] = str(raw.get("work_occupation") or "").strip()[:120]
+    for what, most in (
+        ("full_name_hi", 150),
+        ("father_or_spouse_name", 150),
+        ("village_unit", 120),
+        ("village_unit_hi", 120),
+        ("district", 120),
+    ):
+        row.values[what] = tidy_name(raw.get(what))[:most]
+    row.values["address"] = clean(raw.get("address"))[:500]
+    row.values["work_occupation"] = clean(raw.get("work_occupation"))[:120]
     return row
 
 
@@ -384,7 +253,8 @@ def _changes(existing: MemberProfile, values: dict[str, Any]) -> list[str]:
             continue
         if name == "email" and existing.user_id is not None:
             continue  # a signed-in member's email comes from their account
-        if getattr(existing, name) != new:
+        old = getattr(existing, name)
+        if (clean(old) if isinstance(old, str) else old) != new:
             out.append(name)
     return out
 
@@ -395,6 +265,7 @@ class ImportResult:
     matched: list[str]
     unknown: list[str]
     ignored_sensitive: list[str] = field(default_factory=list)
+    not_read: list[str] = field(default_factory=list)  # sheets without a column for names
 
     @property
     def counts(self) -> dict[str, int]:
@@ -414,46 +285,100 @@ class ImportResult:
                 "matched": self.matched,
                 "unknown": self.unknown,
                 "ignored_sensitive": self.ignored_sensitive,
+                "not_read": self.not_read,
             },
             "counts": self.counts,
             "rows": [r.as_dict() for r in self.rows],
         }
 
 
+def _columns(cells: list[Any], result: ImportResult) -> dict[int, str]:
+    columns: dict[int, str] = {}
+    for index, cell in enumerate(cells):
+        if _blank(cell):
+            continue
+        text = clean(cell)[:60]
+        name = None if is_sensitive_ignored_header(text) else match_header(text)
+        if name and name not in columns.values():
+            columns[index] = name
+            continue
+        if filewords.header_field(text) == "serial_no":
+            continue  # a number for each row: nothing is missing without it
+        where = result.ignored_sensitive if is_sensitive_ignored_header(text) else result.unknown
+        if text not in where:
+            where.append(text)
+    return columns
+
+
+def _is_example(raw: dict[str, Any]) -> bool:
+    """The filled row of a sample that was given out by the site."""
+    name = _key(raw.get("full_name"))
+    old = (name, _key(raw.get("village_unit"))) == ("ramesh kumar", "example village")
+    return name == "example person" or old
+
+
+def _read_rows(sheets: list[Sheet]) -> ImportResult:
+    """Every row with a person on every sheet that has a column for names."""
+    result = ImportResult([], [], [])
+    heads = {id(s): find_header(s.lines, match_header, enough=["full_name"]) for s in sheets}
+
+    def has_names(cells: list[Any]) -> bool:
+        return any(match_header(c) == "full_name" for c in cells if not _blank(c))
+
+    tables = [
+        s for s in sheets if (at := heads[id(s)]) is not None and has_names(s.lines[at].cells)
+    ]
+    if not tables:
+        raise ImportFileError("no_name_column" if any(s.lines for s in sheets) else "empty")
+    result.not_read = [
+        s.name for s in sheets if s.lines and s not in tables and _key(s.name) != "entry names"
+    ]
+    matched: set[str] = set()
+    for sheet in tables:
+        columns: dict[int, str] = {}
+        head = sheet.lines[heads[id(sheet)]]
+        people: list[Line] = []
+        for line in sheet.lines[heads[id(sheet)] :]:
+            if not columns or (
+                has_names(line.cells) and count_known(line.cells, match_header) > 1
+            ):  # the names of the columns, once more on a second page
+                columns = _columns(line.cells, result)
+                matched.update(columns.values())
+                continue
+            raw = {columns[i]: line.cells[i] for i in columns if i < len(line.cells)}
+            if all(_blank(v) for v in raw.values()) or any(map(is_total, line.cells)):
+                continue
+            if _is_example(raw):
+                continue
+            people.append(line)
+            row = _clean(line.no, raw, sheet.name if len(tables) > 1 else "")
+            group = clean(raw.get("group"))
+            row.entry_text = str(raw.get("entries") or "").strip()
+            if group and row.entry_text:
+                row.entry_text = f"{row.entry_text} - {group}"
+            row.partner_text = clean(raw.get("partner"))
+            result.rows.append(row)
+        # A column without a name is not read either: its letter says which one.
+        result.unknown += [c for c in files.nameless(head, people) if c not in result.unknown]
+    if len(result.rows) > MAX_ROWS:
+        raise ImportFileError("too_many", limit=MAX_ROWS)
+    order = [*FIELDS, "age_dob", "entries", "group", "partner"]
+    result.matched = sorted(matched, key=order.index)
+    return result
+
+
 def preview(
-    sheet: list[list[Any]],
+    sheets: list[Sheet],
     on_match: str = "update",
     festival: Any = None,
     entries_allowed: bool = True,
 ) -> ImportResult:
-    rows = [r for r in sheet if any(not _blank(c) for c in r)]
-    if not rows:
-        raise ImportFileError("empty")
-    header, body = rows[0], rows[1:]
-    columns: dict[int, str] = {}
-    unknown: list[str] = []
-    ignored_sensitive: list[str] = []
-    for index, cell in enumerate(header):
-        if is_sensitive_ignored_header(cell):
-            ignored_sensitive.append(str(cell)[:60])
-            continue
-        name = match_header(cell)
-        if name and name not in columns.values():
-            columns[index] = name
-        elif not _blank(cell):
-            unknown.append(str(cell)[:60])
-    if "full_name" not in columns.values():
-        raise ImportFileError("no_name_column")
-    if len(body) > MAX_ROWS:
-        raise ImportFileError("too_many", limit=MAX_ROWS)
+    result = _read_rows(sheets)
+    parsed = result.rows
 
-    parsed: list[Row] = []
-    for offset, cells in enumerate(body, start=2):
-        raw = {columns[i]: cells[i] for i in columns if i < len(cells)}
-        row = _clean(offset, raw)
-        row.entry_text = str(raw.get("entries") or "").strip()
-        row.partner_text = str(raw.get("partner") or "").strip()
-        parsed.append(row)
+    def like(code: str, row: Row, other: Row) -> dict[str, Any]:
+        there = {"sheet": other.sheet} if other.sheet != row.sheet else {}
+        return {"code": code, "row": other.number, **there}
 
     # T067: load active profiles so Unicode NFC/case/whitespace matching works reliably.
     existing = list(MemberProfile.objects.filter(deleted_at__isnull=True))
@@ -469,9 +394,9 @@ def preview(
         if m_name_k:
             by_name_key.setdefault(m_name_k, []).append(m)
 
-    seen_phone_name: dict[tuple[str, str], int] = {}
-    seen_email: dict[str, int] = {}
-    seen_name: dict[str, int] = {}
+    seen_phone_name: dict[tuple[str, str], Row] = {}
+    seen_email: dict[str, Row] = {}
+    seen_name: dict[str, Row] = {}
     for row in parsed:
         phone, email = row.values["phone"], row.values["email"]
         name_k = _key(row.values["full_name"])
@@ -480,17 +405,17 @@ def preview(
         # Spec 025: family members sharing one mobile number with different names are allowed;
         # only reject when BOTH normalized phone AND normalized full_name repeat in the same sheet.
         if phone and name_k and (phone, name_k) in seen_phone_name:
-            row.problems.append({"code": "same_phone", "row": seen_phone_name[(phone, name_k)]})
+            row.problems.append(like("same_phone", row, seen_phone_name[(phone, name_k)]))
         if email and email in seen_email:
-            row.problems.append({"code": "same_email", "row": seen_email[email]})
+            row.problems.append(like("same_email", row, seen_email[email]))
         if name_k and name_k in seen_name:
-            row.warnings.append({"code": "possible_duplicate_row", "row": seen_name[name_k]})
+            row.warnings.append(like("possible_duplicate_row", row, seen_name[name_k]))
         if phone and name_k:
-            seen_phone_name.setdefault((phone, name_k), row.number)
+            seen_phone_name.setdefault((phone, name_k), row)
         if email:
-            seen_email.setdefault(email, row.number)
+            seen_email.setdefault(email, row)
         if name_k:
-            seen_name.setdefault(name_k, row.number)
+            seen_name.setdefault(name_k, row)
         if row.problems:
             row.status = "problem"
             continue
@@ -566,13 +491,7 @@ def preview(
         else:
             row.status = "update" if row.changes else "same"
     _match_entries(parsed, festival, entries_allowed)
-    order = [*FIELDS, "entries", "partner"]
-    return ImportResult(
-        parsed,
-        sorted(set(columns.values()), key=order.index),
-        unknown,
-        ignored_sensitive,
-    )
+    return result
 
 
 ENTRY_SPLIT = re.compile(r"[;,\n]+")
@@ -970,8 +889,9 @@ def sample_workbook(festival: Any = None) -> bytes:
             hi = " - ".join(n for n in (module.name_hi, group.name_hi) if n)
             names.append((en, hi if module.name_hi and group.name_hi else ""))
     headers = [SAMPLE_HEADERS[f] for f in FIELDS]
+    # This row shows how a person is written. It is never read as one: see `_is_example`.
     example = [
-        "Ramesh Kumar",
+        "Example Person",
         "98765 43210",
         "",
         "Male",
@@ -982,8 +902,10 @@ def sample_workbook(festival: Any = None) -> bytes:
         "Example Village",
         "Example District",
         "",
+        "",
+        "",
     ]
-    widths = [24, 16, 26, 12, 18, 30, 20, 26, 22, 20, 12]
+    widths = [24, 16, 26, 12, 18, 30, 20, 26, 22, 20, 12, 24, 22]
     if festival is not None:
         headers.extend([SAMPLE_HEADERS["entries"], SAMPLE_HEADERS["partner"]])
         example.extend(["; ".join(n[0] for n in names[:2]), "Looking for partner"])

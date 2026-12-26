@@ -154,8 +154,12 @@ def test_entries_need_rights_for_that_event_and_sample_lists_names():
     assert ("Carrom - Open", "कैरम - ओपन") in names
     assert ("Chess - All", None) in names or ("Chess - All", "") in names
     assert all("Cricket" not in (n or "") for n, _ in names)  # team groups are entered as teams
-    # The sample imports cleanly with its example entries.
-    data = _import(manager, res.content, fest.slug)
+    # The example is nobody. With a name in its row, its entries are read.
+    assert _import(manager, res.content, fest.slug)["rows"] == []
+    book["Members"].cell(2, headers.index("Name / नाम") + 1).value = "Asha One"
+    filled = io.BytesIO()
+    book.save(filled)
+    data = _import(manager, filled.getvalue(), fest.slug)
     assert data["counts"]["new"] == 1
     assert data["counts"]["entries_new"] == 2
 

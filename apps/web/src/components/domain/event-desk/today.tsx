@@ -272,7 +272,7 @@ export function TodayPage() {
                   <Go href={deskHref(slug, "games", { show: "add" })} icon={Plus}>
                     {t("addEntry")}
                   </Go>
-                  <Go href={deskHref(slug, "entries", { part: "lists" })} icon={FileUp}>
+                  <Go href={deskHref(slug, "files")} icon={FileUp}>
                     {t("import")}
                   </Go>
                 </>

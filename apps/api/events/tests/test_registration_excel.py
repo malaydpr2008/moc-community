@@ -4023,7 +4023,7 @@ def test_sheets_from_before_and_after_the_rename_are_read_alike():
     from events.services.registration_excel import (
         REGISTRATION_HEADERS,
         STATUS_ALIASES,
-        _read_uploaded_rows,
+        _read_uploaded_lines,
     )
 
     for title, status, header in (
@@ -4035,6 +4035,7 @@ def test_sheets_from_before_and_after_the_rename_are_read_alike():
         book.create_sheet(title).append(["Player Name", status])
         out = io.BytesIO()
         book.save(out)
-        assert _read_uploaded_rows("list.xlsx", out.getvalue()) == [["Player Name", status]]
+        lines = _read_uploaded_lines("list.xlsx", out.getvalue())
+        assert [(x.no, x.cells) for x in lines] == [(1, ["Player Name", status])]
         assert STATUS_ALIASES[status] == EventRegistration.Status.REGISTERED
-        assert header in REGISTRATION_HEADERS["registration_id"]
+        assert header in [word.lower() for word in REGISTRATION_HEADERS["registration_id"]]

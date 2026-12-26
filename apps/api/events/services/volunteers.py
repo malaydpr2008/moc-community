@@ -31,7 +31,7 @@ from events.models import (
 from events.permissions import is_global_admin
 from events.services import push, scoring_jobs
 from events.services.caps import ACTIVE_STATUSES
-from events.services.current import phase_of, today
+from events.services.current import is_over, today
 from events.services.eligibility import effective_age
 from events.services.event_days import day_count, known_half_days
 
@@ -104,10 +104,7 @@ OFFERED = (Task.SCORER, Task.MEDIA, Task.HELP)
 
 def offered(festival: Festival) -> list[str]:
     """The tasks people can choose. Empty when the event is over or needs nobody."""
-    if phase_of(festival) == "after" or festival.status in (
-        Festival.Status.COMPLETED,
-        Festival.Status.ARCHIVED,
-    ):
+    if is_over(festival):
         return []
     off = set(festival.volunteer_tasks_off or [])
     return [t for t in OFFERED if t not in off]

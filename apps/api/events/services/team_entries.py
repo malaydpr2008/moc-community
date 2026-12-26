@@ -8,6 +8,7 @@ from uuid import UUID
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 
 from accounts.models import MemberProfile
@@ -25,10 +26,11 @@ from events.models import (
 )
 from events.permissions import can_manage_festival
 from events.services.caps import evaluate_member_combined_caps, place_limit
+from events.services.current import is_over
 from events.services.eligibility import effective_entries_close_at
 from events.services.final_lists import LOCKED, is_locked_for
 from events.services.intake import IntakeError, taken_places, validate_module_intake_extras
-from events.services.teams import TeamError, can_manage_team, squad
+from events.services.teams import TeamError, can_manage_team, hand_on, squad
 from sync_engine.handlers import ForbiddenSyncError, InvalidSyncPayloadError
 
 ACTIVE = (EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN)
@@ -250,7 +252,9 @@ def enter_team(
         )
     except IntakeError as exc:
         raise TeamError(exc.code) from exc
-    entry_team = Team.objects.create(category=category, name=team.name, lasting_team=team)
+    entry_team = Team.objects.create(
+        category=category, name=team.name, name_hi=team.name_hi, lasting_team=team
+    )
     _write_squad(
         entry_team, team, [(open_squad[m].member, list(open_squad[m].roles or [])) for m in chosen]
     )
@@ -272,6 +276,39 @@ def enter_team(
         {"group": str(category.pk), "players": len(chosen)},
     )
     return registration
+
+
+def rename_in_events(actor: MemberProfile, team: LastingTeam, before: dict[str, str]) -> int:
+    """A team page has a new name (``before``: the old ones): so has its team in every event that
+    is not over and where this person may change the entry. A name that is another one there stays.
+    """
+    renamed = 0
+    copies = Team.objects.filter(lasting_team=team).select_related("category__module__festival")
+    for copy in copies:
+        new = {
+            field: getattr(team, field)
+            for field, old in before.items()
+            if getattr(copy, field) in ("", old)
+        }
+        if not new or is_over(copy.category.module.festival):
+            continue
+        try:
+            _need(actor, copy.category, team)
+        except TeamError:
+            continue
+        for field, value in new.items():
+            setattr(copy, field, value)
+        copy.save(update_fields=[*new, "updated_at"])
+        touch_entries(copy)
+        renamed += 1
+    return renamed
+
+
+def touch_entries(*teams: Any) -> None:
+    """Something about these teams is different: pages that keep a copy ask for them again."""
+    EventRegistration.objects.filter(team__in=teams).update(
+        version=F("version") + 1, updated_at=timezone.now()
+    )
 
 
 @transaction.atomic
@@ -434,6 +471,7 @@ def link_imported_teams(actor: MemberProfile, category: EventCategory, game: Tea
                 player = LastingTeamPlayer.objects.create(team=lasting, member_id=tm.member_id)
                 in_squad[tm.member_id] = player
             if roles and not player.roles:
+                hand_on(lasting, player, roles)
                 player.roles = roles
                 player.save(update_fields=["roles"])
         entry_team.lasting_team = lasting

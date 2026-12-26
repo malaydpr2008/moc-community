@@ -213,6 +213,7 @@ REST_FRAMEWORK = {
         "control_people": "120/min",  # Per person: search as you type on match day.
         "control_call": "60/hour",  # Per person: each call shows one phone number to one phone.
         "volunteer": "60/hour",  # Per person: each tap on a task is one call.
+        "files": "300/hour",  # Per person: each answer to a question reads the file again.
     },
     # Host proxy + Caddy (infra/docker/Caddyfile.prod); override with DJANGO_NUM_PROXIES in prod.
     "NUM_PROXIES": int(os.environ.get("DJANGO_NUM_PROXIES", "1")),
@@ -234,6 +235,9 @@ SPECTACULAR_SETTINGS = {
             ("NAMED", "I have a partner"),
             ("LOOKING", "Looking for a partner"),
         ],
+        "EntryTypeEnum": "events.models.EventCategory.EntryType",
+        "FileStatusEnum": "events.serializers_files.STATUSES",
+        "FileQuestionKindEnum": "events.serializers_files.QUESTIONS",
         "PhotoDecisionEnum": [(d, d) for d in ("SHOW", "HIDE", "MOVE")],
         "PhotoStopKindEnum": [(k, k) for k in ("EVENT", "PROGRAMME", "ENTRY", "PERSON")],
         "PhotoFrontEnum": "events.models.EntryPhoto.Front",

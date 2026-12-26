@@ -3530,6 +3530,240 @@ paths:
               schema:
                 $ref: '#/components/schemas/EventFeedbackNote'
           description: ''
+  /api/v1/festivals/{slug}/files/:
+    post:
+      operationId: saveFile
+      summary: Save what a check has shown
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Import and export
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FileSave'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileSaved'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileNotSaved'
+          description: ''
+  /api/v1/festivals/{slug}/files/check/:
+    post:
+      operationId: checkFile
+      summary: What a file or pasted text would do; nothing is saved
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Import and export
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FileUpload'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileCheck'
+          description: ''
+  /api/v1/festivals/{slug}/files/empty.xlsx:
+    get:
+      operationId: downloadEmptySheet
+      summary: An empty sheet with the event's games and groups to choose from
+      parameters:
+      - in: query
+        name: lang
+        schema:
+          type: string
+          enum:
+          - en
+          - hi
+        description: For headings and fixed words.
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Import and export
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/v1/festivals/{slug}/files/entries.{kind}:
+    get:
+      operationId: downloadEntriesFile
+      summary: The entries of an event, one line for each person
+      parameters:
+      - in: query
+        name: for
+        schema:
+          type: string
+          enum:
+          - all
+          - staff
+        description: Private details only for staff.
+      - in: query
+        name: game
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: group
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: hindi
+        schema:
+          type: boolean
+        description: Also the names in Hindi.
+      - in: path
+        name: kind
+        schema:
+          type: string
+          enum:
+          - csv
+          - md
+          - xlsx
+        description: The file.
+        required: true
+      - in: query
+        name: lang
+        schema:
+          type: string
+          enum:
+          - en
+          - hi
+        description: For headings and fixed words.
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Import and export
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+            text/csv:
+              schema:
+                type: string
+                format: binary
+            text/markdown:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/v1/festivals/{slug}/files/games.{kind}:
+    get:
+      operationId: downloadGamesFile
+      summary: The games and groups of an event with their settings
+      parameters:
+      - in: query
+        name: game
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: kind
+        schema:
+          type: string
+          enum:
+          - csv
+          - md
+          - xlsx
+        description: The file.
+        required: true
+      - in: query
+        name: lang
+        schema:
+          type: string
+          enum:
+          - en
+          - hi
+        description: For headings and fixed words.
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Import and export
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
+            text/csv:
+              schema:
+                type: string
+                format: binary
+            text/markdown:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/v1/festivals/{slug}/files/guide.md:
+    get:
+      operationId: downloadFilesGuide
+      summary: 'For an AI model: how to write files for this event'
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Import and export
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            text/markdown:
+              schema:
+                type: string
+          description: ''
   /api/v1/festivals/{slug}/follows/:
     get:
       operationId: getFestivalFollows
@@ -14008,6 +14242,571 @@ components:
         * `LIVE` - Live
         * `COMPLETED` - Completed
         * `ARCHIVED` - Archived
+    FileAbout:
+      type: object
+      description: The words of a question; which ones are there depends on its kind.
+      properties:
+        name:
+          type: string
+        game:
+          type: string
+        group:
+          type: string
+        team:
+          type: string
+        places:
+          type: array
+          items:
+            type: string
+        names:
+          type: array
+          items:
+            type: string
+        count:
+          type: integer
+        bucket:
+          type: string
+        combined:
+          type: integer
+        differs:
+          type: string
+          description: What the file says about this name and the site does not.
+        limit:
+          type: integer
+        people:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileDifferent'
+    FileChange:
+      type: object
+      properties:
+        what:
+          type: string
+        was:
+          type: string
+        will:
+          type: string
+      required:
+      - was
+      - what
+      - will
+    FileCheck:
+      type: object
+      description: What a file would do. The seal goes along when it is saved.
+      properties:
+        file:
+          $ref: '#/components/schemas/FileRead'
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileQuestion'
+        games:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileGame'
+        left:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileLeft'
+        counts:
+          type: object
+          additionalProperties:
+            type: integer
+        seal:
+          type: string
+      required:
+      - counts
+      - file
+      - games
+      - left
+      - questions
+      - seal
+    FileChoice:
+      type: object
+      properties:
+        value:
+          type: string
+        name:
+          type: string
+        name_hi:
+          type: string
+        note:
+          type: string
+      required:
+      - name
+      - name_hi
+      - note
+      - value
+    FileColumn:
+      type: object
+      properties:
+        text:
+          type: string
+        field:
+          type: string
+      required:
+      - field
+      - text
+    FileDifferent:
+      type: object
+      properties:
+        name:
+          type: string
+        fields:
+          type: array
+          items:
+            type: string
+      required:
+      - fields
+      - name
+    FileGame:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          nullable: true
+        name:
+          type: string
+        name_hi:
+          type: string
+        status:
+          $ref: '#/components/schemas/FileStatusEnum'
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileChange'
+        notes:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileNote'
+        written_as:
+          type: array
+          items:
+            type: string
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileGroup'
+      required:
+      - changes
+      - groups
+      - id
+      - name
+      - name_hi
+      - notes
+      - status
+      - written_as
+    FileGroup:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          nullable: true
+        name:
+          type: string
+        name_hi:
+          type: string
+        status:
+          $ref: '#/components/schemas/FileStatusEnum'
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileChange'
+        notes:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileNote'
+        written_as:
+          type: array
+          items:
+            type: string
+        kind:
+          $ref: '#/components/schemas/EntryTypeEnum'
+        teams:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileTeam'
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/FilePerson'
+      required:
+      - changes
+      - entries
+      - id
+      - kind
+      - name
+      - name_hi
+      - notes
+      - status
+      - teams
+      - written_as
+    FileLeft:
+      type: object
+      properties:
+        sheet:
+          type: string
+        line:
+          type: integer
+        text:
+          type: string
+        why:
+          type: string
+      required:
+      - line
+      - sheet
+      - text
+      - why
+    FileLine:
+      type: object
+      properties:
+        sheet:
+          type: string
+        line:
+          type: integer
+        text:
+          type: string
+      required:
+      - line
+      - sheet
+      - text
+    FileNotSaved:
+      type: object
+      properties:
+        code:
+          type: string
+          description: 'questions_open: answer them first. changed_meanwhile: look
+            at the new check.'
+        detail:
+          type: string
+        check:
+          $ref: '#/components/schemas/FileCheck'
+      required:
+      - check
+      - code
+      - detail
+    FileNote:
+      type: object
+      description: Something to look at. ``code`` is translated by the page; the rest
+        are its words.
+      properties:
+        code:
+          type: string
+        what:
+          type: string
+        value:
+          type: string
+        date:
+          type: string
+        count:
+          type: integer
+        limit:
+          type: integer
+        names:
+          type: array
+          items:
+            type: string
+      required:
+      - code
+    FilePerson:
+      type: object
+      properties:
+        name:
+          type: string
+        name_hi:
+          type: string
+        partner:
+          type: string
+        partner_hi:
+          type: string
+        partner_known:
+          type: boolean
+        village:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        status:
+          $ref: '#/components/schemas/FileStatusEnum'
+        known:
+          type: boolean
+          description: The person is on the site already.
+        fills:
+          type: array
+          items:
+            type: string
+          description: Details of the person that the file adds.
+        looking:
+          type: boolean
+          description: Looks for a partner.
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileChange'
+          description: Status, title or note of the entry.
+        sheet:
+          type: string
+        line:
+          type: integer
+        notes:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileNote'
+      required:
+      - changes
+      - fills
+      - known
+      - line
+      - looking
+      - name
+      - name_hi
+      - notes
+      - partner
+      - partner_hi
+      - partner_known
+      - roles
+      - sheet
+      - status
+      - village
+    FileQuestion:
+      type: object
+      properties:
+        id:
+          type: string
+        kind:
+          $ref: '#/components/schemas/FileQuestionKindEnum'
+        about:
+          $ref: '#/components/schemas/FileAbout'
+        choices:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileChoice'
+        suggest:
+          type: string
+        answer:
+          type: string
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileLine'
+        count:
+          type: integer
+        needed:
+          type: boolean
+          description: Nothing is saved before it is answered.
+      required:
+      - about
+      - answer
+      - choices
+      - count
+      - id
+      - kind
+      - lines
+      - needed
+      - suggest
+    FileQuestionKindEnum:
+      enum:
+      - game
+      - group
+      - team
+      - person
+      - limit
+      - withdrawn
+      - missing
+      - details
+      type: string
+      description: |-
+        * `game` - Which game
+        * `group` - Which group
+        * `team` - Which team
+        * `person` - Who is it
+        * `limit` - More games than one person may play
+        * `withdrawn` - Players who do not play any more, says the file
+        * `missing` - Players the file does not name
+        * `details` - Details that differ from the site
+    FileRead:
+      type: object
+      properties:
+        name:
+          type: string
+        layout:
+          type: string
+        sheets:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileSheet'
+        columns:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileColumn'
+        unused:
+          type: array
+          items:
+            type: string
+        private:
+          type: array
+          items:
+            type: string
+        nameless:
+          type: array
+          items:
+            type: string
+      required:
+      - columns
+      - layout
+      - name
+      - nameless
+      - private
+      - sheets
+      - unused
+    FileSave:
+      type: object
+      description: A file or pasted text, and what was answered so far.
+      properties:
+        file:
+          type: string
+          format: uri
+        text:
+          type: string
+        game:
+          type: string
+          format: uuid
+          nullable: true
+        answers:
+          type: string
+          description: 'JSON: the id of a question to the answer.'
+        lang:
+          allOf:
+          - $ref: '#/components/schemas/LangEnum'
+          default: en
+        seal:
+          type: string
+          description: 'From the check: only what was shown is saved.'
+          maxLength: 64
+      required:
+      - seal
+    FileSaved:
+      type: object
+      description: What a file would do. The seal goes along when it is saved.
+      properties:
+        file:
+          $ref: '#/components/schemas/FileRead'
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileQuestion'
+        games:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileGame'
+        left:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileLeft'
+        counts:
+          type: object
+          additionalProperties:
+            type: integer
+        seal:
+          type: string
+        saved:
+          type: boolean
+        import_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Empty when nothing changed.
+      required:
+      - counts
+      - file
+      - games
+      - import_id
+      - left
+      - questions
+      - saved
+      - seal
+    FileSheet:
+      type: object
+      properties:
+        name:
+          type: string
+        count:
+          type: integer
+      required:
+      - count
+      - name
+    FileStatusEnum:
+      enum:
+      - new
+      - changed
+      - same
+      type: string
+      description: |-
+        * `new` - New
+        * `changed` - Changed
+        * `same` - The same
+    FileTeam:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          nullable: true
+        name:
+          type: string
+        name_hi:
+          type: string
+        status:
+          $ref: '#/components/schemas/FileStatusEnum'
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileChange'
+        notes:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileNote'
+        players:
+          type: array
+          items:
+            $ref: '#/components/schemas/FilePerson'
+        out:
+          type: array
+          items:
+            type: string
+          description: Who leaves the team.
+      required:
+      - changes
+      - id
+      - name
+      - name_hi
+      - notes
+      - out
+      - players
+      - status
+    FileUpload:
+      type: object
+      description: A file or pasted text, and what was answered so far.
+      properties:
+        file:
+          type: string
+          format: uri
+        text:
+          type: string
+        game:
+          type: string
+          format: uuid
+          nullable: true
+        answers:
+          type: string
+          description: 'JSON: the id of a question to the answer.'
+        lang:
+          allOf:
+          - $ref: '#/components/schemas/LangEnum'
+          default: en
     FittingCard:
       type: object
       description: Only shown when the phone number and the email of the account are
@@ -14739,8 +15538,14 @@ components:
           type: array
           items:
             type: string
+        not_read:
+          type: array
+          items:
+            type: string
+          description: Sheets without a column for names.
       required:
       - matched
+      - not_read
       - unknown
     ImportCounts:
       type: object
@@ -14829,6 +15634,8 @@ components:
           type: string
         row:
           type: integer
+        sheet:
+          type: string
       required:
       - code
     ImportRow:
@@ -14836,6 +15643,10 @@ components:
       properties:
         row:
           type: integer
+          description: The number of the line in the file.
+        sheet:
+          type: string
+          description: Its sheet, when people stand on more than one.
         name:
           type: string
         phone:
@@ -14881,6 +15692,7 @@ components:
       - phone
       - problems
       - row
+      - sheet
       - status
     ImportRowStatusEnum:
       enum:
@@ -14905,13 +15717,23 @@ components:
           type: integer
         restored:
           type: integer
+        games:
+          type: integer
+        groups:
+          type: integer
+        put_back:
+          type: integer
+          description: Changed details that are as before again.
         kept:
           type: array
           items:
             $ref: '#/components/schemas/ImportEntryKept'
       required:
+      - games
+      - groups
       - kept
       - people_removed
+      - put_back
       - removed
       - restored
     ImportWarning:
@@ -14923,6 +15745,8 @@ components:
           type: string
         row:
           type: integer
+        sheet:
+          type: string
         existing_name:
           type: string
         existing_village:
@@ -15832,6 +16656,14 @@ components:
         * `MATCH` - MATCH
         * `RACE` - RACE
         * `PROGRAMME` - PROGRAMME
+    LangEnum:
+      enum:
+      - en
+      - hi
+      type: string
+      description: |-
+        * `en` - en
+        * `hi` - hi
     LanguageEnum:
       enum:
       - en
@@ -19244,6 +20076,11 @@ components:
           format: uuid
         file_name:
           type: string
+        about:
+          type: array
+          items:
+            $ref: '#/components/schemas/PastImportGame'
+          description: The games of the file.
         made_at:
           type: string
           format: date-time
@@ -19255,19 +20092,47 @@ components:
           type: integer
         people:
           type: integer
+        games:
+          type: integer
+        groups:
+          type: integer
+        changed:
+          type: integer
+          description: Games, groups, teams, entries and people it changed or took
+            out.
         undone_at:
           type: string
           format: date-time
           nullable: true
+        waits_for:
+          type: string
+          format: uuid
+          nullable: true
+          description: A later upload that builds on this one has to go back first.
       required:
+      - about
+      - changed
       - entries
       - file_name
+      - games
+      - groups
       - id
       - made_at
       - made_by
       - people
       - team_players
       - undone_at
+      - waits_for
+    PastImportGame:
+      type: object
+      properties:
+        name:
+          type: string
+        name_hi:
+          type: string
+      required:
+      - name
+      - name_hi
     PatchedActivityModule:
       type: object
       properties:
@@ -21706,11 +22571,21 @@ components:
       - drawn
       - placed
       - changed
+      - later
+      - used
+      - elsewhere
+      - note
+      - details
       type: string
       description: |-
         * `drawn` - In a draw or a match
         * `placed` - In a running order or a result
         * `changed` - Changed after the import
+        * `later` - A later import changed it, and that one was not taken back
+        * `used` - Something else belongs to it by now
+        * `elsewhere` - This person has something else on the site by now
+        * `note` - The note from before is not kept anywhere, so the note of the file stays
+        * `details` - An age or a phone number that the file replaced is not kept anywhere
     RegistrationEditSuggestionCreate:
       type: object
       properties:

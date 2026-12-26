@@ -1,22 +1,24 @@
 "use client";
 
-import type { CoveragePhoto, EntryPhoto } from "@moc-community/api-client";
+import type { CoverageCard, CoveragePhoto, EntryPhoto } from "@moc-community/api-client";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { useView } from "@/components/domain/control/use-view";
 import { Box, Card, OUTLINED, type Around } from "@/components/domain/coverage/cards";
-import { useCoverage } from "@/components/domain/coverage/use-coverage";
+import { useCoverage, type CoveragePlace } from "@/components/domain/coverage/use-coverage";
 import { PhotoView } from "@/components/domain/photos/photo-view";
 import { LoadingBox } from "@/components/ui/loading-box";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
 import { dayInWords } from "@/lib/event-desk";
 import { withExtras, type Extra } from "@/lib/events/coverage";
+import { linkHref } from "@/lib/events/coverage-api";
 import { photoProblem } from "@/lib/events/entry-photos";
 import { reportEntryPhoto } from "@/lib/events/entry-photos-api";
 import { eventDay } from "@/lib/events/dates";
+import { programmeOf } from "@/lib/events/link-words";
 import { choosesPhotos, leadsEvent } from "@/lib/leads";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
@@ -28,33 +30,41 @@ export interface ListEvent {
   id: string;
   slug: string;
   title: string;
+  venue: string;
+  /** "Day 1 of 2", or after the event its dates. */
+  day: string;
   /** False for a test event: only staff can open it. */
   published: boolean;
   schedule: boolean;
+  /** Nothing new comes any more. */
+  over: boolean;
 }
 
 type List = ReturnType<typeof useCoverage>;
 
-/** The cards of one day, each complete, with the photo that somebody opens over the page. */
-export function CardList({
-  list,
+/** Cards, each complete, and the photo that somebody opens over the page. */
+export function Cards({
+  cards,
   event,
-  without = "",
-  extras = [],
+  now,
+  hide,
+  row = cards.map((_, i) => i),
   extra,
-  newest = false,
-  onEarlier,
+  eager = false,
+  linked = false,
 }: {
-  list: List;
+  cards: CoverageCard[];
   event: ListEvent;
-  /** The key of a card that stands elsewhere on the page. */
-  without?: string;
-  extras?: readonly { name: Extra; after: number }[];
+  now: number;
+  /** Takes a photo off the screen that this person has reported, removed or taken off the front page. */
+  hide: (photo: string) => void;
+  /** The order, with the other cards between them. */
+  row?: readonly (number | Extra)[];
   extra?: (name: Extra) => React.ReactNode;
-  /** The list on top of the page: its first photo may be on the first screen. */
-  newest?: boolean;
-  /** Without it the day before is open already. */
-  onEarlier?: (day: string) => void;
+  /** The first photo may be on the first screen. */
+  eager?: boolean;
+  /** The card of a link: its photo stands there also when it is not on the front page. */
+  linked?: boolean;
 }) {
   const t = useTranslations("coverage");
   const tPhotos = useTranslations("photos");
@@ -63,20 +73,11 @@ export function CardList({
   const { session } = useAuth();
   const view = useView(true);
   const [problem, setProblem] = React.useState<Around["problem"]>(null);
-  const end = React.useRef<HTMLDivElement>(null);
-  const { more, failed, latest, showMore, hide, now } = list;
-  const cards = list.cards.filter((card) => card.key !== without);
   const leads = leadsEvent(session, event.id);
   const chooses = choosesPhotos(session, event.id);
 
-  React.useEffect(() => {
-    if (!end.current || !more || failed) return;
-    const watch = new IntersectionObserver((seen) => seen.some((s) => s.isIntersecting) && showMore(), { rootMargin: AHEAD });
-    watch.observe(end.current);
-    return () => watch.disconnect();
-  }, [more, failed, showMore, cards.length, latest]);
-
   const opened = view.name === "photo" ? cards.find((c) => c.photos.some((p) => p.id === view.id)) : undefined;
+  const programme = opened ? programmeOf(opened, locale) : "";
   const show = (id: string | null) => (id === null ? view.close() : opened ? view.swap(`photo/${id}`) : view.open(`photo/${id}`));
 
   const report = async (photo: CoveragePhoto) => {
@@ -97,17 +98,79 @@ export function CardList({
     photoButton: chooses ? tFind("manage") : t("report"),
     onPhotoButton: (photos) => (chooses || photos.length > 1 ? show(photos[0].id) : void report(photos[0])),
   };
-  const ofOpened = (photo: EntryPhoto) => opened?.photos.find((p) => p.id === photo.id);
 
   return (
     <>
-      {withExtras(cards.length, more, extras).map((name) =>
+      {row.map((name) =>
         typeof name === "number" ? (
-          <Card key={cards[name].key} card={cards[name]} first={newest && name === 0} around={around} />
+          <Card key={cards[name].key} card={cards[name]} first={eager && name === 0} around={around} />
         ) : (
           <React.Fragment key={name}>{extra?.(name)}</React.Fragment>
         ),
       )}
+      <PhotoView
+        slug={event.slug}
+        name=""
+        photos={(opened?.photos ?? []).map((p) => ({ id: p.id, can_remove: leads, added_by: "", added_by_id: null }))}
+        openId={opened ? view.id : null}
+        onOpen={show}
+        isAdmin={leads}
+        takesOff={chooses && !linked}
+        about={(photo: EntryPhoto) => {
+          const one = opened?.photos.find((p) => p.id === photo.id);
+          const name = pickField(locale, one, "name");
+          return {
+            name,
+            words: [pickField(locale, one, "village"), programme].filter(Boolean).join(", "),
+            href: one?.number ? `/events/${event.slug}/people/${one.number}` : "",
+            share: event.published ? { title: `${programme}: ${name}`, text: event.title, path: linkHref(event.slug, "photos", photo.id) } : null,
+          };
+        }}
+        onChanged={async (id) => hide(id)}
+      />
+    </>
+  );
+}
+
+/** The cards of one day. More come while somebody scrolls, and at the end it says so. */
+export function CardList({
+  list,
+  event,
+  without = "",
+  extras = [],
+  extra,
+  newest = false,
+  eager = false,
+  onEarlier,
+}: {
+  list: List;
+  event: ListEvent;
+  /** The key of a card that stands elsewhere on the page. */
+  without?: string;
+  extras?: readonly { name: Extra; after: number }[];
+  extra?: (name: Extra) => React.ReactNode;
+  /** The list of the newest day. */
+  newest?: boolean;
+  /** Its first photo may be on the first screen. */
+  eager?: boolean;
+  /** Without it the day before is open already. */
+  onEarlier?: (day: string) => void;
+}) {
+  const t = useTranslations("coverage");
+  const end = React.useRef<HTMLDivElement>(null);
+  const { more, failed, latest, showMore } = list;
+  const cards = list.cards.filter((card) => card.key !== without);
+
+  React.useEffect(() => {
+    if (!end.current || !more || failed) return;
+    const watch = new IntersectionObserver((seen) => seen.some((s) => s.isIntersecting) && showMore(), { rootMargin: AHEAD });
+    watch.observe(end.current);
+    return () => watch.disconnect();
+  }, [more, failed, showMore, cards.length, latest]);
+
+  return (
+    <>
+      <Cards cards={cards} event={event} now={list.now} hide={list.hide} row={withExtras(cards.length, more, extras)} extra={extra} eager={eager} />
       {more || list.waiting ? (
         <Box className="p-4">
           <div ref={end} />
@@ -127,24 +190,6 @@ export function CardList({
       ) : (
         <End list={list} empty={!cards.length} event={event} newest={newest} onEarlier={onEarlier} />
       )}
-      <PhotoView
-        slug={event.slug}
-        name=""
-        photos={(opened?.photos ?? []).map((p) => ({ id: p.id, can_remove: leads, added_by: "", added_by_id: null }))}
-        openId={opened ? view.id : null}
-        onOpen={show}
-        isAdmin={leads}
-        takesOff={chooses}
-        about={(photo) => {
-          const one = ofOpened(photo);
-          return {
-            name: pickField(locale, one, "name"),
-            words: [pickField(locale, one, "village"), pickField(locale, opened, "game"), pickField(locale, opened, "group")].filter(Boolean).join(", "),
-            href: one?.number ? `/events/${event.slug}/people/${one.number}` : "",
-          };
-        }}
-        onChanged={async (id) => hide(id)}
-      />
     </>
   );
 }
@@ -169,12 +214,15 @@ function End({
   const locale = useLocale();
   const { day, earlier, now } = list;
   const today = !day || day === eventDay(new Date(now));
-  if (!newest && !(earlier && onEarlier) && empty) return null;
+  const nothing = empty && (!newest || event.over);
+  if (nothing && !(earlier && onEarlier)) return null;
   return (
     <div className="space-y-3.5 bg-secondary px-4 pb-6.5 pt-5.5 text-center lg:mb-5 lg:rounded-xl">
-      <p className="text-balance font-heading text-[19px] font-extrabold leading-[26px]">
-        {empty ? t("empty") : today ? t("seen") : t("seenDay", { day: dayInWords(locale, day) })}
-      </p>
+      {!nothing && (
+        <p className="text-balance font-heading text-[19px] font-extrabold leading-[26px]">
+          {empty ? t("empty") : today ? t("seen") : t("seenDay", { day: dayInWords(locale, day) })}
+        </p>
+      )}
       <div className="grid auto-cols-fr grid-flow-col gap-2.5 empty:hidden">
         {newest && event.schedule && (
           <Link href={`/events/${event.slug}/schedule`} className={OUTLINED}>
@@ -196,14 +244,25 @@ function End({
   );
 }
 
-export function DayTitle({ day }: { day: string }) {
+/** `joined`: it follows the name of the event at once, without a grey band. */
+export function DayTitle({ day, joined = false }: { day: string; joined?: boolean }) {
   const locale = useLocale();
-  return <h2 className="border-t-8 border-secondary px-4 py-3 font-heading text-[20px] font-extrabold leading-[27px] lg:border-0 lg:px-0 lg:pt-0">{dayInWords(locale, day)}</h2>;
+  return (
+    <h2 className={cn("px-4 pb-3 font-heading text-[20px] font-extrabold leading-[27px] lg:border-0 lg:px-0 lg:pt-0", joined ? "pt-1" : "border-t-8 border-secondary pt-3")}>
+      {dayInWords(locale, day)}
+    </h2>
+  );
 }
 
 /** The cards of a day before, opened in place below the end of the newer one. */
-export function EarlierDay({ day, begin, event, onEarlier }: { day: string; begin: number; event: ListEvent; onEarlier?: (day: string) => void }) {
-  const list = useCoverage(event.slug, { day, begin });
+export function EarlierDay({
+  day,
+  begin,
+  event,
+  onEarlier,
+  ...place
+}: { day: string; begin: number; event: ListEvent; onEarlier?: (day: string) => void } & CoveragePlace) {
+  const list = useCoverage(event.slug, { day, begin, ...place });
   return (
     <section ref={list.listRef}>
       <DayTitle day={day} />

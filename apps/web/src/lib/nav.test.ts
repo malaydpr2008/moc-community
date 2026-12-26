@@ -107,6 +107,8 @@ test("the back arrow goes one step up", () => {
   assert.equal(backHref("/events/annual-meet/digitize/status", event), "/events/annual-meet/digitize");
   assert.equal(backHref("/events/annual-meet/people/P-0007", event), "/events/annual-meet/participants");
   assert.equal(backHref("/events/old/winners", event), "/events/old");
+  assert.equal(backHref("/events/annual-meet/winners/1", event), "/events/annual-meet/winners");
+  assert.equal(backHref("/events/annual-meet/photos/1", event), "/");
   assert.equal(backHref("/events/old", event), "/events");
   assert.equal(backHref("/about", event), "/");
 });

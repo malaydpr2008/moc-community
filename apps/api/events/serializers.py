@@ -1948,6 +1948,9 @@ class MatchScorecardSerializer(serializers.Serializer):
     players = serializers.DictField(
         child=serializers.CharField(), help_text="member id -> name, both sides."
     )
+    side_a_name_hi = serializers.CharField()
+    side_b_name_hi = serializers.CharField()
+    words = serializers.CharField(help_text="What staff wrote instead of a score.")
     festival_title = serializers.CharField()
     festival_title_hi = serializers.CharField()
 

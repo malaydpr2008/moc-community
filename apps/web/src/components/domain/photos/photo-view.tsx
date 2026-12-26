@@ -1,13 +1,14 @@
 "use client";
 
 import type { EntryPhoto, PhotoChoice } from "@moc-community/api-client";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Share2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { BUTTON, INPUT, LINE, PROBLEM } from "@/components/domain/news/bits";
 import { TextLink } from "@/components/domain/site/plain-list";
+import { useShare, type ShareContent } from "@/components/domain/use-share";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
@@ -25,6 +26,25 @@ import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
 type Answer = { ok: boolean; status: number; errorBody?: { code?: unknown } | null };
+
+/** What the front page knows about a photo: who it is, the page with all their photos, and what to share. */
+export interface AboutPhoto {
+  name: string;
+  words: string;
+  href: string;
+  share: ShareContent | null;
+}
+
+function SharePhoto({ share }: { share: ShareContent }) {
+  const t = useTranslations("share");
+  const { copied, shareNow } = useShare(share);
+  return (
+    <button type="button" onClick={() => void shareNow()} className={cn(BUTTON, LINE)}>
+      <Share2 className="h-5 w-5 shrink-0" aria-hidden="true" />
+      <span role="status">{t(copied ? "copied" : "button")}</span>
+    </button>
+  );
+}
 
 /** One photo, large, with what this person may do about it. */
 export function PhotoView({
@@ -45,8 +65,8 @@ export function PhotoView({
   onOpen: (id: string | null) => void;
   isAdmin: boolean;
   onChanged: (id: string) => Promise<void>;
-  /** On the front page each photo is of somebody else: who it is, and the page with all their photos. */
-  about?: (photo: EntryPhoto) => { name: string; words: string; href: string };
+  /** On the front page each photo is of somebody else. */
+  about?: (photo: EntryPhoto) => AboutPhoto;
   /** For admins and journalists there. */
   takesOff?: boolean;
 }) {
@@ -117,6 +137,7 @@ export function PhotoView({
               </p>
             )}
             <div className="grid gap-2 sm:grid-cols-2">
+              {who?.share && <SharePhoto key={photo.id} share={who.share} />}
               {writes && (
                 <Link href={`/work/events/${slug}/news/new?photo=${photo.id}`} className={cn(BUTTON, LINE)}>
                   {t("useInNews")}

@@ -20,7 +20,9 @@ test("the list does not grow without end", () => {
 test("only pages about one thing go back to where one came from", () => {
   assert.equal(cameFromMany("/events/fair/matches/1"), true);
   assert.equal(cameFromMany("/events/fair/activities/net"), true);
-  for (const path of ["/", "/events/fair/schedule", "/events/fair/digitize/status", "/work/events/fair"]) assert.equal(cameFromMany(path), false);
+  assert.equal(cameFromMany("/events/fair/photos/1"), true);
+  assert.equal(cameFromMany("/events/fair/winners/1"), true);
+  for (const path of ["/", "/events/fair/winners", "/events/fair/photos", "/events/fair/schedule", "/events/fair/digitize/status", "/work/events/fair"]) assert.equal(cameFromMany(path), false);
 });
 
 test("the old place in a list waits until the list is there", () => {

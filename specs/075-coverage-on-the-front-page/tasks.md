@@ -1,6 +1,6 @@
 # Tasks: 075 The coverage comes to the phone
 
-Only step 1 of the [spec](spec.md). Steps 2 ("links go on") and 3 ("Watch") get their own tasks.
+Steps 1 and 2 of the [spec](spec.md). Step 3 ("Watch") gets its own tasks.
 
 ## Server
 
@@ -34,4 +34,20 @@ Only step 1 of the [spec](spec.md). Steps 2 ("links go on") and 3 ("Watch") get 
 - [x] T024 After a look at the live site: the lists of an event with 110 groups ask the database a few times, not once for each group; tests with many groups, and the trial with 1000 phones again in the real size (FR-015)
 - [x] T025 Without an answer the front page asks again by itself (FR-016)
 - [ ] T021 The upload line of the home server, measured there by the owner
-- [ ] T022 A look on real phones, an iPhone too
+- [ ] T022 A look on real phones, an iPhone too, also at the pages of step 2
+
+## Step 2: links go on
+
+- [x] T026 Server: the card of one photo and of the winners of one group, with tests for private fields, reported photos and hidden events (FR-018)
+- [x] T027 Board and list as parts that also go on below something else: nothing twice, each page with its own way back (FR-017, FR-022)
+- [x] T028 The pages of a photo and of the winners of a group, and "Share" sends them (FR-018)
+- [x] T029 The page of a match: score or result first, full scorecard with a tap (FR-019, FR-024)
+- [x] T030 The page of a match asks by itself until the match is over, and says when there is no answer (FR-020, FR-023)
+- [x] T031 News with the event below it (FR-017)
+- [x] T032 Previews of links, in both languages (FR-021)
+- [x] T033 The two answers of a match are made once for all phones; tests with the number of queries
+- [x] T034 A look at 360 px and on a computer, English and Hindi, as visitor, member, journalist and admin: start, end and undo of a match, cricket ball by
+  ball, no answer from the server, after the event
+- [x] T035 Many phones on a copy with 110 groups: 1000 on pages of matches, no error
+- [x] T036 All parts of `just ci`, one by one
+- [x] T037 Step 2 goes live, after the owner's yes

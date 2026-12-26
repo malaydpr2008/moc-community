@@ -70,13 +70,24 @@ export function StaffMatchButton({
   );
 }
 
-/** On the page of a match: an admin chooses who scores it, everybody else can offer to (spec 058). */
-export function MatchScorerButton({ matchId, status, festivalId }: { matchId: string; status: string; festivalId?: string | null }) {
+/** On the page of a match: an admin chooses who scores it, and with `offers` everybody else can offer to (spec 058). */
+export function MatchScorerButton({
+  matchId,
+  status,
+  festivalId,
+  offers,
+}: {
+  matchId: string;
+  status: string;
+  festivalId?: string | null;
+  offers: boolean;
+}) {
   const t = useTranslations("findMatch");
   const { session, isLoading } = useAuth();
   if (isLoading || (status !== "SCHEDULED" && status !== "IN_PROGRESS")) return null;
   if (session.authenticated && scoresThis(session.profile?.roles, matchId)) return null;
   const admin = session.authenticated && leadsEvent(session, festivalId);
+  if (!admin && !offers) return null;
   return (
     <a
       href={admin ? scorerHref(matchId) : askHref(matchId)}

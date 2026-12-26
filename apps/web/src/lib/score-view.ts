@@ -2,6 +2,7 @@
  * Spec 074: a saved score as people read it: every number belongs to a side. The text "2–0 (25-0, 25-0)" of
  * the server says neither whose numbers these are nor what is being played. Pure: tested in plain Node.
  */
+import type { MatchLive } from "@moc-community/api-client";
 
 type Dict = Record<string, unknown>;
 type Side = "A" | "B";
@@ -58,19 +59,45 @@ export function scoreView(payload: unknown): ScoreView | null {
   return null;
 }
 
+/** The score with the newest live answer, when somebody counts every ball or point. */
+export function liveView(payload: unknown, live: MatchLive | null): ScoreView | null {
+  const rally = live?.rally;
+  if (rally) {
+    const won: [number, number] = [rally.sets_won_a, rally.sets_won_b];
+    return { kind: "sets", sets: rally.sets.slice(0, won[0] + won[1]), won, set: rally.set, points: [rally.a, rally.b], playing: !rally.match_over };
+  }
+  if (!live?.has_balls || !live.innings) return scoreView(payload);
+  const p = dict(payload);
+  const before = scoreView({ innings: live.super_over ? p?.super_over : p?.innings });
+  const [a, b] = before?.kind === "innings" ? before.sides : [null, null];
+  const now = { runs: num(live.runs), wickets: num(live.wickets), overs: live.overs ?? "0.0" };
+  return { kind: "innings", sides: live.batting_side === "B" ? [a, now] : [now, b] };
+}
+
 /** Who has more sets, or more points where there are no sets. */
 export function ahead(score: ScoreView): Side | "" {
   const [a, b] = score.kind === "sets" ? score.won : score.kind === "points" ? score.points : [0, 0];
   return a > b ? "A" : b > a ? "B" : "";
 }
 
+/** In digits only, right in any language, and the winner first: "21–13, 21–2" or "26/0 (1.5) – 25/3 (2.0)". */
+export function scoreDigits(payload: unknown, winner: string | null | undefined): string {
+  const score = scoreView(payload);
+  const flip = winner === "B";
+  const both = (a: number, b: number) => (flip ? `${b}–${a}` : `${a}–${b}`);
+  if (!score) return "";
+  if (score.kind === "sets") return score.sets.map((s) => both(s.a, s.b)).join(", ");
+  if (score.kind === "points") return both(...score.points);
+  const [a, b] = score.sides;
+  return (flip ? [b, a] : [a, b]).flatMap((s) => (s ? [`${s.runs}/${s.wickets} (${s.overs})`] : [])).join(" – ");
+}
+
 /** The sets of a finished match from the side of the winner: "won by 2 sets to 1 (25–20, 18–25, 15–9)". */
 export function winnerFirst(payload: unknown, winner: string | null | undefined): { a: number; b: number; points: string } | null {
   const score = scoreView(payload);
   if (score?.kind !== "sets" || (winner !== "A" && winner !== "B")) return null;
-  const flip = winner === "B";
-  const [a, b] = flip ? [score.won[1], score.won[0]] : score.won;
+  const [a, b] = winner === "B" ? [score.won[1], score.won[0]] : score.won;
   // Somebody stopped, so the sets do not say who won.
   if (a <= b) return null;
-  return { a, b, points: score.sets.map((s) => (flip ? `${s.b}–${s.a}` : `${s.a}–${s.b}`)).join(", ") };
+  return { a, b, points: scoreDigits(payload, winner) };
 }

@@ -42,6 +42,7 @@ export function NewsPhoto({
   who,
   next,
   small = false,
+  ratio,
   className,
 }: {
   id: string;
@@ -49,6 +50,8 @@ export function NewsPhoto({
   /** With it a visitor gets the way to become a member, and comes back to this page. */
   next?: string;
   small?: boolean;
+  /** Hundred times its width over its height: its place is free before it comes, so that nothing jumps. */
+  ratio?: number | null;
   className?: string;
 }) {
   const t = useTranslations("news");
@@ -56,7 +59,8 @@ export function NewsPhoto({
   const [gone, setGone] = React.useState(false);
 
   if (who === "NONE") return null;
-  if (who === "MEMBERS" && isLoading) return <div aria-hidden="true" className={cn("bg-secondary", className)} />;
+  const place = ratio ? { aspectRatio: ratio / 100 } : undefined;
+  if (who === "MEMBERS" && isLoading) return <div aria-hidden="true" style={place} className={cn("bg-secondary", className)} />;
   if (who === "MEMBERS" && !session.authenticated) {
     if (!next) {
       return (
@@ -80,14 +84,18 @@ export function NewsPhoto({
     return <p className="rounded-xl bg-secondary p-5 text-base text-muted-foreground">{t("photoGone")}</p>;
   }
   return (
-    // The answer depends on who asks, so no image service may keep a copy.
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={newsPhotoPath(id, small)}
-      alt={t("photoAlt")}
-      loading={small ? "lazy" : undefined}
-      onError={() => setGone(true)}
-      className={cn("bg-secondary", className)}
-    />
+    <picture className="contents">
+      {/* A phone gets the small copy, which is as sharp as those of the front page. */}
+      {!small && <source media="(max-width: 639px)" srcSet={newsPhotoPath(id, true)} />}
+      {/* The answer depends on who asks, so no image service may keep a copy. */}
+      <img
+        src={newsPhotoPath(id, small)}
+        alt={t("photoAlt")}
+        loading={small ? "lazy" : undefined}
+        onError={() => setGone(true)}
+        style={place}
+        className={cn("bg-secondary", className)}
+      />
+    </picture>
   );
 }

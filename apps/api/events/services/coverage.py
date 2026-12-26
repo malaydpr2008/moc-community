@@ -2,7 +2,7 @@
 
 Only what everybody may see (ADR 0027): names and villages, results, posted news, notices, and the
 photos that an admin or a journalist took or chose. Each card is complete, so that nobody has to
-open anything.
+open anything. A photo and the winners of a group also have a link of their own (`cached_card`).
 """
 
 from __future__ import annotations
@@ -32,10 +32,10 @@ from events.models import (
 from events.services import entry_photos, news
 from events.services.control_matches import own_words
 from events.services.event_days import day_of, day_window
-from events.services.front_photos import on_front
+from events.services.front_photos import Front, on_front
 from events.services.live import notice_item
 from events.services.names import entry_name, entry_village
-from events.services.winners import DONE, ENDED, last_ends, podiums
+from events.services.winners import DONE, ENDED, KNOCKOUTS, last_ends, podiums
 
 KINDS = ("PHOTOS", "NEWS", "RESULTS", "WINNERS", "NOTICE")
 OUTCOMES = ("WON", "DRAW", "WALKOVER")
@@ -59,7 +59,19 @@ def _results(festival: Festival) -> QuerySet[Match]:
         .exclude(score_payload__has_key="bye")
         .exclude(score_payload__has_key="result_later")
         .annotate(over_at=ENDED)
+        .select_related(
+            "category__module",
+            "side_a_registration__member",
+            "side_a_registration__team",
+            "side_b_registration__member",
+            "side_b_registration__team",
+        )
     )
+
+
+def _photos(rows: QuerySet[EntryPhoto]) -> QuerySet[EntryPhoto]:
+    """With the people of a team, for their page."""
+    return rows.prefetch_related("registration__team__members__member")
 
 
 def _posted_groups(festival: Festival) -> QuerySet[EventCategory]:
@@ -185,20 +197,22 @@ def _result(match: Match) -> dict[str, Any]:
 
 
 def _finals(matches: list[Match]) -> dict[UUID, Match]:
-    """The final of each knockout that was played on this day."""
+    """The final of each knockout that is among them. A league has none."""
     found: dict[UUID, Match] = {}
     for match in matches:
-        if match.next_match_id is None and match.stage not in ("THIRD", "GROUP"):
+        knockout = match.category.format in KNOCKOUTS and match.stage not in ("THIRD", "GROUP")
+        if knockout and match.next_match_id is None:
             known = found.get(match.category_id)
             if known is None or match.round_number > known.round_number:
                 found[match.category_id] = match
     return found
 
 
-def _winner_cards(
-    festival: Festival, matches: list[Match], begin: datetime, end: datetime, groups: Groups
-) -> list[Card]:
-    """On the day of the last match of the group: with the final tomorrow nobody has won today."""
+def _decided(
+    festival: Festival, matches: list[Match], begin: datetime, end: datetime
+) -> list[tuple[EventCategory, datetime]]:
+    """The groups that ended on this day, with the time. That is the day of their last match: with
+    the final tomorrow nobody has won today."""
     played = {match.category_id for match in matches}
     ends = last_ends(festival) if played else {}
     posted = Q(
@@ -213,8 +227,15 @@ def _winner_cards(
         at = category.winners_published_at or ends.get(category.pk)
         if at is not None and begin <= at < end:
             of_day.append((category, at))
-    found = podiums(category for category, _ in of_day)
-    decided = [(c, at, found[c.pk]) for c, at in of_day if c.pk in found]
+    return of_day
+
+
+def _winner_cards(
+    ended: list[tuple[EventCategory, datetime]], matches: list[Match], groups: Groups
+) -> list[Card]:
+    """Of the groups that have their winners. `matches`: the final is taken from these."""
+    found = podiums(category for category, _ in ended)
+    decided = [(c, at, found[c.pk]) for c, at in ended if c.pk in found]
     entries = EventRegistration.objects.select_related("member", "team").in_bulk(
         [UUID(p["registration_id"]) for _, _, places in decided for p in places]
     )
@@ -269,9 +290,8 @@ def build(festival: Festival, wanted: date | None = None) -> dict[str, Any]:
     begin, end = day_window(day)
     groups = entry_photos.groups_with_entries(festival)
     photos = (
-        on_front(festival)
+        _photos(on_front(festival))
         .filter(front_at__gte=begin, front_at__lt=end)
-        .prefetch_related("registration__team__members__member")
         .order_by("-front_at")[:MAX_PHOTOS]
     )
     posts: list[NewsPost] = list(
@@ -280,16 +300,9 @@ def build(festival: Festival, wanted: date | None = None) -> dict[str, Any]:
     matches = list(
         _results(festival)
         .filter(over_at__gte=begin, over_at__lt=end)
-        .select_related(
-            "category__module",
-            "side_a_registration__member",
-            "side_a_registration__team",
-            "side_b_registration__member",
-            "side_b_registration__team",
-        )
         .order_by("-over_at")[:MAX_RESULTS]
     )
-    winners = _winner_cards(festival, matches, begin, end, groups)
+    winners = _winner_cards(_decided(festival, matches, begin, end), matches, groups)
     # The news about a match and the winners of a knockout tell its result already (FR-003).
     told = {post.match_id for post in posts}
     told |= {c["winners"]["final"]["id"] for c in winners if c["winners"]["final"]}
@@ -322,3 +335,60 @@ def cached(festival: Festival, wanted: date | None = None) -> dict[str, Any]:
 
     key = f"moc_community:coverage:{festival.pk}:{wanted or 'newest'}"
     return kept(key, CACHE_SECONDS, make)
+
+
+# ---- The card of a link ------------------------------------------------------------------------
+
+
+def _photo_link(festival: Festival, photo_id: UUID) -> dict[str, Any] | None:
+    """The photo that somebody shared, and after it those that stand with it on the front page."""
+    rows = _photos(entry_photos.shown()).filter(**{entry_photos.EVENT: festival})
+    photo = rows.filter(pk=photo_id).first()
+    if photo is None:
+        return None
+    together: Iterable[EntryPhoto] = [photo]
+    chosen = photo.front == Front.ON and photo.front_at is not None
+    if chosen:
+        begin, end = day_window(day_of(photo.front_at))
+        together = _photos(on_front(festival)).filter(
+            registration__category=photo.registration.category_id,
+            front_at__gte=begin,
+            front_at__lt=end,
+        )
+    else:
+        photo.front_at = photo.created_at  # For the card only: it is not saved.
+    for card in _photo_cards(together, entry_photos.groups_with_entries(festival)):
+        if any(p["id"] == photo_id for p in card["photos"]):
+            card["photos"].sort(key=lambda p: p["id"] != photo_id)
+            return {"card": card, "chosen": chosen}
+    return None
+
+
+def _winners_link(festival: Festival, category_id: UUID) -> dict[str, Any] | None:
+    group = (
+        EventCategory.objects.filter(module__festival=festival, pk=category_id)
+        .select_related("module")
+        .first()
+    )
+    if group is None:
+        return None
+    at = group.winners_published_at or last_ends(festival).get(group.pk)
+    if at is None:
+        return None
+    last = list(_results(festival).filter(category=group, next_match=None))
+    cards = _winner_cards([(group, at)], last, entry_photos.groups_with_entries(festival))
+    return {"card": cards[0], "chosen": False} if cards else None
+
+
+LINKS = {"photos": _photo_link, "winners": _winners_link}
+
+
+def cached_card(festival: Festival, kind: str, pk: UUID) -> dict[str, Any] | None:
+    """What a link to one photo, or to the winners of one group, shows on top of the event. None
+    when it is not there any more. A link in a large chat is opened by many at the same time."""
+
+    def make() -> dict[str, Any] | None:
+        found = LINKS[kind](festival, pk)
+        return found and {**found, "generated_at": timezone.now()}
+
+    return kept(f"moc_community:coverage:{festival.pk}:{kind}:{pk}", CACHE_SECONDS, make)

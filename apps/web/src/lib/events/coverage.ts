@@ -10,6 +10,7 @@ import type {
   CoveragePhoto,
   CoverageResult,
   EventNotice,
+  LiveFeed,
   LiveItem,
   NewsPost,
 } from "@moc-community/api-client";
@@ -107,14 +108,25 @@ export function limitFor(shown: readonly CoverageCard[], answer: Coverage | null
   return Math.min(MOST, Math.ceil((shown.length + above.length + CARDS) / CARDS) * CARDS);
 }
 
-/** Without the photos this person has just reported or taken off: the server may still name them for some seconds. */
-export function withoutPhotos(cards: readonly CoverageCard[], gone: ReadonlySet<string>): CoverageCard[] {
-  if (!gone.size) return [...cards];
+/**
+ * Without some photos, results or whole cards: what stands on top of the page already, and photos that this person has
+ * just reported or taken off. The server may still name those for some seconds.
+ */
+export function leaveOut(cards: readonly CoverageCard[], ids: ReadonlySet<string>): CoverageCard[] {
+  if (!ids.size) return [...cards];
   return cards.flatMap((card) => {
-    if (card.kind !== "PHOTOS") return [card];
-    const left = card.photos.filter((p) => !gone.has(p.id));
-    return left.length ? [{ ...card, photos: left }] : [];
+    if (ids.has(card.key)) return [];
+    const photos = card.photos.filter((p) => !ids.has(p.id));
+    const results = card.results.filter((r) => !ids.has(r.id));
+    if (photos.length === card.photos.length && results.length === card.results.length) return [card];
+    return photos.length || results.length ? [{ ...card, photos, results }] : [];
   });
+}
+
+/** What is on and comes next, without the match that stands on top of the page. */
+export function feedWithout(feed: LiveFeed, ids: ReadonlySet<string>): LiveFeed {
+  const others = (items: LiveItem[] | undefined) => (items ?? []).filter((item) => !ids.has(item.id));
+  return { ...feed, live: others(feed.live), up_next: others(feed.up_next), just_finished: others(feed.just_finished) };
 }
 
 export type Extra = "soon" | "member" | "channel";

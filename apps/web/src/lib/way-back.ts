@@ -9,9 +9,9 @@ export function walked(trail: readonly string[], path: string): string[] {
   return [...trail, path].slice(-LONGEST);
 }
 
-/** Pages about one thing, reached from many places: a match, a game, a person, one piece of news. */
+/** Pages about one thing, reached from many places: a match, a game, a person, one photo or piece of news. */
 export function cameFromMany(pathname: string): boolean {
-  return /^\/events\/[^/]+\/(matches|activities|people|participants|news)\/./.test(pathname);
+  return /^\/events\/[^/]+\/(matches|activities|people|participants|news|photos|winners)\/./.test(pathname);
 }
 
 /** Where to scroll now: the old place once the page is long enough again, or its end when time is up. */

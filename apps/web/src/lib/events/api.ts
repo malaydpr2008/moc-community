@@ -36,6 +36,7 @@ import {
   type LiveFeed,
   type MatchLive,
   type MatchPublic,
+  type MatchScorecard,
   type ScoringHold,
   type EventAward,
   type EventAwardsPage,
@@ -535,6 +536,11 @@ export async function createManualMatch(
 
 export async function fetchMatchDetail(matchId: string) {
   return apiFetch<MatchPublic>(`/api/v1/matches/${matchId}/`);
+}
+
+/** The match with the names of its players, as its public page shows it. */
+export async function fetchMatchScorecard(matchId: string) {
+  return apiFetch<MatchScorecard>(`/api/v1/matches/${encodeURIComponent(matchId)}/scorecard/`, { cache: "no-store" });
 }
 
 /** Spec 018: hold the scorecard while entering it; 409 names who already holds it. */

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from uuid import UUID
 
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -17,6 +18,7 @@ from accounts.permissions import IsAuthenticatedMember
 from events.models import Festival
 from events.permissions import can_send_news, can_view_festival
 from events.serializers_coverage import (
+    CoverageLinkSerializer,
     CoverageSerializer,
     FrontPhotosChooseSerializer,
     FrontPhotosCountSerializer,
@@ -75,6 +77,28 @@ class CoverageView(APIView):
             "cards": found["cards"][:limit],
         }
         return Response(CoverageSerializer(answer).data)
+
+
+class CoverageLinkView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="getCoverageLink",
+        summary="What a link to one photo, or to the winners of one group, shows on top",
+        tags=["Coverage"],
+        parameters=[
+            OpenApiParameter("kind", str, OpenApiParameter.PATH, enum=list(coverage.LINKS)),
+            OpenApiParameter("item_id", UUID, OpenApiParameter.PATH, description="Photo or group."),
+        ],
+        responses={200: CoverageLinkSerializer},
+    )
+    def get(self, request: Request, slug: str, kind: str, item_id: UUID) -> Response:
+        festival = _event(slug)
+        sees = kind in coverage.LINKS and can_view_festival(_request_profile(request), festival)
+        found = coverage.cached_card(festival, kind, item_id) if sees else None
+        if found is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        return Response(CoverageLinkSerializer(found).data)
 
 
 def _chooser(request: Request, slug: str) -> tuple[Festival, MemberProfile] | Response:

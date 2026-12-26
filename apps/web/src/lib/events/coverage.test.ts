@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Coverage, CoverageCard, EventNotice, LiveItem } from "@moc-community/api-client";
+import type { Coverage, CoverageCard, EventNotice, LiveFeed, LiveItem } from "@moc-community/api-client";
 
 import {
   agoOf,
+  feedWithout,
   frame,
   freshIn,
+  leaveOut,
   limitFor,
   namesOf,
   noticeKey,
@@ -17,7 +19,6 @@ import {
   shortTime,
   soonOf,
   withExtras,
-  withoutPhotos,
 } from "./coverage.ts";
 
 const at = (minute: number) => new Date(Date.UTC(2027, 0, 2, 6, minute)).toISOString();
@@ -80,8 +81,25 @@ test("a photo that was reported leaves, also when the card had begun with it", (
   const left = settle(shown, now);
   assert.deepEqual(keys(left), ["p-p1"]);
   assert.deepEqual(left[0].photos.map((p) => p.id), ["p3", "p2"]);
-  assert.deepEqual(keys(withoutPhotos(shown, new Set(["q1"]))), ["p-p1"]);
-  assert.deepEqual(withoutPhotos(shown, new Set(["p2"]))[0].photos.map((p) => p.id), ["p3", "p1"]);
+  assert.deepEqual(keys(leaveOut(shown, new Set(["q1"]))), ["p-p1"]);
+  assert.deepEqual(leaveOut(shown, new Set(["p2"]))[0].photos.map((p) => p.id), ["p3", "p1"]);
+});
+
+test("what stands on top of the page is left out below it", () => {
+  const cards = [card("NEWS", "news-1", 12), results("r", 11, "m2", "m1"), card("WINNERS", "winners-1", 9), photos("p", 8, "p2", "p1")];
+  assert.deepEqual(leaveOut(cards, new Set()), cards);
+  assert.deepEqual(keys(leaveOut(cards, new Set(["news-1"]))), ["r", "winners-1", "p"]);
+  // A match: only its own result goes, and with the last one its card.
+  assert.deepEqual(leaveOut(cards, new Set(["m2"]))[1].results.map((r) => r.id), ["m1"]);
+  assert.deepEqual(keys(leaveOut(cards, new Set(["m1", "m2"]))), ["news-1", "winners-1", "p"]);
+  // The others keep being the same things, so nothing on the screen is drawn again.
+  assert.equal(leaveOut(cards, new Set(["m2"]))[3], cards[3]);
+
+  const item = (id: string) => ({ id, kind: "match" }) as LiveItem;
+  const feed = { version: "7", live: [item("m1"), item("m2")], up_next: [item("m3")], just_finished: [item("m1")], notices: [] } as unknown as LiveFeed;
+  const left = feedWithout(feed, new Set(["m1"]));
+  assert.deepEqual([left.live, left.up_next, left.just_finished].map((l) => l?.map((i) => i.id)), [["m2"], ["m3"], []]);
+  assert.equal(left.version, "7");
 });
 
 test("a corrected score changes in its place", () => {

@@ -1,4 +1,4 @@
-import { apiFetch, type Coverage, type FrontPhotoChange, type FrontPhotos } from "@moc-community/api-client";
+import { apiFetch, type Coverage, type CoverageLink, type FrontPhotoChange, type FrontPhotos } from "@moc-community/api-client";
 
 const event = (slug: string) => `/api/v1/festivals/${encodeURIComponent(slug)}`;
 
@@ -12,6 +12,17 @@ export function coveragePath(slug: string, asked: { day?: string; limit?: number
 
 export function fetchCoverage(slug: string, asked: { day?: string; limit?: number; v?: string }) {
   return apiFetch<Coverage>(coveragePath(slug, asked), { cache: "no-store" });
+}
+
+/** What has a page of its own to share: one photo of a participant, or the winners of one group. */
+export type LinkKind = "photos" | "winners";
+
+export const linkHref = (slug: string, kind: LinkKind, id: string) => `/events/${slug}/${kind}/${id}`;
+
+export const linkPath = (slug: string, kind: LinkKind, id: string) => `${event(slug)}/coverage/${kind}/${encodeURIComponent(id)}/`;
+
+export function fetchLink(slug: string, kind: LinkKind, id: string) {
+  return apiFetch<CoverageLink>(linkPath(slug, kind, id), { cache: "no-store" });
 }
 
 /** For admins and journalists: the photos they choose from. */

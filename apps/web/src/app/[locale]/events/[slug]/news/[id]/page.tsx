@@ -6,9 +6,8 @@ import { NewsRead } from "@/components/domain/news/news-read";
 import { headline } from "@/lib/events/news";
 import { newsPhotoPath, newsPostPath } from "@/lib/events/news-api";
 import { buildFestivalMetadata, buildPageMetadata } from "@/lib/seo/metadata";
+import { eventBelow } from "@/lib/site/event-below";
 import { absoluteUrl, fetchPublicJson } from "@/lib/site/server";
-
-export const revalidate = 15;
 
 type Props = { params: Promise<{ locale: string; slug: string; id: string }> };
 
@@ -25,13 +24,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     path: `/events/${slug}/news/${id}`,
     title,
     description: post.body || small || undefined,
-    // The preview in WhatsApp is seen by everybody, so only a photo that everybody may see.
-    image: post.photo === "EVERYONE" ? absoluteUrl(newsPhotoPath(id)) : undefined,
+    // The preview in WhatsApp is seen by everybody, so only a photo that everybody may see. A large one it does not show.
+    image: post.photo === "EVERYONE" ? absoluteUrl(newsPhotoPath(id, true)) : undefined,
   });
 }
 
 export default async function NewsPostPage({ params }: Props) {
   const { slug, id } = await params;
-  const first = await fetchPublicJson<NewsPost>(newsPostPath(id), 15);
-  return <NewsRead slug={slug} id={id} first={first} />;
+  const [first, below] = await Promise.all([fetchPublicJson<NewsPost>(newsPostPath(id), 15), eventBelow(slug)]);
+  return <NewsRead key={id} slug={slug} id={id} first={first} below={below} />;
 }

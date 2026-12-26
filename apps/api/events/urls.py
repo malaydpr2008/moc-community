@@ -75,7 +75,12 @@ from events.views_control import (
     MatchPlayersView,
     NotLiveView,
 )
-from events.views_coverage import CoverageView, FrontPhotosCountView, FrontPhotosView
+from events.views_coverage import (
+    CoverageLinkView,
+    CoverageView,
+    FrontPhotosCountView,
+    FrontPhotosView,
+)
 from events.views_draws import (
     DrawAdvanceView,
     DrawFillView,
@@ -228,6 +233,11 @@ urlpatterns = [
     path("admin/fresh-start/", FreshStartView.as_view(), name="admin-fresh-start"),
     path("festivals/<slug:slug>/live/", FestivalLiveFeedView.as_view(), name="festival-live"),
     path("festivals/<slug:slug>/coverage/", CoverageView.as_view(), name="festival-coverage"),
+    path(
+        "festivals/<slug:slug>/coverage/<str:kind>/<uuid:item_id>/",
+        CoverageLinkView.as_view(),
+        name="festival-coverage-link",
+    ),
     path(
         "festivals/<slug:slug>/notices/",
         FestivalNoticeListCreateView.as_view(),

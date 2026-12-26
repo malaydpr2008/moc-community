@@ -6,6 +6,8 @@ import type { LiveFeed } from "@moc-community/api-client";
 import { fetchLiveFeed } from "@/lib/events/api";
 
 export const LIVE_REFRESH_MS = 15_000;
+/** After the event there is nothing new to ask for. */
+export const RARELY_MS = 3_600_000;
 
 /** What this phone knew last. Whoever comes back to a page gets it with the older feed of that page. */
 const known = new Map<string, LiveFeed>();

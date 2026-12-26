@@ -20348,6 +20348,8 @@ components:
           maxLength: 200
         coverage_front_page:
           type: boolean
+        coverage_always:
+          type: boolean
         is_default:
           type: boolean
           readOnly: true
@@ -23249,6 +23251,8 @@ components:
           type: string
           maxLength: 200
         coverage_front_page:
+          type: boolean
+        coverage_always:
           type: boolean
         is_default:
           type: boolean

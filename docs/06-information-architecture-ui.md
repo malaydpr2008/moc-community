@@ -67,7 +67,7 @@ A compact status indicator in the top bar communicates sync state at all times:
 
 | Address | Who | What | Spec |
 |---|---|---|---|
-| `/` | Everyone | Home: Now / Next card, quick buttons, latest winners, news feed, photos, upcoming events. On the days of the current event its coverage: scores, photos, winners, results, news | 015, 075 |
+| `/` | Everyone | Home: Now / Next card, quick buttons, latest winners, news feed, photos, upcoming events. On the days of the current event, or when an Admin chooses it, its coverage: scores, photos, winners, results, news | 015, 075 |
 | `/events/[slug]/photos` | Everyone | Behind the QR code of the event: choose a participant of a stage programme | 064 |
 | `/events/[slug]/photos/[photo]`, `/events/[slug]/winners/[group]` | Everyone who got the link | One photo of a participant, or the winners of one group, and below it the event goes on | 075 |
 | `/events/[slug]/people/[number]` | Everyone | One participant: photos, games and times. Adding photos needs a sign-in | 038, 064 |
@@ -97,6 +97,7 @@ A compact status indicator in the top bar communicates sync state at all times:
 | `/work/events/[slug]/news`, `/work/events/[slug]/news/new` | Admins, event admins, journalists | News to look at; write news | 013 |
 | `/work/news-lines` | Admins | Ready lines for news | 013 |
 | `/work/gallery` | Organizers | Manage albums | 014 |
+| `/work/settings/front-page` | Admins | When visitors see the coverage: by itself on event days, now, or not at all | 075 |
 | `/work/settings/*` | Admins | Site, member details, activities, groups, event types, bracket templates | 010–012, 015 |
 
 **Menu (spec 015, clarified 2026-12-19)**: computer: Home · *current event* · Events · News · Gallery · About, with

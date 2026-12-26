@@ -588,8 +588,7 @@
       "platform_line_hi": "What this website is, in one line (Hindi)",
       "purpose_en": "Purpose of this website (English)",
       "purpose_hi": "Purpose of this website (Hindi)",
-      "whatsapp_channel": "WhatsApp channel (for everyone)",
-      "coverage_front_page": "Coverage on the front page during an event"
+      "whatsapp_channel": "WhatsApp channel (for everyone)"
     },
     "hints": {
       "name_en": "Fill English, Hindi or both. The English pages show this, else the Hindi name.",
@@ -607,8 +606,7 @@
       "platform_line_hi": "The same line for the Hindi pages.",
       "purpose_en": "Shown on the About page, below the text about the samaj.",
       "purpose_hi": "The same text for the Hindi pages.",
-      "whatsapp_channel": "Paste the link of the channel: https://whatsapp.com/channel/… It is shown on the front page, after an entry, on the results, in “Me” and at the bottom of every page. Please add a second admin to the channel. The volunteers' group belongs on the Volunteers page of the event.",
-      "coverage_front_page": "On event days the front page starts with the scores, photos and results. Turn it off only if something is wrong: the old front page comes back within two minutes."
+      "whatsapp_channel": "Paste the link of the channel: https://whatsapp.com/channel/… It is shown on the front page, after an entry, on the results, in “Me” and at the bottom of every page. Please add a second admin to the channel. The volunteers' group belongs on the Volunteers page of the event."
     },
     "needOneName": "Fill the samaj's name in English, Hindi or both.",
     "tryChannel": "Try the channel link",
@@ -4400,6 +4398,7 @@
     "soon": "Starts soon",
     "next": "Next",
     "nextOn": "On {day}",
+    "ahead": "Coming up",
     "schedule": "Whole schedule",
     "ago": {
       "now": "just now",
@@ -5468,6 +5467,43 @@
     "controlOn": "{what} on",
     "controlOff": "{what} off"
   },
+  "frontPage": {
+    "back": "Workspace",
+    "title": "Front page",
+    "adminsOnly": "Only Admins can change the front page.",
+    "intro": "Choose when visitors see the coverage: scores, photos, results and news, newest first.",
+    "now": "Visitors see now",
+    "sees": {
+      "coverage": "The coverage",
+      "old": "The old front page",
+      "noEvent": "The front page without an event"
+    },
+    "next": {
+      "comes": "The coverage comes by itself on {day} at 4 in the morning.",
+      "goes": "It ends by itself on {day} at 4 in the morning.",
+      "stays": "It stays like this until you change it.",
+      "undated": "The coverage comes by itself on the first event day. The event has no date yet.",
+      "later": "With the next event the coverage comes by itself again.",
+      "waits": "What you choose holds for the next event."
+    },
+    "when": "When visitors see the coverage",
+    "choice": {
+      "auto": "Automatic",
+      "show": "Show now",
+      "hide": "Hide"
+    },
+    "advice": "Our advice",
+    "about": {
+      "auto": "Only on the event days, from the first morning until the last night.",
+      "show": "At once, also before and after the event.",
+      "hide": "The old front page, also during the event. For when something is wrong."
+    },
+    "saved": "Saved. It works at once.",
+    "savedSoon": "Saved. It works within two minutes.",
+    "notSaved": "Not saved.",
+    "open": "Open the front page",
+    "links": "Your choice also counts for the event below a match, a photo, winners or news that somebody opens from a message."
+  },
   "practice": {
     "back": "Workspace",
     "title": "Practice event",
@@ -6347,6 +6383,7 @@
         "shapes": "Draw shapes",
         "record": "Volunteer record",
         "events": "All events",
+        "front": "Front page",
         "site": "Site settings"
       },
       "sub": {
@@ -6366,6 +6403,7 @@
         "shapes": "Knockout, league, groups",
         "record": "Only you see it",
         "events": "New event, practice event",
+        "front": "When visitors see the coverage",
         "site": "Name, links, contact, start fresh"
       },
       "title": "More",

@@ -28,6 +28,10 @@ export function daysBetween(fromIso: string, toIso: string): number {
   return Math.round(toUtcDay(toIso) - toUtcDay(fromIso));
 }
 
+export function dayAfter(iso: string): string {
+  return new Date((toUtcDay(iso) + 1) * 86_400_000).toISOString().slice(0, 10);
+}
+
 export function formatDate(locale: string, iso: string, withYear = true): string {
   const [y, m, d] = iso.split("-").map(Number);
   return new Intl.DateTimeFormat(locale === "hi" ? "hi-IN" : "en-IN", {

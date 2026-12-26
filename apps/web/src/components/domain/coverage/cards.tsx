@@ -306,7 +306,7 @@ export function Card({ card, first, around }: { card: CoverageCard; first: boole
   return card.notice && <NoticeCard notice={card.notice} around={around} />;
 }
 
-export function SoonCard({ soon, slug, schedule }: { soon: Soon; slug: string; schedule: boolean }) {
+export function SoonCard({ soon, slug, schedule, begun }: { soon: Soon; slug: string; schedule: boolean; begun: boolean }) {
   const t = useTranslations("coverage");
   const locale = useLocale();
   const who = (item: LiveItem) =>
@@ -315,7 +315,7 @@ export function SoonCard({ soon, slug, schedule }: { soon: Soon; slug: string; s
       : pickField(locale, item, "performer_name");
   return (
     <Box className="px-4 pb-2.5 pt-3.5">
-      <h2 className={cn(CARD_TITLE, "mb-1")}>{soon.when === "day" ? t("nextOn", { day: dayInWords(locale, soon.day) }) : t(soon.when)}</h2>
+      <h2 className={cn(CARD_TITLE, "mb-1")}>{soon.when === "day" ? t("nextOn", { day: dayInWords(locale, soon.day) }) : t(soon.when === "next" && !begun ? "ahead" : soon.when)}</h2>
       <ul>
         {soon.items.map((item) => (
           <li key={item.id} className="border-t border-border">

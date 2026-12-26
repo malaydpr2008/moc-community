@@ -1,8 +1,10 @@
 # 075: The coverage comes to the phone
 
-**Status**: Steps 1 and 2 are live since 2026-12-26. Neither was tried on real phones yet. Step 3 is not begun.
-**Pictures**: [Design canvas](https://claude.ai/artifact/D1w51qKA6uzTsoLD5vAq9P) and
-[the finished pages of step 2](https://claude.ai/artifact/4KLDrAmxEzZN5W9Xc3BFQh), private to the owner.
+**Status**: Steps 1 and 2 and the three choices of FR-012 are live since 2026-12-26. None of it was tried on real phones yet. Step 3 is
+not begun.
+**Pictures**: [Design canvas](https://claude.ai/artifact/D1w51qKA6uzTsoLD5vAq9P),
+[the finished pages of step 2](https://claude.ai/artifact/4KLDrAmxEzZN5W9Xc3BFQh) and
+[the three choices](https://claude.ai/artifact/EaxfzAMc3kVa2VDjcRt7NY), private to the owner.
 **Decisions**: [decision log](../../docs/14-decision-log.md) of 2026-12-25, 44 to 71, and of 2026-12-26, and
 [0027](../../docs/adr/0027-chosen-photos-and-news-photos-are-public.md).
 Builds on [013](../013-news-feed-and-sharing/spec.md) (news), [064](../064-photos-of-participants/spec.md) (photos of participants),
@@ -11,7 +13,8 @@ Builds on [013](../013-news-feed-and-sharing/spec.md) (news), [064](../064-photo
 **Input**: owner, 2026-12-25: "our audiance is mostly all mobile phone watchers. i want you to research and figure out how we can deliver our
 coverage better so people can watch easily without searching. right now we have to enter into content but thats not good. our viewers
 should not struggle to view content. we should serve them content indeed." Asked whether to build step 1, with the photos chosen by admins
-and journalists open to everybody: "yes build". 2026-12-26, asked about step 2: "build step 2 on a new branch, without putting it live yet".
+and journalists open to everybody: "yes build". 2026-12-26, asked about step 2: "build step 2 on a new branch, without putting it live yet". The same day: "should we give this
+control to me and decide when to see and when to hide ?", and to the three choices of FR-012: "build".
 
 ## Before and after, measured
 
@@ -88,8 +91,10 @@ the event goes on below: what else is on now, and then the same list as on the f
 - **FR-008** Everybody sees these photos without signing in. New photos of news too, unless the writer or an admin says no.
 - **FR-009** "Report" stays on photos of participants. A reported, hidden or deleted photo leaves the front page within a minute.
 - **FR-010** Names and villages only. No phone, age, parents, address or district. A test proves it.
-- **FR-011** "Become a member" moves below the first cards. Before and after the event the front page stays as it is today.
-- **FR-012** A site admin can go back to the front page of before with one switch, if something is wrong during the event.
+- **FR-011** "Become a member" moves below the first cards. Before and after the event the front page stays as it is today, unless a site admin
+  chooses something else.
+- **FR-012** A site admin decides when visitors see the coverage. "Automatic" is the usual choice: from 4 in the morning of the first event day until
+  4 in the morning after the last. "Show now" is at once, also before and after the event. "Hide" is the front page of before, also during the event.
 - **FR-013** An important notice stands red above the board for 24 hours. A long one ends after four lines, with "Read more".
 - **FR-014** The day of an event ends at 4 in the morning, on every page that says what is on. Until there is something of a new day,
   the list shows the day before.
@@ -107,22 +112,34 @@ the event goes on below: what else is on now, and then the same list as on the f
 - **FR-020** While a match is not over, its page asks for the score every 12 seconds, for every kind of score. The start and the result come by themselves.
 - **FR-021** The preview of a link to a match says the result, the points and the game, in the language of the link. While the match goes on there is no
   score in it, because a message stays as it was sent. A photo of a participant is in a preview only if an admin or a journalist took or chose it.
-- **FR-022** The event goes on below during the event and after it, not before. The switch of FR-012 is also for this. After the event nothing is "on now".
+- **FR-022** The event goes on below during the event and after it, not before. With "Show now" (FR-012) it does so before the event too, and
+  with "Hide" never. After the event nothing is "on now".
 - **FR-023** Without an answer from the server the last score stays, the page says so, and it asks again by itself.
 - **FR-024** The page of a match asks for somebody to score only while no points come in.
+
+## Requirements for the three choices
+
+- **FR-025** The page with the choices says what visitors see now, and on which day that changes by itself. It asks the server, not the clock of the phone.
+- **FR-026** One tap saves. The next page that anybody opens follows it. Without an answer the page says that nothing is saved.
+- **FR-027** Only site admins see the choices and can change them.
+- **FR-028** "Show now" before the event: the title has the dates, "Digitize entry" stands at the top while it is open, or the day on which it opens.
+  The list has the news, photos and results of every day until the event begins.
 
 ## Edge cases
 
 - Nothing is on: what starts next stands on top, and the list follows directly.
 - Nobody chose a photo: results, winners and news stand alone.
 - No answer from the server: the last state stays and says how old it is.
-- A slow network: words come first, and the place of a photo is kept free, so nothing jumps. A photo that did not load comes with a tap.
+- A slow network: words come first, and the place of a photo is kept free, so nothing jumps. A photo that did not load comes with a tap. One that
+  failed while the page was still starting is first asked for once more by itself.
 - Safari on the iPhone does not keep the place of a reader by itself when something above changes. The page does it there.
 - The phone is set to less movement: "Watch" begins paused.
 - The photo of a link was reported or deleted: "This photo is no longer here.", and the event goes on below. What WhatsApp shows of it stays there.
 - A link to a match of the practice event: staff see it, and there is no "Share". For everybody else the match is not there.
 - Nobody ended a match: after the event it is no longer "on now".
 - The newest day has only what stands on top already: the day before opens by itself.
+- "Show now" before there is any news, photo or match: the title, the dates, "Digitize entry" and the rest of the page. Below a match nothing is added.
+- Two admins choose at the same time: the last one counts, and the other sees it when they come back to the page.
 
 ## How step 1 works
 
@@ -130,7 +147,8 @@ the event goes on below: what else is on now, and then the same list as on the f
    request makes a new answer for all phones (`core/kept.py`).
 2. **Choosing**: `/work/events/<slug>/front-photos`, for admins, event admins and journalists. The way there is on the front page when there are new photos,
    and always in the workspace, in Control and on the page "Photos of participants".
-3. **The switch** of FR-012 is in the settings of the site. The old front page comes back within about a minute.
+3. **The three choices** of FR-012 are at `/work/settings/front-page`. The website keeps its pages for up to a minute. After a choice it lets them go
+   at once (`app/site-changed`), and only a site admin can ask for that. If this fails, the choice works within two minutes, and the page says so.
 4. **Lighter pages**, on the whole site: the texts are a file that the phone keeps, links do not load their pages ahead, and the installed app keeps only the
    files of its offline page.
 5. **Photos**: small copies of 640 px, each only when it comes near the screen.

@@ -38,7 +38,7 @@ export function SharedCard({
   const { data, state, load } = useFresh(ask, first, AGAIN_MS);
   const [hidden, setHidden] = React.useState<ReadonlySet<string>>(new Set());
   const below = useBelow(slug, answer);
-  const event: ListEvent = useListEvent(below) ?? { id: "", slug, title: "", venue: "", day: "", published: true, schedule: false, over: true };
+  const event: ListEvent = useListEvent(below) ?? { id: "", slug, title: "", venue: "", day: "", published: true, schedule: false, begun: true, over: true };
 
   const ids = data ? [data.card.key, ...data.card.photos.map((p) => p.id)].join(" ") : id;
   const top = React.useMemo(() => new Set(ids.split(" ")), [ids]);

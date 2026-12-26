@@ -6,15 +6,13 @@ import { PageDesk } from "@/components/domain/control/page-desk";
 import { EventDay, useListEvent } from "@/components/domain/coverage/event-day";
 import { useCoverage } from "@/components/domain/coverage/use-coverage";
 import { STEADY, useHeadHeight, useSteady } from "@/components/domain/coverage/use-place";
-import { LIVE_REFRESH_MS, useLiveFeed } from "@/components/domain/live/use-live-feed";
+import { LIVE_REFRESH_MS, RARELY_MS, useLiveFeed } from "@/components/domain/live/use-live-feed";
 import { useSite } from "@/components/domain/site-provider";
 import { orOffline } from "@/lib/connection";
 import { fetchFestivalDetail } from "@/lib/events/api";
+import { feedWithout } from "@/lib/events/coverage";
 import { belowOf, type BelowAnswer, type EventBelow } from "@/lib/events/event-below";
 import { cn } from "@/lib/utils";
-
-/** After the event there is nothing new to ask for. */
-const RARELY_MS = 3_600_000;
 
 interface OnTop {
   /** What stands on top of the page, as a key: the list below it is remembered under this name. */
@@ -29,15 +27,15 @@ interface OnTop {
 
 /** The event that goes on below. When the server could not read it, the phone asks with its own session. */
 export function useBelow(slug: string, answer: BelowAnswer): EventBelow | null {
-  const { site } = useSite();
+  const { coverage: choice } = useSite().site;
   const [asked, setAsked] = React.useState<EventBelow | null>(null);
-  const asks = answer === "ask" && site.coverageFrontPage;
+  const asks = answer === "ask" && choice !== "hide";
   React.useEffect(() => {
     if (!asks) return;
     let active = true;
     const ask = async () => {
       const res = await orOffline(fetchFestivalDetail(slug));
-      if (active && res.ok && res.data) setAsked(belowOf(res.data));
+      if (active && res.ok && res.data) setAsked(belowOf(res.data, choice));
     };
     void ask();
     window.addEventListener("online", ask);
@@ -45,17 +43,20 @@ export function useBelow(slug: string, answer: BelowAnswer): EventBelow | null {
       active = false;
       window.removeEventListener("online", ask);
     };
-  }, [asks, slug]);
+  }, [asks, slug, choice]);
   return answer === "ask" ? asked : answer;
 }
 
 function Below({ below, page, top, topRuns, onChanged }: { below: EventBelow } & OnTop) {
   const { slug, id } = below.event;
-  const over = below.plan.phase === "after";
+  const { phase } = below.plan;
   const event = useListEvent(below);
-  const live = useLiveFeed(slug, over ? RARELY_MS : LIVE_REFRESH_MS, below.feed);
+  const live = useLiveFeed(slug, phase === "after" ? RARELY_MS : LIVE_REFRESH_MS, below.feed);
   const list = useCoverage(slug, { first: below.first, begin: below.begin, page, top });
-  const nothing = over && !list.waiting && !list.cards.length && !list.more && !list.earlier;
+  const empty = !list.waiting && !list.cards.length && !list.more && !list.earlier;
+  const rest = phase === "before" && live.feed ? feedWithout(live.feed, top) : null;
+  // On event days an empty list says that something will come.
+  const nothing = phase !== "during" && empty && !rest?.live?.length && !rest?.up_next?.length;
   return (
     <>
       <PageDesk

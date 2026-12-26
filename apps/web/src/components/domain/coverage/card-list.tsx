@@ -31,11 +31,13 @@ export interface ListEvent {
   slug: string;
   title: string;
   venue: string;
-  /** "Day 1 of 2", or after the event its dates. */
+  /** "Day 1 of 2", or before and after the event its dates. */
   day: string;
   /** False for a test event: only staff can open it. */
   published: boolean;
   schedule: boolean;
+  /** False before the event: a site admin shows the coverage early. */
+  begun: boolean;
   /** Nothing new comes any more. */
   over: boolean;
 }
@@ -48,6 +50,7 @@ export function Cards({
   event,
   now,
   hide,
+  head,
   row = cards.map((_, i) => i),
   extra,
   eager = false,
@@ -58,6 +61,8 @@ export function Cards({
   now: number;
   /** Takes a photo off the screen that this person has reported, removed or taken off the front page. */
   hide: (photo: string) => void;
+  /** Stands above the first card, below others that come before it. */
+  head?: React.ReactNode;
   /** The order, with the other cards between them. */
   row?: readonly (number | Extra)[];
   extra?: (name: Extra) => React.ReactNode;
@@ -103,7 +108,10 @@ export function Cards({
     <>
       {row.map((name) =>
         typeof name === "number" ? (
-          <Card key={cards[name].key} card={cards[name]} first={eager && name === 0} around={around} />
+          <React.Fragment key={cards[name].key}>
+            {name === 0 && head}
+            <Card card={cards[name]} first={eager && name === 0} around={around} />
+          </React.Fragment>
         ) : (
           <React.Fragment key={name}>{extra?.(name)}</React.Fragment>
         ),
@@ -136,6 +144,7 @@ export function Cards({
 export function CardList({
   list,
   event,
+  head,
   without = "",
   extras = [],
   extra,
@@ -145,6 +154,8 @@ export function CardList({
 }: {
   list: List;
   event: ListEvent;
+  /** The title of the day. */
+  head?: React.ReactNode;
   /** The key of a card that stands elsewhere on the page. */
   without?: string;
   extras?: readonly { name: Extra; after: number }[];
@@ -170,7 +181,7 @@ export function CardList({
 
   return (
     <>
-      <Cards cards={cards} event={event} now={list.now} hide={list.hide} row={withExtras(cards.length, more, extras)} extra={extra} eager={eager} />
+      <Cards cards={cards} event={event} now={list.now} hide={list.hide} head={head} row={withExtras(cards.length, more, extras)} extra={extra} eager={eager} />
       {more || list.waiting ? (
         <Box className="p-4">
           <div ref={end} />

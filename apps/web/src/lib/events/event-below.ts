@@ -1,6 +1,7 @@
 /** Spec 075, step 2: the event goes on below what somebody opened from a message. Pure: tested in plain Node. */
 import type { Coverage, FestivalList, LiveFeed } from "@moc-community/api-client";
 
+import { goesOn, type CoverageChoice } from "./coverage-choice.ts";
 import { homePlan, type HomePlan } from "./event-home.ts";
 
 /** What the page needs to know about the event. The whole answer of the server is a hundred times as long. */
@@ -22,10 +23,10 @@ export interface EventBelow {
 /** null: nothing goes on below. "ask": the server could not read the event, so the phone asks for it. */
 export type BelowAnswer = EventBelow | "ask" | null;
 
-/** null before the event: there is nothing to see yet. */
-export function belowOf(event: FestivalList, now: Date = new Date()): EventBelow | null {
+/** null before the event, when there is nothing to see yet, unless a site admin shows it early. */
+export function belowOf(event: FestivalList, choice: CoverageChoice, now: Date = new Date()): EventBelow | null {
   const { phase, day, of } = homePlan(event, null, now);
-  if (phase === "before") return null;
+  if (!goesOn(choice, phase)) return null;
   const { id, slug = "", title, title_hi, venue, venue_hi, start_date, end_date, is_published } = event;
   return {
     event: { id, slug, title, title_hi, venue, venue_hi, start_date, end_date, is_published },

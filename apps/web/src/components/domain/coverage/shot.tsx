@@ -51,8 +51,12 @@ export function Shot({
 
   React.useEffect(() => {
     // It may have failed before the page could listen.
-    if (eager && image.current?.complete && !image.current.naturalWidth) setFailed(true);
-  }, [eager]);
+    const img = image.current;
+    if (!img?.complete || img.naturalWidth) return;
+    if (eager) setFailed(true);
+    // Or a photo further down was not asked for yet. So it is asked for once more, and now the page hears the answer.
+    else img.src = src;
+  }, [eager, src]);
   React.useEffect(() => {
     if (!failed) return;
     const again = () => setFailed(false);

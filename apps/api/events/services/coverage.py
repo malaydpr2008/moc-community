@@ -83,7 +83,7 @@ def _notices(festival: Festival) -> QuerySet[EventNotice]:
 
 
 def _newest_day(festival: Festival, before: datetime | None = None) -> date | None:
-    """The newest day with something to show. The evening before the event counts too."""
+    """The newest day with something to show."""
     times = []
     for rows, field in (
         (on_front(festival), "front_at"),
@@ -102,8 +102,12 @@ def _newest_day(festival: Festival, before: datetime | None = None) -> date | No
 
 
 def _belongs(festival: Festival, day: date) -> bool:
+    """The evening before the event counts too. Until the event begins every day does, because a
+    site admin can show the coverage early."""
     first = festival.start_date
-    return first is None or first - timedelta(days=1) <= day
+    if first is None or day_of(timezone.now()) < first:
+        return True
+    return first - timedelta(days=1) <= day
 
 
 # ---- The cards ---------------------------------------------------------------------------------

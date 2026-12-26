@@ -16,8 +16,9 @@ import type { HomePlan } from "@/lib/events/event-home";
 import type { LocalFestivalRecord } from "@/lib/offline/db";
 
 /**
- * The front page on event days (spec 075): everything that is on in one look, and below it what has just
- * happened, newest first. Every card is complete, so nobody has to open anything. `children`: the rest of the page.
+ * The front page on event days, or when a site admin wants it (spec 075): everything that is on in one look, and
+ * below it what has just happened, newest first. Every card is complete, so nobody has to open anything.
+ * `entry`: the way to take part. `children`: the rest of the page.
  */
 export function CoverageHome({
   festival,
@@ -26,6 +27,7 @@ export function CoverageHome({
   first,
   begin,
   live,
+  entry,
   children,
 }: {
   festival: LocalFestivalRecord;
@@ -35,6 +37,7 @@ export function CoverageHome({
   /** The time on the first picture, the same on the server and on the phone. */
   begin: number;
   live: ReturnType<typeof useLiveFeed>;
+  entry?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const { slug } = festival;
@@ -64,7 +67,7 @@ export function CoverageHome({
         </div>
         <PageDesk slug={slug} festivalId={festival.id} onChanged={() => void refresh()} />
       </div>
-      {event && <EventDay event={event} live={live} list={list} above={{ key, seen, box: noticeBox }} />}
+      {event && <EventDay event={event} live={live} list={list} above={{ key, seen, box: noticeBox }} entry={entry} />}
       {children}
     </div>
   );

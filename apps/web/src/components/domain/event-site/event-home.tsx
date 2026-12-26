@@ -13,7 +13,7 @@ import { NameSearch } from "@/components/domain/event-site/name-search";
 import { NowCard } from "@/components/domain/event-site/now-card";
 import { PageDesk } from "@/components/domain/control/page-desk";
 import { StaffBar, StaffMatchButton } from "@/components/domain/control/staff-bar";
-import { LIVE_REFRESH_MS, useLiveFeed } from "@/components/domain/live/use-live-feed";
+import { LIVE_REFRESH_MS, RARELY_MS, useLiveFeed } from "@/components/domain/live/use-live-feed";
 import { NoticeBand } from "@/components/domain/live/notices";
 import { HomeNews } from "@/components/domain/news/home-news";
 import { ChannelBox, ChannelLine } from "@/components/domain/site/channel";
@@ -24,6 +24,7 @@ import { VolunteerBox } from "@/components/domain/volunteers/volunteer-box";
 import { Link } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
 import { fetchFestivalDetail } from "@/lib/events/api";
+import { isFront, type CoverageChoice } from "@/lib/events/coverage-choice";
 import { eventDay, formatDateRange } from "@/lib/events/dates";
 import { bigDate, dayAndTime, gameKinds, homePlan, timeInWords, type HomePlan } from "@/lib/events/event-home";
 import { hasPassed } from "@/lib/events/intake";
@@ -138,6 +139,15 @@ function GameGroup({ slug, title, modules, live }: { slug: string; title: string
   );
 }
 
+/** Until when digitization is open, or from when. */
+function useEntryTime(festival: LocalFestivalRecord, plan: HomePlan): string {
+  const t = useTranslations("eventHome");
+  const locale = useLocale();
+  const { entries_open_at: opens, entries_close_at: closes } = festival;
+  if (plan.register === "open") return closes ? t("closes", { time: dayAndTime(locale, closes) }) : "";
+  return plan.register === "notYet" && opens ? t("opens", { time: dayAndTime(locale, opens) }) : "";
+}
+
 function EventHero({
   festival,
   plan,
@@ -166,16 +176,8 @@ function EventHero({
     participants: { href: `${base}/participants`, text: t("participants") },
   }[plan.action];
 
-  const note =
-    plan.phase === "after"
-      ? t("finished")
-      : plan.register === "open"
-        ? festival.entries_close_at
-          ? t("closes", { time: dayAndTime(locale, festival.entries_close_at) })
-          : ""
-        : plan.register === "notYet" && festival.entries_open_at
-          ? t("opens", { time: dayAndTime(locale, festival.entries_open_at) })
-          : t("registrationClosed");
+  const time = useEntryTime(festival, plan);
+  const note = plan.phase === "after" ? t("finished") : time || (plan.register === "open" ? "" : t("registrationClosed"));
 
   const quiet = "inline-flex min-h-12 items-center font-semibold text-white underline underline-offset-4";
   const extra =
@@ -254,6 +256,27 @@ function EventHero({
   );
 }
 
+/** When a site admin shows the coverage before the event, the way to take part still stands at the top. */
+function EntryBox({ festival, plan }: { festival: LocalFestivalRecord; plan: HomePlan }) {
+  const t = useTranslations("eventHome");
+  const time = useEntryTime(festival, plan);
+  const open = plan.register === "open";
+  if (!open && !time) return null;
+  return (
+    <div className="space-y-2 px-4 pb-4 pt-1">
+      {open && (
+        <Link
+          href={`/events/${festival.slug}/digitize`}
+          className="flex min-h-13 items-center justify-center rounded-[10px] bg-primary px-6 text-center text-[17px] font-bold text-primary-foreground hover:bg-primary-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        >
+          {t("register")}
+        </Link>
+      )}
+      {time && <p className="text-balance font-medium">{time}</p>}
+    </div>
+  );
+}
+
 /** A floor drawing of petals and dots, faint behind the card: the festive sign of the first block. */
 function FlowerPattern() {
   const ring = (count: number, draw: (angle: number) => React.ReactNode) =>
@@ -291,7 +314,8 @@ const H2 = "font-heading text-[19px] font-bold leading-7 lg:text-2xl";
 
 /**
  * The first page of an event, and of the site while the event is the current one (spec 038, story 1).
- * Before it: the date and "Register". During it: the coverage (spec 075). After it: the results.
+ * Before it: the date and "Register". During it: the coverage (spec 075). After it: the results. A site admin can
+ * also show the coverage on other days, or hide it.
  */
 export function EventHome({
   slug,
@@ -301,6 +325,7 @@ export function EventHome({
   news = [],
   coverage = null,
   feed: firstFeed = null,
+  choice,
   begin,
 }: {
   slug: string;
@@ -308,9 +333,11 @@ export function EventHome({
   sections?: FestivalSections | null;
   winners?: CategoryWinners[];
   news?: NewsPost[];
-  /** On event days: the first cards and scores, so that they are on the very first picture. */
+  /** With the coverage: the first cards and scores, so that they are on the very first picture. */
   coverage?: Coverage | null;
   feed?: LiveFeed | null;
+  /** When visitors see the coverage. It comes with the page, because the settings of the site can be older. */
+  choice: CoverageChoice;
   /** When the server made this page. */
   begin: number;
 }) {
@@ -325,9 +352,8 @@ export function EventHome({
   const { session } = useAuth();
   const { data, loading } = useEventData(slug, initial);
   const plan = data && homePlan(data.festival, sections);
-  // A site admin can go back to the page of before, if something is wrong during the event.
-  const covers = plan?.phase === "during" && site.coverageFrontPage;
-  const liveFeed = useLiveFeed(slug, covers ? LIVE_REFRESH_MS : 20_000, firstFeed);
+  const covers = Boolean(plan && isFront(choice, plan.phase));
+  const liveFeed = useLiveFeed(slug, !covers ? 20_000 : plan?.phase === "after" ? RARELY_MS : LIVE_REFRESH_MS, firstFeed);
   const { feed, refresh } = liveFeed;
 
   if (!data || !plan) {
@@ -447,7 +473,15 @@ export function EventHome({
 
   if (covers) {
     return (
-      <CoverageHome festival={festival} plan={plan} sections={sections} first={coverage} begin={begin} live={liveFeed}>
+      <CoverageHome
+        festival={festival}
+        plan={plan}
+        sections={sections}
+        first={coverage}
+        begin={begin}
+        live={liveFeed}
+        entry={plan.phase === "before" && <EntryBox festival={festival} plan={plan} />}
+      >
         <div className="grid gap-8 border-t-8 border-secondary px-4 pt-6 lg:mt-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-16 lg:border-t lg:border-border lg:px-0 lg:pt-10">
           <div className="lg:hidden">{people}</div>
           <div className="min-w-0 space-y-8">
@@ -461,7 +495,7 @@ export function EventHome({
               {session.authenticated && <TextLink href="/me#my-entries">{t("myEntries")}</TextLink>}
               {plan.register === "open" && <TextLink href={`${base}/digitize`}>{t("register")}</TextLink>}
               {plan.register === "late" && canAsk && <TextLink href={`${base}/digitize`}>{t("askLate")}</TextLink>}
-              {sections?.schedule && <TextLink href={`${base}/monitor`}>{t("seeNow")}</TextLink>}
+              {during && sections?.schedule && <TextLink href={`${base}/monitor`}>{t("seeNow")}</TextLink>}
               {sections?.winners && <TextLink href={`${base}/winners`}>{t("allResults")}</TextLink>}
               {sections?.info && <TextLink href={`${base}/info`}>{t("info")}</TextLink>}
               {nominations}

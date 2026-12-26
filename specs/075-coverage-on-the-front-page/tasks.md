@@ -51,3 +51,16 @@ Steps 1 and 2 of the [spec](spec.md). Step 3 ("Watch") gets its own tasks.
 - [x] T035 Many phones on a copy with 110 groups: 1000 on pages of matches, no error
 - [x] T036 All parts of `just ci`, one by one
 - [x] T037 Step 2 goes live, after the owner's yes
+
+## The three choices of the owner
+
+- [x] T038 Server: the second field with an additive migration, every day in the list until the event begins, tests for who may change it (FR-012, FR-027, FR-028)
+- [x] T039 One rule for the front page and for what goes on below, with tests (FR-012, FR-022)
+- [x] T040 "Show now" before the event: dates, "Digitize entry", what comes, and nothing where there is nothing (FR-028)
+- [x] T041 The page with the choices, the ways to it, both languages (FR-025, FR-027)
+- [x] T042 A choice works at once (FR-026)
+- [x] T046 A photo that fails while the page is still starting is asked for once more
+- [x] T043 A look at 360 px and on a computer, English and Hindi: each choice before, during and after the event, much and little content, no answer from
+  the server, two admins, and everybody who may not choose
+- [x] T044 All parts of `just ci`, one by one
+- [x] T045 The choices go live, after the owner's yes

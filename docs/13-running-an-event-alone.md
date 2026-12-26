@@ -30,6 +30,7 @@ If 6 of the 8 places have a helper, the organizer has 4 actions in 25 minutes in
 | A helper leaves or their phone dies | The match is stuck | The place goes back to the organizer. Someone else continues where they stopped | 047 |
 | Nobody can count points | The screen looks unfinished | Only the winner is entered. Everything else is optional | 046, 047 |
 | The internet or the home server is gone | Nothing can be saved | Pages say so at once. Go on with the [paper lists](runbooks/event-on-paper.md) and type the results in afterwards | [0022](adr/0022-online-only.md) |
+| The scores and photos on the front page show something wrong | A switch in the site settings, and up to two minutes | One photo: "Take off the front page". Everything: "Front page" in the workspace, then "Hide". Whoever opens the site next sees the old front page. Only site admins can do it | 075 |
 | People do not know that it started | WhatsApp messages by hand | "Start the event" sends one alert, with a WhatsApp text ready | 048 |
 | News is written days later | No news | The result writes the first draft. Helpers send photos | 013 |
 

@@ -36,23 +36,25 @@ const keptDays = remembered<string[]>();
 /** The event as its cards need it, in the language of the reader. */
 export function useListEvent(below: Pick<EventBelow, "event" | "plan" | "schedule"> | null): ListEvent | null {
   const t = useTranslations("coverage");
+  const tHome = useTranslations("eventHome");
   const locale = useLocale();
   if (!below) return null;
   const { event, plan, schedule } = below;
-  const over = plan.phase === "after";
   return {
     id: event.id,
     slug: event.slug,
     title: pickField(locale, event, "title"),
     venue: pickField(locale, event, "venue"),
-    day: over
-      ? formatDateRange(locale, event.start_date, event.end_date)
-      : plan.of > 1
-        ? t("day", { day: plan.day, of: plan.of })
-        : dayInWords(locale, eventDay()),
+    day:
+      plan.phase !== "during"
+        ? formatDateRange(locale, event.start_date, event.end_date) || tHome("dateSoon")
+        : plan.of > 1
+          ? t("day", { day: plan.day, of: plan.of })
+          : dayInWords(locale, eventDay()),
     published: event.is_published !== false,
     schedule,
-    over,
+    begun: plan.phase !== "before",
+    over: plan.phase === "after",
   };
 }
 
@@ -76,6 +78,7 @@ export function EventDay({
   top,
   topRuns = false,
   above,
+  entry,
 }: {
   event: ListEvent;
   live: ReturnType<typeof useLiveFeed>;
@@ -83,6 +86,8 @@ export function EventDay({
   /** The match on top of the page is going on. */
   topRuns?: boolean;
   above?: Above;
+  /** Below the title: the way to take part. */
+  entry?: React.ReactNode;
 } & CoveragePlace) {
   const t = useTranslations("coverage");
   const tHome = useTranslations("eventHome");
@@ -133,7 +138,7 @@ export function EventDay({
     ...(channel ? [{ name: "channel" as const, after: CHANNEL_AFTER }] : []),
   ];
   const extra = (name: Extra) => {
-    if (name === "soon") return soon && <SoonCard soon={soon} slug={slug} schedule={event.schedule} />;
+    if (name === "soon") return soon && <SoonCard soon={soon} slug={slug} schedule={event.schedule} begun={event.begun} />;
     if (name === "member")
       return (
         <Box>
@@ -194,6 +199,7 @@ export function EventDay({
               : [below && nowText ? title : "", event.day, below && nowText ? "" : event.venue].filter(Boolean).join(", ")}
           </p>
         </div>
+        {entry}
         <Board slots={slots} mine={mine} slug={slug} festivalId={event.id} />
       </section>
 
@@ -216,8 +222,17 @@ export function EventDay({
         </div>
         <div ref={start} />
         <section ref={list.listRef} tabIndex={-1} aria-label={t("list")} className="scroll-mt-[var(--head,57px)] outline-none lg:scroll-mt-[calc(var(--head,69px)+1.25rem)]">
-          {shownDay && cards.length > 0 && <DayTitle day={shownDay} joined={event.over} />}
-          <CardList newest eager={!below} list={list} event={event} without={above?.key} extras={extras} extra={extra} onEarlier={days.length ? undefined : openDay} />
+          <CardList
+            newest
+            eager={!below}
+            list={list}
+            event={event}
+            head={shownDay && <DayTitle day={shownDay} joined={event.over} />}
+            without={above?.key}
+            extras={extras}
+            extra={extra}
+            onEarlier={days.length ? undefined : openDay}
+          />
         </section>
         {days.map((day, i) => (
           <EarlierDay

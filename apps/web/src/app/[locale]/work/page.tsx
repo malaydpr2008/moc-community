@@ -8,6 +8,7 @@ import {
   ChevronRight,
   ClipboardList,
   GitBranch,
+  LayoutTemplate,
   Library,
   Printer,
   Settings,
@@ -51,6 +52,7 @@ export default function WorkspacePage() {
   const tCleanUp = useTranslations("cleanUp");
   const tRecord = useTranslations("volunteerRecord");
   const tPractice = useTranslations("practice");
+  const tFront = useTranslations("frontPage");
   const locale = useLocale();
   const tStatus = useTranslations("events.matchStatus");
   const tp = useTranslations("people");
@@ -243,6 +245,7 @@ export default function WorkspacePage() {
             <WorkRow href="/work/library" icon={<Library className="h-4 w-4" />} label={tSimple("libraryLink")} />
             <WorkRow href="/work/brackets" icon={<GitBranch className="h-4 w-4" />} label={t("bracketsCardTitle")} />
             <WorkRow href="/work/settings/site" icon={<Settings className="h-4 w-4" />} label={t("siteCardTitle")} />
+            <WorkRow href="/work/settings/front-page" icon={<LayoutTemplate className="h-4 w-4" />} label={tFront("title")} />
             <WorkRow href="/work/settings/fresh-start" icon={<Trash2 className="h-4 w-4" />} label={tCleanUp("freshTitle")} />
             <WorkRow href="/work/settings/practice" icon={<SlidersHorizontal className="h-4 w-4" />} label={tPractice("title")} />
             <WorkRow href="/work/settings/volunteer-record" icon={<ClipboardList className="h-4 w-4" />} label={tRecord("title")} />

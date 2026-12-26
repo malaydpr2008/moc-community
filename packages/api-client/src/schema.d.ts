@@ -9005,6 +9005,7 @@ export interface components {
             whatsapp?: string;
             whatsapp_channel?: string;
             coverage_front_page?: boolean;
+            coverage_always?: boolean;
             readonly is_default?: boolean;
             /** Format: date-time */
             readonly updated_at?: string;
@@ -10187,6 +10188,7 @@ export interface components {
             whatsapp?: string;
             whatsapp_channel?: string;
             coverage_front_page?: boolean;
+            coverage_always?: boolean;
             readonly is_default: boolean;
             /** Format: date-time */
             readonly updated_at: string;

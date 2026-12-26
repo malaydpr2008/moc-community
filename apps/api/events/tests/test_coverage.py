@@ -460,6 +460,24 @@ def test_the_evening_ends_at_four_in_the_morning(event) -> None:  # noqa: ANN001
     assert look(day="nonsense")["day"] == str(today())
 
 
+def test_before_the_event_the_news_of_every_day_is_there(event) -> None:  # noqa: ANN001
+    """A site admin can show the coverage early. When the event begins, only its own days count."""
+    event.start_date, event.end_date = (today() + timedelta(days=n) for n in (1, 2))
+    event.save()
+    new, old = (post_news(event, timezone.now() - timedelta(days=n)) for n in (0, 9))
+    page = look()
+    nine_days_ago = str(today() - timedelta(days=9))
+    assert (page["day"], page["earlier"]) == (str(today()), nine_days_ago)
+    assert [c["news"]["id"] for c in page["cards"]] == [str(new.pk)]
+    page = look(day=nine_days_ago)
+    assert [c["news"]["id"] for c in page["cards"]] == [str(old.pk)]
+    assert page["earlier"] is None
+    event.start_date = today()
+    event.save()
+    assert (look()["day"], look()["earlier"]) == (str(today()), None)
+    assert look(day=nine_days_ago)["cards"] == []
+
+
 def test_a_phone_that_has_it_all_gets_a_short_answer(event) -> None:  # noqa: ANN001
     now = timezone.now()
     for n in range(4):
@@ -798,14 +816,27 @@ def test_an_upright_photo_is_as_wide_as_the_others_in_lists() -> None:
     assert tall(2000, 3)[0] == 1000
 
 
-def test_a_site_admin_can_go_back_to_the_old_front_page(fan) -> None:  # noqa: ANN001
+def test_a_site_admin_decides_when_visitors_see_the_coverage(fan, writer) -> None:  # noqa: ANN001
     path = "/api/v1/site/"
-    assert APIClient().get(path).json()["coverage_front_page"] is True
-    change = {"coverage_front_page": False}
-    assert fan.patch(path, change, format="json").status_code == 403
+
+    def now() -> tuple[bool, bool]:
+        site = APIClient().get(path).json()
+        return site["coverage_front_page"], site["coverage_always"]
+
+    assert now() == (True, False)  # By itself, on event days.
     boss = _person("boss@example.test", "Boss", Role.ADMIN)[0]
-    assert boss.patch(path, change, format="json").status_code == 200
-    assert APIClient().get(path).json()["coverage_front_page"] is False
-    # The settings page sends a form. What it does not name stays.
-    assert boss.patch(path, {"short_name": "S"}, format="multipart").status_code == 200
-    assert APIClient().get(path).json()["coverage_front_page"] is False
+    for shown, always in ((True, True), (False, False)):
+        change = {"coverage_front_page": shown, "coverage_always": always}
+        before = now()
+        for other in (APIClient(), fan, writer):
+            assert other.patch(path, change, format="json").status_code == 403
+        assert now() == before
+        assert boss.patch(path, change, format="json").status_code == 200
+        assert now() == (shown, always)
+        # The settings of the site are another form. What it does not name stays.
+        assert boss.patch(path, {"short_name": "S"}, format="multipart").status_code == 200
+        assert now() == (shown, always)
+    # A page of an older version has a switch, and it knows only the first field.
+    old_switch = {"coverage_front_page": "true"}
+    assert boss.patch(path, old_switch, format="multipart").status_code == 200
+    assert now() == (True, False)

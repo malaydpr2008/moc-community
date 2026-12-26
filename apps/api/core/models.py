@@ -51,6 +51,9 @@ class SiteSettings(models.Model):
     whatsapp_channel = models.CharField(max_length=200, blank=True, default="")
     # Spec 075: on event days the front page is the coverage. Off: the front page from before.
     coverage_front_page = models.BooleanField(default=True)
+    # Also before and after the event days. A field of its own, so that a page of an older version
+    # still reads and changes the first one as before.
+    coverage_always = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

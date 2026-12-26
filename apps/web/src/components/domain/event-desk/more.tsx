@@ -1,6 +1,6 @@
 "use client";
 
-import { Award, CalendarDays, Clock, Eye, LayoutGrid, Library, Monitor, Settings, ShieldCheck, UserRound, Users, type LucideIcon } from "lucide-react";
+import { Award, CalendarDays, Clock, Eye, LayoutGrid, LayoutTemplate, Library, Monitor, Settings, ShieldCheck, UserRound, Users, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 
@@ -58,6 +58,7 @@ export function MorePage() {
     { key: "shapes", href: "/work/brackets", icon: LayoutGrid, show: may.manage },
     { key: "record", href: "/work/settings/volunteer-record", icon: Award, show: may.own },
     { key: "events", href: "/work/events", icon: CalendarDays, show: true },
+    { key: "front", href: "/work/settings/front-page", icon: LayoutTemplate, show: may.own },
     { key: "site", href: "/work/settings/site", icon: Settings, show: may.own },
   ];
   return (

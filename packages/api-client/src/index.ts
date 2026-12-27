@@ -428,3 +428,7 @@ export type FrontPhotos = components["schemas"]["FrontPhotos"];
 export type FrontPhoto = components["schemas"]["FrontPhoto"];
 export type FrontPhotoChange = components["schemas"]["FrontPhotoChange"];
 export type PhotoFront = components["schemas"]["PhotoFrontEnum"];
+// Spec 078: what the picture of a link says
+export type LinkPhoto = components["schemas"]["LinkPhoto"];
+export type PersonCard = components["schemas"]["PersonCard"];
+export type ProgrammeCard = components["schemas"]["ProgrammeCard"];

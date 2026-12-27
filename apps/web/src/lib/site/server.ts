@@ -11,6 +11,8 @@ const INTERNAL_API_BASE = (process.env.INTERNAL_API_BASE_URL || "http://api:8000
   /\/+$/,
   "",
 );
+/** Who has the uploaded files: in production not the API, but Caddy. */
+const INTERNAL_MEDIA_BASE = (process.env.INTERNAL_MEDIA_BASE_URL || INTERNAL_API_BASE).replace(/\/+$/, "");
 
 export const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, "") ||
@@ -35,6 +37,18 @@ export async function fetchPublicJson<T>(apiPath: string, revalidate = 60, tags:
     return null;
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/** A photo as a visitor gets it, or a file of the site such as a logo; null when it is not there (any more). */
+export async function fetchPicture(path: string): Promise<Buffer | null> {
+  try {
+    const base = path.startsWith("/media/") ? INTERNAL_MEDIA_BASE : INTERNAL_API_BASE;
+    const res = await fetch(`${base}${path}`, { cache: "no-store", signal: AbortSignal.timeout(4000) });
+    const picture = /^image\/(jpeg|png|webp)/.test(res.headers.get("content-type") ?? "");
+    return res.ok && picture ? Buffer.from(await res.arrayBuffer()) : null;
+  } catch {
+    return null;
   }
 }
 

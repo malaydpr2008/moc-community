@@ -18,7 +18,7 @@ import { agoOf, frame, seesPhoto, shortTime, type Soon } from "@/lib/events/cove
 import { linkHref } from "@/lib/events/coverage-api";
 import { entryPhotoPath } from "@/lib/events/entry-photos-api";
 import { timeInWords } from "@/lib/events/event-home";
-import { cardTitle, peopleOf, programmeOf } from "@/lib/events/link-words";
+import { cardTitle, peopleOf, placesOf, programmeOf } from "@/lib/events/link-words";
 import { headline } from "@/lib/events/news";
 import { newsPhotoPath } from "@/lib/events/news-api";
 import { pickField } from "@/lib/pick";
@@ -271,7 +271,7 @@ function WinnersCard({ card, winners, around }: { card: CoverageCard; winners: C
       <Actions
         share={
           around.shares
-            ? { title: cardTitle(card, locale, say), text: around.title, path: linkHref(around.slug, "winners", winners.category_id) }
+            ? { title: cardTitle(card, locale, say), text: `${placesOf(card, locale, say)} · ${around.title}`, path: linkHref(around.slug, "winners", winners.category_id) }
             : null
         }
       />

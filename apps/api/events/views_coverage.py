@@ -23,8 +23,10 @@ from events.serializers_coverage import (
     FrontPhotosChooseSerializer,
     FrontPhotosCountSerializer,
     FrontPhotosSerializer,
+    PersonCardSerializer,
+    ProgrammeCardSerializer,
 )
-from events.services import coverage, front_photos
+from events.services import coverage, front_photos, link_cards
 from events.views_intake import _request_profile
 from events.views_people import FORBIDDEN, NOT_FOUND, _private
 
@@ -99,6 +101,42 @@ class CoverageLinkView(APIView):
         if found is None:
             return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
         return Response(CoverageLinkSerializer(found).data)
+
+
+class PersonCardView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="getPersonCard",
+        summary="What the picture of a link to a participant says",
+        tags=["Coverage"],
+        responses={200: PersonCardSerializer},
+    )
+    def get(self, request: Request, slug: str, number: str) -> Response:
+        festival = _event(slug)
+        sees = can_view_festival(_request_profile(request), festival)
+        found = link_cards.cached_person(festival, number) if sees else None
+        if found is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        return Response(PersonCardSerializer(found).data)
+
+
+class ProgrammeCardView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="getProgrammeCard",
+        summary="What the picture of a link to a programme or a game says",
+        tags=["Coverage"],
+        responses={200: ProgrammeCardSerializer},
+    )
+    def get(self, request: Request, slug: str, module_slug: str) -> Response:
+        festival = _event(slug)
+        sees = can_view_festival(_request_profile(request), festival)
+        found = link_cards.cached_programme(festival, module_slug) if sees else None
+        if found is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        return Response(ProgrammeCardSerializer(found).data)
 
 
 def _chooser(request: Request, slug: str) -> tuple[Festival, MemberProfile] | Response:

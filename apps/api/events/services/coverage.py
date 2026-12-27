@@ -29,7 +29,7 @@ from events.models import (
     Match,
     NewsPost,
 )
-from events.services import entry_photos, news
+from events.services import entry_photos, link_cards, news
 from events.services.control_matches import own_words
 from events.services.event_days import day_of, day_window
 from events.services.front_photos import Front, on_front
@@ -351,8 +351,7 @@ def _photo_link(festival: Festival, photo_id: UUID) -> dict[str, Any] | None:
     if photo is None:
         return None
     together: Iterable[EntryPhoto] = [photo]
-    chosen = photo.front == Front.ON and photo.front_at is not None
-    if chosen:
+    if photo.front == Front.ON and photo.front_at is not None:
         begin, end = day_window(day_of(photo.front_at))
         together = _photos(on_front(festival)).filter(
             registration__category=photo.registration.category_id,
@@ -364,7 +363,8 @@ def _photo_link(festival: Festival, photo_id: UUID) -> dict[str, Any] | None:
     for card in _photo_cards(together, entry_photos.groups_with_entries(festival)):
         if any(p["id"] == photo_id for p in card["photos"]):
             card["photos"].sort(key=lambda p: p["id"] != photo_id)
-            return {"card": card, "chosen": chosen}
+            picture = {"kind": "ENTRY", "id": photo_id}
+            return {"card": card, "photo": picture, "rank": link_cards.rank_of(photo.registration)}
     return None
 
 
@@ -381,7 +381,11 @@ def _winners_link(festival: Festival, category_id: UUID) -> dict[str, Any] | Non
         return None
     last = list(_results(festival).filter(category=group, next_match=None))
     cards = _winner_cards([(group, at)], last, entry_photos.groups_with_entries(festival))
-    return {"card": cards[0], "chosen": False} if cards else None
+    if not cards:
+        return None
+    (card,) = cards
+    picture = link_cards.of_winners(festival, group.pk, card["winners"])
+    return {"card": card, "photo": picture, "rank": None}
 
 
 LINKS = {"photos": _photo_link, "winners": _winners_link}

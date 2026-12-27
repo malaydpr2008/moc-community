@@ -2062,6 +2062,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/modules/{module_slug}/card/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the picture of a link to a programme or a game says */
+        get: operations["getProgrammeCard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/my-sheet-status/": {
         parameters: {
             query?: never;
@@ -2251,6 +2268,23 @@ export interface paths {
          * @description Spec 033: everyone entered, once each, and the people who may be one person.
          */
         post: operations["decideFestivalPair"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/people/{number}/card/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the picture of a link to a participant says */
+        get: operations["getPersonCard"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5420,8 +5454,10 @@ export interface components {
         CoverageLink: {
             /** @description The photo of the link is the first one in it. */
             card: components["schemas"]["CoverageCard"];
-            /** @description An admin or a journalist took or chose the photo. Only such a photo may stand in the preview of a link, which a whole chat sees. */
-            chosen: boolean;
+            /** @description For the picture of the link, which a whole chat sees: the photo itself, or the one of the winner that an admin or a journalist took or chose. */
+            photo: components["schemas"]["LinkPhoto"] | null;
+            /** @description Of the entry on the photo: 1 to 3 when it is known. */
+            rank: number | null;
             /** Format: date-time */
             generated_at: string;
         };
@@ -7739,6 +7775,27 @@ export interface components {
             detail: string;
             message?: string;
         };
+        LinkNext: {
+            /** Format: date-time */
+            at: string;
+            place: string;
+            place_hi: string;
+        };
+        /** @description Spec 078: a photo in the picture of a link. */
+        LinkPhoto: {
+            kind: components["schemas"]["LinkPhotoKindEnum"];
+            /**
+             * Format: uuid
+             * @description The news post, or the photo.
+             */
+            id: string;
+        };
+        /**
+         * @description * `NEWS` - Of a news post
+         *     * `ENTRY` - Of an entry
+         * @enum {string}
+         */
+        LinkPhotoKindEnum: "NEWS" | "ENTRY";
         LinkTeamsInput: {
             /** Format: uuid */
             game_id: string;
@@ -8054,6 +8111,8 @@ export interface components {
             words: string;
             festival_title: string;
             festival_title_hi: string;
+            /** @description Of the news about how it ended, when everybody may see it. */
+            photo: components["schemas"]["LinkPhoto"] | null;
         };
         MatchScorers: {
             holder: components["schemas"]["Scorer"] | null;
@@ -9554,6 +9613,30 @@ export interface components {
             /** @description What this person scores now. */
             scores: components["schemas"]["WhichMatch"] | null;
         };
+        PersonCard: {
+            /** @description The number of the person today. */
+            number: string;
+            name: string;
+            name_hi: string;
+            village: string;
+            village_hi: string;
+            entries: components["schemas"]["PersonCardEntry"][];
+            on_now: boolean;
+            next: components["schemas"]["LinkNext"] | null;
+            /** @description One that an admin or a journalist took or chose. */
+            photo: components["schemas"]["LinkPhoto"] | null;
+        };
+        PersonCardEntry: {
+            game: string;
+            game_hi: string;
+            group: string;
+            group_hi: string;
+            /** @description Empty for somebody who takes part alone. */
+            team: string;
+            team_hi: string;
+            /** @description 1 to 3 when it is known. */
+            rank: number | null;
+        };
         PersonGame: {
             name: string;
             name_hi: string;
@@ -9858,6 +9941,32 @@ export interface components {
          * @enum {string}
          */
         ProblemEnum: "draw_made" | "full" | "over" | "lists_locked";
+        ProgrammeCard: {
+            game: string;
+            game_hi: string;
+            /** @description The short description. */
+            about: string;
+            about_hi: string;
+            /** @description How many take part. */
+            entries: number;
+            on_now: boolean;
+            /** @description Who is on the stage now, if anybody. */
+            on_stage: string;
+            on_stage_hi: string;
+            next: components["schemas"]["LinkNext"] | null;
+            /** @description Of the only group that has any, or the first of each group. */
+            winners: components["schemas"]["ProgrammeCardWinner"][];
+            /** @description Those that admins and journalists took or chose, newest first. */
+            photos: components["schemas"]["LinkPhoto"][];
+        };
+        ProgrammeCardWinner: {
+            rank: number;
+            name: string;
+            name_hi: string;
+            /** @description Empty when the programme has one list only. */
+            group: string;
+            group_hi: string;
+        };
         PublicCoordinatorOption: {
             name: string;
             name_hi: string;
@@ -15130,6 +15239,28 @@ export interface operations {
             };
         };
     };
+    getProgrammeCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                module_slug: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgrammeCard"];
+                };
+            };
+        };
+    };
     getFestivalMySheetStatus: {
         parameters: {
             query?: never;
@@ -15472,6 +15603,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventPeople"];
+                };
+            };
+        };
+    };
+    getPersonCard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                number: string;
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonCard"];
                 };
             };
         };

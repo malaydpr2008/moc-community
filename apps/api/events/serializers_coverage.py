@@ -7,7 +7,7 @@ from rest_framework import serializers
 from events.models import EntryPhoto
 from events.serializers import EventNoticeSerializer
 from events.serializers_news import NewsPostSerializer
-from events.serializers_photos import ProgrammeNameSerializer
+from events.serializers_photos import LinkPhotoSerializer, ProgrammeNameSerializer
 from events.services.coverage import KINDS, OUTCOMES
 
 MAX_CHOSEN = 200
@@ -80,11 +80,67 @@ class CoverageSerializer(serializers.Serializer):
 
 class CoverageLinkSerializer(serializers.Serializer):
     card = CoverageCardSerializer(help_text="The photo of the link is the first one in it.")
-    chosen = serializers.BooleanField(
-        help_text="An admin or a journalist took or chose the photo. Only such a photo may stand "
-        "in the preview of a link, which a whole chat sees."
+    photo = LinkPhotoSerializer(
+        allow_null=True,
+        help_text="For the picture of the link, which a whole chat sees: the photo itself, or the "
+        "one of the winner that an admin or a journalist took or chose.",
+    )
+    rank = serializers.IntegerField(
+        allow_null=True, help_text="Of the entry on the photo: 1 to 3 when it is known."
     )
     generated_at = serializers.DateTimeField()
+
+
+class LinkNextSerializer(serializers.Serializer):
+    at = serializers.DateTimeField()
+    place = serializers.CharField()
+    place_hi = serializers.CharField()
+
+
+class PersonCardEntrySerializer(ProgrammeNameSerializer):
+    team = serializers.CharField(help_text="Empty for somebody who takes part alone.")
+    team_hi = serializers.CharField()
+    rank = serializers.IntegerField(allow_null=True, help_text="1 to 3 when it is known.")
+
+
+class PersonCardSerializer(serializers.Serializer):
+    number = serializers.CharField(help_text="The number of the person today.")
+    name = serializers.CharField()
+    name_hi = serializers.CharField()
+    village = serializers.CharField()
+    village_hi = serializers.CharField()
+    entries = PersonCardEntrySerializer(many=True)
+    on_now = serializers.BooleanField()
+    next = LinkNextSerializer(allow_null=True)
+    photo = LinkPhotoSerializer(
+        allow_null=True, help_text="One that an admin or a journalist took or chose."
+    )
+
+
+class ProgrammeCardWinnerSerializer(serializers.Serializer):
+    rank = serializers.IntegerField()
+    name = serializers.CharField()
+    name_hi = serializers.CharField()
+    group = serializers.CharField(help_text="Empty when the programme has one list only.")
+    group_hi = serializers.CharField()
+
+
+class ProgrammeCardSerializer(serializers.Serializer):
+    game = serializers.CharField()
+    game_hi = serializers.CharField()
+    about = serializers.CharField(help_text="The short description.")
+    about_hi = serializers.CharField()
+    entries = serializers.IntegerField(help_text="How many take part.")
+    on_now = serializers.BooleanField()
+    on_stage = serializers.CharField(help_text="Who is on the stage now, if anybody.")
+    on_stage_hi = serializers.CharField()
+    next = LinkNextSerializer(allow_null=True)
+    winners = ProgrammeCardWinnerSerializer(
+        many=True, help_text="Of the only group that has any, or the first of each group."
+    )
+    photos = LinkPhotoSerializer(
+        many=True, help_text="Those that admins and journalists took or chose, newest first."
+    )
 
 
 class FrontPhotoSerializer(ProgrammeNameSerializer):

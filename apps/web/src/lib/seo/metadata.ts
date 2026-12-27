@@ -4,8 +4,8 @@ import type { FestivalList } from "@moc-community/api-client";
 
 import { formatDateRange } from "@/lib/events/dates";
 import { absoluteUrl, fetchPublicJson, getSite, SITE_URL } from "@/lib/site/server";
-import { previewDescription } from "@/lib/share-text";
-import { mediaPath, siteAbout, siteName, sitePlatformLine, siteTagline } from "@/lib/site/shared";
+import { type CardKind, type Shared, sharedOf } from "@/lib/site/share-card";
+import { siteAbout, siteName, siteTagline } from "@/lib/site/shared";
 import { pick, pickField } from "@/lib/pick";
 
 const DEFAULT_OG_IMAGE = {
@@ -47,32 +47,33 @@ export async function getBrand(locale: string) {
         (isHindi ? `${name} — कार्यक्रम, परिणाम और समाचार।` : `${name} — events, results and news.`),
       160,
     ),
-    platformLine: sitePlatformLine(site, locale),
-    ogImage: absoluteUrl(site.coverUrl),
+    // The address changes with the picture, because WhatsApp and others keep one by its address.
+    ogImage: site.coverUrl ? absoluteUrl(`/cards/site.jpg?v=${encodeURIComponent(site.coverUrl.split("/").pop() ?? "")}`) : null,
   };
 }
 
 /**
  * A page's title, description, links and share preview. Give the title without the samaj's name: the
  * layout's title template adds it, and share previews get it here. `isHome` uses the name alone.
+ * `shared`: the card of the page (spec 078). It has the name of the site in its picture.
  */
 export async function buildPageMetadata(options: {
   locale: string;
   path: string;
   title: string;
   description?: string;
-  image?: string | null;
+  shared?: Shared | null;
   isHome?: boolean;
 }): Promise<Metadata> {
+  const { shared } = options;
   const brand = await getBrand(options.locale);
   const pageTitle = truncateWordSafe(options.title, 60);
-  const title = options.isHome ? brand.siteName : `${pageTitle} | ${brand.siteName}`;
-  const description = truncateWordSafe(options.description || brand.defaultDescription, 160);
-  // What a shared link shows in WhatsApp also says what this website is (spec 036 FR-010).
-  const shared = previewDescription(description, brand.platformLine, truncateWordSafe);
+  const title = shared ? truncateWordSafe(shared.title, 110) : options.isHome ? brand.siteName : `${pageTitle} | ${brand.siteName}`;
+  const description = truncateWordSafe(options.description || shared?.text || brand.defaultDescription, 160);
+  const text = shared?.text ? truncateWordSafe(shared.text, 200) : description;
   const url = buildCanonicalUrl(options.locale, options.path);
-  const image = options.image || brand.ogImage;
-  const images = image ? [{ url: image, alt: title }] : [{ ...DEFAULT_OG_IMAGE, alt: title }];
+  const picture = shared ? { url: shared.picture, width: 1200, height: 630 } : brand.ogImage ? { url: brand.ogImage } : DEFAULT_OG_IMAGE;
+  const images = [{ ...picture, alt: title }];
 
   return {
     title: options.isHome ? { absolute: brand.siteName } : pageTitle,
@@ -90,13 +91,13 @@ export async function buildPageMetadata(options: {
       locale: brand.ogLocale,
       url,
       title,
-      description: shared,
+      description: text,
       images,
     },
     twitter: {
       card: "summary_large_image",
       title,
-      description: shared,
+      description: text,
       images: images.map((i) => i.url),
     },
   };
@@ -122,7 +123,7 @@ function eventSummary(locale: string, data: FestivalList): string {
   return [about.includes(organization) ? "" : organization, about].filter(Boolean).join(" · ");
 }
 
-/** Share preview of an event page or one of its sub-pages (spec 015 FR-002). */
+/** Share preview of an event page or one of its sub-pages (spec 015 FR-002). The first page has the scores of now. */
 export async function buildFestivalMetadata(
   locale: string,
   slug: string,
@@ -137,14 +138,33 @@ export async function buildFestivalMetadata(
     return buildPageMetadata({ locale, path, title: isHindi ? "कार्यक्रम" : "Event" });
   }
 
-  const head = section ? `${section.title} — ${eventTitle}` : eventTitle;
+  const shared = await sharedOf(locale, slug, "event", section ? "about" : "live");
+  const title = section ? `${section.title} — ${eventTitle}` : eventTitle;
   return buildPageMetadata({
     locale,
     path,
-    title: head,
+    title,
     description: eventSummary(locale, data) || undefined,
-    image: absoluteUrl(mediaPath(data.cover_url)),
+    shared: shared && section ? { ...shared, title } : shared,
   });
+}
+
+/** Pages about one person are for those who have the link, not for search engines. */
+const HIDDEN: readonly CardKind[] = ["photos", "winners", "people"];
+
+/** A page of one thing, which people mostly open from a message. `name`: what stands there when it is gone. */
+export async function buildCardMetadata(
+  locale: string,
+  slug: string,
+  kind: Exclude<CardKind, "activities" | "event">,
+  id: string,
+  name: string,
+): Promise<Metadata> {
+  const shared = await sharedOf(locale, slug, kind, id);
+  const about = shared
+    ? await buildPageMetadata({ locale, path: `/events/${slug}/${kind}/${id}`, title: shared.page, shared })
+    : await buildFestivalMetadata(locale, slug, { path: `${kind}/${id}`, title: name });
+  return HIDDEN.includes(kind) ? { ...about, robots: { index: false, follow: false } } : about;
 }
 
 export async function buildModuleMetadata(
@@ -154,11 +174,12 @@ export async function buildModuleMetadata(
 ): Promise<Metadata> {
   const { isHindi } = await getBrand(locale);
   const path = `/events/${slug}/activities/${moduleSlug}`;
-  const [fest, mod] = await Promise.all([
+  const [fest, mod, shared] = await Promise.all([
     fetchPublicJson<FestivalList>(`/api/v1/festivals/${encodeURIComponent(slug)}/`),
     fetchPublicJson<PublicModuleSummary>(
       `/api/v1/festivals/${encodeURIComponent(slug)}/modules/${encodeURIComponent(moduleSlug)}/`,
     ),
+    sharedOf(locale, slug, "activities", moduleSlug),
   ]);
 
   const festTitle = pickField(locale, fest, "title");
@@ -184,6 +205,6 @@ export async function buildModuleMetadata(
       pickField(locale, mod, "rules_summary") ||
       mod.description?.trim() ||
       `${modName} · ${festTitle} · ${kindLabel}`,
-    image: absoluteUrl(mediaPath(fest.cover_url)),
+    shared,
   });
 }

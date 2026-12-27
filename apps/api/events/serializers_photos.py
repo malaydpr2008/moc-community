@@ -7,6 +7,13 @@ from rest_framework import serializers
 from events.services.entry_photos import DECISIONS, STOP_KINDS
 
 
+class LinkPhotoSerializer(serializers.Serializer):
+    """Spec 078: a photo in the picture of a link."""
+
+    kind = serializers.ChoiceField(choices=[("NEWS", "Of a news post"), ("ENTRY", "Of an entry")])
+    id = serializers.UUIDField(help_text="The news post, or the photo.")
+
+
 class ProgrammeNameSerializer(serializers.Serializer):
     game = serializers.CharField()
     game_hi = serializers.CharField()

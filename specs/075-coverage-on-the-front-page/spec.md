@@ -111,7 +111,7 @@ the event goes on below: what else is on now, and then the same list as on the f
 - **FR-019** A match shows its game, both names, "On now" or when it begins, and the score in the form of 074. After the end the result stands first.
   The full scorecard opens with a tap and is new at that moment.
 - **FR-020** While a match is not over, its page asks for the score every 12 seconds, for every kind of score. The start and the result come by themselves.
-- **FR-021** The preview of a link to a match says the result, the points and the game, in the language of the link. While the match goes on there is no
+- **FR-021** (Since 2026-12-27 replaced by [078](../078-link-cards/spec.md).) The preview of a link to a match says the result, the points and the game, in the language of the link. While the match goes on there is no
   score in it, because a message stays as it was sent. A photo of a participant is in a preview only if an admin or a journalist took or chose it.
 - **FR-022** The event goes on below during the event and after it, not before. With "Show now" (FR-012) it does so before the event too, and
   with "Hide" never. After the event nothing is "on now".

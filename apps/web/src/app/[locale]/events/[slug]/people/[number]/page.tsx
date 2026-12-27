@@ -1,11 +1,18 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 
 import { PersonPage } from "@/components/domain/event-site/person-page";
+import { buildCardMetadata } from "@/lib/seo/metadata";
 
-// A page about one person is for those who have the link, not for search engines.
-export const metadata: Metadata = { robots: { index: false, follow: false } };
+type Props = { params: Promise<{ locale: string; slug: string; number: string }> };
 
-export default async function EventPersonPage({ params }: { params: Promise<{ slug: string; number: string }> }) {
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { locale, slug, number } = await params;
+  const t = await getTranslations({ locale, namespace: "cards" });
+  return buildCardMetadata(locale, slug, "people", decodeURIComponent(number), t("participant"));
+}
+
+export default async function EventPersonPage({ params }: Props) {
   const { slug, number } = await params;
   return <PersonPage slug={slug} number={decodeURIComponent(number)} />;
 }

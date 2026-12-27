@@ -242,6 +242,7 @@ SPECTACULAR_SETTINGS = {
         "PhotoStopKindEnum": [(k, k) for k in ("EVENT", "PROGRAMME", "ENTRY", "PERSON")],
         "PhotoFrontEnum": "events.models.EntryPhoto.Front",
         "CoverageKindEnum": "events.services.coverage.KINDS",
+        "LinkPhotoKindEnum": [("NEWS", "Of a news post"), ("ENTRY", "Of an entry")],
         "CoverageOutcomeEnum": "events.services.coverage.OUTCOMES",
         "MatchStatusEnum": "events.models.Match.Status",
         "MatchSideEnum": "events.models.Match.Side",

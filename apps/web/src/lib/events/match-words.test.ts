@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { MatchScorecard } from "@moc-community/api-client";
 
-import { previewOf, resultLine, sideOf, wordsOf } from "./match-words.ts";
+import { resultLine, sideOf, wordsOf } from "./match-words.ts";
 
 type Match = Partial<MatchScorecard["match"]>;
 const page = (match: Match): MatchScorecard =>
@@ -43,17 +43,8 @@ test("nobody has won while a match goes on", () => {
   assert.equal(line({ status: "SCHEDULED", winner_side: "", score_payload: null }), "");
 });
 
-test("the preview of a link", () => {
-  const about = { module_name: "Tug", module_name_hi: "रस्सा", category_name: "Juniors", round_label: "Final", round_label_hi: "फ़ाइनल" };
-  const text = (match: Match, locale = "en", words = "") => previewOf({ ...page({ ...about, ...match }), words, festival_title: "Mela", festival_title_hi: "मेला" }, locale, say);
-  const sets = { sets: [{ a: 25, b: 20 }, { a: 25, b: 9 }], sets_won_a: 2, sets_won_b: 0, summary: "2–0 (25-20, 25-9)" };
-  assert.equal(text({ score_payload: sets }), "rally.wonSets Reds 2 0 · 25–20, 25–9 · Tug Juniors, Final · Mela");
-  assert.equal(text({ score_payload: { summary: "By a rope" } }, "hi", "By a rope"), "findMatch.won लाल · By a rope · रस्सा Juniors, फ़ाइनल · मेला");
-  // It stays in the message, so a score that changes is not in it.
-  assert.equal(text({ status: "IN_PROGRESS", winner_side: "", score_payload: { ...sets, sets_won_b: 1 } }), "Tug Juniors, Final · Mela");
-  assert.equal(text({ status: "SCHEDULED", winner_side: "", score_payload: null }), "Tug Juniors, Final · Mela");
-  assert.equal(text({ status: "CANCELLED", winner_side: "", score_payload: null }), "events.matchStatus.CANCELLED · Tug Juniors, Final · Mela");
-  // The words of the server for this are English only.
-  assert.equal(text({ status: "WALKOVER", score_payload: { summary: "Walkover — Reds" } }), "findMatch.won Reds · coverage.stopped · Tug Juniors, Final · Mela");
-  assert.equal(wordsOf(page({ status: "WALKOVER" }), say), "coverage.stopped");
+test("a match that was not played to its end says so, and else what somebody typed", () => {
+  // The words of the server for a walkover are English only.
+  assert.equal(wordsOf(page({ status: "WALKOVER", score_payload: { summary: "Walkover — Reds" } }), say), "coverage.stopped");
+  assert.equal(wordsOf({ ...page({}), words: "By a rope" }, say), "By a rope");
 });

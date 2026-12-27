@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { ShareButton } from "@/components/domain/ShareButton";
 import { useSite } from "@/components/domain/site-provider";
 import { pickField } from "@/lib/pick";
-import { siteName } from "@/lib/site/shared";
+import { siteName, sitePlatformLine } from "@/lib/site/shared";
 
 /** Asks the visitor to tell others: one line, a strong WhatsApp button and the phone's own share. */
 export function InviteBox({ title, text, path }: { title: string; text?: string; path: string }) {
@@ -21,11 +21,11 @@ export function InviteBox({ title, text, path }: { title: string; text?: string;
   );
 }
 
-/** The same for the whole website, where no event is on the screen. */
+/** The same for the whole website, where no event is on the screen. Only here a message says what the site is. */
 export function SiteInvite() {
   const locale = useLocale();
   const { site } = useSite();
-  return <InviteBox title={siteName(site, locale)} path="/" />;
+  return <InviteBox title={siteName(site, locale)} text={sitePlatformLine(site, locale)} path="/" />;
 }
 
 /** Shares one page of the event on the screen. A test event has no public link, so it shows nothing. */

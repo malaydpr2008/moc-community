@@ -5,7 +5,7 @@
 **Created**: 2026-12-23
 
 **Status**: Approved by the owner on 2026-12-23. Stories 1 to 3 are live. Story 5, the group for everybody and more places for both, is
-live since 2026-12-27, PR 116. That one group may be for everybody and for the volunteers goes live with PR 117 ([tasks](tasks.md), T036).
+live since 2026-12-27, PR 116. That one group may be for everybody and for the volunteers is live since the same day, PR 117 ([tasks](tasks.md), T036).
 Pictures: row "WhatsApp" on the
 [design canvas](https://claude.ai/artifact/LC1v82VPZ57kx16SEs98V8)
 

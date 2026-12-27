@@ -15,6 +15,7 @@ import { pickField } from "@/lib/pick";
 import { buildPageMetadata, getBrand } from "@/lib/seo/metadata";
 import { eventFirst } from "@/lib/site/event-first";
 import { fetchPublicJson, getSite } from "@/lib/site/server";
+import { sharedLive } from "@/lib/site/share-card";
 import { siteAbout, siteName, siteTagline } from "@/lib/site/shared";
 
 export const revalidate = 30;
@@ -25,8 +26,10 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  const brand = await getBrand(locale);
-  return buildPageMetadata({ locale, path: "/", title: brand.siteName, isHome: true });
+  const [brand, home] = await Promise.all([getBrand(locale), fetchPublicJson<HomePayload>("/api/v1/home/", 30)]);
+  const slug = home?.current.festival?.slug;
+  // While something is on, the link to the site says what; at other times it shows the picture of the site.
+  return buildPageMetadata({ locale, path: "/", title: brand.siteName, description: brand.defaultDescription, isHome: true, shared: slug ? await sharedLive(locale, slug) : null });
 }
 
 /** The current event takes the whole first page; without one, the community and its events (spec 038). */

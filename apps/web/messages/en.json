@@ -6853,6 +6853,19 @@
       "three": "See their photos, or take one."
     }
   },
+  "cards": {
+    "live": "LIVE {time}",
+    "result": "Result",
+    "upcoming": "Upcoming",
+    "place": "{rank, plural, =1 {1st} =2 {2nd} =3 {3rd} other {#th}} place",
+    "participant": "Participant",
+    "onStage": "On stage now",
+    "entries": "{count, plural, one {# entry} other {# entries}}",
+    "scoreAt": "Score at {time}. Tap for the score now.",
+    "need": "{name} need {runs, plural, one {# run} other {# runs}} from {balls, plural, one {# ball} other {# balls}}",
+    "wins": "{count, plural, one {{name} wins {programme}} other {{name} win {programme}}}",
+    "more": "+ {count} more"
+  },
   "monitor": {
     "title": "On now",
     "next": "Next:",

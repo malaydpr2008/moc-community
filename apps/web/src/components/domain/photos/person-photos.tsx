@@ -11,6 +11,7 @@ import { BUTTON, LINE, PROBLEM } from "@/components/domain/news/bits";
 import { AddPhotos } from "@/components/domain/photos/add-photos";
 import { PhotoView } from "@/components/domain/photos/photo-view";
 import { orOffline } from "@/lib/connection";
+import { linkHref } from "@/lib/events/coverage-api";
 import { chosenFirst, personPath, photoProblem } from "@/lib/events/entry-photos";
 import { entryPhotoPath, fetchPersonPhotos, stopPhotos } from "@/lib/events/entry-photos-api";
 import { signInHref, welcomePath } from "@/lib/join";
@@ -162,7 +163,16 @@ function EntryPart({
           {t(`problem.${problem}`)}
         </p>
       )}
-      <PhotoView slug={slug} name={name} photos={entry.photos} openId={open} onOpen={setOpen} isAdmin={isAdmin} onChanged={load} />
+      <PhotoView
+        slug={slug}
+        name={name}
+        photos={entry.photos}
+        openId={open}
+        onOpen={setOpen}
+        isAdmin={isAdmin}
+        onChanged={load}
+        share={(photo) => ({ title: `${title}: ${name}`, path: linkHref(slug, "photos", photo.id) })}
+      />
     </section>
   );
 }

@@ -13,6 +13,7 @@ from accounts.models import MemberProfile, RoleAssignment
 from accounts.services.roles import assign_role
 from accounts.tests.test_member_register import _person
 from events.models import ActivityModule, EventCategory, EventRegistration, Festival, Match
+from events.services.draws import quick_draw
 from events.tests.test_site_layout import _days
 
 
@@ -188,6 +189,28 @@ def test_spare_game_with_only_a_drawn_bracket_can_be_deleted():
     assert org.delete(f"/api/v1/modules/{carrom.id}/").status_code == 204
     assert not ActivityModule.objects.filter(pk=carrom.id).exists()
     assert not EventRegistration.objects.filter(pk=ra.pk).exists()
+
+
+@pytest.mark.django_db
+def test_a_bye_is_no_played_match_when_a_game_is_taken_out():
+    fest, groups = _event()
+    org, boss = _person("org@samaj.test", "Org")
+    assign_role(boss, RoleAssignment.Role.ADMIN)
+    for card in _cards(3):
+        EventRegistration.objects.create(category=groups["open"], member=card)
+    quick_draw(groups["open"], boss)
+    bye = Match.objects.get(score_payload__has_key="bye")
+    assert bye.status == Match.Status.COMPLETED
+    url = f"/api/v1/modules/{groups['open'].module_id}/"
+
+    played = Match.objects.exclude(pk=bye.pk).filter(side_b_registration__isnull=False).first()
+    played.status = Match.Status.COMPLETED
+    played.save()
+    assert org.delete(url).json()["code"] == "played"
+    played.status = Match.Status.SCHEDULED
+    played.save()
+    assert org.delete(url).status_code == 204
+    assert not Match.objects.exists()
 
 
 @pytest.mark.django_db

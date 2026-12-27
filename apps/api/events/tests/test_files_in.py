@@ -208,6 +208,49 @@ def test_a_sheet_can_be_named_after_its_game(fest: Festival) -> None:
     assert on_site(fest) == ["Board · Singles · Asha One", "Rope · Men · Lions: Dev Four"]
 
 
+SHEETS: dict[str, Any] = {
+    "Kite": [
+        ["Group", "Team", "Player"],
+        ["Men", "Lions", "Dev Four"],
+        ["Men", "Lions", "Esha Five"],
+    ],
+    "Net - Men Singles": [["Name", "Village"], ["Asha One", "Rampur"]],
+}
+
+
+def test_the_sheets_of_an_empty_event_name_its_games() -> None:
+    """One sheet for each game is what people make. Every line was left out: "no game"."""
+    fest = made_up_event("empty")
+    result = bring(fest, excel(**SHEETS))
+    assert on_site(fest) == [
+        "Kite · Men · Lions: Dev Four, Esha Five",
+        "Net · Men Singles · Asha One",
+    ]
+    assert left(result) == []
+
+
+def test_a_sheet_with_a_new_name_is_asked_beside_other_games(fest: Festival) -> None:
+    result = check(fest, excel(**SHEETS))
+    questions = [(q["about"]["name"], q["suggest"]) for q in result["questions"]]
+    assert questions == [("Kite", ""), ("Net", "")]
+    bring(fest, excel(**SHEETS), {"game": "new"})
+    assert "Kite · Men · Lions: Dev Four, Esha Five" in on_site(fest)
+
+
+@pytest.mark.parametrize("name", ["Sheet1", "Final list 2027", "सूची", "Men", "Players"])
+def test_other_names_of_sheets_are_no_games(name: str) -> None:
+    result = check(made_up_event("empty"), excel(**{name: SHEETS["Net - Men Singles"]}))
+    assert result["games"] == []
+    assert left(result) == [(2, "no_game")]
+
+
+def test_a_sheet_without_columns_is_asked_first() -> None:
+    """It can hold anything, for example what the tents cost."""
+    result = check(made_up_event("empty"), excel(Costs=[["Tent 5000"], ["Sound 3000"]]))
+    assert [q["about"]["name"] for q in result["questions"]] == ["Costs"]
+    assert result["games"] == []
+
+
 # --- Teams ---------------------------------------------------------------------------------------
 
 

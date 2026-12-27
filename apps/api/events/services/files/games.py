@@ -23,6 +23,7 @@ from events.services.category_modules import (
     default_bracket_format,
     default_entry_type,
 )
+from events.services.draws import begun
 from events.services.event_days import day_of
 from events.services.files import words
 from events.services.files.finding import Here, facts_of_group, limits_of, same_entry
@@ -298,9 +299,7 @@ def make_game(here: Here, name: str, want: Wanted) -> tuple[ActivityModule, Made
 def _used(game: ActivityModule) -> bool:
     """Something was played: how results are kept can't change any more."""
     return (
-        Match.objects.filter(category__module=game)
-        .exclude(status__in=[Match.Status.SCHEDULED, Match.Status.CANCELLED])
-        .exists()
+        begun(Match.objects.filter(category__module=game)).exists()
         or PerformanceEntry.objects.filter(category__module=game).exists()
     )
 

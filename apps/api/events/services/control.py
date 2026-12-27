@@ -734,7 +734,12 @@ def rest(module: ActivityModule, actor: MemberProfile, when: datetime, *, sure: 
         if not sure and not _tapped_live(module):
             return
         set_module_live_status(module, ActivityModule.LiveStatus.UPCOMING, actor=actor)
-    festival = Festival.objects.get(pk=module.festival_id)
+    event_at_rest(module.festival_id, when)
+
+
+def event_at_rest(festival_id: UUID, when: datetime) -> None:
+    """No game runs or is over any more. If a tap made the event live, it is as it was before."""
+    festival = Festival.objects.get(pk=festival_id)
     status = _tap_changed(festival, festival, "status")
     if (
         status is not None

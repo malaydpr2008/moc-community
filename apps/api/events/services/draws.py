@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from core.history import record
@@ -189,12 +189,13 @@ def _now_iso() -> str:
     return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
 
+def begun(matches: QuerySet[Match]) -> QuerySet[Match]:
+    """Those that somebody began to play. A bye is over from the start, and nobody played it."""
+    return matches.filter(status__in=STARTED).exclude(score_payload__has_key="bye")
+
+
 def _started(category: EventCategory) -> bool:
-    return (
-        Match.objects.filter(category=category, status__in=STARTED)
-        .exclude(score_payload__has_key="bye")
-        .exists()
-    )
+    return begun(Match.objects.filter(category=category)).exists()
 
 
 # --- draft -----------------------------------------------------------------------------------

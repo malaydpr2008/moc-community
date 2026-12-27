@@ -44,6 +44,7 @@ HEADERS: dict[str, tuple[str, ...]] = {
         "खेल / कार्यक्रम",
         "खेल/कार्यक्रम",
         "खेल का नाम",
+        "khel",
         "कार्यक्रम",
         "कार्यक्रम का नाम",
         "गतिविधि",
@@ -301,12 +302,19 @@ HEADERS: dict[str, tuple[str, ...]] = {
         "unit",
         "branch",
         "place",
+        "town",
+        "native",
+        "native place",
+        "native village",
+        "gaon",
         "गाँव / इकाई",
         "गांव / इकाई",
         "गाँव/इकाई",
         "गांव/इकाई",
         "गांव",
         "गाँव का नाम",
+        "मूल गाँव",
+        "मूल गांव",
         "ग्राम",
         "इकाई",
         "स्थान",
@@ -341,7 +349,18 @@ HEADERS: dict[str, tuple[str, ...]] = {
         "दर्जा",
     ),
     "gender": ("Gender", "लिंग", "sex", "m / f", "m/f"),
-    "age": ("Age", "आयु", "approx age", "approx. age", "approximate age", "अनुमानित आयु", "उम्र"),
+    "age": (
+        "Age",
+        "आयु",
+        "approx age",
+        "approx. age",
+        "approximate age",
+        "age in years",
+        "age years",
+        "age yrs",
+        "अनुमानित आयु",
+        "उम्र",
+    ),
     "date_of_birth": (
         "Date of birth",
         "जन्म तिथि",
@@ -381,6 +400,9 @@ HEADERS: dict[str, tuple[str, ...]] = {
         "guardian name",
         "father / spouse",
         "father",
+        "s/o",
+        "d/o",
+        "w/o",
         "पिता/पति का नाम",
         "पिता का नाम",
         "पति का नाम",
@@ -400,6 +422,14 @@ HEADERS: dict[str, tuple[str, ...]] = {
         "whatsapp",
         "whatsapp no",
         "whatsapp number",
+        "mob",
+        "mob no",
+        "mob. no",
+        "ph",
+        "ph no",
+        "ph. no",
+        "cell",
+        "cell no",
         "मोबाइल नं",
         "मोबाइल नंबर",
         "मोबाइल नम्बर",
@@ -408,6 +438,12 @@ HEADERS: dict[str, tuple[str, ...]] = {
         "फोन",
         "फ़ोन नंबर",
         "फोन नंबर",
+        "मो",
+        "मो नं",
+        "मो. नं",
+        "संपर्क",
+        "संपर्क नं",
+        "संपर्क नंबर",
     ),
     "district": ("District", "ज़िला", "city / district", "जिला"),
     "email": ("Email", "ईमेल", "e-mail", "email address", "email id", "ई-मेल"),
@@ -541,13 +577,25 @@ HEADERS: dict[str, tuple[str, ...]] = {
         "s no",
         "sno",
         "sr",
+        "sr.no",
+        "sl",
+        "sl.no",
         "sn",
+        "s.n",
+        "serial number",
         "no",
         "#",
         "क्रम संख्या",
         "क्रमांक",
         "क्रम",
+        "क्रम नं",
         "क्र",
+        "क्र. नं",
+        "क्र. सं",
+        "क्र.सं",
+        "अनु. क्र",
+        "अनुक्रमांक",
+        "नं",
     ),
 }
 
@@ -702,6 +750,62 @@ def header_field(text: Any) -> str | None:
         if part in _ALIASES:
             return _ALIASES[part]
     return None
+
+
+_NAME = {_header_key(w) for w in ("name", "names", "नाम", "नामों", "naam")}
+_BESIDE_NAME = {
+    _header_key(w) for w in ("of", "the", "full", "all", "s", "का", "के", "की", "ka", "ke")
+}
+_PEOPLE = {
+    _header_key(w)
+    for w in (
+        "player", "participant", "contestant", "competitor", "candidate", "applicant", "student",
+        "member", "athlete", "artist", "performer", "person", "people", "child", "children", "kid",
+        "entrant", "pair", "couple", "जोड़ी", "जोड़ियों", "khiladi", "खिलाड़ी", "खिलाड़ियों",
+        "खिलाडी", "खिलाडियों", "प्रतिभागी", "प्रतिभागियों", "सदस्य", "सदस्यों", "कलाकार",
+        "कलाकारों", "छात्र", "छात्रों", "बच्चे", "बच्चों",
+    )
+}  # fmt: skip
+_NUMBERED_TOO = re.compile(
+    r"^(?:name of )?(?:player|member|name|participant|partner|खिलाड़ी|नाम|सदस्य)(?:'s)?\s*-?\s*"
+    r"(?:no\.?\s*)?(?:\d{1,2}|[ab]|one|two)(?:\s*name)?$"
+    r"|^(?:name of (?:the )?)?(?:1st|2nd|first|second)\s+"
+    r"(?:player|member|name|participant|partner)(?:'s)?(?:\s+name)?$"
+)
+# Beside the words for people these say what is told about them: `Player's mobile no.`
+_ABOUT_PEOPLE = (
+    "full_name", "team", "village_unit", "partner", "phone", "age", "date_of_birth", "age_dob",
+    "gender", "father_or_spouse_name", "captain", "vice_captain", "address", "email", "district",
+    "activity",
+)  # fmt: skip
+
+
+def column_field(text: Any) -> str | None:
+    """Like `header_field`, for a cell above a column. Nobody reads there for long, so people write
+    `Names`, `Name of players`, `Teams` or `Player's village` as well. In a line of a text these
+    words can be the name of a group."""
+    found = header_field(text)
+    if found is not None or is_label(text) or is_sensitive(text):
+        return found
+    whole = _header_key(text)
+    if _NUMBERED_TOO.match(whole):
+        return "player_n"
+    # `Name & village`: such cells begin with the name.
+    whole = re.split(r"\s*(?:[&,+]|\b(?:and|with)\b|\s(?:और|व)\s)", whole)[0]
+    words = [w for w in re.split(r"[\s/._-]+", whole.replace("'s", "").replace("'", "")) if w]
+    people = [w for w in words if _one(w) in _PEOPLE]
+    rest = [w for w in words if w not in people and w not in _NAME and w not in _BESIDE_NAME]
+    if not rest:
+        return "full_name" if people or _NAME.intersection(words) else None
+    name = _ALIASES.get(" ".join(rest)) or _ALIASES.get(" ".join(map(_one, rest)))
+    if name not in _ABOUT_PEOPLE:
+        return None
+    return "full_name" if people and name == "team" else name  # "Team members"
+
+
+def _one(word: str) -> str:
+    """`players` → `player`"""
+    return word[:-1] if len(word) > 3 and word.endswith("s") and not word.endswith("ss") else word
 
 
 def is_sensitive(text: Any) -> bool:

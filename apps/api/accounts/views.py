@@ -670,10 +670,11 @@ class MemberImportView(APIView):
                 {"detail": exc.code, "code": exc.code, **exc.params},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        saved = mode == "import"
+        saved, made = mode == "import", None
         if saved:
-            member_import.save(result, _profile(request), upload.name[:200])
-        return Response(result.as_dict(saved))
+            made = member_import.save(result, _profile(request), upload.name[:200], festival)
+        slug = made.festival.slug if made is not None else ""
+        return Response({**result.as_dict(saved), "uploads_of": slug})
 
 
 class MemberImportSampleView(APIView):

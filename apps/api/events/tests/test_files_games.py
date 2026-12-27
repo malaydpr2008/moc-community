@@ -16,6 +16,7 @@ from events.models import (
     LastingTeam,
     Match,
 )
+from events.services.draws import quick_draw
 from events.tests.file_trials import (
     asked,
     bring,
@@ -167,6 +168,19 @@ def test_only_what_the_file_says_is_changed(fest: Festival) -> None:
     config = board.template_config
     assert (config["best_of"], config["points_to_win"], board.rules_summary) == (5, 11, "Old rules")
     assert (board.name, group(fest, "Board", "Singles").max_participants) == ("Board", 16)
+
+
+def test_a_bye_does_not_fix_the_way_of_counting(fest: Festival) -> None:
+    config = {"best_of": 3, "points_to_win": 11}
+    game(fest, "Board", "Singles", template_type="SETS_POINTS", template_config=config)
+    singles = group(fest, "Board", "Singles")
+    for name in ("Asha One", "Bina Two", "Chaya Three"):
+        enter(singles, card(name))
+    quick_draw(singles, card("Boss"))
+    assert Match.objects.filter(score_payload__has_key="bye", status="COMPLETED").exists()
+    result = bring(fest, "# Board\nBest of: 5\n")
+    assert "already_played" not in notes(result)
+    assert fest.modules.get().template_config["best_of"] == 5
 
 
 def test_what_was_played_keeps_its_way_of_counting(fest: Festival) -> None:

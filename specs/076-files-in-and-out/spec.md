@@ -116,7 +116,8 @@ game with ticks, titles, sums, merged cells, headings in two rows. Where that le
 - **FR-001** Excel (`.xlsx`, `.xlsm`), OpenDocument (`.ods`), CSV with commas, semicolons or tabs in UTF-8 or UTF-16, text, Markdown and JSON are read, JSON
   also with things inside each other. What counts is the content, not the name of the file. Old Excel, PDF and photos get an answer that says what to do.
 - **FR-002** Text can be pasted instead of a file.
-- **FR-003** All sheets are read. The name of a sheet can name the game or the group.
+- **FR-003** All sheets are read. The name of a sheet can name the game or the group, and since
+  [077](../077-clean-up-after-a-wrong-file/spec.md) also a new game.
 - **FR-004** Titles, empty lines, sums, repeated headings and columns of serial numbers do no harm.
 - **FR-005** Nothing goes away without a word. Every line that was not taken is shown with its number and the reason, and so is every column that was
   not used or has no name.
@@ -161,6 +162,7 @@ game with ticks, titles, sums, merged cells, headings in two rows. Where that le
 - **FR-019** What was already played, or has entries, is not changed by a file. The page says so.
 - **FR-031** The everyday ways to write down games are read. What stands below "Format", "Type" or "Category" decides which setting it is: "Singles",
   "Knockout" or "Cultural". A file without people asks about a new game only when its name is close to a known one.
+  Since [077](../077-clean-up-after-a-wrong-file/spec.md) the words of one group can stand in two lines, `Men` and below it `Singles`.
 - **FR-032** A setting that this game or group cannot have, or that contradicts another one, is named and not saved. One age alone changes that age only.
 - **FR-035** Two lines of a list of games are two groups, and so are two names in a list of people. A new game gets both. When only one of them is on the
   site, the page asks about the other, even if its words fit the first. "Men" is short for "Men singles" only when the file has a list of the games.
@@ -252,7 +254,7 @@ The check of a whole event with 296 places stood on the page after half a second
 - **SQLite.** The owner wants to think about it later. As a file it needs one more function in `core/files.py` that gives each table as a sheet, and one that
   writes it. The layout stays. A foreign database file must be opened for reading only and without its own code.
 - Matches, times and results in a file.
-- Taking back an import of members. The check before it shows every row.
+- Taking back an import of members. The check before it shows every row. (Since [077](../077-clean-up-after-a-wrong-file/spec.md) it can be taken back.)
 - A list of all members to take out. Entries of an event can be taken out with their details.
 - Old Excel (`.xls`), PDF, Word and photos. The guide tells an AI how to turn them into a list.
 

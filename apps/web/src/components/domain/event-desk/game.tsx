@@ -111,6 +111,7 @@ function GroupEntries({ game, group, onChanged }: { game: Game; group: EventCate
         frozen={frozen}
         also={also}
         importHref={may.manage ? deskHref(slug, "files", { game: game.slug }) : undefined}
+        emptyHref={may.manage ? deskHref(slug, "files", { part: "remove", game: game.slug, group: group.id }) : undefined}
         matchesHref={gameHref(slug, game.slug ?? "", "matches", group.id)}
         peopleHref={deskHref(slug, "entries", { part: "people" })}
         onChanged={onChanged}
@@ -129,8 +130,12 @@ function GameSettings({ game, group }: { game: Game; group: EventCategory | unde
   const { slug, reload, changed, say } = useEventDesk();
   const [busy, setBusy] = React.useState(false);
   const [asking, setAsking] = React.useState(false);
+  /** Why the game cannot go out yet. */
+  const [stays, setStays] = React.useState<"" | "played" | "has_waiting_requests">("");
   const name = pickField(locale, game, "name");
   const { categories } = game;
+  const entries = categories.reduce((n, c) => n + (c.registrations_count ?? 0), 0);
+  const removeNames = deskHref(slug, "files", { part: "remove", game: game.slug });
   const low = (raw: string | undefined) => (raw ?? "").trim().toLowerCase();
 
   const setFormat = async (format: CategoryFormatEnum) => {
@@ -145,8 +150,11 @@ function GameSettings({ game, group }: { game: Game; group: EventCategory | unde
     setBusy(true);
     const res = await orOffline(deleteModule(game.id));
     setBusy(false);
+    const code = res.errorBody?.code;
+    if (code === "played" || code === "has_waiting_requests") return setStays(code);
     setAsking(false);
-    if (!res.ok) return say(null, tOld(res.status === 409 ? "removeGameError" : "saveError"));
+    // Not there any more: it went the first time, and only the answer was lost.
+    if (!res.ok && res.status !== 404) return say(null, tOld("saveError"));
     router.replace(deskHref(slug, "games"));
     await reload();
   };
@@ -185,18 +193,33 @@ function GameSettings({ game, group }: { game: Game; group: EventCategory | unde
         <Go href={`/work/events/${slug}/games#${game.slug}`} icon={CalendarCog}>
           {t("dates")}
         </Go>
-        <Do icon={Trash2} aria-expanded={asking} onClick={() => setAsking((v) => !v)}>
+        <Do
+          icon={Trash2}
+          aria-expanded={asking}
+          onClick={() => {
+            setAsking((v) => !v);
+            setStays("");
+          }}
+        >
           {t("remove")}
         </Do>
       </div>
       {asking && (
         <div role="alert" className={cn(SOFT, "space-y-3")}>
-          <p className="font-semibold">{tOld("confirmRemoveGame", { name })}</p>
+          <p className="break-words font-semibold">{stays ? t(`removeNot.${stays}`) : t("removeAsk", { name })}</p>
+          {!stays && categories.length > 0 && <p>{t("removeGoes", { groups: categories.length, entries })}</p>}
           <div className="flex flex-wrap gap-2.5">
-            <Do disabled={busy} onClick={() => void remove()} className="border-destructive text-destructive">
-              {t("removeYes")}
-            </Do>
-            <Do onClick={() => setAsking(false)}>{t("no")}</Do>
+            {!stays && (
+              <Do disabled={busy} onClick={() => void remove()} className="border-destructive text-destructive">
+                {t("removeYes")}
+              </Do>
+            )}
+            {stays === "has_waiting_requests" ? (
+              <Go href={deskHref(slug, "entries")}>{t("removeRequests")}</Go>
+            ) : (
+              (stays || entries > 0) && <Go href={removeNames}>{t("removeNames")}</Go>
+            )}
+            <Do onClick={() => setAsking(false)}>{t(stays ? "removeClose" : "no")}</Do>
           </div>
         </div>
       )}

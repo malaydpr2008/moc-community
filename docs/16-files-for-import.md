@@ -63,7 +63,7 @@ Village: Sitapur
 | You write | It means |
 |---|---|
 | `# Rope pull` | The game. Everything below belongs to it |
-| `## Men` | The group of that game |
+| `## Men` | The group of that game. All its words stand in one heading: `## Men singles`, not `## Men` with `### Singles` below it |
 | `### Lions` | The team, in a group for teams |
 | `- Arun One` | A player of the team above. In a group without teams: one entry |
 | `- Arun One & Asha Six` | One pair, in a group for pairs |

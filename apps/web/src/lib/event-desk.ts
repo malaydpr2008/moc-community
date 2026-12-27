@@ -2,12 +2,12 @@
 
 export type DeskPage = "today" | "entries" | "games" | "game" | "files" | "schedule" | "settings" | "more";
 export type EntriesPart = "requests" | "people" | "lists";
-export type FilesPart = "in" | "out" | "past";
+export type FilesPart = "in" | "out" | "past" | "remove";
 export type GamePart = "entries" | "draw" | "matches" | "winners" | "settings";
 
 const PAGES: readonly DeskPage[] = ["today", "entries", "games", "game", "files", "schedule", "settings", "more"];
 const ENTRIES: readonly EntriesPart[] = ["requests", "people", "lists"];
-export const FILES_PARTS: readonly FilesPart[] = ["in", "out", "past"];
+export const FILES_PARTS: readonly FilesPart[] = ["in", "out", "past", "remove"];
 const PARTS: readonly GamePart[] = ["entries", "draw", "matches", "winners", "settings"];
 
 /** The pages beside the event page that stand in the same frame. Control and the papers have their own. */

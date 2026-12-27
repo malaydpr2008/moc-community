@@ -641,3 +641,19 @@ def test_the_staff_list_of_an_event_is_read_with_its_games():
     assert [(e["status"], e["game"], e["group"]) for e in entries] == [
         ("new", "Alpha", "Women Solo")
     ]
+
+
+@pytest.mark.django_db
+def test_columns_as_people_call_them():
+    """With "Names" above the column nobody came in."""
+    manager, _ = _person("mm@samaj.test", "Manager", RoleAssignment.Role.ADMIN)
+    rows = [
+        ["Sr.No.", "Names", "Gaon", "Mob. No.", "Father's Name", "Age (Years)"],
+        [1, "Asha One", "Rampura", "9800000001", "Bharat One", 34],
+        [2, "Bina Two", "Sitapur", "", "", ""],
+    ]
+    data = _upload(manager, _xlsx(rows), mode="import").json()
+    assert (data["counts"]["new"], data["columns"]["unknown"]) == (2, [])
+    person = MemberProfile.objects.get(full_name="Asha One")
+    assert (person.village_unit, person.phone[-10:]) == ("Rampura", "9800000001")
+    assert person.father_or_spouse_name == "Bharat One"

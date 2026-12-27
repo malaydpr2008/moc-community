@@ -63,6 +63,10 @@ from sync_engine.models import SyncConflict
 EVENT_DELETED = "event.delete"
 FRESH_START = "site.fresh_start"
 PRACTICE_MADE = "event.practice"
+LISTS_EMPTIED = "event.lists_emptied"
+GAME_OUT = "event.game_out"
+# After these a phone drops its saved copies.
+CLEARINGS = (EVENT_DELETED, FRESH_START, PRACTICE_MADE, LISTS_EMPTIED, GAME_OUT)
 
 # What people and helpers added to an event, and the way from each to its event. A fresh start
 # deletes these and keeps the event, its games, groups, rules and contacts.
@@ -110,7 +114,7 @@ class CleanUpError(Exception):
 def last_clearing() -> datetime | None:
     """Phones that last synced before this still hold deleted records."""
     return (
-        HistoryEntry.objects.filter(action__in=[EVENT_DELETED, FRESH_START, PRACTICE_MADE])
+        HistoryEntry.objects.filter(action__in=CLEARINGS)
         .order_by("-created_at")
         .values_list("created_at", flat=True)
         .first()
@@ -161,9 +165,14 @@ def _people_only_in(festival: Festival) -> QuerySet[MemberProfile]:
     )
 
 
+def seal(facts: Any) -> str:
+    """A print of what somebody was shown, to see later whether it is still so."""
+    text = json.dumps(facts, sort_keys=True, default=str)
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
 def _with_seen(counts: dict[str, Any]) -> dict[str, Any]:
-    text = json.dumps(counts, sort_keys=True, default=str)
-    return {**counts, "seen": hashlib.sha256(text.encode()).hexdigest()[:16]}
+    return {**counts, "seen": seal(counts)}
 
 
 def _contents(festivals: QuerySet[Festival]) -> dict[str, int]:
@@ -179,11 +188,16 @@ def _titles(festivals: Iterable[Festival]) -> list[str]:
     return [f.title or f.title_hi or f.slug for f in festivals]
 
 
-def _check(festival: Festival, preview: dict[str, Any], confirm: str, seen: str) -> None:
-    typed = " ".join(confirm.split()).casefold()
+def need_name(festival: Festival, typed: str) -> None:
+    """Whoever deletes much types the name of the event, in one of its languages."""
+    typed = " ".join(typed.split()).casefold()
     names = {" ".join(t.split()).casefold() for t in (festival.title, festival.title_hi) if t}
     if typed not in (names or {festival.slug}):
         raise CleanUpError("wrong_name")
+
+
+def _check(festival: Festival, preview: dict[str, Any], confirm: str, seen: str) -> None:
+    need_name(festival, confirm)
     if seen != preview["seen"]:
         raise CleanUpError("changed", 409)
 
@@ -219,7 +233,7 @@ def _delete_events(festivals: QuerySet[Festival]) -> None:
     festivals.delete()
 
 
-def _drop_loose_roles() -> None:
+def drop_loose_roles() -> None:
     """Roles for an event, game or team that no longer exists."""
     for field, model in (
         ("scope_festival_id", Festival),
@@ -256,7 +270,7 @@ def delete_event(
     preview = preview_event(festival)
     _check(festival, preview, confirm, seen)
     remove_event(festival)
-    record(actor, EVENT_DELETED, "festival", "", preview["events"][0], _numbers(preview))
+    record(actor, EVENT_DELETED, "festival", "", preview["events"][0], numbers(preview))
     return preview
 
 
@@ -307,11 +321,12 @@ def remove_event(festival: Festival) -> None:
     _delete_events(Festival.objects.filter(pk=festival.pk))
     _delete_teams(LastingTeam.objects.filter(pk__in=teams))
     _delete_people(MemberProfile.objects.filter(pk__in=people))
-    _drop_loose_roles()
+    drop_loose_roles()
     _forget_records(gone)
 
 
-def _numbers(preview: dict[str, Any]) -> dict[str, int]:
+def numbers(preview: dict[str, Any]) -> dict[str, int]:
+    """For the history, which keeps no names of what is gone."""
     return {
         key: len(value) if isinstance(value, list) else value
         for key, value in preview.items()
@@ -382,25 +397,32 @@ def fresh_start(
     if games:
         keep.modules.all().delete()
     _reset_setup(keep)
-    _drop_loose_roles()
+    drop_loose_roles()
     SyncConflict.objects.all().delete()
     HistoryEntry.objects.all().delete()  # It names the people who are gone.
-    record(actor, FRESH_START, "festival", keep.pk, _titles([keep])[0], _numbers(preview))
+    record(actor, FRESH_START, "festival", keep.pk, _titles([keep])[0], numbers(preview))
     return preview
 
 
 def _reset_setup(festival: Festival) -> None:
     """Games as they were before anybody played, and lists that can be filled again."""
-    now = timezone.now()
-    Festival.objects.filter(pk=festival.pk).update(lists_locked=False, updated_at=now)
-    festival.modules.update(
+    Festival.objects.filter(pk=festival.pk).update(lists_locked=False, updated_at=timezone.now())
+    reset_games(festival.modules.all())
+    reset_groups(EventCategory.objects.filter(module__festival=festival))
+
+
+def reset_games(games: QuerySet[ActivityModule]) -> None:
+    games.update(
         live_status=ActivityModule.LiveStatus.UPCOMING,
         live_started_at=None,
         live_ended_at=None,
         live_updated_by=None,
-        updated_at=now,
+        updated_at=timezone.now(),
     )
-    EventCategory.objects.filter(module__festival=festival).update(
+
+
+def reset_groups(groups: QuerySet[EventCategory]) -> None:
+    groups.update(
         winners_published=False,
         winners_published_at=None,
         calling_queue_locked=False,
@@ -408,5 +430,5 @@ def _reset_setup(festival: Festival) -> None:
         stage_started_at=None,
         stage_over_at=None,
         calling_session_starts_at=None,
-        updated_at=now,
+        updated_at=timezone.now(),
     )

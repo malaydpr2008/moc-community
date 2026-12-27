@@ -24,12 +24,13 @@ from events.models import (
     TeamMember,
 )
 from events.services import registration_excel
+from events.services.draws import quick_draw
 from events.services.excel_io import export_registrations_xlsx
 from events.services.files import lines, takeout, writing
 from events.services.files.reading import read_text
 from events.services.files.takeout import entries
 from events.services.files.writing import comma_text
-from events.services.import_undo import recent_imports, undo_import
+from events.services.import_undo import past_imports, undo_import
 from events.tests.file_trials import (
     asked,
     bring,
@@ -133,6 +134,18 @@ def test_letters_stay_once_they_stand_in_a_scorecard(fest: Festival, how: str) -
     result = bring(fest, excel(HEAD, ["Rope", "Men", "Lions", "Asha One"]))
     assert {"letters_stay"} <= notes(result) and "letters_go" not in notes(result)
     assert on_site(fest) == ["Rope · Men · Lions: A, Asha One, B", "Rope · Men · Tigers: "]
+
+
+def test_letters_go_when_the_team_only_had_a_bye(fest: Festival) -> None:
+    men = group(fest, "Rope", "Men")
+    for team in ("Lions", "Tigers", "Bears"):
+        enter(men, card("A"), card("B"), name=team, page=team_page(team, "Rope"))
+    quick_draw(men, card("Boss"))
+    bye = Match.objects.get(score_payload__has_key="bye")
+    name = bye.side_a_registration.team.name
+    result = bring(fest, excel(HEAD, ["Rope", "Men", name, "Asha One"]))
+    assert "letters_go" in notes(result) and "letters_stay" not in notes(result)
+    assert f"Rope · Men · {name}: Asha One" in on_site(fest)
 
 
 # --- Names in two languages -----------------------------------------------------------------------
@@ -264,7 +277,7 @@ def test_what_a_block_says_is_found_out_once(monkeypatch: Any) -> None:
     seconds for 1,500 lines."""
     seen: list[int] = []
     real = lines._about_each
-    monkeypatch.setattr(lines, "_about_each", lambda b: seen.append(len(b)) or real(b))
+    monkeypatch.setattr(lines, "_about_each", lambda b, v: seen.append(len(b)) or real(b, v))
     who = "".join(f"{n}. Asha One\n   Mobile: 98250 {n:05d}\n" for n in range(1, 301))
     found = read_text(f"# Board\n## Singles\n{who}")
     assert sum(1 for i in found.items if i.values.get("phone")) == 300
@@ -618,7 +631,7 @@ def test_what_changes_about_an_entry_is_shown_and_can_be_taken_back(entered: Fes
     # Nobody but staff sees a note: not one word of it stands in the log.
     log = str(RegistrationImport.objects.get().more)
     assert not [w for w in ("mats", "98250", "lamp", "3 pm") if w in log] and "Two rivers" in log
-    (row,) = recent_imports(entered)
+    (row,) = past_imports(entered)
     assert row["changed"] == 3
     done = undo_import(entered, UUID(result["import_id"]), actor=None)
     # The note that stood there before is gone for good, and that is said.

@@ -42,6 +42,8 @@ test("an address and what it shows belong together", () => {
   assert.equal(readDesk(q("tab=schedule&part=edit")).open, "edit");
   assert.equal(readDesk(q("tab=files")).files, "in");
   assert.deepEqual([readDesk(q("tab=files&part=out&game=board")).files, readDesk(q("tab=files&game=board")).game], ["out", "board"]);
+  const all = readDesk(q("tab=files&part=remove&game=board&group=g1"));
+  assert.deepEqual([all.page, all.files, all.game, all.group], ["files", "remove", "board", "g1"]);
 });
 
 test("addresses from before keep working", () => {

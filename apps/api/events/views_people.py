@@ -38,7 +38,7 @@ from events.services import intake as intake_svc
 from events.services import people as people_svc
 from events.services import readiness
 from events.services.family_entries import family_entries
-from events.services.import_undo import recent_imports, undo_import
+from events.services.import_undo import past_imports, undo_import
 from events.services.people_list import people_list_xlsx
 from events.views_intake import _can_review_intake, _intake_error_response, _request_profile
 
@@ -243,13 +243,13 @@ class FestivalPeopleListFileView(APIView):
 
 
 class FestivalPastImportsView(APIView):
-    """Spec 033 FR-024: the last sheets uploaded, so a wrong one can be taken back."""
+    """Spec 033 FR-024: the sheets uploaded so far, so a wrong one can be taken back."""
 
     permission_classes = [IsAuthenticatedMember]
 
     @extend_schema(
         operation_id="listRegistrationImports",
-        summary="The last uploaded registration sheets of an event (organizers only)",
+        summary="The uploaded files of an event and what of each is still there (site admins)",
         tags=["Events Operations"],
         responses={200: PastImportSerializer(many=True)},
     )
@@ -258,7 +258,7 @@ class FestivalPastImportsView(APIView):
         profile = _request_profile(request)
         if profile is None or not can_manage_festival(profile, festival.id):
             return Response(FORBIDDEN, status=status.HTTP_403_FORBIDDEN)
-        return _private(PastImportSerializer(recent_imports(festival), many=True).data)
+        return _private(PastImportSerializer(past_imports(festival), many=True).data)
 
 
 class FestivalUndoImportView(APIView):

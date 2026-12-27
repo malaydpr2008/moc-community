@@ -1551,6 +1551,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/empty/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What goes with all names of a group, a game or the whole event (Admin)
+         * @description Spec 077: after a wrong file. The games, the groups and their rules stay.
+         */
+        get: operations["previewEmptyLists"];
+        put?: never;
+        /**
+         * Remove all names of a group, a game or the whole event (Admin)
+         * @description Spec 077: after a wrong file. The games, the groups and their rules stay.
+         */
+        post: operations["emptyLists"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/event-admins/": {
         parameters: {
             query?: never;
@@ -2511,8 +2535,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The last uploaded registration sheets of an event (organizers only)
-         * @description Spec 033 FR-024: the last sheets uploaded, so a wrong one can be taken back.
+         * The uploaded files of an event and what of each is still there (site admins)
+         * @description Spec 033 FR-024: the sheets uploaded so far, so a wrong one can be taken back.
          */
         get: operations["listRegistrationImports"];
         put?: never;
@@ -3480,7 +3504,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete a game unless a match was played or a performance recorded */
+        /** Take a game out, unless it has a played match, a result or a photo */
         delete: operations["deleteModule"];
         options?: never;
         head?: never;
@@ -5757,6 +5781,57 @@ export interface components {
          * @enum {string}
          */
         EditSuggestionStatusEnum: "PENDING" | "APPROVED" | "REJECTED";
+        /** @description One group, one game or, with neither of them, the whole event. */
+        EmptyLists: {
+            /** Format: uuid */
+            game?: string | null;
+            /** Format: uuid */
+            group?: string | null;
+            /**
+             * @description Also the cards and team pages that are then in no list.
+             * @default true
+             */
+            people: boolean;
+            /**
+             * @description The name of the event, when the preview asks for it.
+             * @default
+             */
+            confirm: string;
+            seen: string;
+        };
+        /** @description What goes with the names. ``seen`` is sent back with the confirmation. */
+        EmptyListsPreview: {
+            entries: number;
+            /** @description Entries that were taken off before. */
+            withdrawn: number;
+            /** @description Of the entries: sent by people themselves, so they are in no file. */
+            by_themselves: number;
+            /** @description Groups with a locked draw. */
+            draws: number;
+            matches: number;
+            /** @description Of the matches: begun or over. */
+            played: number;
+            /** @description Places in the running order of a stage. */
+            stage: number;
+            /** @description Of these: called, over or with marks. */
+            on_stage: number;
+            /** @description Groups with winners. */
+            results: number;
+            photos: number;
+            /** @description Lines of the programme for a match or a name. */
+            lines: number;
+            /** @description Cards that are then in no list. */
+            people: number;
+            /** @description People of these lists whose card stays. */
+            people_stay: number;
+            teams: string[];
+            teams_stay: number;
+            /** @description The name of the event has to be typed. */
+            type_name: boolean;
+            /** @description The final lists are locked: nothing goes. */
+            locked: boolean;
+            seen: string;
+        };
         /** @description Private details of the people of one entry, only for site admins. */
         EntryForm: {
             /** Format: uuid */
@@ -8039,6 +8114,8 @@ export interface components {
         };
         MemberImportResult: {
             saved: boolean;
+            /** @description Slug of the event among whose uploads the list can be taken back; empty if none */
+            uploads_of: string;
             columns: components["schemas"]["ImportColumns"];
             counts: components["schemas"]["ImportCounts"];
             rows: components["schemas"]["ImportRow"][];
@@ -8902,7 +8979,19 @@ export interface components {
             village_unit: string;
             village_unit_hi: string;
         };
+        /** @description What a file did, and how much of that there is now: names also go in other ways. */
         PastImport: {
+            entries: number;
+            team_players: number;
+            people: number;
+            games: number;
+            groups: number;
+            /** @description Pages of teams. */
+            pages: number;
+            /** @description Places in the squads of these pages. */
+            squads: number;
+            /** @description Games, groups, teams, entries and people it changed or took out. */
+            changed: number;
             /** Format: uuid */
             id: string;
             file_name: string;
@@ -8911,13 +9000,8 @@ export interface components {
             /** Format: date-time */
             made_at: string;
             made_by: string;
-            entries: number;
-            team_players: number;
-            people: number;
-            games: number;
-            groups: number;
-            /** @description Games, groups, teams, entries and people it changed or took out. */
-            changed: number;
+            /** @description Nothing: there is nothing to take back. */
+            still: components["schemas"]["PastImportNumbers"];
             /** Format: date-time */
             undone_at: string | null;
             /**
@@ -8929,6 +9013,19 @@ export interface components {
         PastImportGame: {
             name: string;
             name_hi: string;
+        };
+        PastImportNumbers: {
+            entries: number;
+            team_players: number;
+            people: number;
+            games: number;
+            groups: number;
+            /** @description Pages of teams. */
+            pages: number;
+            /** @description Places in the squads of these pages. */
+            squads: number;
+            /** @description Games, groups, teams, entries and people it changed or took out. */
+            changed: number;
         };
         PatchedActivityModule: {
             /** Format: uuid */
@@ -14156,6 +14253,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RegistrationEditSuggestionReceipt"];
+                };
+            };
+        };
+    };
+    previewEmptyLists: {
+        parameters: {
+            query?: {
+                game?: string | null;
+                group?: string | null;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmptyListsPreview"];
+                };
+            };
+        };
+    };
+    emptyLists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmptyLists"];
+                "application/x-www-form-urlencoded": components["schemas"]["EmptyLists"];
+                "multipart/form-data": components["schemas"]["EmptyLists"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmptyListsPreview"];
                 };
             };
         };

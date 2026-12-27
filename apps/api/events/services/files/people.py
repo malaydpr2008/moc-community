@@ -173,13 +173,13 @@ def _state(row: Row) -> str | None:
 
 
 def _said_twice(old: Row, row: Row) -> None:
-    """One person, two lines, and only one of them says that they do not play any more. Nobody
-    writes that without a reason, so it counts; the other word is named."""
+    """One person, two lines with two states. The first one counts, unless only the second one says
+    that they do not play any more: nobody writes that without a reason. The other word is named."""
     states = (_state(old), _state(row))
-    if None in states or (states[0] in NOT_IN) == (states[1] in NOT_IN):
+    if None in states or states[0] == states[1]:
         return
     other = row.values["status"]
-    if states[1] in NOT_IN:
+    if states[1] in NOT_IN and states[0] not in NOT_IN:
         other, old.values["status"] = old.values["status"], other
     old.notes.append({"code": "said_twice", "what": "status", "value": clean(other)[:60]})
 
@@ -466,9 +466,30 @@ def put_together(one: TeamWords, two: TeamWords) -> None:
     one.letters += two.letters
 
 
+def _of_a_village(item: Item) -> bool:
+    """Not a team: the name of the village holds the two people of a pair together."""
+    return bool(item.village) and tight(item.team) == tight(item.village)
+
+
+def _village_above(item: Item, values: dict[str, Any]) -> None:
+    """For who has no other one, neither beside the name nor in a column."""
+    if item.village and not clean(values.get("village_unit")):
+        values["village_unit"] = item.village
+
+
+def _teams_with_players(items: Iterable[Item]) -> dict[str, str]:
+    """The names of teams, or of villages, above somebody or beside them."""
+    names: dict[str, str] = {}
+    for item in items:
+        if item.what in ("player", "entry") and item.team and not _of_a_village(item):
+            names.setdefault(tight(item.team), item.team)
+    return names
+
+
 # --- Pairs ---------------------------------------------------------------------------------------
 
 _BESIDE = re.compile(r"\s+[-–—]\s+|\s*[,;]\s*")
+_TWO_VILLAGES = re.compile(r"\s*[/&,;+]\s*|\s+(?:and|और|व|[-–—])\s+", re.IGNORECASE)
 
 
 def names_of_pair(text: str, villages: Collection[str] = ()) -> list[str]:
@@ -481,11 +502,15 @@ def names_of_pair(text: str, villages: Collection[str] = ()) -> list[str]:
     return names
 
 
-def pairs_of(items: list[Item], left: list[Left], villages: Collection[str] = ()) -> list[Row]:
+def pairs_of(
+    items: list[Item], left: list[Left], villages: Collection[str] = ()
+) -> tuple[list[Row], list[str]]:
+    """Also returns the names of teams in the file. A pair is called after its two people."""
     people = _People()
-    with_players = {tight(i.team) for i in items if i.what == "player" and i.team}
+    with_players = _teams_with_players(items)
+    teams = [n for n in with_players.values() if len(names_of_pair(n, villages)) != 2]
     # "Player 1" and "Player 2" beside each other in one row are a pair.
-    in_row = Counter((i.sheet, i.no) for i in items if i.what == "player" and not i.team)
+    in_row = Counter((i.sheet, i.no) for i in items if i.what == "player")
     for item in items:
         values = {k: v for k, v in item.values.items() if k not in ("text", "team_hi")}
         text = item.values.get("text") or values.pop("full_name", "")
@@ -507,6 +532,10 @@ def pairs_of(items: list[Item], left: list[Left], villages: Collection[str] = ()
             if unclear:
                 _leave(left, item, " | ".join(unclear), "whose")
             two = [_one_name(one, dict(shared), villages, listed=listed) for one in names]
+            for (_, own), theirs in zip(two, _of_both(values, villages), strict=True):
+                if not own.get("village_unit"):
+                    own |= theirs
+                _village_above(item, own)
             for (name, own), (other, _) in (two, reversed(two)):
                 if is_stand_in(name):
                     continue
@@ -519,14 +548,17 @@ def pairs_of(items: list[Item], left: list[Left], villages: Collection[str] = ()
         if is_stand_in(name):
             _leave(left, item, text, "stand_in")
             continue
+        _village_above(item, values)
         row = _row(item, name, values)
         row.role = ""
-        row.label = f"team:{tight(item.team)}" if item.team else ""
-        if in_row[item.sheet, item.no] == 2 and not item.team:
-            row.label = f"row:{item.sheet}:{item.no}"
         if is_looking(row.partner) or is_stand_in(row.partner):
             row.short = bool(row.partner) and not is_looking(row.partner)
             row.partner = ""
+        if in_row[item.sheet, item.no] == 2:
+            row.label = f"row:{item.sheet}:{item.no}"
+        elif item.team and not row.partner:
+            # Two people below one name are a pair. Two pairs can stand there as well.
+            row.label = f"{'village' if _of_a_village(item) else 'team'}:{tight(item.team)}"
         row = people.add(row)
         if partner_hi and row.partner:
             row.values["partner_hi"] = clean(partner_hi)
@@ -537,7 +569,17 @@ def pairs_of(items: list[Item], left: list[Left], villages: Collection[str] = ()
         elif row.short:
             row.notes.append({"code": "incomplete_pair"})
     _one_status(people.rows)
-    return people.rows
+    return people.rows, teams
+
+
+def _of_both(values: dict[str, Any], villages: Collection[str]) -> list[dict[str, Any]]:
+    """The village beside a pair is the one of both, unless two stand there."""
+    said = clean(values.get("village_unit"))
+    two = [clean(v) for v in _TWO_VILLAGES.split(said)]
+    if len(two) == 2 and all(tight(v) in villages for v in two):
+        return [{"village_unit": v} for v in two]
+    one = {k: values[k] for k in ("village_unit", "village_unit_hi") if clean(values.get(k))}
+    return [one, dict(one)]
 
 
 def _without_role(values: dict[str, Any]) -> dict[str, Any]:
@@ -554,6 +596,8 @@ def _join(people: _People, left: list[Left], villages: Collection[str]) -> None:
         if len(rows) == 2 and not any(r.pair for r in rows):
             for row in rows:
                 row.pair, row.partner = label, ""
+        elif label.startswith("village:") or label.removeprefix("team:") in villages:
+            continue  # people of one village, each of them without a partner
         elif len(rows) > 2:
             for row in rows:
                 left += lines_left(row, row.name, "three_names")
@@ -604,12 +648,11 @@ def _one_status(rows: list[Row]) -> None:
 
 def singles_of(
     items: Iterable[Item], left: list[Left], villages: Collection[str] = ()
-) -> tuple[list[Row], bool]:
-    """Also returns whether the file gives team names, which such a group does not keep."""
+) -> tuple[list[Row], list[str]]:
+    """Also returns the names of teams in the file, which such a group does not keep."""
     people = _People()
     items = list(items)
-    with_players = {tight(i.team) for i in items if i.what == "player" and i.team}
-    teams = False
+    with_players = _teams_with_players(items)
     for item in items:
         values = {k: v for k, v in item.values.items() if k not in ("text", "team_hi")}
         if item.what == "team":
@@ -622,19 +665,19 @@ def singles_of(
         for what in ("captain", "vice_captain", "partner_hi"):
             values.pop(what, None)
         name, values = _one_name(text, values, villages, listed=item.what == "entry")
+        _village_above(item, values)
         if len(pair_of(name)) > 1 or "," in name:
             _leave(left, item, text, "two_names")
             continue
         if is_stand_in(name):
             _leave(left, item, text, "stand_in")
             continue
-        teams = teams or bool(item.team)
         row = _row(item, name, values)
         _no_partner(row)
         _no_wish(row)
         row.role = row.partner = ""
         people.add(row)
-    return people.rows, teams
+    return people.rows, list(with_players.values())
 
 
 def kind_of_items(items: Iterable[Item]) -> str | None:

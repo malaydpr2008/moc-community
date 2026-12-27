@@ -63,8 +63,8 @@ def split_name(
             facts["age"] = inside
         elif is_looking(inside):
             return " "
-        elif inside and (loose or tight(inside) in villages) and "village_unit" not in facts:
-            facts["village_unit"] = tidy_name(inside)
+        elif inside and "village_unit" not in facts and (loose or village_in(inside, villages)):
+            facts["village_unit"] = village_in(inside, villages) or tidy_name(inside)
         elif inside:
             return match.group(0)
         return " "
@@ -77,8 +77,8 @@ def split_name(
         words = tidy_name(tail[3])
         if role_of(words):
             facts.setdefault("role", role_of(words))
-        elif tight(words) in villages:
-            facts.setdefault("village_unit", words)
+        elif village := village_in(words, villages):
+            facts.setdefault("village_unit", village)
         elif tight(words) in _GENDERS:
             facts.setdefault("gender", words)
         elif loose and _YEARS.fullmatch(words):
@@ -89,6 +89,40 @@ def split_name(
             break
         name = tail[1]
     return tidy_name(name)[:150], facts
+
+
+# What stands around the name of a village: `Rampura village`, `गाँव Rampura`, `Rampura (12)`.
+_AROUND = re.compile(
+    r"^(?:from|village|gaon|गाँव|गांव|ग्राम)\s*[-–—:]?\s+"
+    r"|\s+(?:village|gaon|गाँव|गांव|ग्राम|से)$"
+    r"|\s*[-–—(\[]\s*[\d०-९]{1,3}$",
+    re.IGNORECASE,
+)
+
+
+def village_in(text: Any, villages: Collection[str]) -> str:
+    """The village that a heading names, when the site knows it: `[Rampura]`, `Rampura village`."""
+    name = ""
+    now = clean(text).strip("*_:()[]{} ")
+    while now != name:
+        name = tidy_name(now)
+        if tight(name) in villages:
+            return name
+        now = _AROUND.sub("", name).strip("()[]{} ")
+    return ""
+
+
+_SAYS_IT = re.compile(
+    r"^(?:village|gaon|गाँव|गांव|ग्राम)\s+(\S.*)$|^(\S.*?)\s+village$",
+    re.IGNORECASE,
+)
+
+
+def called_a_village(text: Any) -> str:
+    """`Example village` in a heading says it itself, whether the site knows it or not. `Bada Gaon`
+    is the whole name of one."""
+    said = _SAYS_IT.match(tidy_name(clean(text).strip("*_:()[]{} ")))
+    return tidy_name(said[1] or said[2]) if said else ""
 
 
 def _roles_in(text: str, villages: Collection[str]) -> str:

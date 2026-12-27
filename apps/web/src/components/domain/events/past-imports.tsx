@@ -1,12 +1,15 @@
 "use client";
 
 import type { ImportUndone, PastImport } from "@moc-community/api-client";
-import { RotateCcw } from "lucide-react";
+import { RotateCcw, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
+import { useSync } from "@/components/domain/sync-provider";
 import { LoadingBox } from "@/components/ui/loading-box";
+import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
+import { lessThanCame, notSure, stillThere } from "@/lib/events/clean-up";
 import { COMMUNITY_TIME_ZONE, formatDate, todayIso } from "@/lib/events/dates";
 import { fetchPastImports, undoImport } from "@/lib/events/people-api";
 import { pickField } from "@/lib/pick";
@@ -18,32 +21,36 @@ const RED_BUTTON =
 
 /** So many games of a file are named. */
 const GAMES_SAID = 3;
+/** So many files at once; the rest opens with one tap. */
+const FIRST = 10;
 
-/** What is still there of a file. Nothing: there is nothing to take back any more. */
-const stillThere = (row: PastImport): boolean =>
-  row.entries + row.team_players + row.people + row.games + row.groups + row.changed > 0;
-
-/** Spec 033 (FR-024): the last files, and a way to take a wrong one back. Site admins only. */
+/** Spec 033 (FR-024): the files so far, and a way to take a wrong one back. Site admins only. */
 export function PastImports({
   slug,
   refreshKey,
   onUndone,
   empty,
+  removeHref,
 }: {
   slug: string;
   refreshKey?: unknown;
   onUndone?: () => void | Promise<void>;
   /** What to say when nothing was brought in yet. */
   empty: string;
+  /** Where all names go at once: the way out when a file cannot be taken back. */
+  removeHref: string;
 }) {
   const t = useTranslations("pastImports");
   const locale = useLocale();
+  const { isOnline } = useSync();
   const [rows, setRows] = useState<PastImport[] | null>(null);
   const [away, setAway] = useState(false);
+  const [all, setAll] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<ImportUndone | null>(null);
+  const answer = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     const res = await fetchPastImports(slug).catch(() => null);
@@ -55,10 +62,16 @@ export function PastImports({
     void load();
   }, [load, refreshKey]);
 
+  // The button of an older file is far below the place where the answer stands.
+  useEffect(() => {
+    if (done || error) answer.current?.scrollIntoView({ block: "center" });
+  }, [done, error]);
+
   const undo = async (id: string) => {
-    setBusy(true);
     setError(null);
     setDone(null);
+    if (!isOnline) return setError(t("error.offline"));
+    setBusy(true);
     const res = await orOffline(undoImport(slug, id));
     setBusy(false);
     if (!res.ok || !res.data) {
@@ -66,10 +79,10 @@ export function PastImports({
       setError(
         code === "lists_locked" || code === "later_first"
           ? t(`error.${code}`)
-          : t(res.status === 403 ? "error.forbidden" : res.status === 0 ? "error.offline" : "error.failed"),
+          : t(res.status === 403 ? "error.forbidden" : notSure(res.status) ? "error.unsure" : "error.failed"),
       );
       // Somebody else may have brought in a file since the list was read.
-      if (code === "later_first") await load();
+      if (code === "later_first" || notSure(res.status)) await load();
       return;
     }
     setAsking(null);
@@ -93,10 +106,19 @@ export function PastImports({
       row.entries + row.people > 0 && t("added", { entries: row.entries, people: row.people }),
       row.team_players > 0 && t("addedPlayers", { count: row.team_players }),
       row.games + row.groups > 0 && t("addedGames", { games: row.games, groups: row.groups }),
+      row.pages > 0 && t("addedPages", { count: row.pages }),
       row.changed > 0 && t("changed", { count: row.changed }),
     ]
       .filter(Boolean)
       .join(" ");
+
+  /** Names also go one by one, or all at once: then the file did more than there is now. */
+  const whatIsLeft = (row: PastImport): string => {
+    const left = stillThere(row);
+    if (left.length === 0) return row.undone_at ? "" : t("gone");
+    if (!row.undone_at && !lessThanCame(row)) return "";
+    return t("still", { what: left.map((what) => t(`part.${what}`, { count: row.still[what] })).join(", ") });
+  };
 
   const games = ({ about }: PastImport): string =>
     [
@@ -117,7 +139,7 @@ export function PastImports({
       <p>{t("hint")}</p>
 
       {done && (
-        <div role="status" className="space-y-2 rounded-lg bg-muted/50 p-3 text-base">
+        <div ref={answer} role="status" className="space-y-2 rounded-lg bg-muted/50 p-3 text-base">
           <p className="font-semibold">
             {[
               done.removed + done.people_removed > 0 && t("done", { entries: done.removed, people: done.people_removed }),
@@ -142,19 +164,21 @@ export function PastImports({
                   </li>
                 ))}
               </ul>
+              {done.kept.some((k) => k.reason === "drawn") && <p className="font-semibold">{t("keptDrawn")}</p>}
             </>
           )}
         </div>
       )}
       {error && (
-        <p role="alert" className="text-base font-semibold text-rose-700 dark:text-rose-300">
+        <div ref={answer} role="alert" className="text-base font-semibold text-rose-700 dark:text-rose-300">
           {error}
-        </p>
+        </div>
       )}
 
       <ul className="space-y-3">
-        {rows.map((row) => {
-          const left = stillThere(row);
+        {rows.slice(0, all ? undefined : FIRST).map((row) => {
+          const left = stillThere(row).length > 0;
+          const now = whatIsLeft(row);
           // Files that build on each other go back from the newest to the oldest.
           const later = rows.find((r) => r.id === row.waits_for);
           return (
@@ -166,6 +190,7 @@ export function PastImports({
                 {row.made_by && ` · ${row.made_by}`}
               </p>
               <p>{row.undone_at ? t(left ? "undoneLeft" : "undone") : whatItDid(row)}</p>
+              {now && <p className="font-semibold">{now}</p>}
               {left && later && <p>{t("waitsFor", { name: later.file_name || t("noName"), when: madeAt(later) })}</p>}
               {left &&
                 !later &&
@@ -197,6 +222,18 @@ export function PastImports({
           );
         })}
       </ul>
+      {!all && rows.length > FIRST && (
+        <button type="button" onClick={() => setAll(true)} className={PLAIN_BUTTON}>
+          {t("showAll", { count: rows.length })}
+        </button>
+      )}
+      <div className="space-y-3 border-t border-border pt-4">
+        <p>{t("allAtOnce")}</p>
+        <Link href={removeHref} className={PLAIN_BUTTON}>
+          <Trash2 className="h-5 w-5" aria-hidden="true" />
+          {t("allAtOnceGo")}
+        </Link>
+      </div>
     </section>
   );
 }

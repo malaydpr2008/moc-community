@@ -43,6 +43,7 @@ from events.models import (
     TeamMember,
 )
 from events.services.caps import place_limit
+from events.services.draws import begun
 from events.services.eligibility import effective_age
 from events.services.excel_io import contains_devanagari
 from events.services.files import words
@@ -127,8 +128,6 @@ Status = EventRegistration.Status
 # What a file can change about an entry that is there.
 OF_AN_ENTRY = ("status", "notes", "performance_title", "needs_partner", "requested_partner_name")
 OF_A_PERSON = (*MEMBER_UPDATE_FIELDS, "age_group")
-# Of a person everybody may see only these: a log keeps no other value.
-SEEN_BY_ALL = {"full_name", "full_name_hi", "village_unit", "village_unit_hi"}
 # Columns the site knows, but not in a list of entries.
 NOT_HERE = {"address", "work_occupation", "entries"}
 
@@ -253,6 +252,11 @@ class _Part:
 
 def _hints_key(hints: dict[str, str]) -> tuple[tuple[str, str], ...]:
     return tuple(sorted((k, tight(v)) for k, v in hints.items() if clean(v)))
+
+
+def _some(names: list[str]) -> list[str]:
+    """For a remark on the page: the first ones, and a sign that there are more."""
+    return [*names[:20], *(["…"] if len(names) > 20 else [])]
 
 
 def _what_it_says(item: Item) -> str:
@@ -630,13 +634,16 @@ class _Bringing:
                 self._read_teams(part)
                 continue
             if kind == Entry.DOUBLES:
-                rows = pairs_of(part.items, self.left, self.here.villages)
+                rows, teams = pairs_of(part.items, self.left, self.here.villages)
                 known = self._pairs_with_a_name(part.group)
             else:
                 rows, teams = singles_of(part.items, self.left, self.here.villages)
                 known = {}
-                if teams:
-                    part.notes.append({"code": "teams_not_kept"})
+            if teams:
+                part.notes.append({"code": "teams_not_kept", "names": _some(teams)})
+            bare = [clean(i.values.get("full_name")) for i in part.items if i.bare]
+            if bare:
+                part.notes.append({"code": "only_names", "count": len(bare), "names": _some(bare)})
             together: dict[str, list[Row]] = {}
             for row in rows:
                 together.setdefault(row.pair or f"#{id(row)}", []).append(row)
@@ -1465,10 +1472,7 @@ class _Bringing:
     def _has_played(self, this: _Team, letters: list[TeamMember]) -> bool:
         """A match with these names has begun: they stand in its scorecard."""
         own = Q(side_a_registration=this.entry) | Q(side_b_registration=this.entry)
-        begun = Match.objects.filter(own).exclude(
-            status__in=[Match.Status.SCHEDULED, Match.Status.CANCELLED]
-        )
-        if begun.exists():
+        if begun(Match.objects.filter(own)).exists():
             return True
         chosen = Match.objects.filter(own).values_list("lineups__players", flat=True)
         ids = {str(m.member_id) for m in letters if m.member_id}
@@ -1793,14 +1797,8 @@ class _Bringing:
                 self._finish_team(team, people)
                 self.added.speaks_of.update({team.entry.pk, team.team.pk})
         for pk, now in _details(known).items():
-            was = details[pk]
-            other = [f for f in OF_A_PERSON if was[f] != now[f]]
-            if other:
-                empty = [f for f in other if was[f] in (None, "")]
-                seen = {f: was[f] for f in other if f in SEEN_BY_ALL and f not in empty}
-                row = {"id": str(pk), "version": now["version"], "fields": empty, "was": seen}
-                row["lost"] = [f for f in other if f not in empty and f not in seen]
-                self.added.note("filled", row)
+            was = {f: details[pk][f] for f in OF_A_PERSON}
+            self.added.card_changed(pk, now["version"], was, now)
         for what, thing, before in self.changed:
             now = {f: getattr(thing, f) for f in before if f != "source_modules"}
             self.added.note("before", as_before(what, thing.pk, before, now))

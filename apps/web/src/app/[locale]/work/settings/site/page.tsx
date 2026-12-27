@@ -13,7 +13,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Link, useRouter } from "@/i18n/routing";
 import { fetchSiteSettings, updateSiteSettings } from "@/lib/events/api";
 import { renewPages } from "@/lib/events/front-page-api";
-import { replyCode } from "@/lib/events/reply-code";
 import { mediaPath } from "@/lib/site/shared";
 import { checkLink } from "@/lib/whatsapp";
 import { plainError } from "@/lib/connection";
@@ -146,8 +145,7 @@ export default function SiteSettingsPage() {
       setMessage({ ok: true, text: t("saved") });
       router.refresh();
     } else {
-      const ofVolunteers = replyCode(res) === "group_of_volunteers";
-      setMessage({ ok: false, text: ofVolunteers ? t("groupProblem.team") : plainError(res) || t("saveFailed") });
+      setMessage({ ok: false, text: plainError(res) || t("saveFailed") });
     }
   };
 

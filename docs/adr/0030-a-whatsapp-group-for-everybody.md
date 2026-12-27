@@ -2,6 +2,7 @@
 
 **Status**: Accepted 2026-12-27 (owner) for point 1. Points 2 to 5 protect phone numbers and are our choice, told to the owner. Details:
 [decision log](../14-decision-log.md), 2026-12-27, 49 to 58, and [spec 053](../../specs/053-whatsapp/spec.md), story 5.
+Point 3 and what follows from it are replaced by [0031](0031-one-group-for-everybody-and-the-volunteers.md) since the same day.
 
 **Changes**: [0015](0015-whatsapp-channel-and-group.md) allowed a group only for approved volunteers. What it says about the volunteers' own
 group stays.

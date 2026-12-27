@@ -72,7 +72,7 @@ TEXTS = {
         "gone": "{name} cannot help any more",
         "gone_group": "Please take them out of the WhatsApp group too.",
         "group": "The volunteers’ WhatsApp group is open",
-        "group_body": "Tap to join. The organizer lets you in.",
+        "group_body": "Tap to join.",
     },
     "hi": {
         "one": "{name} सेवा देना चाहते हैं",
@@ -86,7 +86,7 @@ TEXTS = {
         "gone": "{name} अब सेवा नहीं दे पाएँगे",
         "gone_group": "कृपया उन्हें WhatsApp ग्रुप से भी हटा दें।",
         "group": "सेवा टीम का WhatsApp ग्रुप खुल गया है",
-        "group_body": "जुड़ने के लिए दबाएँ। आयोजक आपको ग्रुप में लेंगे।",
+        "group_body": "जुड़ने के लिए दबाएँ।",
     },
 }
 
@@ -164,6 +164,12 @@ def _young(festival: Festival, member: MemberProfile) -> tuple[bool, bool]:
     return young, young
 
 
+def _for_everybody(festival: Festival) -> bool:
+    """The volunteers use the group that the website offers to all (ADR 0031). It has no limits."""
+    link = festival.volunteer_group_link
+    return bool(link) and link == SiteSettings.load().whatsapp_group
+
+
 def mine(festival: Festival, member: MemberProfile | None) -> dict[str, Any]:
     """What the Volunteer page shows to this person. The group link is only for the team."""
     row = (
@@ -172,7 +178,7 @@ def mine(festival: Festival, member: MemberProfile | None) -> dict[str, Any]:
         else None
     )
     in_team = member is not None and _in_team(row)
-    young = in_team and _young(festival, member)[0]
+    young = in_team and _young(festival, member)[0] and not _for_everybody(festival)
     return {
         "group_link": festival.volunteer_group_link if in_team and not young else "",
         "ask_parents": young,
@@ -375,19 +381,12 @@ def set_tasks_off(festival: Festival, off: Iterable[str], actor: MemberProfile) 
     )
 
 
-def is_team_group(link: str) -> bool:
-    """Volunteers talk in this group. With a public link everybody could see their numbers."""
-    return bool(link) and Festival.objects.filter(volunteer_group_link=link).exists()
-
-
 def set_group_link(festival: Festival, raw: str, actor: MemberProfile) -> None:
     """Save or remove the link of the volunteers' group. The first link tells the team once."""
     try:
         link = group_link(raw)
     except LinkError as exc:
         raise VolunteerError(exc.code) from exc
-    if link and link == SiteSettings.load().whatsapp_group:
-        raise VolunteerError("group_is_public", 409)
     before = festival.volunteer_group_link
     if link == before:
         return
@@ -512,8 +511,10 @@ def _tell_gone(festival: Festival, member: MemberProfile) -> None:
     if not push.enabled():
         return
     name, name_hi = member.full_name, member.full_name_hi
-    # Someone under 18 never got the link, so there is nothing to take them out of.
-    in_group = bool(festival.volunteer_group_link) and not _young(festival, member)[0]
+    # Someone under 18 never got the link, so there is nothing to take them out of. And nobody
+    # has to leave the group for everybody.
+    own_group = bool(festival.volunteer_group_link) and not _for_everybody(festival)
+    in_group = own_group and not _young(festival, member)[0]
 
     def build(language: str) -> dict[str, Any]:
         return {
@@ -539,7 +540,10 @@ def _tell_group(festival: Festival) -> None:
     rows = VolunteerRequest.objects.filter(
         festival=festival, member__deleted_at__isnull=True
     ).select_related("member")
-    team = [r.member_id for r in rows if _in_team(r) and not _young(festival, r.member)[0]]
+    all_ages = _for_everybody(festival)
+    team = [
+        r.member_id for r in rows if _in_team(r) and (all_ages or not _young(festival, r.member)[0])
+    ]
 
     def build(language: str) -> dict[str, Any]:
         return {

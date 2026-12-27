@@ -34,7 +34,8 @@ site works across several features, or is hard to undo. One decision per file, o
 | [0027](0027-chosen-photos-and-news-photos-are-public.md) | Photos that admins and journalists choose are public, news photos too | Accepted 2026-12-25 |
 | [0028](0028-one-layout-for-files.md) | One layout for files, in and out, and nothing by a guess | Accepted 2026-12-27 |
 | [0029](0029-the-website-and-the-organization-of-an-event.md) | The website and the organization of an event are two things | Accepted 2026-12-27 |
-| [0030](0030-a-whatsapp-group-for-everybody.md) | A WhatsApp group for everybody, beside the channel | Accepted 2026-12-27 |
+| [0030](0030-a-whatsapp-group-for-everybody.md) | A WhatsApp group for everybody, beside the channel | Accepted 2026-12-27; its point 3 replaced by 0031 |
+| [0031](0031-one-group-for-everybody-and-the-volunteers.md) | One WhatsApp group may be for everybody and for the volunteers | Accepted 2026-12-27 |
 
 ## Rules
 

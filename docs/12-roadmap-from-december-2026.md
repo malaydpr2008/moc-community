@@ -32,8 +32,8 @@ the plan. Before it:
 
 - the owner has approved the pictures, and then the finished pages on a phone and a computer;
 - three people who do not know the site have found a name, a game and a time without help;
-- the site calls itself only a "Digital Event Simulation & Management Platform", and names the event organizer as the one
-  who decides about the event;
+- the site calls itself only a "Digital Event Simulation & Management Platform" (since 2026-12-27 "Media and Broadcasting", with the
+  platform in the description), and names the event organizer as the one who decides about the event;
 - no private detail is public, and every page works in both languages.
 
 ## If time gets short

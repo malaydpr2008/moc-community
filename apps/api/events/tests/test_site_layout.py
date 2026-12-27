@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import datetime
+import importlib
 from zoneinfo import ZoneInfo
 
 import pytest
+from django.apps import apps
 from django.conf import settings
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -373,6 +375,30 @@ def test_site_settings_read_by_all_changed_by_admin_only():
     assert (only_hi.data["name_en"], only_hi.data["name_hi"]) == ("", "टेस्ट समाज")
     blank = admin.patch("/api/v1/site/", {"name_hi": ""}, format="json")
     assert blank.status_code == 400
+
+
+@pytest.mark.django_db
+def test_the_first_texts_make_room_for_the_main_line_and_own_texts_stay():
+    step = importlib.import_module("core.migrations.0009_main_line")
+    first = {field: old for field, (old, _) in step.TEXTS.items()}
+    SiteSettings.load()
+
+    SiteSettings.objects.update(**first)
+    step.forward(apps, None)
+    seen = _client().get("/api/v1/site/").data
+    assert seen["platform_line_en"] == "Media and Broadcasting"
+    assert seen["platform_line_hi"] == "मीडिया एवं प्रसारण"
+    assert "digital simulation and management platform" in seen["purpose_en"]
+    assert "डिजिटल सिमुलेशन एवं प्रबंधन मंच" in seen["purpose_hi"]
+    # A new site begins with the same texts.
+    assert {f: seen[f] for f in first} == {f: getattr(SiteSettings(), f) for f in first}
+
+    own = {"platform_line_en": "Our own line", "purpose_hi": "हमारा अपना पाठ"}
+    SiteSettings.objects.update(**{**first, **own})
+    step.forward(apps, None)
+    seen = _client().get("/api/v1/site/").data
+    assert {f: seen[f] for f in own} == own
+    assert seen["platform_line_hi"] == "मीडिया एवं प्रसारण"
 
 
 @pytest.mark.django_db

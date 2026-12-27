@@ -120,7 +120,7 @@ When no event is current, the first page belongs to the community.
 
 ## Assumptions
 
-- The site keeps calling itself a "Digital Event Simulation & Management Platform".
+- The site keeps calling itself a "Digital Event Simulation & Management Platform". (Since 2026-12-27 "Media and Broadcasting": [decision log](../../docs/14-decision-log.md), 2026-12-27, 25.)
 - One main event a year, with smaller gatherings between.
 
 ## Out of scope

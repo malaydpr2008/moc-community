@@ -2,6 +2,9 @@
 
 > **Changed on 22 December 2026**: the site gives no invoices any more ([ADR 0012](../../docs/adr/0012-no-invoices.md)). What this
 > spec says about invoices is history.
+>
+> **Changed on 27 December 2026**: the line is "Media and Broadcasting". That the site is a digital simulation and management platform
+> stands in the text on About ([decision log](../../docs/14-decision-log.md), 2026-12-27, 25).
 
 **Feature Branch**: `feat/spec-036-invoices-for-everyone`
 

@@ -10,7 +10,7 @@ site works across several features, or is hard to undo. One decision per file, o
 | [0003](0003-invoices-are-for-members.md) | Invoices are a benefit for members | Replaced by 0007 |
 | [0004](0004-honored-people-pay-no-fee.md) | People honored for studies or achievements pay no fee | Replaced by 0013 |
 | [0005](0005-automatic-approval-needs-phone-and-email.md) | Automatic approval needs both the phone number and the email to match | Accepted 2026-12-22 |
-| [0006](0006-we-manage-the-event.md) | The site manages the event; it does not compete for sign-ups | Accepted 2026-12-22 |
+| [0006](0006-we-manage-the-event.md) | The site manages the event; it does not compete for sign-ups | Accepted 2026-12-22; its short line changed on 2026-12-27 |
 | [0007](0007-invoices-for-everyone.md) | Everyone can open and print any player's invoice | Replaced by 0012 |
 | [0008](0008-one-person-one-number.md) | One permanent number for each person, and when two cards are one person | Accepted 2026-12-22 |
 | [0009](0009-calculations-apart-from-data.md) | Calculations live apart from the data they use | Accepted 2026-12-22 |

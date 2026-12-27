@@ -49,7 +49,8 @@ class SiteSettings(models.Model):
     purpose_hi = models.TextField(blank=True, default=PURPOSE_HI)
     contact_phone = models.CharField(max_length=20, blank=True, default="")
     whatsapp = models.CharField(max_length=20, blank=True, default="")
-    # Spec 053: both are public. The volunteers' group is on Festival and never public.
+    # Spec 053: both are public. The volunteers' group is on Festival and private, unless it is
+    # this same one (ADR 0031).
     whatsapp_channel = models.CharField(max_length=200, blank=True, default="")
     whatsapp_group = models.CharField(max_length=200, blank=True, default="")
     # Spec 075: on event days the front page is the coverage. Off: the front page from before.

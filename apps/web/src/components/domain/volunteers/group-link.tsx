@@ -4,6 +4,7 @@ import { Check } from "lucide-react";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 
+import { useWhatsApp } from "@/components/domain/site/whatsapp";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { checkLink } from "@/lib/whatsapp";
@@ -16,24 +17,22 @@ const LINE = "border border-border bg-card hover:border-primary";
 /** The organizer pastes the link of the volunteers' group once (spec 053, story 3). */
 export function GroupLink({
   link,
-  isPublic,
   count,
   busy,
   onSave,
 }: {
   link: string;
-  /** The server has just refused a link, because it is that of the group for everybody. */
-  isPublic: boolean;
   /** How many people can see the link now. */
   count: number;
   busy: boolean;
   onSave: (link: string) => Promise<boolean>;
 }) {
   const t = useTranslations("volunteers.group");
+  // It may be the group that the website offers to all (ADR 0031). Then it has no limits.
+  const forAll = useWhatsApp().group?.link === link;
   const [open, setOpen] = React.useState(false);
   const [raw, setRaw] = React.useState("");
-  const [wrong, setProblem] = React.useState<"other" | "wrong" | null>(null);
-  const problem = wrong ?? (isPublic ? "public" : null);
+  const [problem, setProblem] = React.useState<"other" | "wrong" | null>(null);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,13 +47,13 @@ export function GroupLink({
     <section className="space-y-3 rounded-[14px] border border-border bg-card p-3.5">
       <div>
         <h2 className="font-heading text-xl font-bold">{t("title")}</h2>
-        <p className="text-muted-foreground">{t("text")}</p>
+        <p className="text-muted-foreground">{t(forAll ? "textForAll" : "text")}</p>
       </div>
       {link && !open ? (
         <>
           <p role="status" className="flex items-start gap-2 font-bold text-emerald-800 dark:text-emerald-300">
             <Check className="mt-0.5 h-5 w-5 shrink-0" strokeWidth={3} aria-hidden="true" />
-            {t("seen", { count })}
+            {forAll ? t("seenByAll") : t("seen", { count })}
           </p>
           <div className="flex flex-wrap gap-2">
             <a href={link} target="_blank" rel="noopener noreferrer" className={cn(BUTTON, LINE, "flex-1")}>
@@ -112,8 +111,8 @@ export function GroupLink({
       <details>
         <summary className="min-h-12 cursor-pointer py-3 font-semibold">{t("tipsTitle")}</summary>
         <ul className="list-disc space-y-1 pl-5">
-          <li>{t("tip1")}</li>
-          <li>{t("tip2")}</li>
+          <li>{t(forAll ? "tip1ForAll" : "tip1")}</li>
+          <li>{t(forAll ? "tip2ForAll" : "tip2")}</li>
           <li>{t("tip3")}</li>
         </ul>
       </details>

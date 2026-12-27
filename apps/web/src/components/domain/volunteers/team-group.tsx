@@ -4,7 +4,7 @@ import { Lock, MessageCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 
-import { GREEN_BUTTON } from "@/components/domain/site/whatsapp";
+import { GREEN_BUTTON, useWhatsApp } from "@/components/domain/site/whatsapp";
 import { SECTION_TITLE } from "@/components/domain/site/plain-list";
 import { useOpened } from "@/components/domain/use-opened";
 
@@ -14,10 +14,17 @@ const LINE_BUTTON =
 /**
  * The volunteers' WhatsApp group. The server sends the link only to approved people who are not
  * under 18. Before WhatsApp opens for the first time, the page says that numbers are seen there.
+ * It may also be the group that the website offers to all (ADR 0031): then its link is no secret,
+ * and whoever opened it on another page has opened it here too.
  */
 export function TeamGroup({ slug, link }: { slug: string; link: string }) {
   const t = useTranslations("volunteer.group");
-  const [opened, note] = useOpened(`moc:volunteer-group:${slug}`);
+  const tAll = useTranslations("whatsapp");
+  const { group } = useWhatsApp();
+  const forAll = group?.link === link ? group : null;
+  const [ownOpened, noteOwn] = useOpened(`moc:volunteer-group:${slug}`);
+  const opened = forAll ? forAll.opened : ownOpened;
+  const note = forAll ? forAll.open : noteOwn;
   const [asking, setAsking] = React.useState(false);
 
   const out = (className: string, children: React.ReactNode) => (
@@ -57,7 +64,7 @@ export function TeamGroup({ slug, link }: { slug: string; link: string }) {
       ) : opened ? (
         <section className="space-y-3 rounded-[14px] border border-border p-4">
           <h2 className={SECTION_TITLE}>{t("title")}</h2>
-          <p role="status">{t("opened")}</p>
+          <p role="status">{forAll ? tAll("opened.group") : t("opened")}</p>
           {out(LINE_BUTTON, t("again"))}
         </section>
       ) : (
@@ -70,10 +77,12 @@ export function TeamGroup({ slug, link }: { slug: string; link: string }) {
           </button>
         </section>
       )}
-      <p className="flex gap-2.5 text-muted-foreground">
-        <Lock className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-        {t("onlyTeam")}
-      </p>
+      {!forAll && (
+        <p className="flex gap-2.5 text-muted-foreground">
+          <Lock className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+          {t("onlyTeam")}
+        </p>
+      )}
     </div>
   );
 }

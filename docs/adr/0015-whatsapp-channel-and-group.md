@@ -1,7 +1,8 @@
 # 0015. WhatsApp: a channel for everyone, a group only for approved volunteers
 
 **Status**: Accepted 2026-12-23 (the split); how the group link is protected is our proposal in [spec 053](../../specs/053-whatsapp/spec.md).
-Since 2026-12-27 there is also a group for everybody: [0030](0030-a-whatsapp-group-for-everybody.md)
+Since 2026-12-27 there is also a group for everybody: [0030](0030-a-whatsapp-group-for-everybody.md). It may be the same one:
+[0031](0031-one-group-for-everybody-and-the-volunteers.md)
 
 ## Context
 

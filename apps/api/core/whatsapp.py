@@ -1,5 +1,5 @@
 """Spec 053: links into WhatsApp. The channel and the group for everybody are public (ADR 0030).
-A group of volunteers never is (ADR 0015)."""
+A group of volunteers is private (ADR 0015), unless it is the same one (ADR 0031)."""
 
 from __future__ import annotations
 

@@ -15,8 +15,7 @@ import { ShareButton } from "@/components/domain/ShareButton";
 import { GroupLink } from "@/components/domain/volunteers/group-link";
 import { LoadingBox } from "@/components/ui/loading-box";
 import { Switch } from "@/components/ui/switch";
-import { orOffline, type OFFLINE_REPLY } from "@/lib/connection";
-import { replyCode } from "@/lib/events/reply-code";
+import { orOffline } from "@/lib/connection";
 import { fetchVolunteers, setVolunteerGroup, setVolunteerTasksOff } from "@/lib/events/volunteer-api";
 import { canSeeGroup, halfDays, TASKS, toggled } from "@/lib/events/volunteers";
 import { pickField } from "@/lib/pick";
@@ -35,11 +34,9 @@ export function RolesPage({ slug }: { slug: string }) {
   const [problem, setProblem] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
 
-  const take = React.useCallback((res: Awaited<ReturnType<typeof fetchVolunteers>> | typeof OFFLINE_REPLY) => {
+  const take = React.useCallback((res: Awaited<ReturnType<typeof fetchVolunteers>> | { ok: false; status: number; data: null }) => {
     if (res.ok && res.data) setData(res.data);
-    const denied = res.status === 401 || res.status === 403;
-    const isPublic = replyCode(res) === "group_is_public";
-    setProblem(res.ok ? null : res.status === 0 ? "offline" : denied ? "denied" : isPublic ? "public" : "failed");
+    setProblem(res.ok ? null : res.status === 0 ? "offline" : res.status === 401 || res.status === 403 ? "denied" : "failed");
     return res.ok;
   }, []);
   const load = React.useCallback(async () => void take(await orOffline(fetchVolunteers(slug))), [slug, take]);
@@ -59,8 +56,7 @@ export function RolesPage({ slug }: { slug: string }) {
   const admins = owner && <EventAdminsBox slug={slug} glance={glance} onGlance={() => view.open("today")} onBack={view.close} />;
   if (glance) return <div className="mx-auto max-w-3xl space-y-4 pb-10">{admins}</div>;
 
-  // "public" is said beside the link of the group.
-  const alert = problem && problem !== "public" && (
+  const alert = problem && (
     <p role="alert" className={PROBLEM}>
       {tVol(`problem.${problem}`)}
     </p>
@@ -113,13 +109,7 @@ export function RolesPage({ slug }: { slug: string }) {
                     ))}
                   </ul>
                 </details>
-                <GroupLink
-                  link={data.group_link}
-                  isPublic={problem === "public"}
-                  count={data.people.filter(canSeeGroup).length}
-                  busy={busy}
-                  onSave={(link) => save(setVolunteerGroup(slug, link))}
-                />
+                <GroupLink link={data.group_link} count={data.people.filter(canSeeGroup).length} busy={busy} onSave={(link) => save(setVolunteerGroup(slug, link))} />
               </>
             )}
           </section>

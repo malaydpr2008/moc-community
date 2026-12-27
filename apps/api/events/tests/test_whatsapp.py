@@ -1,4 +1,5 @@
-"""Spec 053: the public links of channel and group, and the private one of the volunteers' group."""
+"""Spec 053: the public links of channel and group, and the link of the volunteers' group, which is
+private unless it is the same group."""
 
 from __future__ import annotations
 
@@ -94,24 +95,36 @@ def test_public_links_in_the_site_settings(field: str, right: str, other: str, s
     assert getattr(SiteSettings.load(), field) == ""
 
 
-def test_one_group_is_never_for_everybody_and_for_the_volunteers(event, boss) -> None:  # noqa: ANN001, F811
+def test_one_group_may_be_for_everybody_and_for_the_volunteers(event, boss) -> None:  # noqa: ANN001, F811
+    """ADR 0031: saved in both places in any order, and such a group leaves nobody out."""
     admin, _ = _person("admin@example.test", "Admin", Role.ADMIN)
-    other = f"{GROUP}9"
-    boss[0].put(URL, {"link": GROUP}, "json")
-    res = admin.patch(SITE, {"whatsapp_group": f"{GROUP}?x=1", "short_name": "New"}, format="json")
-    assert (res.status_code, res.json()["code"]) == (409, "group_of_volunteers")
-    # Nothing of the form is saved, and the link of the volunteers is still nowhere else.
-    assert SiteSettings.load().short_name == ""
-    assert CODE not in APIClient().get(SITE).content.decode()
+    kid, kid_p = _person("k@example.test", "Kid")
+    kid_p.age_group = "UNDER_16"
+    kid_p.save()
+    _offer(kid, "HELP")
+    _decide(boss[0], "APPROVE", m.VolunteerRequest.objects.get().pk)
 
+    def seen() -> tuple[str, bool]:
+        answer = kid.get(MINE).json()
+        return answer["group_link"], answer["ask_parents"]
+
+    boss[0].put(URL, {"link": GROUP}, "json")
+    assert seen() == ("", True)
+    form = {"whatsapp_channel": CHANNEL, "whatsapp_group": f"{GROUP}?x=1"}
+    res = admin.patch(SITE, form, format="json")
+    assert (res.status_code, res.json()["whatsapp_channel"]) == (200, CHANNEL)
+    assert APIClient().get(SITE).json()["whatsapp_group"] == GROUP
+    assert seen() == (GROUP, False)
+
+    # Once everybody has another group, that of the volunteers is private again.
+    other = "https://chat.whatsapp.com/OtherGroupCode1234567"
     assert admin.patch(SITE, {"whatsapp_group": other}, format="json").status_code == 200
+    assert seen() == ("", True)
+    assert CODE not in APIClient().get(SITE).content.decode()
+    # The other way round: first for everybody, then for the volunteers.
     res = boss[0].put(URL, {"link": other}, "json")
-    assert (res.status_code, res.json()["code"]) == (409, "group_is_public")
-    event.refresh_from_db()
-    assert event.volunteer_group_link == GROUP
-    # Once the volunteers have another group, theirs from before can become the one for everybody.
-    assert boss[0].put(URL, {"link": f"{GROUP}8"}, "json").status_code == 200
-    assert admin.patch(SITE, {"whatsapp_group": GROUP}, format="json").status_code == 200
+    assert (res.status_code, res.json()["group_link"]) == (200, other)
+    assert seen() == (other, False)
 
 
 def test_only_organizers_save_the_group(event, boss) -> None:  # noqa: ANN001, F811
@@ -181,7 +194,11 @@ def test_group_link_only_for_approved_adults(event, boss) -> None:  # noqa: ANN0
     assert _offer(approved).json()["group_link"] == ""
 
 
-def test_alerts_for_the_group(event, boss, django_capture_on_commit_callbacks) -> None:  # noqa: ANN001, F811
+@pytest.mark.parametrize("for_all", [False, True])
+def test_alerts_for_the_group(event, boss, django_capture_on_commit_callbacks, for_all) -> None:  # noqa: ANN001, F811
+    """The group for everybody is for every age, and nobody has to be taken out of it (ADR 0031)."""
+    if for_all:
+        SiteSettings(whatsapp_group=GROUP).save()
     asha, asha_p = _person("a@example.test", "Asha")
     ravi, ravi_p = _person("r@example.test", "Ravi")
     kid, kid_p = _person("k@example.test", "Kid")
@@ -197,8 +214,9 @@ def test_alerts_for_the_group(event, boss, django_capture_on_commit_callbacks) -
     with mock.patch("pywebpush.webpush") as sender:
         with run():
             boss[0].put(URL, {"link": GROUP}, "json")
+        told = ["Asha", "Kid"] if for_all else ["Asha"]
         title = volunteers.TEXTS["en"]["group"]
-        assert _sent(sender) == [("Asha", title, "/events/fair/volunteer")]
+        assert sorted(_sent(sender)) == [(n, title, "/events/fair/volunteer") for n in told]
         with run():  # Another link, and removed and saved again: no second alert.
             for link in (f"{GROUP}9", "", GROUP):
                 assert boss[0].put(URL, {"link": link}, "json").status_code == 200
@@ -206,7 +224,7 @@ def test_alerts_for_the_group(event, boss, django_capture_on_commit_callbacks) -
         with run():
             _offer(asha)
         assert [json.loads(c.kwargs["data"])["body"] for c in sender.call_args_list] == [
-            volunteers.TEXTS["en"]["gone_group"]
+            "" if for_all else volunteers.TEXTS["en"]["gone_group"]
         ]
         sender.reset_mock()
         with run():

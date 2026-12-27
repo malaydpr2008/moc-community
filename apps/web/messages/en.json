@@ -607,19 +607,18 @@
       "purpose_en": "Shown on the About page, below the About text.",
       "purpose_hi": "The same text for the Hindi pages.",
       "whatsapp_channel": "Paste the link of the channel: https://whatsapp.com/channel/… During the event it stands beside the live scores, and also on the front page, after an entry, on the results, in “Me” and at the bottom of every page. Please add a second admin to the channel.",
-      "whatsapp_group": "Paste the link of the group: https://chat.whatsapp.com/… Everyone in a group can see the phone numbers of all, and with this link anybody can ask to join. So turn on “Approve new members” in WhatsApp. The volunteers' group does not belong here, but on the Volunteers page of the event."
+      "whatsapp_group": "Paste the link of the group: https://chat.whatsapp.com/… With it anybody can join, at once if “Approve new members” is off in WhatsApp. Everyone in the group can see the phone numbers of all. It can also be the group of the volunteers."
     },
     "needOneName": "Fill the website's name in English, Hindi or both.",
     "tryChannel": "Try the channel link",
     "tryGroup": "Try the group link",
     "channelProblem": {
-      "other": "This is the link of a group. The group for everyone has its own field below. The volunteers' group belongs on the Volunteers page of the event.",
+      "other": "This is the link of a group. It belongs in the field below.",
       "wrong": "This is not the link of a WhatsApp channel. It starts with https://whatsapp.com/channel/"
     },
     "groupProblem": {
       "other": "This is the link of a channel. It belongs in the field above.",
-      "wrong": "This is not the link of a WhatsApp group. It starts with https://chat.whatsapp.com/",
-      "team": "Not saved: this is the group of the volunteers. With this link everybody could see their phone numbers. Take another group, or first take the link off the Volunteers page of the event."
+      "wrong": "This is not the link of a WhatsApp group. It starts with https://chat.whatsapp.com/"
     }
   },
   "siteControls": {
@@ -4596,10 +4595,12 @@
     "group": {
       "title": "WhatsApp group of the team",
       "text": "Only approved volunteers aged 18 or more get this link.",
+      "textForAll": "This is also the group for everyone, so anybody can join.",
       "label": "Link of the group",
       "save": "Save the link",
       "cancel": "Cancel",
       "seen": "{count, plural, =0 {Saved. Nobody is approved yet.} one {Saved. # approved person can see it now.} other {Saved. # approved people can see it now.}}",
+      "seenByAll": "Saved. Everyone can see it now.",
       "tryIt": "Try it",
       "change": "Change",
       "remove": "Remove",
@@ -4607,12 +4608,13 @@
       "takeOut": "Please take them out of the WhatsApp group too.",
       "tipsTitle": "What to set in WhatsApp",
       "tip1": "Turn on “Approve new members”. Then a stranger with the link cannot get in.",
+      "tip1ForAll": "Turn off “Approve new members”. Then everyone is in at once.",
       "tip2": "Let only admins add people and change the group.",
+      "tip2ForAll": "Let only admins change the group.",
       "tip3": "To get the link: open the group, tap its name, then “Invite via link” and “Copy link”.",
       "problem": {
         "other": "This is the link of a channel. Please paste the link of the group.",
-        "wrong": "This is not the link of a WhatsApp group. It starts with https://chat.whatsapp.com/",
-        "public": "Not saved: this group is the one for everyone, in the site settings. The volunteers need a group of their own."
+        "wrong": "This is not the link of a WhatsApp group. It starts with https://chat.whatsapp.com/"
       }
     },
     "role": {
@@ -4640,7 +4642,7 @@
     "join": "Join the group",
     "words": {
       "channel": "Other followers cannot see your number.",
-      "group": "In the group you can talk with the others, but everyone sees your number. Children should not join.",
+      "group": "In the group you can talk with the others, but everyone sees your number. Children, please ask your parents first.",
       "both": "In the channel the others cannot see your number. In the group you can also talk, but everyone sees your number. For children the channel is better."
     },
     "opened": {

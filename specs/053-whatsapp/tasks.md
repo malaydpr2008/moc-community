@@ -25,11 +25,13 @@
 ## Story 5: the group for everybody, and both during the event (27 December 2026)
 
 - [x] T030 Group for everybody in the site settings, cleaned and checked like the volunteers' link. The server refuses one group for both, in
-  both forms, with the reason; tests
+  both forms, with the reason; tests (the refusal went with T036)
 - [x] T031 Large box with both ways and the words about the numbers: before and after the event, after an entry, and as a card after the
   second card of an event day
 - [x] T032 Green button beside the title of an event day, green "Follow channel" before the event, and the line with a green button on the
   pages for winners, news, a participant and "Me"
 - [x] T033 Page `/whatsapp`, and the links to it in the menu, at the bottom of every page and on "About"
 - [x] T034 Poster with both codes, and the group "To hang up" on the page of the papers. Both codes were read from the printed file
-- [ ] T035 The owner saves both links on the live site, turns on "Approve new members", prints the poster, and tries both codes with a phone
+- [ ] T035 The owner saves both links on the live site, prints the poster, and tries both codes with a phone
+- [x] T036 One group for everybody and the volunteers: both forms take the same link, such a group leaves nobody out, and the words, alerts and
+  tests fit ([ADR 0031](../../docs/adr/0031-one-group-for-everybody-and-the-volunteers.md))

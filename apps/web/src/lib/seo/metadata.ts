@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 
 import type { FestivalList } from "@moc-community/api-client";
 
+import { formatDateRange } from "@/lib/events/dates";
 import { absoluteUrl, fetchPublicJson, getSite, SITE_URL } from "@/lib/site/server";
 import { previewDescription } from "@/lib/share-text";
 import { mediaPath, siteAbout, siteName, sitePlatformLine, siteTagline } from "@/lib/site/shared";
-import { pickField } from "@/lib/pick";
+import { pick, pickField } from "@/lib/pick";
 
 const DEFAULT_OG_IMAGE = {
   url: "/og-default.png",
@@ -110,14 +111,15 @@ interface PublicModuleSummary {
   kind?: string;
 }
 
+/** The organization that runs the event, then what is said about it, or its days and place. */
 function eventSummary(locale: string, data: FestivalList): string {
-  const parts: string[] = [];
-  if (data.start_date) {
-    parts.push(data.end_date ? `${data.start_date} – ${data.end_date}` : data.start_date);
-  }
-  const venue = pickField(locale, data, "venue");
-  if (venue) parts.push(venue);
-  return parts.join(" · ");
+  const about =
+    pickField(locale, data, "description") ||
+    [formatDateRange(locale, data.start_date, data.end_date), pickField(locale, data, "venue")]
+      .filter(Boolean)
+      .join(", ");
+  const organization = pick(locale, data.organizer_name, data.organizer_name_hi);
+  return [about.includes(organization) ? "" : organization, about].filter(Boolean).join(" · ");
 }
 
 /** Share preview of an event page or one of its sub-pages (spec 015 FR-002). */
@@ -140,7 +142,7 @@ export async function buildFestivalMetadata(
     locale,
     path,
     title: head,
-    description: pickField(locale, data, "description") || eventSummary(locale, data) || undefined,
+    description: eventSummary(locale, data) || undefined,
     image: absoluteUrl(mediaPath(data.cover_url)),
   });
 }

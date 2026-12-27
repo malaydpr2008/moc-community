@@ -53,10 +53,13 @@ One shared account for all of the owner's sites, kept by `malayonlineclasses.in`
 `026g-shared-sign-in`). The community site is an OpenID Connect client of the main site (allauth
 `openid_connect`, provider id `moc`); it holds no Google key, password or email code.
 
-- **Registration** (on the main site, once): `sudo hc-apps manage oidc_site add community --name "Panch
-  Bhattmewara Samaj" --redirect https://community.malayonlineclasses.in/accounts/oidc/moc/login/callback/
+- **Registration** (on the main site, once): `sudo hc-apps manage oidc_site add community --name "Jay
+  Ekling Nath" --redirect https://community.malayonlineclasses.in/accounts/oidc/moc/login/callback/
   --logout https://community.malayonlineclasses.in/ --secret-stdin`. The same secret goes into the community's
   secrets as `MOC_OIDC_CLIENT_SECRET` (home-cloud R35). Empty = the sign-in page says "not available".
+- **Another name:** the sign-in page says "Sign in to …" with the name from this registration, not with the one in the
+  site settings. After a change of the site's name run the same `oidc_site add` again with the new name and without
+  `--secret-stdin`; the secret stays. `oidc_site show community` prints the name and the addresses.
 - **New secret:** `oidc_site set-secret community --secret-stdin` on the main site, the same value in the
   community's secrets, then redeploy the community site.
 - **Blocked accounts:** a member blocked or deleted on the main site loses the community session at the next

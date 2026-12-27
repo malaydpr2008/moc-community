@@ -1,5 +1,5 @@
 import { DocumentFooter } from "@/components/domain/events/document-footer";
-import { DocumentHeader } from "@/components/domain/events/document-header";
+import { SheetHead } from "@/components/domain/events/document-header";
 import { PersonNumber } from "./paper-frame";
 import {
   PAPERWORK_PRINT_EXACT_STYLE,
@@ -281,8 +281,7 @@ export function BracketFixtureSheet({
       {/* Sheet Header */}
       <header className="mb-4 border-b-2 border-stone-900 pb-3 print:mb-3 print:pb-2">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="min-w-0">
-            <DocumentHeader slug={festival.slug} lang={lang} variant="line" />
+          <SheetHead slug={festival.slug} lang={lang}>
             <p className="text-xs font-bold uppercase tracking-wider text-stone-600">
               {pl(lang, "Bracket & Fixture Sheet", "ड्रॉ एवं मैच सूची")}
             </p>
@@ -294,7 +293,7 @@ export function BracketFixtureSheet({
                 {[dateRange, venue].filter(Boolean).join(" • ")}
               </p>
             ) : null}
-          </div>
+          </SheetHead>
           <div className="rounded border border-stone-700 bg-stone-100 px-2.5 py-1 text-right text-xs">
             <div className="font-bold text-stone-900">{formatName}</div>
             {category.draw_state ? (

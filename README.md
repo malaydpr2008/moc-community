@@ -1,4 +1,4 @@
-# Panch Bhattmewara Samaj (`moc-community`)
+# Jay Ekling Nath (`moc-community`)
 
 **Domain:** `community.malayonlineclasses.in`  
 **Form Factor:** Responsive Web App + Installable Mobile PWA (Android & iOS)  

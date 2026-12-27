@@ -85,9 +85,9 @@ self.addEventListener("push", (event: PushEvent) => {
       self.registration.showNotification(data.title || self.location.hostname, {
         body: data.body ?? "",
         tag: data.tag,
-        icon: "/icons/logo-192.png",
+        icon: "/icons/portrait-192.png",
         // Android shows only the shape of this one, in one colour. A full picture would be a plain square.
-        badge: "/icons/alert-96.png",
+        badge: "/icons/megaphone-96.png",
         data: { url },
       }),
       // An open page asks at once what is new, for the bell (spec 056).

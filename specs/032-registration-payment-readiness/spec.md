@@ -228,7 +228,7 @@ A Scorer taps the team that won each point. The site keeps the score, the servin
 
 **Samaj name**
 
-- **FR-016**: Each event MUST have an organizer name in Hindi and English, used at the top of every printed or saved document, including the invoice and every sheet in the paper kit, with the site's name as the fallback.
+- **FR-016**: Each event MUST have an organizer name in Hindi and English, used at the top of every printed or saved document, including the invoice and every sheet in the paper kit, with the site's name as the fallback. Since 2026-12-27 it also has a picture of its own and stands above the event's title ([0029](../../docs/adr/0029-the-website-and-the-organization-of-an-event.md)); the logo of the site is used only when an event names nobody.
 - **FR-017**: The name MUST be entered on the site and MUST NOT be written in the code.
 
 **Reliability and staff work**

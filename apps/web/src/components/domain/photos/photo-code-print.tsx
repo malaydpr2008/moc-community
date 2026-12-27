@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 
 import { QrCode } from "@/components/domain/control/match-code";
 import { useFestivalBundle } from "@/components/domain/event-site/use-festival-bundle";
+import { DocumentHeader } from "@/components/domain/events/document-header";
 import { BUTTON, DARK, LINE } from "@/components/domain/news/bits";
 import { PAGE_TITLE } from "@/components/domain/site/plain-list";
 import { Link } from "@/i18n/routing";
@@ -36,6 +37,7 @@ export function PhotoCodePrint({ slug }: { slug: string }) {
         </div>
       </header>
       <section className="flex flex-col items-center gap-4 rounded-xl border border-border bg-white p-5 text-center text-black print:gap-[8mm] print:border-0">
+        <DocumentHeader slug={slug} lang={locale === "hi" ? "hi" : "en"} className="mb-0" />
         {title && <p className="break-words font-heading text-2xl font-extrabold leading-tight print:text-[34pt]">{title}</p>}
         <QrCode path={photosPath(locale, slug)} label={t("scan")} className="w-full max-w-80 print:w-[130mm] print:max-w-none" />
         <p className="font-heading text-xl font-bold leading-tight print:text-[26pt]">{t("scan")}</p>

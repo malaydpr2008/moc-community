@@ -1,7 +1,7 @@
 "use client";
 
 import { DocumentFooter } from "@/components/domain/events/document-footer";
-import { DocumentHeader } from "@/components/domain/events/document-header";
+import { SheetHead } from "@/components/domain/events/document-header";
 import { ArrowLeft, Printer } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
@@ -242,9 +242,10 @@ function PrintBracket({
   function Sheet() {
     return (
       <div className="mx-auto max-w-6xl overflow-x-auto bg-white p-4 text-black">
-        <DocumentHeader slug={slug} lang={locale === "hi" ? "hi" : "en"} variant="line" />
-        <h1 className="text-lg font-bold">{title}</h1>
-        <p className="mb-3 text-sm">{eventTitle}</p>
+        <SheetHead slug={slug} lang={locale === "hi" ? "hi" : "en"} className="mb-3">
+          <h1 className="text-lg font-bold">{title}</h1>
+          <p className="text-sm">{eventTitle}</p>
+        </SheetHead>
         <div className="flex items-stretch gap-3">
           {rounds.map((round) => (
             <div key={round.key} className="flex min-w-0 flex-1 flex-col">

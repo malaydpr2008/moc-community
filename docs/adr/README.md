@@ -33,6 +33,7 @@ site works across several features, or is hard to undo. One decision per file, o
 | [0026](0026-photos-of-participants-are-public.md) | Photos of participants are public, and people add them freely | Accepted 2026-12-24 |
 | [0027](0027-chosen-photos-and-news-photos-are-public.md) | Photos that admins and journalists choose are public, news photos too | Accepted 2026-12-25 |
 | [0028](0028-one-layout-for-files.md) | One layout for files, in and out, and nothing by a guess | Accepted 2026-12-27 |
+| [0029](0029-the-website-and-the-organization-of-an-event.md) | The website and the organization of an event are two things | Accepted 2026-12-27 |
 
 ## Rules
 

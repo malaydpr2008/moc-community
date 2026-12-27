@@ -33,7 +33,8 @@ test("the build does not prepare the name of the app, because it cannot know it"
   assert.match(text("src/app/manifest.ts"), /^export const dynamic = "force-dynamic";$/m);
 });
 
-test("a phone with an older app still finds the first icon under its old address", () => {
-  const target = /source: "\/icons\/icon-192\.png", destination: "\/icons\/([^"]+)"/.exec(text("next.config.ts"))?.[1];
-  assert.ok(target && named.has(target));
+test("a phone with an older app still finds the icons of its alerts under their old addresses", () => {
+  const moved = [...text("next.config.ts").matchAll(/source: "\/icons\/([^"]+)", destination: "\/icons\/([^"]+)"/g)];
+  assert.deepEqual(moved.map((found) => found[1]), ["icon-192.png", "logo-192.png", "alert-96.png"]);
+  for (const [, old, now] of moved) assert.ok(!named.has(old) && named.has(now), old);
 });

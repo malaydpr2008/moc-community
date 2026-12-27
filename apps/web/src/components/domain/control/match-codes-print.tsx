@@ -8,6 +8,7 @@ import { MatchCode } from "@/components/domain/control/match-code";
 import { useEventSchedule } from "@/components/domain/event-site/use-event-schedule";
 import { useFestivalBundle } from "@/components/domain/event-site/use-festival-bundle";
 import { BUTTON, DARK, LINE } from "@/components/domain/news/bits";
+import { DocumentHeader } from "@/components/domain/events/document-header";
 import { NOTHING_BOX, PAGE_TITLE } from "@/components/domain/site/plain-list";
 import { Link } from "@/i18n/routing";
 import { bigDate, timeInWords } from "@/lib/events/event-home";
@@ -57,6 +58,7 @@ export function MatchCodesPrint({ slug }: { slug: string }) {
         ))}
       {days.map((day, n) => (
         <section key={day} className={cn("space-y-3", n > 0 && "print:break-before-page")}>
+          <DocumentHeader slug={slug} lang={locale === "hi" ? "hi" : "en"} className="hidden print:flex" />
           <h2 className="font-heading text-xl font-bold">{dayName(day)}</h2>
           <ul className="grid gap-3 sm:grid-cols-2 print:grid-cols-2">
             {items

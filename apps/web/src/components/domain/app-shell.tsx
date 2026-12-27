@@ -83,9 +83,9 @@ function SiteLogo({ className }: { className?: string }) {
       <img
         src={site.logoUrl}
         alt=""
-        width={40}
+        width={44}
         height={44}
-        className={cn("h-11 w-9 shrink-0 object-contain lg:w-10", className)}
+        className={cn("h-11 w-11 shrink-0 object-contain", className)}
       />
     );
   }
@@ -247,7 +247,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const desk = deskSlug(pathname) !== null;
   // The steps of the registration have their own buttons there.
   const registering = pathname.endsWith("/digitize");
-  // The community's name comes first. Only an event that is not the current one is named under it.
+  // The name of the site comes first. Only an event that is not the current one is named under it.
   const otherEvent = !inWork && event && !event.isCurrent ? shown?.title : "";
   const width = desk ? "max-w-none" : inWork || pathname.includes("/bracket/") ? "max-w-7xl" : "max-w-6xl";
   const label = (item: NavItem) =>

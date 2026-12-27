@@ -13,6 +13,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from accounts.models import MemberProfile, community_day_end
+from core.private_images import PrivateImageError, small_logo
 from events.models import (
     ActivityModule,
     DirectPodiumHeat,
@@ -476,6 +477,8 @@ class FestivalListSerializer(serializers.ModelSerializer):
     activities = serializers.SerializerMethodField()
     cover = serializers.ImageField(write_only=True, required=False, allow_null=True)
     cover_url = serializers.SerializerMethodField()
+    organizer_logo = serializers.ImageField(write_only=True, required=False, allow_null=True)
+    organizer_logo_url = serializers.SerializerMethodField()
     phase = serializers.SerializerMethodField()
     volunteers_open = serializers.SerializerMethodField()
     entries_close_at = LastDateField(required=False, allow_null=True)
@@ -515,6 +518,8 @@ class FestivalListSerializer(serializers.ModelSerializer):
             "max_total_per_person",
             "organizer_name",
             "organizer_name_hi",
+            "organizer_logo",
+            "organizer_logo_url",
             "nominations_open",
             "volunteers_open",
             "nominations_close_at",
@@ -565,11 +570,17 @@ class FestivalListSerializer(serializers.ModelSerializer):
         """Spec 019 US8: the events index filters by activity."""
         return [{"slug": m.slug, "name": m.name, "name_hi": m.name_hi} for m in obj.modules.all()]
 
-    def get_cover_url(self, obj: Festival) -> str | None:
-        if not obj.cover:
+    def _address(self, picture: Any) -> str | None:
+        if not picture:
             return None
         request = self.context.get("request")
-        return request.build_absolute_uri(obj.cover.url) if request is not None else obj.cover.url
+        return request.build_absolute_uri(picture.url) if request is not None else picture.url
+
+    def get_cover_url(self, obj: Festival) -> str | None:
+        return self._address(obj.cover)
+
+    def get_organizer_logo_url(self, obj: Festival) -> str | None:
+        return self._address(obj.organizer_logo)
 
     def get_volunteers_open(self, obj: Festival) -> bool:
         return bool(volunteers.offered(obj))
@@ -583,6 +594,12 @@ class FestivalListSerializer(serializers.ModelSerializer):
         if value is not None and value.size > 5 * 1024 * 1024:
             raise serializers.ValidationError("The picture must be 5 MB or smaller.")
         return value
+
+    def validate_organizer_logo(self, value: Any) -> Any:
+        try:
+            return small_logo(value) if value is not None else None
+        except PrivateImageError as exc:
+            raise serializers.ValidationError("Choose a JPG or PNG picture up to 5 MB.") from exc
 
     def validate_nomination_categories(self, value: Any) -> list[dict[str, str]]:
         import re

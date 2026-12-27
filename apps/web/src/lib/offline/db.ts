@@ -54,6 +54,10 @@ export interface LocalFestivalRecord {
   short_name?: string;
   short_name_hi?: string;
   cover_url?: string | null;
+  /** Spec 032: the organization that runs the event. */
+  organizer_name?: string;
+  organizer_name_hi?: string;
+  organizer_logo_url?: string | null;
   status: string;
   modules_count?: number;
   /** Spec 028: whether people can be nominated for an honour. */

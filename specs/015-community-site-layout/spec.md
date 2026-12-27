@@ -217,7 +217,8 @@ performance ≥ 90, accessibility ≥ 95, SEO ≥ 95.
   friendly game" for signed-in members; `/casual` → `/stats` and `/casual/new` → `/stats/log` MUST redirect.
 - **FR-008**: A single SiteSettings record MUST hold name (en, hi), short name, tagline (en, hi, optional), logo, cover,
   about text (en, hi), contact phone and WhatsApp (optional); only Admins may change it; header, footer, metadata, share
-  previews and a server-made web app manifest MUST read it.
+  previews and a server-made web app manifest MUST read it. It is the website's own name and logo; those of the
+  organization belong to its event ([0029](../../docs/adr/0029-the-website-and-the-organization-of-an-event.md)).
 - **FR-009**: `/about` MUST show the About text, the logo and the cover; the footer shows contact details only if set.
 - **FR-010**: The home page MUST follow US8, each section hidden when empty, cached briefly and refreshed when the
   current event, results or settings change.

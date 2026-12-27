@@ -14089,6 +14089,15 @@ components:
         organizer_name_hi:
           type: string
           maxLength: 200
+        organizer_logo:
+          type: string
+          format: uri
+          writeOnly: true
+          nullable: true
+        organizer_logo_url:
+          type: string
+          nullable: true
+          readOnly: true
         nominations_open:
           type: boolean
         volunteers_open:
@@ -14137,6 +14146,7 @@ components:
       - is_practice
       - modules
       - modules_count
+      - organizer_logo_url
       - phase
       - updated_at
       - version
@@ -14267,6 +14277,15 @@ components:
         organizer_name_hi:
           type: string
           maxLength: 200
+        organizer_logo:
+          type: string
+          format: uri
+          writeOnly: true
+          nullable: true
+        organizer_logo_url:
+          type: string
+          nullable: true
+          readOnly: true
         nominations_open:
           type: boolean
         volunteers_open:
@@ -14309,6 +14328,7 @@ components:
       - is_current
       - is_practice
       - modules_count
+      - organizer_logo_url
       - phase
       - updated_at
       - version
@@ -21112,6 +21132,15 @@ components:
         organizer_name_hi:
           type: string
           maxLength: 200
+        organizer_logo:
+          type: string
+          format: uri
+          writeOnly: true
+          nullable: true
+        organizer_logo_url:
+          type: string
+          nullable: true
+          readOnly: true
         nominations_open:
           type: boolean
         volunteers_open:

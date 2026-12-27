@@ -1,6 +1,6 @@
 /** The page, heading, table cells and signature line shared by the printed A4 sheets. */
 import { DocumentFooter } from "@/components/domain/events/document-footer";
-import { DocumentHeader } from "@/components/domain/events/document-header";
+import { SheetHead } from "@/components/domain/events/document-header";
 
 import {
   PAPERWORK_PRINT_EXACT_STYLE,
@@ -46,8 +46,7 @@ export function PaperHeader({
     formatPaperworkDateRange(lang, festival.start_date, festival.end_date),
   ].filter(Boolean);
   return (
-    <div className="border-b-2 border-stone-900 pb-1.5">
-      <DocumentHeader slug={festival.slug} lang={lang} variant="line" />
+    <SheetHead slug={festival.slug} lang={lang} className="border-b-2 border-stone-900 pb-1.5">
       <div className="text-[11px] font-bold uppercase tracking-wider text-stone-600">{title}</div>
       <div className="text-base font-extrabold">{paperworkText(lang, festival.title, festival.title_hi)}</div>
       <div className="text-xs text-stone-700">
@@ -58,7 +57,7 @@ export function PaperHeader({
       <div className="text-[10px] text-stone-500">
         {pl(lang, "Printed", "छपा")}: {formatPaperworkDateTime(lang, generatedAt)}
       </div>
-    </div>
+    </SheetHead>
   );
 }
 

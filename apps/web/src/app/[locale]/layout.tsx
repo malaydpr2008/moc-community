@@ -56,8 +56,8 @@ export async function generateMetadata({
     manifest: "/manifest.webmanifest",
     // Without it every new phone asks for /favicon.ico and gets a whole page that says "not found".
     icons: {
-      icon: { url: "/icons/logo-tab-96.png", sizes: "96x96", type: "image/png" },
-      apple: { url: "/icons/logo-apple-180.png", sizes: "180x180", type: "image/png" },
+      icon: { url: "/icons/portrait-tab-96.png", sizes: "96x96", type: "image/png" },
+      apple: { url: "/icons/portrait-apple-180.png", sizes: "180x180", type: "image/png" },
     },
     appleWebApp: {
       capable: true,

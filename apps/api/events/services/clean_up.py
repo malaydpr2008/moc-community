@@ -227,7 +227,7 @@ def _delete_news_photos(posts: QuerySet[NewsPost]) -> None:
 
 
 def _delete_events(festivals: QuerySet[Festival]) -> None:
-    _delete_files(f.cover for f in festivals)
+    _delete_files(file for f in festivals for file in (f.cover, f.organizer_logo))
     _delete_files(n.proof_image for n in TalentNomination.objects.filter(festival__in=festivals))
     _delete_news_photos(NewsPost.objects.filter(festival__in=festivals))
     festivals.delete()

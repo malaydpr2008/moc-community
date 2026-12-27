@@ -66,8 +66,10 @@ const MOVED: Moved[] = [
   },
   { source: "/events/:slug/invoice", destination: "/events/:slug/participants" },
   { source: "/work/events/:slug/invoices", destination: "/work/events/:slug/people" },
-  // The first icon: a phone that still has an older build asks for it when an alert comes.
-  { source: "/icons/icon-192.png", destination: "/icons/logo-192.png" },
+  // Earlier icons: a phone that still has an older build asks for them when an alert comes.
+  { source: "/icons/icon-192.png", destination: "/icons/portrait-192.png" },
+  { source: "/icons/logo-192.png", destination: "/icons/portrait-192.png" },
+  { source: "/icons/alert-96.png", destination: "/icons/megaphone-96.png" },
   {
     source: `/events/:slug/:activity((?!(?:${EVENT_SUB_PAGES})$)[^/]+)`,
     destination: "/events/:slug/activities/:activity",

@@ -19,24 +19,24 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
     // An installed app keeps its icon as long as the address here stays the same: a new picture needs a new file name.
     icons: [
       {
-        src: "/icons/logo-192.png",
+        src: "/icons/portrait-192.png",
         sizes: "192x192",
         type: "image/png",
       },
       {
-        src: "/icons/logo-512.png",
+        src: "/icons/portrait-512.png",
         sizes: "512x512",
         type: "image/png",
       },
       // Android cuts its own shape out of these two, so the ring keeps its distance from the edge.
       {
-        src: "/icons/logo-maskable-192.png",
+        src: "/icons/portrait-maskable-192.png",
         sizes: "192x192",
         type: "image/png",
         purpose: "maskable",
       },
       {
-        src: "/icons/logo-maskable-512.png",
+        src: "/icons/portrait-maskable-512.png",
         sizes: "512x512",
         type: "image/png",
         purpose: "maskable",

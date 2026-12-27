@@ -1,5 +1,5 @@
 import { DocumentFooter } from "@/components/domain/events/document-footer";
-import { DocumentHeader } from "@/components/domain/events/document-header";
+import { SheetHead } from "@/components/domain/events/document-header";
 import { PersonNumber } from "./paper-frame";
 import {
   PAPERWORK_PRINT_EXACT_STYLE,
@@ -170,8 +170,7 @@ export function MassStartHeatSheet({
       {/* Header */}
       <header className="mb-4 border-b-2 border-stone-900 pb-2.5 print:mb-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="min-w-0">
-            <DocumentHeader slug={festival.slug} lang={lang} variant="line" />
+          <SheetHead slug={festival.slug} lang={lang}>
             <p className="text-xs font-bold uppercase tracking-wider text-stone-600">
               {pl(
                 lang,
@@ -187,7 +186,7 @@ export function MassStartHeatSheet({
                 {[dateRange, venue].filter(Boolean).join(" • ")}
               </p>
             ) : null}
-          </div>
+          </SheetHead>
           <div className="shrink-0 rounded border border-stone-800 bg-stone-100 px-2.5 py-1 text-right text-xs">
             <div className="font-bold">
               {pl(lang, "Entries", "प्रविष्टियाँ")}: {category.participants.length}

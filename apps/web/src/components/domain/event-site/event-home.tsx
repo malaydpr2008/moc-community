@@ -31,7 +31,7 @@ import { hasPassed } from "@/lib/events/intake";
 import { localDb, type LocalFestivalRecord, type LocalModuleRecord } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
 import { winnerFirst } from "@/lib/score-view";
-import { siteName } from "@/lib/site/shared";
+import { siteName, sitePlatformLine } from "@/lib/site/shared";
 import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
 
@@ -164,6 +164,7 @@ function EventHero({
 }) {
   const t = useTranslations("eventHome");
   const locale = useLocale();
+  const mainLine = sitePlatformLine(useSite().site, locale);
   const base = `/events/${festival.slug}`;
   const title = pickField(locale, festival, "title");
   const venue = pickField(locale, festival, "venue");
@@ -249,7 +250,10 @@ function EventHero({
           <HeroTools
             share={festival.is_published !== false ? { title, text: shareText, path: base } : null}
           />
-          <p className="text-center font-medium sm:text-left">{t("purpose")}</p>
+          <div className="text-center sm:text-left">
+            {mainLine && <p className="font-bold">{mainLine}</p>}
+            <p className="font-medium">{t("purpose")}</p>
+          </div>
         </div>
       </div>
     </Hero>

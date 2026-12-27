@@ -1,6 +1,7 @@
 # 0006: The site manages the event; it does not compete for sign-ups
 
-**Status**: Accepted 2026-12-22 (owner)
+**Status**: Accepted 2026-12-22 (owner). The short line of point 4 is "Media and Broadcasting" since 2026-12-27, and point 1 stands in the
+description on the About page ([decision log](../14-decision-log.md), 2026-12-27, 25)
 
 ## Context
 

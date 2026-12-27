@@ -165,7 +165,7 @@ A member who has signed in does not type what the site already knows. They choos
 - **FR-018**: The owner MUST see and approve pictures of home, list, registration and schedule for phone and computer before they are built.
 - **FR-019**: Signed-in members MUST only be asked for what is not in their profile, and MUST be able to register themselves and their linked children.
 - **FR-020**: The advantages of signing in MUST be shown at registration and after it, and MUST NOT stand in the way of registering without an account.
-- **FR-021**: The site MUST call itself only a "Digital Event Simulation & Management Platform" and MUST show the event organizer as the one responsible for the event.
+- **FR-021**: The site MUST call itself only a "Digital Event Simulation & Management Platform" and MUST show the event organizer as the one responsible for the event. (Since 2026-12-27 the line is "Media and Broadcasting", and the description names the platform: [decision log](../../docs/14-decision-log.md), 2026-12-27, 25.)
 - **FR-022**: Visitors who are not signed in MUST be asked to sign up before the form, and MUST be able to say no with one tap. They MUST NOT be asked again during the same registration.
 - **FR-023**: Signed-in members MUST answer "Who are you registering?" before anything else. No answer is chosen for them. Only "Myself" links the entry to their account.
 - **FR-024**: An entry made for someone else MUST stay free to be connected with "It's me" by that person, under the rules of decision 0008.

@@ -12,19 +12,21 @@ CACHE_KEY = "moc_community:site_settings"
 OLD_DEFAULT_NAME_EN = "Our samaj"
 OLD_DEFAULT_NAME_HI = "हमारा समाज"
 
-# Spec 036 (ADR 0006): the first texts; an Admin can change them on the site.
-PLATFORM_LINE_EN = "Digital Event Simulation & Management Platform"
-PLATFORM_LINE_HI = "डिजिटल इवेंट सिमुलेशन एवं प्रबंधन मंच"
+# Spec 036 (ADR 0006): the first texts; an Admin can change them on the site. The main line is
+# about media, and the purpose says that this is a platform for simulation and management.
+PLATFORM_LINE_EN = "Media and Broadcasting"
+PLATFORM_LINE_HI = "मीडिया एवं प्रसारण"
 PURPOSE_EN = (
-    "This is a digital simulation and management platform for our community events. We keep the "
-    "entries, draws, schedules, scores and results in one place, so that every event runs "
-    "smoothly. The platform does not decide anything about an event. That is up to the event "
-    "organizer."
+    "We show our community events to everybody: news, photos, live scores and results. This is "
+    "also a digital simulation and management platform for these events. We keep the entries, "
+    "draws, schedules, scores and results in one place, so that every event runs smoothly. The "
+    "platform does not decide anything about an event. That is up to the event organizer."
 )
 PURPOSE_HI = (
-    "यह हमारे सामुदायिक आयोजनों का डिजिटल सिमुलेशन एवं प्रबंधन मंच है। हम प्रविष्टियाँ, ड्रॉ, समय-सारणी, "
-    "स्कोर और परिणाम एक ही जगह रखते हैं, ताकि हर आयोजन सुचारु रूप से चले। यह मंच आयोजन से "
-    "जुड़ा कोई निर्णय नहीं करता। वे निर्णय आयोजक करते हैं।"
+    "हम अपने सामुदायिक आयोजन सब तक पहुँचाते हैं: समाचार, फ़ोटो, लाइव स्कोर और परिणाम। यह इन "
+    "आयोजनों का डिजिटल सिमुलेशन एवं प्रबंधन मंच भी है। हम प्रविष्टियाँ, ड्रॉ, समय-सारणी, स्कोर और "
+    "परिणाम एक ही जगह रखते हैं, ताकि हर आयोजन सुचारु रूप से चले। यह मंच आयोजन से जुड़ा कोई निर्णय "
+    "नहीं करता। वे निर्णय आयोजक करते हैं।"
 )
 
 

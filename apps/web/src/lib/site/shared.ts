@@ -16,8 +16,9 @@ export interface SiteInfo {
   aboutHi: string;
   contactPhone: string;
   whatsapp: string;
-  /** Spec 053: the link of the public WhatsApp channel; empty: nothing about it is shown. */
+  /** Spec 053: the links of the WhatsApp channel and of the group for everybody; empty: nothing about it is shown. */
   whatsappChannel: string;
+  whatsappGroup: string;
   /** Spec 075: when visitors see the coverage. */
   coverage: CoverageChoice;
   /** Spec 036: what this website is, apart from the community and from every event. */
@@ -42,6 +43,7 @@ export const DEFAULT_SITE: SiteInfo = {
   contactPhone: "",
   whatsapp: "",
   whatsappChannel: "",
+  whatsappGroup: "",
   coverage: "auto",
   platformLineEn: "",
   platformLineHi: "",
@@ -79,6 +81,7 @@ export function toSiteInfo(data: SiteSettings): SiteInfo {
     contactPhone: data.contact_phone ?? "",
     whatsapp: data.whatsapp ?? "",
     whatsappChannel: data.whatsapp_channel ?? "",
+    whatsappGroup: data.whatsapp_group ?? "",
     coverage: choiceOf(data),
     platformLineEn: data.platform_line_en ?? "",
     platformLineHi: data.platform_line_hi ?? "",

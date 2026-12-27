@@ -3,7 +3,7 @@
 import { MessageCircle, Phone } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
-import { ChannelLink } from "@/components/domain/site/channel";
+import { WhatsAppPageLink } from "@/components/domain/site/whatsapp";
 import { useSite } from "@/components/domain/site-provider";
 import { Link } from "@/i18n/routing";
 import { siteName, sitePlatformLine } from "@/lib/site/shared";
@@ -36,10 +36,7 @@ export function SiteFooter({ width }: { width?: string }) {
           <Link href="/stats" className={LINK}>
             {t("stats")}
           </Link>
-          <ChannelLink className={LINK}>
-            <MessageCircle className="h-5 w-5" aria-hidden="true" />
-            {t("channel")}
-          </ChannelLink>
+          <WhatsAppPageLink className={LINK} />
           {site.contactPhone && (
             <a href={`tel:${digits(site.contactPhone)}`} className={LINK}>
               <Phone className="h-5 w-5" aria-hidden="true" />

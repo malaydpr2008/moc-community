@@ -10,6 +10,7 @@ import { NotHere, useFresh } from "@/components/domain/fresh";
 import { BUTTON, LINE, NewsPhoto } from "@/components/domain/news/bits";
 import { ShareButton } from "@/components/domain/ShareButton";
 import { PAGE_TITLE } from "@/components/domain/site/plain-list";
+import { ChannelLine } from "@/components/domain/site/whatsapp";
 import { Link } from "@/i18n/routing";
 import type { BelowAnswer } from "@/lib/events/event-below";
 import { dayAndTime } from "@/lib/events/event-home";
@@ -67,9 +68,12 @@ export function NewsRead({ slug, id, first, below: answer }: { slug: string; id:
       <div className="space-y-5">
         {post && state === "here" ? <Post slug={slug} post={post} /> : <NotHere state={state} gone={t("gone")} again={() => void load()} />}
         {!below && (
-          <Link href={`/events/${slug}/news`} className={cn(BUTTON, LINE, "w-full")}>
-            {t("moreNews")}
-          </Link>
+          <>
+            <ChannelLine text="news" />
+            <Link href={`/events/${slug}/news`} className={cn(BUTTON, LINE, "w-full")}>
+              {t("moreNews")}
+            </Link>
+          </>
         )}
       </div>
     </EventGoesOn>

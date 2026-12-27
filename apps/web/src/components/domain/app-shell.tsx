@@ -51,6 +51,7 @@ import { SyncDrawer } from "@/components/domain/sync-drawer";
 import { LanguageToggle } from "@/components/domain/language-toggle";
 import { ThemeToggle } from "@/components/domain/theme-toggle";
 import { SiteFooter } from "@/components/domain/site-footer";
+import { GREEN, WhatsAppPageLink } from "@/components/domain/site/whatsapp";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { deskSlug } from "@/lib/event-desk";
 import { pickField } from "@/lib/pick";
@@ -410,6 +411,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <SheetTitle>{siteName(site, locale)}</SheetTitle>
           </SheetHeader>
           <nav aria-label={tNav("moreMenu")} className="flex flex-col gap-1">
+            {!inWork && (
+              <WhatsAppPageLink className={cn("mb-1 flex min-h-12 items-center gap-3 rounded-lg px-3 text-base font-bold", GREEN)} />
+            )}
             {more.map((item) => {
               const Icon = ICONS[item.key];
               return (

@@ -62,9 +62,9 @@ const OWN_PAPERS: ReadonlySet<Paper> = new Set<OwnPaper>(["signup_form", "late_f
 
 /** FR-030: the papers in the order they are used. `links` print from their own page. */
 const PAPER_GROUPS: Array<{
-  key: "signup" | "teams" | "matches" | "scoring" | "cultural" | "results";
+  key: "signup" | "teams" | "matches" | "scoring" | "cultural" | "results" | "wall";
   papers: Paper[];
-  links?: Array<"names" | "checkin" | "honors">;
+  links?: Array<keyof typeof LINK_PATHS>;
 }> = [
   { key: "signup", papers: ["signup_form", "late_form"], links: ["names", "checkin"] },
   { key: "teams", papers: ["team_sheets"] },
@@ -72,12 +72,15 @@ const PAPER_GROUPS: Array<{
   { key: "scoring", papers: ["scorecards", "set_points", "innings", "heats"] },
   { key: "cultural", papers: ["stage_queue"] },
   { key: "results", papers: ["winners"], links: ["honors"] },
+  { key: "wall", papers: [], links: ["whatsapp", "photos"] },
 ];
 
 const LINK_PATHS = {
   names: (slug: string) => `/events/${slug}/participants/print`,
   checkin: (slug: string) => `/work/events/${slug}/print-checkin`,
   honors: (slug: string) => `/work/events/${slug}/print-honors`,
+  whatsapp: (slug: string) => `/work/events/${slug}/print-whatsapp`,
+  photos: (slug: string) => `/work/events/${slug}/print-photo-code`,
 };
 
 interface ModuleOption {
@@ -534,7 +537,7 @@ export function PaperworkPackHub({ slug }: { slug: string }) {
     return nodes;
   }, [data, docType, langMode, effectiveBlankCount, inningsParts, matchKey, event, wholeEvent]);
 
-  const paperGroups = PAPER_GROUPS.filter((g) => wholeEvent || g.key !== "signup");
+  const paperGroups = PAPER_GROUPS.filter((g) => wholeEvent || (g.key !== "signup" && g.papers.length > 0));
   // Printing before this arrives would leave out the forms without a word.
   const ownPending =
     wholeEvent && isOnline && !ownReady && (docType === "all" || OWN_PAPERS.has(docType));

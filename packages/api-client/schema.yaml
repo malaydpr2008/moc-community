@@ -21462,6 +21462,9 @@ components:
         whatsapp_channel:
           type: string
           maxLength: 200
+        whatsapp_group:
+          type: string
+          maxLength: 200
         coverage_front_page:
           type: boolean
         coverage_always:
@@ -24374,6 +24377,9 @@ components:
           type: string
           maxLength: 20
         whatsapp_channel:
+          type: string
+          maxLength: 200
+        whatsapp_group:
           type: string
           maxLength: 200
         coverage_front_page:

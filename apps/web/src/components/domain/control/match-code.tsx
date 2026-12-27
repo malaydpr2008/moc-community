@@ -11,10 +11,10 @@ export function MatchCode({ itemId, label, className }: { itemId: string; label:
   return <QrCode path={codePath(useLocale(), itemId)} label={label} className={className} />;
 }
 
-/** The QR picture of a page of this site. Always black on white, also in the dark look: some phones read nothing else. */
+/** The QR picture of a page of this site, or of a whole address. Always black on white, also in the dark look: some phones read nothing else. */
 export function QrCode({ path, label, className }: { path: string; label: string; className?: string }) {
   const [code, setCode] = React.useState<{ size: number; path: string } | null>(null);
-  React.useEffect(() => setCode(qrPath(window.location.origin + path)), [path]);
+  React.useEffect(() => setCode(qrPath(new URL(path, window.location.origin).href)), [path]);
   return (
     <div className={cn("aspect-square bg-white", className)}>
       {code && (

@@ -17,7 +17,7 @@ import { StaffBar, StaffMatchButton } from "@/components/domain/control/staff-ba
 import { LIVE_REFRESH_MS, RARELY_MS, useLiveFeed } from "@/components/domain/live/use-live-feed";
 import { NoticeBand } from "@/components/domain/live/notices";
 import { HomeNews } from "@/components/domain/news/home-news";
-import { ChannelBox, ChannelLine } from "@/components/domain/site/channel";
+import { ChannelLine, WhatsAppBox } from "@/components/domain/site/whatsapp";
 import { InviteBox } from "@/components/domain/site/invite";
 import { Hero, HERO_BUTTON, PlainList, PlainRow, TextLink, TEXT_LINK } from "@/components/domain/site/plain-list";
 import { useSite } from "@/components/domain/site-provider";
@@ -528,6 +528,7 @@ export function EventHome({
         {/* On a phone the name search comes before the games; on a computer beside them. */}
         {!during && <div className="lg:hidden">{people}</div>}
         <div className="min-w-0 space-y-8">
+          {plan.phase === "before" && <WhatsAppBox />}
           {live.length > 0 && (
             <section aria-label={t("onNow")} className="grid gap-3 sm:grid-cols-2">
               {live.map((item) => (
@@ -587,8 +588,8 @@ export function EventHome({
           )}
           {after && newsBlock}
           {results}
+          {after && <WhatsAppBox />}
           {plan.phase === "before" && newsBlock}
-          {!during && <ChannelBox />}
           {games}
           {boxes}
         </div>

@@ -1,4 +1,4 @@
-# Tasks: WhatsApp channel and volunteers' group
+# Tasks: WhatsApp channel, group for everybody and volunteers' group
 
 **Spec**: [spec.md](spec.md) | **Plan**: [plan.md](plan.md)
 
@@ -19,5 +19,17 @@
 ## Story 4 and the rest
 
 - [ ] T020 Ready texts for the channel, together with news from templates (spec 013)
-- [ ] T021 One line at the end of each news post (spec 013)
-- [ ] T022 Codes to scan on printed papers (spec 047)
+- [x] T021 One line at the end of each news post (spec 013). On event days the event goes on there instead, with the button and the box
+- [ ] T022 Codes to scan on printed papers (spec 047). The poster is T034; a code on the first page of the printed lists is open
+
+## Story 5: the group for everybody, and both during the event (27 December 2026)
+
+- [x] T030 Group for everybody in the site settings, cleaned and checked like the volunteers' link. The server refuses one group for both, in
+  both forms, with the reason; tests
+- [x] T031 Large box with both ways and the words about the numbers: before and after the event, after an entry, and as a card after the
+  second card of an event day
+- [x] T032 Green button beside the title of an event day, green "Follow channel" before the event, and the line with a green button on the
+  pages for winners, news, a participant and "Me"
+- [x] T033 Page `/whatsapp`, and the links to it in the menu, at the bottom of every page and on "About"
+- [x] T034 Poster with both codes, and the group "To hang up" on the page of the papers. Both codes were read from the printed file
+- [ ] T035 The owner saves both links on the live site, turns on "Approve new members", prints the poster, and tries both codes with a phone

@@ -1,4 +1,4 @@
-"""Spec 053: the public channel link and the private link of the volunteers' group."""
+"""Spec 053: the public links of channel and group, and the private one of the volunteers' group."""
 
 from __future__ import annotations
 
@@ -33,6 +33,7 @@ Role = RoleAssignment.Role
 CHANNEL = "https://whatsapp.com/channel/0029VaTestTestTest1234"
 CODE = "TestGroupCode1234567AB"
 GROUP = f"https://chat.whatsapp.com/{CODE}"
+SITE = "/api/v1/site/"
 URL = "/api/v1/festivals/fair/volunteers/group/"
 MINE = "/api/v1/festivals/fair/volunteer/"
 
@@ -69,23 +70,48 @@ def test_other_links_are_refused(raw: str) -> None:
         assert err.value.code == code
 
 
-def test_channel_in_the_site_settings() -> None:
+@pytest.mark.parametrize(
+    ("field", "right", "other", "says"),
+    [
+        ("whatsapp_channel", CHANNEL, GROUP, "group link"),
+        ("whatsapp_group", GROUP, CHANNEL, "channel link"),
+    ],
+)
+def test_public_links_in_the_site_settings(field: str, right: str, other: str, says: str) -> None:
     admin, _ = _person("admin@example.test", "Admin", Role.ADMIN)
-    url = "/api/v1/site/"
-    assert APIClient().get(url).json()["whatsapp_channel"] == ""
-    res = admin.patch(url, {"whatsapp_channel": f"{CHANNEL}?x=1"}, format="json")
-    assert res.json()["whatsapp_channel"] == CHANNEL
-    # A group link would show the volunteers' numbers to everyone.
-    res = admin.patch(url, {"whatsapp_channel": GROUP}, format="json")
-    assert res.status_code == 400
-    assert "group link" in res.content.decode()
-    assert APIClient().get(url).json()["whatsapp_channel"] == CHANNEL
+    assert APIClient().get(SITE).json()[field] == ""
+    res = admin.patch(SITE, {field: f"{right}?x=1"}, format="json")
+    assert res.json()[field] == right
+    for raw, reason in ((other, says), ("hello", "It starts with https://")):
+        res = admin.patch(SITE, {field: raw}, format="json")
+        assert res.status_code == 400
+        assert reason in res.content.decode()
+    assert APIClient().get(SITE).json()[field] == right
     helper, _ = make_admin(make_event(0))
     for client in (APIClient(), helper):
-        res = client.patch(url, {"whatsapp_channel": ""}, format="json")
-        assert res.status_code in (401, 403)
-    assert admin.patch(url, {"whatsapp_channel": ""}, format="json").status_code == 200
-    assert SiteSettings.load().whatsapp_channel == ""
+        assert client.patch(SITE, {field: ""}, format="json").status_code in (401, 403)
+    assert admin.patch(SITE, {field: ""}, format="json").status_code == 200
+    assert getattr(SiteSettings.load(), field) == ""
+
+
+def test_one_group_is_never_for_everybody_and_for_the_volunteers(event, boss) -> None:  # noqa: ANN001, F811
+    admin, _ = _person("admin@example.test", "Admin", Role.ADMIN)
+    other = f"{GROUP}9"
+    boss[0].put(URL, {"link": GROUP}, "json")
+    res = admin.patch(SITE, {"whatsapp_group": f"{GROUP}?x=1", "short_name": "New"}, format="json")
+    assert (res.status_code, res.json()["code"]) == (409, "group_of_volunteers")
+    # Nothing of the form is saved, and the link of the volunteers is still nowhere else.
+    assert SiteSettings.load().short_name == ""
+    assert CODE not in APIClient().get(SITE).content.decode()
+
+    assert admin.patch(SITE, {"whatsapp_group": other}, format="json").status_code == 200
+    res = boss[0].put(URL, {"link": other}, "json")
+    assert (res.status_code, res.json()["code"]) == (409, "group_is_public")
+    event.refresh_from_db()
+    assert event.volunteer_group_link == GROUP
+    # Once the volunteers have another group, theirs from before can become the one for everybody.
+    assert boss[0].put(URL, {"link": f"{GROUP}8"}, "json").status_code == 200
+    assert admin.patch(SITE, {"whatsapp_group": GROUP}, format="json").status_code == 200
 
 
 def test_only_organizers_save_the_group(event, boss) -> None:  # noqa: ANN001, F811

@@ -16,11 +16,14 @@ const LINE = "border border-border bg-card hover:border-primary";
 /** The organizer pastes the link of the volunteers' group once (spec 053, story 3). */
 export function GroupLink({
   link,
+  isPublic,
   count,
   busy,
   onSave,
 }: {
   link: string;
+  /** The server has just refused a link, because it is that of the group for everybody. */
+  isPublic: boolean;
   /** How many people can see the link now. */
   count: number;
   busy: boolean;
@@ -29,7 +32,8 @@ export function GroupLink({
   const t = useTranslations("volunteers.group");
   const [open, setOpen] = React.useState(false);
   const [raw, setRaw] = React.useState("");
-  const [problem, setProblem] = React.useState<"other" | "wrong" | null>(null);
+  const [wrong, setProblem] = React.useState<"other" | "wrong" | null>(null);
+  const problem = wrong ?? (isPublic ? "public" : null);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -13,6 +13,7 @@ import { IdentityClaimSheet } from "@/components/domain/events/identity-claim-sh
 import { SuggestEditSheet } from "@/components/domain/events/suggest-edit-sheet";
 import { ShareButton } from "@/components/domain/ShareButton";
 import { PAGE_TITLE, PlainList, PlainRow, TextLink } from "@/components/domain/site/plain-list";
+import { ChannelLine } from "@/components/domain/site/whatsapp";
 import { Button } from "@/components/ui/button";
 import { timeInWords } from "@/lib/events/event-home";
 import { gameNames, type PersonEntry } from "@/lib/events/participant-people";
@@ -156,6 +157,8 @@ export function PersonPage({ slug, number }: { slug: string; number: string }) {
         />
         <TextLink href={`/events/${slug}`}>{t("wholeEvent")}</TextLink>
       </div>
+
+      <ChannelLine text="news" />
 
       <div className="flex flex-col items-start border-t border-border pt-2">
         {canClaim && (

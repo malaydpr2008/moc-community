@@ -12,13 +12,17 @@ from django.utils import timezone
 
 from accounts.models import MemberProfile
 from core.history import record
+from core.kept import kept
 from events.models import EntryPhoto, Festival
 from events.services import entry_photos
 from events.services.entry_photos import EVENT
+from events.services.names import entry_village
 
 Front = EntryPhoto.Front
 NEW_ROWS = 60  # The newest. The rest comes when these are looked at.
 OTHER_ROWS = 200
+GALLERY_ROWS = 600
+GALLERY_SECONDS = 10
 
 
 def _photos(festival: Festival, front: str) -> QuerySet[EntryPhoto]:
@@ -28,6 +32,32 @@ def _photos(festival: Festival, front: str) -> QuerySet[EntryPhoto]:
 def on_front(festival: Festival) -> QuerySet[EntryPhoto]:
     """What visitors see there. A reported or hidden photo is not in `shown()`."""
     return _photos(festival, Front.ON).filter(front_at__isnull=False)
+
+
+def gallery(festival: Festival) -> list[dict[str, Any]]:
+    """Spec 079: every photo of the front page on one page, newest first. The others stay on the
+    pages of the participants, as those who choose were told."""
+
+    def make() -> list[dict[str, Any]]:
+        groups = entry_photos.groups_with_entries(festival)
+        photos = on_front(festival).prefetch_related("registration__team__members__member")
+        return [_tile(p, groups) for p in photos.order_by("-front_at", "-id")[:GALLERY_ROWS]]
+
+    return kept(f"moc_community:gallery:{festival.pk}", GALLERY_SECONDS, make)
+
+
+def _tile(photo: EntryPhoto, groups: dict) -> dict[str, Any]:
+    entry = photo.registration
+    village, village_hi = entry_village(entry)
+    return {
+        "id": photo.pk,
+        "game_id": entry.category.module_id,
+        **entry_photos.both_names(entry),
+        **entry_photos.programme(entry.category, groups),
+        "village": village,
+        "village_hi": village_hi,
+        "number": entry_photos.page_number(entry),
+    }
 
 
 def new_count(festival: Festival) -> int:

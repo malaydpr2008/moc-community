@@ -174,6 +174,7 @@ from events.views_photos import (
     PersonPhotosView,
     PhotoChoicesView,
     PhotoDeskView,
+    PhotoGalleryView,
     PhotoStopView,
 )
 from events.views_plan import DayPlanView
@@ -918,6 +919,7 @@ urlpatterns = [
     path("festivals/<slug:slug>/photos/desk/", PhotoDeskView.as_view(), name="photo-desk"),
     path("festivals/<slug:slug>/photos/stops/", PhotoStopView.as_view(), name="photo-stops"),
     path("festivals/<slug:slug>/photos/choices/", PhotoChoicesView.as_view(), name="photo-choices"),
+    path("festivals/<slug:slug>/photos/gallery/", PhotoGalleryView.as_view(), name="photo-gallery"),
     path("festivals/<slug:slug>/photos/front/", FrontPhotosView.as_view(), name="front-photos"),
     path(
         "festivals/<slug:slug>/photos/front/count/",

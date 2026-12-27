@@ -40,8 +40,12 @@ export function chosenFirst<T extends { entry_id: string }>(entries: readonly T[
   return [...entries].sort((a, b) => Number(b.entry_id === chosen) - Number(a.entry_id === chosen));
 }
 
-/** Every typed word has to be in the name (either language) or the number. */
-export function findChoices(choices: readonly PhotoChoice[], text: string, programme = ""): PhotoChoice[] {
+/** Participants, or photos of them. Every typed word has to be in the name (either language) or the number. */
+export function findChoices<T extends Pick<PhotoChoice, "game_id" | "name" | "name_hi" | "number">>(
+  choices: readonly T[],
+  text: string,
+  programme = "",
+): T[] {
   const words = wordsOf(text);
   return choices.filter(
     (c) =>

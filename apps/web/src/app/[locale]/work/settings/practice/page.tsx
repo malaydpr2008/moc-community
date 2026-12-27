@@ -1,7 +1,7 @@
 "use client";
 
 import type { PracticeEvent } from "@moc-community/api-client";
-import { HandHeart, RotateCcw, SlidersHorizontal, Trash2, UserCog, WifiOff } from "lucide-react";
+import { CalendarDays, HandHeart, RotateCcw, SlidersHorizontal, Trash2, UserCog, WifiOff } from "lucide-react";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 
@@ -101,6 +101,10 @@ export default function PracticePage() {
             {event.over && <p className="font-semibold">{t("over")}</p>}
             <div className="grid gap-2">
               {go("control", t("openControl"), <SlidersHorizontal className={ICON} aria-hidden="true" />, true)}
+              <Link href={`/events/${event.slug}`} className={cn(BUTTON, LINE, "w-full")}>
+                <CalendarDays className={ICON} aria-hidden="true" />
+                {t("openPages")}
+              </Link>
               {go("admins", t("openAdmins"), <UserCog className={ICON} aria-hidden="true" />)}
               {go("volunteers", t("openVolunteers"), <HandHeart className={ICON} aria-hidden="true" />)}
             </div>

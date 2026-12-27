@@ -1,8 +1,10 @@
+import type { FestivalList } from "@moc-community/api-client";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 
 import { ChooseParticipant } from "@/components/domain/photos/choose-participant";
 import { buildFestivalMetadata } from "@/lib/seo/metadata";
+import { fetchPublicJson } from "@/lib/site/server";
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string; slug: string }> }): Promise<Metadata> {
   const { locale, slug } = await params;
@@ -13,5 +15,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
 /** The address of the QR code of the event. */
 export default async function EventPhotosPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  return <ChooseParticipant slug={slug} />;
+  // The server cannot read a test event: then nothing is shared.
+  const event = await fetchPublicJson<FestivalList>(`/api/v1/festivals/${encodeURIComponent(slug)}/`, 30);
+  return <ChooseParticipant slug={slug} eventId={event?.id ?? ""} shares={event !== null && event.is_published !== false} />;
 }

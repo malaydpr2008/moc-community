@@ -22,6 +22,7 @@ import { GroupTables, goingThrough } from "@/components/domain/bracket/group-tab
 import { PAGE_TITLE, SECTION_TITLE, TextLink } from "@/components/domain/site/plain-list";
 import { Link } from "@/i18n/routing";
 import {
+  firstGroup,
   orderActivityTabs,
   resolveDefaultActivityTab,
   type ActivityTabKey,
@@ -58,9 +59,6 @@ const LINE_LINK =
   "inline-flex min-h-12 items-center gap-2 rounded-lg border border-input px-4 text-base font-semibold hover:border-primary";
 
 type ModuleTabKey = ActivityTabKey | "lineup";
-
-/** A group nobody entered is a poor first thing to see. */
-const firstWithPeople = (groups: LocalCategoryRecord[]) => groups.find((g) => g.registrations_count) ?? groups[0];
 
 function isStageTemplate(templateType: string | undefined): boolean {
   return templateType === "JUDGE_RUBRIC" || templateType === "PARTICIPATION";
@@ -297,7 +295,7 @@ function ModuleDetailInner() {
             .equals(localMod.id)
             .toArray();
           setCategories(localCats);
-          const first = firstWithPeople(localCats);
+          const first = firstGroup(localCats);
           if (first) {
             setSelectedCatId(first.id);
             await loadCategoryData(first, localMod, {
@@ -325,7 +323,7 @@ function ModuleDetailInner() {
         setCoordinators(res.data.coordinators ?? []);
         await localDb.modules.put(modRec).catch(() => {});
         if (catRecs.length) await localDb.categories.bulkPut(catRecs).catch(() => {});
-        const first = firstWithPeople(catRecs);
+        const first = firstGroup(catRecs);
         if (first && !userPickedCatRef.current) {
           setSelectedCatId(first.id);
           await loadCategoryData(first, modRec, {

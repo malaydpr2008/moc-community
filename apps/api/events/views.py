@@ -616,11 +616,7 @@ class FestivalModuleDetailView(APIView):
         if not can_view_festival(_request_profile(request), festival):
             return Response({"detail": "Festival not found."}, status=status.HTTP_404_NOT_FOUND)
         module = get_object_or_404(
-            ActivityModule.objects.select_related(
-                "activity_type", "festival__info"
-            ).prefetch_related("categories"),
-            festival=festival,
-            slug=module_slug,
+            with_groups(ActivityModule.objects.all()), festival=festival, slug=module_slug
         )
         return Response(ActivityModuleSerializer(module, context={"request": request}).data)
 

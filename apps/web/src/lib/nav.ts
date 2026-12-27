@@ -43,13 +43,15 @@ export interface NavInput {
 export interface Navigation {
   /** Computer header menu: the same places as the phone bar, without "Me" (it has its own button). */
   main: NavItem[];
-  /** Phone bottom bar: at most five places. */
+  /** Phone bottom bar: at most five places. When the event fills all five, Me is the first in the ☰ menu. */
   bottom: NavItem[];
   /** ☰ menu: everything else. */
   more: NavItem[];
   /** Profile menu of a signed-in member. */
   profile: NavItem[];
 }
+
+const BAR_PLACES = 5;
 
 export function eventBase(slug: string): string {
   return `/events/${slug}`;
@@ -71,19 +73,16 @@ export function buildNavigation(input: NavInput): Navigation {
   if (event) {
     const base = eventBase(event.slug);
     // Schedule, News and Results appear by themselves once there is something in them (spec 038,
-    // FR-006). Five places fit on a phone: with news, Results moves to the ☰ menu (spec 044).
-    const results: NavItem[] = event.sections?.winners ? [{ key: "results", href: `${base}/winners` }] : [];
-    const hasNews = Boolean(event.sections?.news);
+    // FR-006). Five places fit on a phone: with all three, Me makes room (spec 079).
     main = [
       { key: "event", href: eventHomeHref(event) },
       ...(event.sections?.schedule ? [{ key: "schedule" as const, href: `${base}/schedule` }] : []),
-      ...(hasNews ? [{ key: "news" as const, href: `${base}/news` }] : []),
+      ...(event.sections?.news ? [{ key: "news" as const, href: `${base}/news` }] : []),
       { key: "participants", href: `${base}/participants` },
-      ...(hasNews ? [] : results),
+      ...(event.sections?.winners ? [{ key: "results" as const, href: `${base}/winners` }] : []),
     ];
     more = [
       ...(event.isCurrent ? [] : [{ key: "home" as const, href: "/" }]),
-      ...(hasNews ? results : []),
       ...(event.sections?.info ? [{ key: "info" as const, href: `${base}/info` }] : []),
       { key: "allEvents", href: "/events" },
       { key: "winners", href: "/winners" },
@@ -108,7 +107,8 @@ export function buildNavigation(input: NavInput): Navigation {
       ]
     : [];
 
-  return { main, bottom: [...main, me], more, profile };
+  const room = main.length < BAR_PLACES;
+  return { main, bottom: room ? [...main, me] : main, more: room ? more : [me, ...more], profile };
 }
 
 /** The badge: only without internet, or when a change is left on this phone or was refused (ADR 0022). */

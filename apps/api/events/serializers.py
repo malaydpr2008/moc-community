@@ -90,6 +90,9 @@ class EventCategorySerializer(serializers.ModelSerializer):
     matches_count = serializers.SerializerMethodField()
     performances_count = serializers.SerializerMethodField()
     stage_state = serializers.SerializerMethodField()
+    on_now = serializers.SerializerMethodField(
+        help_text="A match is being played, or the programme is on the stage."
+    )
 
     class Meta:
         model = EventCategory
@@ -119,6 +122,7 @@ class EventCategorySerializer(serializers.ModelSerializer):
             "matches_count",
             "performances_count",
             "stage_state",
+            "on_now",
             "version",
             "updated_at",
         ]
@@ -164,6 +168,16 @@ class EventCategorySerializer(serializers.ModelSerializer):
         if obj.stage_over_at:
             return "OVER"
         return "LIVE" if obj.stage_started_at else "WAITING"
+
+    def get_on_now(self, obj: EventCategory) -> bool:
+        if self.get_stage_state(obj) == "LIVE":
+            return True
+        if hasattr(obj, "has_match_on"):  # Lists ask for all at once (services/loading.py).
+            return obj.has_match_on or obj.has_performer_on
+        return (
+            obj.matches.filter(status=Match.Status.IN_PROGRESS).exists()
+            or obj.performances.filter(status=PerformanceEntry.Status.PERFORMING).exists()
+        )
 
     def get_age_on(self, obj: EventCategory) -> date | None:
         """The day ages are counted on (the event's first day)."""

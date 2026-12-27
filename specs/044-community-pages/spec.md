@@ -86,7 +86,7 @@ When no event is current, the first page belongs to the community.
 ### Functional Requirements
 
 - **FR-001**: The current event MUST stay the first page while it is current.
-- **FR-002**: The bottom bar MUST keep at most five places. Between events these are Home, Events, News, Members and Me. News appears only when there is news.
+- **FR-002**: The bottom bar MUST keep at most five places. Between events these are Home, Events, News, Members and Me. News appears only when there is news. Which place makes room when Results is there too: changed by FR-005 of [079](../079-event-pages/spec.md).
 - **FR-003**: All pages MUST use the first block, lists and buttons that the event pages have.
 - **FR-004**: A part without content MUST NOT be shown.
 - **FR-005**: Texts, photos and names of helpers MUST be managed in the site settings, in English and Hindi, and never be written in the code.

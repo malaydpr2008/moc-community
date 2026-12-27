@@ -99,6 +99,16 @@ class PhotoDeskSerializer(serializers.Serializer):
     entries = PhotoDeskNameSerializer(many=True)
 
 
+class GalleryPhotoSerializer(ProgrammeNameSerializer):
+    id = serializers.UUIDField()
+    game_id = serializers.UUIDField()
+    name = serializers.CharField()
+    name_hi = serializers.CharField()
+    village = serializers.CharField()
+    village_hi = serializers.CharField()
+    number = serializers.CharField(help_text="Of the page with all their photos, else empty.")
+
+
 class PhotoChoiceSerializer(ProgrammeNameSerializer):
     entry_id = serializers.UUIDField()
     game_id = serializers.UUIDField()

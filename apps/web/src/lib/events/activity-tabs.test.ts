@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { orderActivityTabs, resolveDefaultActivityTab } from "./activity-tabs.ts";
+import { firstGroup, orderActivityTabs, resolveDefaultActivityTab } from "./activity-tabs.ts";
 
 test("orderActivityTabs always places participants first", () => {
   assert.deepEqual(orderActivityTabs("KNOCKOUT"), ["participants", "bracket", "matches"]);
@@ -137,4 +137,14 @@ test("resolveDefaultActivityTab honors valid requestedTab and ignores invalid on
     }),
     "bracket",
   );
+});
+
+test("a game opens on the group that is on now, else on the first with entries", () => {
+  const women = { id: "women", registrations_count: 4 };
+  const men = { id: "men", registrations_count: 4, on_now: true };
+  const empty = { id: "empty", registrations_count: 0 };
+  assert.equal(firstGroup([empty, women, men])?.id, "men");
+  assert.equal(firstGroup([empty, women, { ...men, on_now: false }])?.id, "women");
+  assert.equal(firstGroup([empty])?.id, "empty");
+  assert.equal(firstGroup([]), undefined);
 });

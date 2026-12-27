@@ -12,7 +12,7 @@ import type { CoveragePlace, useCoverage } from "@/components/domain/coverage/us
 import { STEADY, usePassed } from "@/components/domain/coverage/use-place";
 import { MemberCard } from "@/components/domain/event-site/member-card";
 import type { useLiveFeed } from "@/components/domain/live/use-live-feed";
-import { ChannelLine, useChannel } from "@/components/domain/site/channel";
+import { useWhatsApp, WhatsAppBox, WhatsAppButton } from "@/components/domain/site/whatsapp";
 import { dayInWords } from "@/lib/event-desk";
 import { feedWithout, freshIn, soonOf, type Extra } from "@/lib/events/coverage";
 import { eventDay, formatDateRange } from "@/lib/events/dates";
@@ -26,9 +26,9 @@ import { cn } from "@/lib/utils";
 /** So long without an answer the page says how old its numbers are. */
 const OLD_MS = 60_000;
 /** Between which cards the others stand. */
+const WHATSAPP_AFTER = 2;
 const SOON_AFTER = 4;
 const MEMBER_AFTER = 8;
-const CHANNEL_AFTER = 12;
 
 /** The days before that somebody opened: they are still open when they come back from a match. */
 const keptDays = remembered<string[]>();
@@ -93,7 +93,7 @@ export function EventDay({
   const tHome = useTranslations("eventHome");
   const locale = useLocale();
   const { session, isLoading } = useAuth();
-  const { link: channel } = useChannel();
+  const whatsapp = useWhatsApp();
   const { slug, title } = event;
   const { checkedAt, offline } = live;
   // After the event nothing is on, also when somebody forgot to end a match.
@@ -132,10 +132,16 @@ export function EventDay({
   const Arrow = passed || important ? ArrowUp : ArrowDown;
   const soon = soonOf(feed?.up_next ?? [], list.now);
   const joins = !isLoading && (!session.authenticated || !session.profile || missingFields(session.profile).length > 0);
+  // Only what was not opened on this phone yet. The card stays when somebody comes back from it, and is gone the next time.
+  const offers = !isLoading && [whatsapp.channel, whatsapp.group].some((way) => way && !way.opened);
+  const [offered, setOffered] = React.useState(false);
+  React.useEffect(() => {
+    if (offers) setOffered(true);
+  }, [offers]);
   const extras = [
+    ...(offers || offered ? [{ name: "whatsapp" as const, after: WHATSAPP_AFTER }] : []),
     ...(soon ? [{ name: "soon" as const, after: soonAfter }] : []),
     ...(joins ? [{ name: "member" as const, after: MEMBER_AFTER }] : []),
-    ...(channel ? [{ name: "channel" as const, after: CHANNEL_AFTER }] : []),
   ];
   const extra = (name: Extra) => {
     if (name === "soon") return soon && <SoonCard soon={soon} slug={slug} schedule={event.schedule} begun={event.begun} />;
@@ -147,7 +153,7 @@ export function EventDay({
       );
     return (
       <Box className="p-3 lg:p-4">
-        <ChannelLine text="live" />
+        <WhatsAppBox />
       </Box>
     );
   };
@@ -179,25 +185,28 @@ export function EventDay({
         aria-label={nowText ? tHome("onNow") : title}
         className="lg:sticky lg:top-[calc(var(--head,69px)+1.25rem)] lg:max-h-[calc(100vh-var(--head,69px)-2.5rem)] lg:overflow-y-auto lg:rounded-xl lg:border lg:border-border"
       >
-        <div className="flex min-h-[58px] flex-col justify-center px-4 py-1 lg:py-3">
-          <Title className="flex items-center gap-2 font-heading text-[20px] font-extrabold leading-6">
-            {nowText ? (
-              <>
-                <span aria-hidden="true" className="h-[11px] w-[11px] shrink-0 rounded-full bg-primary" />
-                <span>
-                  {!below && <span className="sr-only">{title}: </span>}
-                  {nowText}
-                </span>
-              </>
-            ) : (
-              <span className="min-w-0 break-words">{title}</span>
-            )}
-          </Title>
-          <p role="status" className="break-words leading-5 text-muted-foreground">
-            {old
-              ? t("old", { time: timeInWords(locale, old) })
-              : [below && nowText ? title : "", event.day, below && nowText ? "" : event.venue].filter(Boolean).join(", ")}
-          </p>
+        <div className="flex min-h-[58px] items-center justify-between gap-3 px-4 py-1 lg:py-3">
+          <div className="min-w-0">
+            <Title className="flex items-center gap-2 font-heading text-[20px] font-extrabold leading-6">
+              {nowText ? (
+                <>
+                  <span aria-hidden="true" className="h-[11px] w-[11px] shrink-0 rounded-full bg-primary" />
+                  <span>
+                    {!below && <span className="sr-only">{title}: </span>}
+                    {nowText}
+                  </span>
+                </>
+              ) : (
+                <span className="min-w-0 break-words">{title}</span>
+              )}
+            </Title>
+            <p role="status" className="break-words leading-5 text-muted-foreground">
+              {old
+                ? t("old", { time: timeInWords(locale, old) })
+                : [below && nowText ? title : "", event.day, below && nowText ? "" : event.venue].filter(Boolean).join(", ")}
+            </p>
+          </div>
+          <WhatsAppButton />
         </div>
         {entry}
         <Board slots={slots} mine={mine} slug={slug} festivalId={event.id} />

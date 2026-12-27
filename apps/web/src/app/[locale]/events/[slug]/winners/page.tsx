@@ -3,7 +3,7 @@ import { getTranslations } from "next-intl/server";
 import type { CategoryWinners, EventAwardsPage } from "@moc-community/api-client";
 import { Award } from "lucide-react";
 
-import { ChannelLine } from "@/components/domain/site/channel";
+import { ChannelLine } from "@/components/domain/site/whatsapp";
 import { EventPageShare } from "@/components/domain/site/invite";
 import { NOTHING_BOX, PAGE_TITLE, SECTION_TITLE } from "@/components/domain/site/plain-list";
 import { WinnersGrid } from "@/components/domain/site/event-bits";

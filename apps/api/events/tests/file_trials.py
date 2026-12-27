@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from openpyxl import Workbook
@@ -37,11 +37,14 @@ def game(fest: Festival, name: str, *groups: Any, **more: Any) -> ActivityModule
     """``groups``: a name, or (name, entry type, settings)."""
     values = {"template_type": "WIN_DRAW_LOSS", "display_order": fest.modules.count(), **more}
     module = ActivityModule.objects.create(festival=fest, name=name, **values)
-    for group in groups:
+    for place, group in enumerate(groups, 1):
         label, kind, settings = group if isinstance(group, tuple) else (group, "SOLO", {})
-        EventCategory.objects.create(
+        made = EventCategory.objects.create(
             module=module, name=label, entry_type=kind, **{"format": "KNOCKOUT", **settings}
         )
+        # The clock of Windows moves in steps, so two groups could have been made at one time.
+        in_order = module.created_at + timedelta(microseconds=place)
+        EventCategory.objects.filter(pk=made.pk).update(created_at=in_order)
     return module
 
 

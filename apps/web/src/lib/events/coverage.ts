@@ -129,7 +129,7 @@ export function feedWithout(feed: LiveFeed, ids: ReadonlySet<string>): LiveFeed 
   return { ...feed, live: others(feed.live), up_next: others(feed.up_next), just_finished: others(feed.just_finished) };
 }
 
-export type Extra = "soon" | "member" | "channel";
+export type Extra = "soon" | "member" | "whatsapp";
 
 /** Where the other cards stand between those of the day: after so many of them, or at the end of a short day. */
 export function withExtras(count: number, more: boolean, extras: readonly { name: Extra; after: number }[]): (number | Extra)[] {

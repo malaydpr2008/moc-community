@@ -19,7 +19,7 @@ site works across several features, or is hard to undo. One decision per file, o
 | [0012](0012-no-invoices.md) | The site gives no invoices | Accepted 2026-12-22; its fee parts replaced by 0013 |
 | [0013](0013-no-fees.md) | The site does not mention fees | Accepted 2026-12-22 |
 | [0014](0014-helpers-are-roles-with-a-place-and-an-end.md) | A helper is a role with a place and an end | Proposed 2026-12-22; leaders replaced by 0019, scorers by 0021 |
-| [0015](0015-whatsapp-channel-and-group.md) | WhatsApp: a channel for everyone, a group only for approved volunteers | Accepted 2026-12-23 |
+| [0015](0015-whatsapp-channel-and-group.md) | WhatsApp: a channel for everyone, a group only for approved volunteers | Accepted 2026-12-23; a group for everybody added by 0030 |
 | [0016](0016-event-admins.md) | Three event admins run the event, the owner keeps the site | Accepted 2026-12-23 |
 | [0017](0017-final-lists-locked.md) | Final lists are imported and locked | Accepted 2026-12-23 |
 | [0018](0018-signed-up-members-are-never-deleted.md) | Signed-up members are never deleted | Accepted 2026-12-23 |
@@ -34,6 +34,7 @@ site works across several features, or is hard to undo. One decision per file, o
 | [0027](0027-chosen-photos-and-news-photos-are-public.md) | Photos that admins and journalists choose are public, news photos too | Accepted 2026-12-25 |
 | [0028](0028-one-layout-for-files.md) | One layout for files, in and out, and nothing by a guess | Accepted 2026-12-27 |
 | [0029](0029-the-website-and-the-organization-of-an-event.md) | The website and the organization of an event are two things | Accepted 2026-12-27 |
+| [0030](0030-a-whatsapp-group-for-everybody.md) | A WhatsApp group for everybody, beside the channel | Accepted 2026-12-27 |
 
 ## Rules
 

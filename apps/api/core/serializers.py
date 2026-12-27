@@ -3,7 +3,7 @@
 from rest_framework import serializers
 
 from core.models import SiteSettings
-from core.whatsapp import LinkError, channel_link
+from core.whatsapp import LinkError, channel_link, group_link
 
 
 class HealthChecksSerializer(serializers.Serializer):
@@ -59,6 +59,7 @@ class SiteSettingsSerializer(serializers.ModelSerializer):
             "contact_phone",
             "whatsapp",
             "whatsapp_channel",
+            "whatsapp_group",
             "coverage_front_page",
             "coverage_always",
             "is_default",
@@ -94,9 +95,20 @@ class SiteSettingsSerializer(serializers.ModelSerializer):
             return channel_link(value)
         except LinkError as exc:
             message = (
-                "This is a group link. Everyone would see it, so it cannot be saved here."
+                "This is a group link. It cannot be saved as the channel."
                 if exc.code == "channel_is_group"
                 else "Paste the link of the channel. It starts with https://whatsapp.com/channel/"
+            )
+            raise serializers.ValidationError(message, code=exc.code) from exc
+
+    def validate_whatsapp_group(self, value: str) -> str:
+        try:
+            return group_link(value)
+        except LinkError as exc:
+            message = (
+                "This is a channel link. It cannot be saved as the group."
+                if exc.code == "group_is_channel"
+                else "Paste the link of the group. It starts with https://chat.whatsapp.com/"
             )
             raise serializers.ValidationError(message, code=exc.code) from exc
 

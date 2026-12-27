@@ -15,6 +15,7 @@ from rest_framework.views import APIView
 from accounts.permissions import IsGlobalAdmin
 from core.models import SiteSettings
 from core.serializers import HealthStatusSerializer, SiteSettingsSerializer
+from events.services.volunteers import is_team_group
 
 
 def check_database() -> bool:
@@ -105,6 +106,11 @@ class SiteSettingsView(APIView):
             settings_obj, data=request.data, partial=True, context={"request": request}
         )
         serializer.is_valid(raise_exception=True)
+        if is_team_group(serializer.validated_data.get("whatsapp_group", "")):
+            detail = "This is a group of volunteers. Everybody would see their phone numbers."
+            return Response(
+                {"code": "group_of_volunteers", "detail": detail}, status=status.HTTP_409_CONFLICT
+            )
         for field in ("logo", "cover"):
             if field in serializer.validated_data and serializer.validated_data[field] is None:
                 getattr(settings_obj, field).delete(save=False)

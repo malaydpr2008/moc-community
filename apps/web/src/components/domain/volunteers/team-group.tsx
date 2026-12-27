@@ -4,7 +4,7 @@ import { Lock, MessageCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 
-import { GREEN_BUTTON } from "@/components/domain/site/channel";
+import { GREEN_BUTTON } from "@/components/domain/site/whatsapp";
 import { SECTION_TITLE } from "@/components/domain/site/plain-list";
 import { useOpened } from "@/components/domain/use-opened";
 

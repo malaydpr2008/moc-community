@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 
 import { NewsList } from "@/components/domain/news/news-list";
-import { ChannelLine } from "@/components/domain/site/channel";
+import { ChannelLine } from "@/components/domain/site/whatsapp";
 import { PAGE_TITLE } from "@/components/domain/site/plain-list";
 import { newsListPath } from "@/lib/events/news-api";
 import { buildFestivalMetadata } from "@/lib/seo/metadata";
@@ -27,7 +27,7 @@ export default async function EventNewsPage({ params }: Props) {
     <div className="space-y-5">
       <h1 className={PAGE_TITLE}>{t("title")}</h1>
       <NewsList slug={slug} first={first} />
-      <ChannelLine text="results" />
+      <ChannelLine text="news" />
     </div>
   );
 }

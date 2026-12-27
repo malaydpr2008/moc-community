@@ -20,6 +20,7 @@ from django.utils import timezone
 
 from accounts.models import MemberProfile, RoleAssignment
 from core.history import diff, record
+from core.models import SiteSettings
 from core.whatsapp import LinkError, group_link
 from events.models import (
     EventRegistration,
@@ -374,12 +375,19 @@ def set_tasks_off(festival: Festival, off: Iterable[str], actor: MemberProfile) 
     )
 
 
+def is_team_group(link: str) -> bool:
+    """Volunteers talk in this group. With a public link everybody could see their numbers."""
+    return bool(link) and Festival.objects.filter(volunteer_group_link=link).exists()
+
+
 def set_group_link(festival: Festival, raw: str, actor: MemberProfile) -> None:
     """Save or remove the link of the volunteers' group. The first link tells the team once."""
     try:
         link = group_link(raw)
     except LinkError as exc:
         raise VolunteerError(exc.code) from exc
+    if link and link == SiteSettings.load().whatsapp_group:
+        raise VolunteerError("group_is_public", 409)
     before = festival.volunteer_group_link
     if link == before:
         return

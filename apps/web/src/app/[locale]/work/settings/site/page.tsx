@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Link, useRouter } from "@/i18n/routing";
 import { fetchSiteSettings, updateSiteSettings } from "@/lib/events/api";
 import { renewPages } from "@/lib/events/front-page-api";
+import { replyCode } from "@/lib/events/reply-code";
 import { mediaPath } from "@/lib/site/shared";
 import { checkLink } from "@/lib/whatsapp";
 import { plainError } from "@/lib/connection";
@@ -29,6 +30,7 @@ type TextField =
   | "contact_phone"
   | "whatsapp"
   | "whatsapp_channel"
+  | "whatsapp_group"
   | "platform_line_en"
   | "platform_line_hi"
   | "purpose_en"
@@ -46,6 +48,7 @@ const TEXT_FIELDS: { key: TextField; long?: boolean; max: number; required?: boo
   { key: "contact_phone", max: 20 },
   { key: "whatsapp", max: 20 },
   { key: "whatsapp_channel", max: 300 },
+  { key: "whatsapp_group", max: 300 },
   // Spec 036: what this website is, on About, shared messages and printed papers.
   { key: "platform_line_en", max: 120 },
   { key: "platform_line_hi", max: 120 },
@@ -117,11 +120,17 @@ export default function SiteSettingsPage() {
       setMessage({ ok: false, text: t(`channelProblem.${channel.problem}`) });
       return;
     }
+    const group = checkLink("group", values.whatsapp_group);
+    if (group.problem) {
+      setMessage({ ok: false, text: t(`groupProblem.${group.problem}`) });
+      return;
+    }
     setSaving(true);
     setMessage(null);
     const form = new FormData();
     for (const { key } of TEXT_FIELDS) form.append(key, values[key].trim());
     form.set("whatsapp_channel", channel.link);
+    form.set("whatsapp_group", group.link);
     if (logo) form.append("logo", logo);
     if (cover) form.append("cover", cover);
     const res = await updateSiteSettings(form);
@@ -130,14 +139,15 @@ export default function SiteSettingsPage() {
     setSaving(false);
     if (res.ok && res.data) {
       setCurrent(res.data);
-      setValues({ ...values, whatsapp_channel: channel.link });
+      setValues({ ...values, whatsapp_channel: channel.link, whatsapp_group: group.link });
       setLogo(null);
       setCover(null);
       setFields((n) => n + 1);
       setMessage({ ok: true, text: t("saved") });
       router.refresh();
     } else {
-      setMessage({ ok: false, text: plainError(res) || t("saveFailed") });
+      const ofVolunteers = replyCode(res) === "group_of_volunteers";
+      setMessage({ ok: false, text: ofVolunteers ? t("groupProblem.team") : plainError(res) || t("saveFailed") });
     }
   };
 
@@ -183,14 +193,14 @@ export default function SiteSettingsPage() {
               />
             )}
             <p className="text-xs text-muted-foreground">{t(`hints.${key}`)}</p>
-            {key === "whatsapp_channel" && current?.whatsapp_channel && (
+            {(key === "whatsapp_channel" || key === "whatsapp_group") && current?.[key] && (
               <a
-                href={current.whatsapp_channel}
+                href={current[key]}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex min-h-12 items-center text-base font-semibold text-primary underline underline-offset-4"
               >
-                {t("tryChannel")}
+                {t(key === "whatsapp_channel" ? "tryChannel" : "tryGroup")}
               </a>
             )}
           </div>

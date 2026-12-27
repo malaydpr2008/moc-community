@@ -9461,6 +9461,7 @@ export interface components {
             contact_phone?: string;
             whatsapp?: string;
             whatsapp_channel?: string;
+            whatsapp_group?: string;
             coverage_front_page?: boolean;
             coverage_always?: boolean;
             readonly is_default?: boolean;
@@ -10649,6 +10650,7 @@ export interface components {
             contact_phone?: string;
             whatsapp?: string;
             whatsapp_channel?: string;
+            whatsapp_group?: string;
             coverage_front_page?: boolean;
             coverage_always?: boolean;
             readonly is_default: boolean;

@@ -8,7 +8,7 @@ import { Fact, LINE_BUTTON, MAIN_BUTTON, Steps, StepTitle } from "@/components/d
 import { Reasons } from "@/components/domain/events/signup/start-step";
 import { SignInButton } from "@/components/domain/events/sign-in-button";
 import { ShareButton } from "@/components/domain/ShareButton";
-import { ChannelBox } from "@/components/domain/site/channel";
+import { WhatsAppBox } from "@/components/domain/site/whatsapp";
 import { EventInvite } from "@/components/domain/site/invite";
 import { TextLink } from "@/components/domain/site/plain-list";
 import { Link } from "@/i18n/routing";
@@ -36,7 +36,7 @@ export function SignupDone({
 }) {
   const t = useTranslations("signup");
   const ti = useTranslations("intake");
-  const tChannel = useTranslations("channel");
+  const tWhatsApp = useTranslations("whatsapp");
   const locale = useLocale();
   const isIn = receipt.status === "AUTO_ADDED";
   const isChange = receipt.request_type === "CORRECTION";
@@ -123,7 +123,7 @@ export function SignupDone({
         )}
       </div>
 
-      {!isChange && <ChannelBox title={tChannel("missNothing")} />}
+      {!isChange && <WhatsAppBox title={tWhatsApp("missNothing")} />}
       {!isChange && <EventInvite />}
 
       <div>

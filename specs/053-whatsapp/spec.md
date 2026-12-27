@@ -1,54 +1,63 @@
-# Feature Specification: WhatsApp channel and volunteers' group
+# Feature Specification: WhatsApp channel, group for everybody and volunteers' group
 
 **Feature Branch**: `feat/spec-053-whatsapp`
 
 **Created**: 2026-12-23
 
-**Status**: Approved by the owner on 2026-12-23. Stories 1 to 3 are built ([tasks](tasks.md)). Pictures: row "WhatsApp" on the
+**Status**: Approved by the owner on 2026-12-23. Stories 1 to 3 are live. Story 5, the group for everybody and more places for both, is
+from 2026-12-27 and goes live with PR 116 ([tasks](tasks.md)). Pictures: row "WhatsApp" on the
 [design canvas](https://claude.ai/artifact/LC1v82VPZ57kx16SEs98V8)
 
 **Input**: Owner, 2026-12-23: "plan a channel for everyone, and a group only for approved volunteers. we should put them on
 front page as well as some other strategic places. plan it all well."
 
-**Related**: [ADR 0015](../../docs/adr/0015-whatsapp-channel-and-group.md), volunteers
+Owner, 2026-12-27: "we have our channel link which i want people to click and join during event. another is a group which i want people to
+join. we want our audiance to join these groups therefore our website should expose them as well as attract people."
+
+**Related**: [ADR 0015](../../docs/adr/0015-whatsapp-channel-and-group.md) and
+[0030](../../docs/adr/0030-a-whatsapp-group-for-everybody.md), volunteers
 [051](../051-volunteers-and-duty/spec.md), news [013](../013-news-feed-and-sharing/spec.md), alerts [048](../048-alerts/spec.md)
 
 ## The idea
 
 Almost everyone here uses WhatsApp every day, and few open a website every day. So the channel brings people back to the site, and
-the site brings people into the channel. The group is for work: the organizer and the approved volunteers talk there.
+the site brings people into the channel. In the group for everybody people talk with each other. The volunteers' group is for work: the
+organizer and the approved volunteers talk there.
 
-| | Channel | Group |
-|---|---|---|
-| For | Everyone | Approved volunteers of one event |
-| Who writes | Only its admins | Everyone in it |
-| Phone numbers | Followers do not see each other's. An admin sees a follower's number only if it is a saved contact | Everyone in it sees everyone's |
-| Link on the site | Public | Only for approved people, on their own page |
-| Belongs to | The community, it stays after the event | One event, it can be closed after it |
+| | Channel | Group for everybody (story 5) | Volunteers' group |
+|---|---|---|---|
+| For | Everyone | Everyone | Approved volunteers of one event |
+| Who writes | Only its admins | Everyone in it | Everyone in it |
+| Phone numbers | Followers do not see each other's. An admin sees a follower's number only if it is a saved contact | Everyone in it sees everyone's | Everyone in it sees everyone's |
+| Link on the site | Public | Public, beside the words about the numbers | Only for approved people, on their own page |
+| Belongs to | The community, it stays after the event | The community | One event, it can be closed after it |
 
-## Where the channel is shown
+## Where the channel and the group for everybody are shown
 
-The question for each place was: does the person want to hear more **at this moment**?
+The question for each place was: does the person want to hear more **at this moment**? The channel opens with one tap. The link into the
+group stands only in the large box, because there is room for the words about the numbers.
 
 | Place | How | Why there |
 |---|---|---|
-| Front page, first screen | "Follow channel" in the row with "Download app" and "Share". It takes the place of "WhatsApp" there, which only shared the page | Seen without scrolling, and two WhatsApp signs side by side would confuse |
-| Front page, after the name search | Large green box | People have just looked for a name and want to know when it is their turn |
+| Before the event, first screen | "Follow channel" in the row with "Download app" and "Share", green until it was opened. It takes the place of "WhatsApp" there, which only shared the page | Seen without scrolling, and two WhatsApp signs side by side would confuse |
+| Before the event, right after the name search | Large green box with both | People have just looked for a name and want to know when it is their turn |
+| During the event, beside "on now" | Green button "Follow us on WhatsApp", straight into the channel. After that it says "WhatsApp" and leads to the page below | Always on the first screen, and it takes no line from the scores |
+| During the event, after the second card of the list | Large green box, until both were opened | Whoever scrolls wants more |
+| After the event, after the results, and at the end of the front page while there is no event | Large green box | They like the results and want the next ones |
 | After an entry is sent | Large green box | The strongest moment: they are in, and wait for news |
-| During the event, under "on now" | One line | "Results as they come" |
-| Winners page | One line at the end | They like the result and want the next one |
-| Each news post, at the end | One line | Like the end of an article |
-| "Me" | One line | People who have entries |
-| Bottom of every public page, and "About" | A link | Where people look for contacts |
-| Printed notices and the first page of the printed lists | A code to scan | Reaches people in the hall who do not know the site. After the code of spec 047 exists |
+| Winners, the news and each post, page of a participant, "Me" | One line with a green button for the channel | They like what they see, or wait for their match |
+| Page `/whatsapp` | Large green box and "Tell your family and friends" | One link to pass on, also for the codes on paper |
+| Menu, bottom of every public page, "About" | A link to that page | Where people look for contacts |
+| Poster to hang up, on the page of the papers | Two codes: the channel's opens WhatsApp itself, the group's opens the page above | Reaches people in the hall who do not know the site. The first works also while the site is away, and the link of a group can change |
 
 **Not shown**: in the Workspace, while scoring, on the sign-in and welcome pages, in the entry form before it is sent, and on
 private pages of other people. There it would interrupt.
 
-**Rules against too much**: one large box on a page at most. Once a phone has opened the channel, its large boxes become one
-small line. The site cannot know whether the person really followed, so it says only "You opened the channel".
+**Rules against too much**: one large box on a page at most. What was opened on this phone becomes a small line, and on an event day the box
+is gone at the next visit once both were opened. Nothing floats above a page, no strip stands above the bar at the bottom, and no window opens
+by itself. The site cannot know whether the person really followed, so it says only "You opened the channel".
 
-## Where the group is shown
+## Where the volunteers' group is shown
 
 Only on the Volunteer page of a person who is approved, and through the alert "Thank you, you are in the team", which opens that
 page. Not on the front page: a link that anybody can copy would let strangers see the volunteers' phone numbers. On the front page the
@@ -123,12 +132,36 @@ the organizer taps "Copy and open WhatsApp" and pastes it. Texts: start of the d
 1. **Given** a finished final, **When** the text opens, **Then** names, score and the link to the page are in it.
 2. **Given** a photo for members only, **When** the text is made, **Then** neither the photo nor its address is in it: a channel is public.
 
+---
+
+### User Story 5 - Everybody finds the channel and the group, above all during the event (Priority: P1)
+
+Somebody watches the scores on a phone, sees the green button and is in the channel with one tap. Whoever wants to talk with the others opens
+the group, and has read before that everyone there sees the number.
+
+**Why this priority**: on the two days many people open the site once, from a link. The channel and the group bring them back.
+
+**Independent Test**: Open the site on an event day on a phone of 360 px, as somebody who was never here.
+
+**Acceptance Scenarios**:
+
+1. **Given** an event day, **When** the site opens, **Then** the button is on the first screen, and as many live matches as before.
+2. **Given** the button was used, **When** the page is open again, **Then** it is quiet, and the box says "You opened the channel" and still
+   offers the group.
+3. **Given** both were opened on this phone, **When** the site opens the next time, **Then** the box is gone from the list.
+4. **Given** the group has got a new link, **When** the site opens, **Then** it is offered again, also to those who had opened the old one.
+5. **Given** a link into the group, **When** it is seen, **Then** the words about the numbers and about children stand with it.
+6. **Given** the link of the volunteers' group, **When** an admin saves it as the group for everybody, **Then** the site refuses and says why.
+   The other way round too.
+7. **Given** the poster on a wall, **When** the site is away, **Then** the code of the channel still opens it.
+
 ### Edge Cases
 
 - WhatsApp is not installed: the link opens WhatsApp's own page in the browser.
 - No internet: WhatsApp's own app still opens and says so itself. Our button is not blocked.
 - The group is full or closed: the organizer changes or removes the link, and the page says "The organizer will write to you".
-- The group link leaks: the organizer resets it in WhatsApp and pastes the new one. "Approve new members" stops strangers meanwhile.
+- Only one of the two public links is saved: the box shows only that one, and its words fit.
+- The volunteers' link leaks: the organizer resets it in WhatsApp and pastes the new one. "Approve new members" stops strangers meanwhile.
 - The age is not known: the person sees the group, and the organizer sees "Birth date not known" as today.
 
 ## Requirements *(mandatory)*
@@ -137,28 +170,37 @@ the organizer taps "Copy and open WhatsApp" and pastes it. Texts: start of the d
 
 - **FR-001**: The channel link MUST be part of the site settings and MAY be public. Only `https://whatsapp.com/channel/…` and
   `https://www.whatsapp.com/channel/…` are accepted. Anything after `?` is cut off.
-- **FR-002**: The group link MUST belong to one event. Only `https://chat.whatsapp.com/…` is accepted.
-- **FR-003**: The group link MUST be sent only to organizers of the event and to its approved volunteers who are not under 18, never
-  in a public answer, a list of events, an offline copy or the history. A test MUST prove it.
+- **FR-002**: The link of the volunteers' group MUST belong to one event. Only `https://chat.whatsapp.com/…` is accepted.
+- **FR-003**: The link of the volunteers' group MUST be sent only to organizers of the event and to its approved volunteers who are not
+  under 18, never in a public answer, a list of events, an offline copy or the history. A test MUST prove it.
 - **FR-004**: The page MUST say that phone numbers are seen in the group before WhatsApp opens for the first time.
-- **FR-005**: At most one large box per page, and it MUST become a line after it was used on this phone.
+- **FR-005**: At most one large box per page. What was opened on this phone MUST become a line in it.
 - **FR-006**: The site MUST NOT claim that somebody follows or has joined, and MUST NOT send names or numbers to WhatsApp.
 - **FR-007**: Links MUST open in a new window without telling WhatsApp which page the person came from.
 - **FR-008**: All words MUST be in English and Hindi. "Follow" is for the channel, "Join" for the group, "Send" for sharing.
 - **FR-009**: Texts for the channel MUST hold only what is public on the site.
 - **FR-010**: The contact number in the site settings stays as it is: shown at the bottom and on "About" if it is filled in, nowhere else.
+- **FR-011**: The link of the group for everybody MUST be part of the site settings and MAY be public. The same links as in FR-002 are accepted.
+- **FR-012**: The server MUST refuse the volunteers' group as the group for everybody, and the other way round, and say why. A test MUST prove
+  it.
+- **FR-013**: A link into the group for everybody MUST stand only beside the words that everyone there sees the number, and that the channel is
+  better for children.
+- **FR-014**: On an event day the way into the channel MUST be on the first screen of a phone. It MUST NOT take a line from the scores and MUST
+  NOT cover anything.
+- **FR-015**: The code of the channel on paper MUST open WhatsApp itself, and that of the group the page of the site with both.
 
 ### Key Entities
 
-- **Site settings**: one more field, the channel link.
+- **Site settings**: two more fields, the link of the channel and that of the group for everybody.
 - **Event**: one more field, the group link of its volunteers.
 
 ## What the owner does in WhatsApp
 
 1. Create the channel, with the logo and the community's name. Add a second admin; channel admins can see each other's numbers.
-2. Create the group "Volunteers", turn on **Approve new members**, and let only admins add people and change the group.
-3. Paste the channel link in Workspace → Site settings, and the group link on the event's Volunteers page. The first post should be
-   in the channel before people come.
+2. Create a group for everybody and a group "Volunteers": two groups, never one for both. In each turn on **Approve new members**, and let
+   only admins add people and change the group.
+3. Paste the links of the channel and of the group for everybody in Workspace → Site settings, and the volunteers' link on the event's
+   Volunteers page. The first post should be in the channel before people come.
 4. Good measure: two or three posts a day before the event, one for each important moment on the two days.
 
 ## Success Criteria *(mandatory)*
@@ -166,13 +208,15 @@ the organizer taps "Copy and open WhatsApp" and pastes it. Texts: start of the d
 - **SC-001**: From the front page to the channel in one tap, and to "Follow" in two.
 - **SC-002**: On 1 January the channel has at least half as many followers as there are people with an entry (WhatsApp shows the number).
 - **SC-003**: All approved adult volunteers are in the group on 1 January.
-- **SC-004**: No page or answer for others contains the group link.
+- **SC-004**: No page or answer for others contains the link of the volunteers' group.
+- **SC-005**: On an event day the channel is one tap away on a phone of 360 by 640, and as many live matches as before are on the first screen.
 
 ## Order of building
 
 1. Links, front page, after an entry, bottom of the pages, the volunteers' group (stories 1 to 3): with the structure of the public site.
 2. Lines on results and news, and the ready texts (story 4): with news from templates (013).
-3. Codes on paper: with spec 047.
+3. The group for everybody, the button during the event, the page `/whatsapp` and the poster (story 5): on 27 December 2026.
+4. A code on the first page of the printed lists: later.
 
 ## Left out
 

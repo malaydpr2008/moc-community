@@ -449,8 +449,7 @@
     "about": "About this website",
     "events": "All events",
     "stats": "Stats & rankings",
-    "organizerDecides": "We digitize event records for simulation. The event organizer decides everything about the event.",
-    "channel": "WhatsApp channel"
+    "organizerDecides": "We digitize event records for simulation. The event organizer decides everything about the event."
   },
   "site": {
     "state": {
@@ -588,7 +587,8 @@
       "platform_line_hi": "Main line of this website (Hindi)",
       "purpose_en": "Purpose of this website (English)",
       "purpose_hi": "Purpose of this website (Hindi)",
-      "whatsapp_channel": "WhatsApp channel (for everyone)"
+      "whatsapp_channel": "WhatsApp channel (for everyone)",
+      "whatsapp_group": "WhatsApp group (for everyone)"
     },
     "hints": {
       "name_en": "Fill English, Hindi or both. The English pages show this, else the Hindi name.",
@@ -606,13 +606,20 @@
       "platform_line_hi": "The same line for the Hindi pages.",
       "purpose_en": "Shown on the About page, below the About text.",
       "purpose_hi": "The same text for the Hindi pages.",
-      "whatsapp_channel": "Paste the link of the channel: https://whatsapp.com/channel/… It is shown on the front page, after an entry, on the results, in “Me” and at the bottom of every page. Please add a second admin to the channel. The volunteers' group belongs on the Volunteers page of the event."
+      "whatsapp_channel": "Paste the link of the channel: https://whatsapp.com/channel/… During the event it stands beside the live scores, and also on the front page, after an entry, on the results, in “Me” and at the bottom of every page. Please add a second admin to the channel.",
+      "whatsapp_group": "Paste the link of the group: https://chat.whatsapp.com/… Everyone in a group can see the phone numbers of all, and with this link anybody can ask to join. So turn on “Approve new members” in WhatsApp. The volunteers' group does not belong here, but on the Volunteers page of the event."
     },
     "needOneName": "Fill the website's name in English, Hindi or both.",
     "tryChannel": "Try the channel link",
+    "tryGroup": "Try the group link",
     "channelProblem": {
-      "other": "This is the link of a group. Everyone would see it, so it cannot be saved here. Put it on the Volunteers page of the event.",
+      "other": "This is the link of a group. The group for everyone has its own field below. The volunteers' group belongs on the Volunteers page of the event.",
       "wrong": "This is not the link of a WhatsApp channel. It starts with https://whatsapp.com/channel/"
+    },
+    "groupProblem": {
+      "other": "This is the link of a channel. It belongs in the field above.",
+      "wrong": "This is not the link of a WhatsApp group. It starts with https://chat.whatsapp.com/",
+      "team": "Not saved: this is the group of the volunteers. With this link everybody could see their phone numbers. Take another group, or first take the link off the Volunteers page of the event."
     }
   },
   "siteControls": {
@@ -3656,12 +3663,15 @@
       "matches": "Matches",
       "scoring": "Scoring",
       "cultural": "Stage programmes",
-      "results": "Results"
+      "results": "Results",
+      "wall": "To hang up"
     },
     "link": {
       "names": "Public name list",
       "checkin": "Check-in list",
-      "honors": "Honours list"
+      "honors": "Honours list",
+      "whatsapp": "WhatsApp channel and group",
+      "photos": "Photos of participants"
     }
   },
   "directPodium": {
@@ -4601,7 +4611,8 @@
       "tip3": "To get the link: open the group, tap its name, then “Invite via link” and “Copy link”.",
       "problem": {
         "other": "This is the link of a channel. Please paste the link of the group.",
-        "wrong": "This is not the link of a WhatsApp group. It starts with https://chat.whatsapp.com/"
+        "wrong": "This is not the link of a WhatsApp group. It starts with https://chat.whatsapp.com/",
+        "public": "Not saved: this group is the one for everyone, in the site settings. The volunteers need a group of their own."
       }
     },
     "role": {
@@ -4618,19 +4629,41 @@
       "TRUSTED_WRITER": "Their own news waits for nobody."
     }
   },
-  "channel": {
+  "whatsapp": {
     "title": "Follow us on WhatsApp",
     "text": "Times, results and photos of the event, straight to your phone.",
-    "private": "Other followers cannot see your number.",
+    "missNothing": "So that you miss nothing",
+    "button": "Follow us on\nWhatsApp",
+    "name": "WhatsApp",
     "follow": "Follow the channel",
     "short": "Follow channel",
-    "opened": "You opened the channel. Tap “Follow” there.",
+    "join": "Join the group",
+    "words": {
+      "channel": "Other followers cannot see your number.",
+      "group": "In the group you can talk with the others, but everyone sees your number. Children should not join.",
+      "both": "In the channel the others cannot see your number. In the group you can also talk, but everyone sees your number. For children the channel is better."
+    },
+    "opened": {
+      "channel": "You opened the channel. Tap “Follow” there.",
+      "group": "You opened the group. Tap “Join” there."
+    },
     "again": "Open again",
-    "missNothing": "So that you miss nothing",
     "line": {
       "live": "Get the results on WhatsApp as they come.",
       "results": "Get the next results on WhatsApp.",
-      "me": "Get the news of the event on WhatsApp."
+      "news": "Get the news of the event on WhatsApp."
+    },
+    "soon": "The links will be here soon.",
+    "poster": {
+      "title": "Poster for WhatsApp",
+      "hint": "Print it as often as you like and hang it up where people pass. For a sheet in Hindi, change the language of the site first.",
+      "empty": "First save the links in the site settings.",
+      "head": "Results, times and photos on WhatsApp",
+      "channel": "Channel",
+      "channelText": "Point the camera of your phone at the code and tap “Follow”. The others cannot see your number.",
+      "group": "Group",
+      "groupText": "Talk with the others. Everyone in the group can see your number.",
+      "address": "Or open: {address}"
     }
   },
   "news": {

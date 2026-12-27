@@ -4,7 +4,7 @@ import * as React from "react";
 import { Check, Download, MessageCircle, Share2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { ChannelLink, useChannel } from "@/components/domain/site/channel";
+import { ChannelLink, GREEN, useWhatsApp } from "@/components/domain/site/whatsapp";
 import { useInstall } from "@/components/domain/use-install";
 import { useShare, type ShareContent } from "@/components/domain/use-share";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -41,16 +41,16 @@ export function AppButton({ className, children }: { className?: string; childre
 }
 
 /**
- * One quiet row under the first block: the app, WhatsApp and share, all of the same weight. With a
- * channel, "Follow channel" takes the place of sending on WhatsApp: two such signs would confuse.
+ * One row under the first block: the app, WhatsApp and share. With a channel, "Follow channel" takes the
+ * place of sending on WhatsApp, because two such signs would confuse. It is green until it was opened on this phone.
  */
 export function HeroTools({ share, className }: { share: ShareContent | null; className?: string }) {
   const t = useTranslations("join");
   const tShare = useTranslations("share");
   const { installed } = useInstall();
   const { copied, shareNow, whatsapp } = useShare(share ?? { title: "" });
-  const tChannel = useTranslations("channel");
-  const { link: channel } = useChannel();
+  const tWhatsApp = useTranslations("whatsapp");
+  const { channel } = useWhatsApp();
 
   if (installed && !share && !channel) return null;
   return (
@@ -64,9 +64,9 @@ export function HeroTools({ share, className }: { share: ShareContent | null; cl
         <Download className="h-6 w-6 shrink-0" aria-hidden="true" />
         {t("app")}
       </AppButton>
-      <ChannelLink className={TOOL}>
+      <ChannelLink className={cn(TOOL, !channel?.opened && GREEN)}>
         <MessageCircle className="h-6 w-6 shrink-0" aria-hidden="true" />
-        {tChannel("short")}
+        {tWhatsApp("short")}
       </ChannelLink>
       {share && (
         <>

@@ -87,6 +87,8 @@ A compact status indicator in the top bar communicates sync state at all times:
 | `/events/[slug]/matches/[id]` | Everyone | One match with its score, the full scorecard with a tap, and below it the event goes on | 018, 074, 075 |
 | `/gallery`, `/gallery/[slug]` | Everyone (members-only albums need sign-in) | Albums and photos | 014 |
 | `/about` | Everyone | About the samaj, contact, address | 015 |
+| `/whatsapp` | Everyone | The WhatsApp channel and the group for everybody, to join and to pass on | 053 |
+| `/work/events/[slug]/print-whatsapp` | Admins, event admins | A sheet to hang up, with the codes of both | 053 |
 | `/members` (was `/directory`) | Members | Find samaj people (opt-in; search by name, village, city) | 015 |
 | `/work/members`, `/work/members/import` | Member managers | Member register, Excel import, families | 010 |
 | `/work/people` | Admins | People and roles | 010 |

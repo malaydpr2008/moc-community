@@ -6485,6 +6485,9 @@ export interface components {
             max_total_per_person?: number | null;
             organizer_name?: string;
             organizer_name_hi?: string;
+            /** Format: uri */
+            organizer_logo?: string | null;
+            readonly organizer_logo_url: string | null;
             nominations_open?: boolean;
             readonly volunteers_open: boolean;
             /** Format: date-time */
@@ -6546,6 +6549,9 @@ export interface components {
             max_total_per_person?: number | null;
             organizer_name?: string;
             organizer_name_hi?: string;
+            /** Format: uri */
+            organizer_logo?: string | null;
+            readonly organizer_logo_url: string | null;
             nominations_open?: boolean;
             readonly volunteers_open: boolean;
             /** Format: date-time */
@@ -9326,6 +9332,9 @@ export interface components {
             max_total_per_person?: number | null;
             organizer_name?: string;
             organizer_name_hi?: string;
+            /** Format: uri */
+            organizer_logo?: string | null;
+            readonly organizer_logo_url?: string | null;
             nominations_open?: boolean;
             readonly volunteers_open?: boolean;
             /** Format: date-time */

@@ -1,10 +1,19 @@
 "use client";
 
-import { apiFetch, type FestivalDetail } from "@moc-community/api-client";
+import type { FestivalDetail } from "@moc-community/api-client";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
-/** Whose event it is (spec 032): the name on every paper. */
+import { organizerChanged } from "@/components/domain/events/document-header";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { orOffline } from "@/lib/connection";
+import { updateFestivalForm } from "@/lib/events/api";
+import { mediaPath } from "@/lib/site/shared";
+
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+/** Whose event it is (spec 032): the name and the picture on its page and on every paper. */
 export function OrganizerName({
   festival,
   slug,
@@ -15,8 +24,13 @@ export function OrganizerName({
   onSaved: () => Promise<void>;
 }) {
   const t = useTranslations("eventManager.organizer");
+  const tSite = useTranslations("siteControls");
   const [nameEn, setNameEn] = useState(festival.organizer_name ?? "");
   const [nameHi, setNameHi] = useState(festival.organizer_name_hi ?? "");
+  // Undefined: it stays as it is. Null: no picture any more.
+  const [picture, setPicture] = useState<File | null>();
+  // The field of the browser forgets a file only when it is a new field.
+  const [field, setField] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -28,26 +42,25 @@ export function OrganizerName({
 
   const save = async () => {
     if (!slug || saving) return;
-    setSaving(true);
     setError(null);
     setNotice(null);
-    try {
-      const res = await apiFetch<FestivalDetail>(`/api/v1/festivals/${encodeURIComponent(slug)}/`, {
-        method: "PATCH",
-        body: JSON.stringify({ organizer_name: nameEn.trim(), organizer_name_hi: nameHi.trim() }),
-      });
-      if (!res.ok) {
-        setError(t("saveError"));
-        return;
-      }
-      setNotice(t("saved"));
-      await onSaved();
-    } catch {
-      setError(t("saveError"));
-    } finally {
-      setSaving(false);
-    }
+    if (picture && picture.size > MAX_IMAGE_BYTES) return setError(tSite("imageTooLarge"));
+    const form = new FormData();
+    form.append("organizer_name", nameEn.trim());
+    form.append("organizer_name_hi", nameHi.trim());
+    if (picture !== undefined) form.append("organizer_logo", picture ?? "");
+    setSaving(true);
+    const res = await orOffline(updateFestivalForm(slug, form));
+    setSaving(false);
+    if (!res.ok) return setError(t(res.errorBody && "organizer_logo" in res.errorBody ? "pictureError" : "saveError"));
+    organizerChanged(slug);
+    setPicture(undefined);
+    setField((n) => n + 1);
+    setNotice(t("saved"));
+    await onSaved();
   };
+
+  const shown = picture === null ? null : mediaPath(festival.organizer_logo_url);
 
   return (
     <section className="space-y-5">
@@ -75,6 +88,34 @@ export function OrganizerName({
           />
         </label>
       </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="organizer-picture">{t("picture")}</Label>
+        {shown && (
+          <div className="flex flex-wrap items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={shown} alt="" className="h-20 w-20 rounded-lg border border-border bg-white object-contain p-1" />
+            <button
+              type="button"
+              onClick={() => {
+                setPicture(null);
+                setField((n) => n + 1);
+              }}
+              className="min-h-12 text-base font-semibold underline underline-offset-4"
+            >
+              {t("removePicture")}
+            </button>
+          </div>
+        )}
+        {picture === null && festival.organizer_logo_url && <p role="status">{t("removedNote")}</p>}
+        <Input
+          key={field}
+          id="organizer-picture"
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          onChange={(e) => setPicture(e.target.files?.[0])}
+        />
+        <p className="text-base text-muted-foreground">{t("pictureHint")}</p>
+      </div>
       {error ? (
         <p
           role="alert"
@@ -99,7 +140,6 @@ export function OrganizerName({
       >
         {t(saving ? "saving" : "save")}
       </button>
-
     </section>
   );
 }

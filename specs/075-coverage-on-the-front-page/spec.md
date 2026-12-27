@@ -67,7 +67,8 @@ Every card is complete. Nobody has to open anything, and a tap only gives more.
 
 **Step 1, live: the front page is the coverage.** From the first to the last day of the event it begins with one board of everything that
 is on, with all live scores. Below it stands one list, newest first: large photos, winners, results, news, notices and what starts soon.
-On a phone only 640 high the first screen has six of the seven things that are on.
+On a phone only 640 high the first screen has five of the seven things that are on. It was six until 2026-12-27, when the name of the
+organization came to stand above them ([0029](../../docs/adr/0029-the-website-and-the-organization-of-an-event.md)); at 740 it is still all seven.
 
 **Step 2, live: links go on.** A match, a photo, the winners of a group or a news post opened from WhatsApp stands on top, and
 the event goes on below: what else is on now, and then the same list as on the front page.

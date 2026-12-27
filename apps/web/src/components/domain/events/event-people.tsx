@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Pick } from "@/components/domain/event-desk/bits";
+import { DocumentHeader } from "@/components/domain/events/document-header";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
 import { decidePair, fetchPeople, makePeopleCards } from "@/lib/events/people-api";
@@ -183,6 +184,7 @@ export function EventPeoplePage({
   find?: string;
 }) {
   const t = useTranslations("eventPeople");
+  const locale = useLocale();
   const [data, setData] = useState<EventPeople | null>(null);
   const [problem, setProblem] = useState<"denied" | "failed" | null>(null);
   const [filter, setFilter] = useState<PeopleFilter>("all");
@@ -277,6 +279,7 @@ export function EventPeoplePage({
         {t("back")}
       </Link>}
       <header className={cn("space-y-1", embedded && "hidden print:block")}>
+        <DocumentHeader slug={slug} lang={locale === "hi" ? "hi" : "en"} className="hidden print:flex" />
         <h1 className="font-heading text-2xl font-bold">{t("title")}</h1>
         <p className="text-base text-muted-foreground print:hidden">{t("hint")}</p>
       </header>

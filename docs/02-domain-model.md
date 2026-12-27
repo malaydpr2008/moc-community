@@ -210,6 +210,7 @@ Created whenever an incoming offline mutation has `base_version < current_server
 | `Album`, `Photo`, `AlbumVideo` | 014 | Gallery: albums with visibility, resized photos, YouTube links |
 | `SiteSettings` | 015 | One record: name, short name, tagline, logo, cover, about, contact |
 | `Festival.is_current`, `cover`, `short_name` | 015 | The current event (one at a time) and its mini-site header |
+| `Festival.organizer_name`, `organizer_logo` | 032, ADR 0029 | Whose event it is: at the top of its page and of all its papers. The website has its own name and logo in `SiteSettings` |
 | `RankingRule`, `PlayerGameStats` | 016 | Points rules per activity; computed player records per game and season |
 | `Team` (lasting), `TeamPlayer`, `EntrySquad`, `MatchLineup` | 017 | Teams across events, squads with team roles, squad at entry, playing lineup per match |
 | `RoleAssignment.Role` + `TEAM_MANAGER` (team scope) | 017 | Manages one team (constitution 2.1.0) |

@@ -9,6 +9,7 @@ import { EventDay, useListEvent } from "@/components/domain/coverage/event-day";
 import { FrontPhotosBar } from "@/components/domain/coverage/front-bar";
 import { useCoverage } from "@/components/domain/coverage/use-coverage";
 import { STEADY, useHeadHeight, useSeen, useSteady } from "@/components/domain/coverage/use-place";
+import { OrganizationLine } from "@/components/domain/event-site/organization-line";
 import { NoticeBand } from "@/components/domain/live/notices";
 import type { useLiveFeed } from "@/components/domain/live/use-live-feed";
 import { noticeKey, onTop } from "@/lib/events/coverage";
@@ -67,6 +68,7 @@ export function CoverageHome({
         </div>
         <PageDesk slug={slug} festivalId={festival.id} onChanged={() => void refresh()} />
       </div>
+      <OrganizationLine event={festival} className="px-4 pt-3 lg:px-0 lg:pb-5 lg:pt-0" />
       {event && <EventDay event={event} live={live} list={list} above={{ key, seen, box: noticeBox }} entry={entry} />}
       {children}
     </div>

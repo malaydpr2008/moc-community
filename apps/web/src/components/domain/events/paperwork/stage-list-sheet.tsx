@@ -1,5 +1,5 @@
 import { DocumentFooter } from "@/components/domain/events/document-footer";
-import { DocumentHeader } from "@/components/domain/events/document-header";
+import { SheetHead } from "@/components/domain/events/document-header";
 import { PersonNumber } from "./paper-frame";
 import {
   PAPERWORK_PRINT_EXACT_STYLE,
@@ -41,8 +41,7 @@ export function StageListSheet({ festival, module, category, lang, generatedAt, 
       style={PAPERWORK_PRINT_EXACT_STYLE}
       className={`mx-auto w-full max-w-[210mm] rounded-xl border border-stone-300 bg-white p-4 text-stone-950 shadow-sm sm:p-6 print:max-w-none print:break-after-page print:rounded-none print:border-0 print:p-0 print:shadow-none last:print:break-after-auto ${className}`}
     >
-      <header className="mb-3 border-b-2 border-stone-900 pb-2.5">
-        <DocumentHeader slug={festival.slug} lang={lang} variant="line" />
+      <SheetHead slug={festival.slug} lang={lang} className="mb-3 border-b-2 border-stone-900 pb-2.5">
         <p className="text-xs font-bold uppercase tracking-wider text-stone-600">{pl(lang, "Stage list", "मंच सूची")}</p>
         <h2 className="break-words text-xl font-extrabold leading-tight print:text-lg">
           {[paperworkText(lang, module.name, module.name_hi), paperworkText(lang, category.name, category.name_hi)]
@@ -56,7 +55,7 @@ export function StageListSheet({ festival, module, category, lang, generatedAt, 
           {pl(lang, "Entries", "प्रविष्टियाँ")}: {people.length} • {pl(lang, "Printed", "छापा गया")}:{" "}
           {formatPaperworkDateTime(lang, generatedAt) || "—"}
         </p>
-      </header>
+      </SheetHead>
 
       <div className="overflow-x-auto print:overflow-visible">
         <table className="w-full min-w-[520px] border-collapse border border-stone-800 text-xs print:min-w-0">

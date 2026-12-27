@@ -11,6 +11,7 @@ import { AppButton, HeroTools } from "@/components/domain/event-site/hero-tools"
 import { MemberCard } from "@/components/domain/event-site/member-card";
 import { NameSearch } from "@/components/domain/event-site/name-search";
 import { NowCard } from "@/components/domain/event-site/now-card";
+import { OrganizationLine } from "@/components/domain/event-site/organization-line";
 import { PageDesk } from "@/components/domain/control/page-desk";
 import { StaffBar, StaffMatchButton } from "@/components/domain/control/staff-bar";
 import { LIVE_REFRESH_MS, RARELY_MS, useLiveFeed } from "@/components/domain/live/use-live-feed";
@@ -28,10 +29,11 @@ import { isFront, type CoverageChoice } from "@/lib/events/coverage-choice";
 import { eventDay, formatDateRange } from "@/lib/events/dates";
 import { bigDate, dayAndTime, gameKinds, homePlan, timeInWords, type HomePlan } from "@/lib/events/event-home";
 import { hasPassed } from "@/lib/events/intake";
+import { organizationOf } from "@/lib/events/organization";
 import { localDb, type LocalFestivalRecord, type LocalModuleRecord } from "@/lib/offline/db";
-import { pickField } from "@/lib/pick";
+import { pick, pickField } from "@/lib/pick";
 import { winnerFirst } from "@/lib/score-view";
-import { siteName, sitePlatformLine } from "@/lib/site/shared";
+import { sitePlatformLine } from "@/lib/site/shared";
 import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
 
@@ -164,7 +166,8 @@ function EventHero({
 }) {
   const t = useTranslations("eventHome");
   const locale = useLocale();
-  const mainLine = sitePlatformLine(useSite().site, locale);
+  const { site } = useSite();
+  const mainLine = sitePlatformLine(site, locale);
   const base = `/events/${festival.slug}`;
   const title = pickField(locale, festival, "title");
   const venue = pickField(locale, festival, "venue");
@@ -201,10 +204,11 @@ function EventHero({
   }).format(new Date(`${eventDay()}T00:00:00Z`));
 
   return (
-    <Hero className="relative py-5 lg:py-12">
+    <Hero className="relative pb-5 pt-3 lg:py-12">
       <FlowerPattern />
-      <div className="relative grid gap-5 lg:grid-cols-[minmax(0,1fr)_25rem] lg:items-center lg:gap-x-16 lg:gap-y-9">
-        <div className="min-w-0 space-y-4 lg:space-y-7">
+      <div className="relative grid gap-3.5 lg:grid-cols-[minmax(0,1fr)_25rem] lg:items-center lg:gap-x-16 lg:gap-y-9">
+        <div className="min-w-0 space-y-3 lg:space-y-7">
+          <OrganizationLine event={festival} className="mb-2.5 lg:mb-7" />
           {during && (
             <p className="font-semibold lg:text-xl">
               {plan.of > 1 ? t("dayOf", { day: plan.day, of: plan.of, date: today }) : today}
@@ -225,7 +229,7 @@ function EventHero({
                 >
                   {date.days}
                 </span>
-                <span className="min-w-0 border-l-2 border-white/40 pl-4 text-[17px] leading-6 lg:pl-7 lg:text-[22px] lg:leading-8">
+                <span className="min-w-0 border-l-2 border-white/40 pl-4 text-[17px] leading-[22px] lg:pl-7 lg:text-[22px] lg:leading-8">
                   <span className="block font-bold">{date.month}</span>
                   <span className="block">{date.weekdays}</span>
                   {venue && <span className="block break-words font-bold">{venue}</span>}
@@ -381,6 +385,7 @@ export function EventHome({
   const medals = during ? (feed?.highlights ?? []).slice(0, 3) : winners.slice(0, 6);
   const description = pickField(locale, festival, "description");
   const title = pickField(locale, festival, "title");
+  const organization = organizationOf(festival, site);
   const venue = pickField(locale, festival, "venue");
   const shareText = [
     [formatDateRange(locale, festival.start_date, festival.end_date), venue].filter(Boolean).join(", "),
@@ -471,7 +476,7 @@ export function EventHome({
   const about = (
     <div className="space-y-2 text-muted-foreground">
       {description && <p className="whitespace-pre-line break-words">{description}</p>}
-      <p>{t("organizedBy", { name: siteName(site, locale) })}</p>
+      <p>{t("organizedBy", { name: pick(locale, organization.en, organization.hi) })}</p>
     </div>
   );
 

@@ -95,6 +95,8 @@ class Festival(models.Model):
     # Spec 032 FR-016: who runs the event, at the top of every document. Data, never code.
     organizer_name = models.CharField(max_length=200, blank=True, default="")
     organizer_name_hi = models.CharField(max_length=200, blank=True, default="")
+    # The picture beside that name. The logo of the site is not used for it: it can be another's.
+    organizer_logo = models.ImageField(upload_to="festivals/", null=True, blank=True)
     nominations_open = models.BooleanField(default=False)
     # Spec 051: tasks the organizers need nobody for (VolunteerRequest.Task); all of them: closed.
     volunteer_tasks_off = models.JSONField(default=list, blank=True)

@@ -1,4 +1,4 @@
-"""Cleaning a private photo before it is stored: re-drawn as a small JPEG without any metadata."""
+"""Cleaning a photo before it is stored: re-drawn small and without any metadata."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
 MAX_IMAGE_DIM = 2000
 SMALL_WIDTH, SMALL_HEIGHT = 640, 1138  # For lists. One taken upright is as wide as the others.
+LOGO_SIDE = 400  # Sharp on paper and on every phone, and quick on the first page.
 ALLOWED_IMAGE_FORMATS = frozenset({"JPEG", "PNG", "WEBP"})
 
 
@@ -23,8 +24,7 @@ class PrivateImageError(Exception):
         self.params = params
 
 
-def sanitize_private_image(uploaded_file: Any) -> ContentFile:
-    """Validate, EXIF-transpose, downscale, and strip all metadata purely in memory."""
+def _bytes_of(uploaded_file: Any) -> bytes:
     if uploaded_file is None:
         raise PrivateImageError("image_required", http_status=400)
 
@@ -39,7 +39,12 @@ def sanitize_private_image(uploaded_file: Any) -> ContentFile:
         raise PrivateImageError("invalid_image", http_status=400)
     if len(raw_bytes) > MAX_IMAGE_BYTES:
         raise PrivateImageError("file_too_large", http_status=400, max_bytes=MAX_IMAGE_BYTES)
+    return raw_bytes
 
+
+def sanitize_private_image(uploaded_file: Any) -> ContentFile:
+    """Validate, EXIF-transpose, downscale, and strip all metadata purely in memory."""
+    raw_bytes = _bytes_of(uploaded_file)
     try:
         with Image.open(io.BytesIO(raw_bytes)) as img:
             fmt = (img.format or "").upper()
@@ -72,6 +77,34 @@ def sanitize_private_image(uploaded_file: Any) -> ContentFile:
         raise PrivateImageError("invalid_image", http_status=400) from exc
 
     return ContentFile(out.getvalue(), name=f"{uuid.uuid4().hex}.jpg")
+
+
+def small_logo(uploaded_file: Any) -> ContentFile:
+    """A logo that everybody loads. What is see-through stays so.
+
+    It is drawn anew: a photo of a printed logo can hold the place where it was taken.
+    """
+    raw_bytes = _bytes_of(uploaded_file)
+    try:
+        with Image.open(io.BytesIO(raw_bytes)) as img:
+            if (img.format or "").upper() not in ALLOWED_IMAGE_FORMATS:
+                raise PrivateImageError("invalid_image", http_status=400)
+            img.load()
+            upright = ImageOps.exif_transpose(img)
+            clear = upright.mode in ("RGBA", "LA", "PA") or "transparency" in upright.info
+            drawn = upright.convert("RGBA" if clear else "RGB")
+            drawn.thumbnail((LOGO_SIDE, LOGO_SIDE), Image.Resampling.LANCZOS)
+            bare = Image.new(drawn.mode, drawn.size)
+            bare.paste(drawn)
+            out = io.BytesIO()
+            if clear:
+                bare.save(out, format="PNG", optimize=True)
+            else:
+                bare.save(out, format="JPEG", quality=88, optimize=True)
+    except (Image.DecompressionBombError, UnidentifiedImageError, OSError, ValueError) as exc:
+        raise PrivateImageError("invalid_image", http_status=400) from exc
+    name = f"logo-{uuid.uuid4().hex[:12]}.{'png' if clear else 'jpg'}"
+    return ContentFile(out.getvalue(), name=name)
 
 
 def small_copy(photo: ContentFile) -> ContentFile:

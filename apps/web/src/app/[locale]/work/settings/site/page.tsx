@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Link, useRouter } from "@/i18n/routing";
 import { fetchSiteSettings, updateSiteSettings } from "@/lib/events/api";
+import { renewPages } from "@/lib/events/front-page-api";
 import { mediaPath } from "@/lib/site/shared";
 import { checkLink } from "@/lib/whatsapp";
 import { plainError } from "@/lib/connection";
@@ -54,7 +55,7 @@ const TEXT_FIELDS: { key: TextField; long?: boolean; max: number; required?: boo
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
-/** The samaj's own name, logo, cover and About text (spec 015 FR-008); Admins only. */
+/** The website's own name, logo, cover and About text (spec 015 FR-008); Admins only. */
 export default function SiteSettingsPage() {
   const t = useTranslations("siteSettings");
   const tFront = useTranslations("frontPage");
@@ -64,6 +65,8 @@ export default function SiteSettingsPage() {
   const [current, setCurrent] = React.useState<SiteSettings | null>(null);
   const [logo, setLogo] = React.useState<File | null>(null);
   const [cover, setCover] = React.useState<File | null>(null);
+  // After saving they are new fields, so that they no longer name the file that was sent.
+  const [fields, setFields] = React.useState(0);
   const [saving, setSaving] = React.useState(false);
   const [message, setMessage] = React.useState<{ ok: boolean; text: string } | null>(null);
 
@@ -122,12 +125,15 @@ export default function SiteSettingsPage() {
     if (logo) form.append("logo", logo);
     if (cover) form.append("cover", cover);
     const res = await updateSiteSettings(form);
+    // The new name and picture show on the next page already. Without an answer they do within a minute.
+    if (res.ok) await renewPages();
     setSaving(false);
     if (res.ok && res.data) {
       setCurrent(res.data);
       setValues({ ...values, whatsapp_channel: channel.link });
       setLogo(null);
       setCover(null);
+      setFields((n) => n + 1);
       setMessage({ ok: true, text: t("saved") });
       router.refresh();
     } else {
@@ -196,7 +202,7 @@ export default function SiteSettingsPage() {
             // eslint-disable-next-line @next/next/no-img-element
             <img src={logoUrl} alt="" className="h-16 w-16 rounded-xl object-cover" />
           )}
-          <Input id="logo" type="file" accept="image/*" onChange={pickImage(setLogo)} />
+          <Input key={`logo-${fields}`} id="logo" type="file" accept="image/*" onChange={pickImage(setLogo)} />
           <p className="text-xs text-muted-foreground">{t("hints.logo")}</p>
         </div>
         <div className="space-y-1.5">
@@ -205,7 +211,7 @@ export default function SiteSettingsPage() {
             // eslint-disable-next-line @next/next/no-img-element
             <img src={coverUrl} alt="" className="aspect-[16/7] w-full rounded-xl object-cover" />
           )}
-          <Input id="cover" type="file" accept="image/*" onChange={pickImage(setCover)} />
+          <Input key={`cover-${fields}`} id="cover" type="file" accept="image/*" onChange={pickImage(setCover)} />
           <p className="text-xs text-muted-foreground">{t("hints.cover")}</p>
         </div>
       </div>

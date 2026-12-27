@@ -15,5 +15,5 @@
   (FR-045 to FR-049)
 - [x] T016 Random tables and texts with villages and teams above people, known to the site or not: everybody comes in once, with the right village
 - [x] T010 All parts of `just ci`, one by one
-- [ ] T011 It goes live, after the owner's yes
+- [x] T011 It goes live, after the owner's yes (PR 112, live since 2026-12-27)
 - [ ] T012 The owner takes the chess file back on the live site

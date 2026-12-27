@@ -74,6 +74,10 @@ const MOVED: Moved[] = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Everybody gets the title, the manifest and the icons in the <head>. By itself Next.js does that only for some
+  // robots and page tests, and sends them to people later, in the <body>. No browser looks for the manifest there,
+  // so no phone could install the app.
+  htmlLimitedBots: /.*/,
   async redirects() {
     return MOVED.flatMap(({ source, destination, has }) => [
       { source, destination, has, permanent: true },

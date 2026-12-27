@@ -6853,6 +6853,19 @@
       "three": "उनकी फ़ोटो देखें या नई खींचें।"
     }
   },
+  "cards": {
+    "live": "लाइव, {time}",
+    "result": "परिणाम",
+    "upcoming": "आगामी",
+    "place": "{rank, plural, =1 {प्रथम} =2 {द्वितीय} =3 {तृतीय} other {#वाँ}} स्थान",
+    "participant": "प्रतिभागी",
+    "onStage": "अभी मंच पर",
+    "entries": "{count, plural, one {# प्रविष्टि} other {# प्रविष्टियाँ}}",
+    "scoreAt": "{time} का स्कोर। अभी का स्कोर देखने के लिए दबाएँ।",
+    "need": "{name} को {balls} {balls, plural, one {गेंद} other {गेंदों}} में {runs} रन चाहिए",
+    "wins": "{count, plural, one {{programme} में {name} प्रथम} other {{programme} में {name} प्रथम}}",
+    "more": "+ {count} और"
+  },
   "monitor": {
     "title": "अभी क्या चल रहा है",
     "next": "आगे:",

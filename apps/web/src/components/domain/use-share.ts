@@ -3,9 +3,7 @@
 import { useLocale } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
-import { useSite } from "@/components/domain/site-provider";
-import { shareMessage } from "@/lib/share-text";
-import { sitePlatformLine } from "@/lib/site/shared";
+import { freshPath, shareMessage } from "@/lib/share-text";
 
 export interface ShareContent {
   title: string;
@@ -16,7 +14,6 @@ export interface ShareContent {
 /** Sharing with the phone's own menu (or by copying the link) and with WhatsApp. */
 export function useShare({ title, text, path }: ShareContent) {
   const locale = useLocale();
-  const line = sitePlatformLine(useSite().site, locale);
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -38,7 +35,7 @@ export function useShare({ title, text, path }: ShareContent) {
     if (typeof window !== "undefined") {
       if (path) {
         const origin = window.location.origin.replace(/\/+$/, "");
-        return `${origin}${getLocalizedPath(path)}`;
+        return `${origin}${getLocalizedPath(freshPath(path, Date.now()))}`;
       }
       return window.location.href;
     }
@@ -52,7 +49,7 @@ export function useShare({ title, text, path }: ShareContent) {
   async function shareNow() {
     const url = getShareUrl();
     // The link goes in its own field, which every phone puts after the text.
-    const shareText = shareMessage({ title, text, line });
+    const shareText = shareMessage({ title, text });
 
     if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
       try {
@@ -87,7 +84,7 @@ export function useShare({ title, text, path }: ShareContent) {
 
   function whatsapp() {
     const url = getShareUrl();
-    const message = shareMessage({ title, text, line, url });
+    const message = shareMessage({ title, text, url });
     const waUrl = `https://wa.me/?text=${encodeURIComponent(message)}`;
     window.open(waUrl, "_blank", "noopener,noreferrer");
   }

@@ -1,14 +1,17 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
 
 import { SharedCard } from "@/components/domain/coverage/shared-card";
+import { buildCardMetadata } from "@/lib/seo/metadata";
 import { eventBelow } from "@/lib/site/event-below";
-import { linkMetadata, loadLink } from "@/lib/site/event-link";
+import { loadLink } from "@/lib/site/share-card";
 
 type Props = { params: Promise<{ locale: string; slug: string; groupId: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale, slug, groupId } = await params;
-  return linkMetadata(locale, slug, "winners", groupId);
+  const t = await getTranslations({ locale, namespace: "coverage" });
+  return buildCardMetadata(locale, slug, "winners", groupId, t("winners"));
 }
 
 /** The winners of one group, as they open from a message. */

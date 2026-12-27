@@ -550,7 +550,8 @@ def test_a_shared_photo_stands_first_and_the_others_of_its_card_follow(
     assert [p["id"] for p in card["photos"]] == ids[::-1]
     for asked in ids:
         found = link("photos", asked).json()
-        assert (found["chosen"], found["card"]["key"]) == (True, card["key"])
+        assert found["card"]["key"] == card["key"]
+        assert found["photo"] == {"kind": "ENTRY", "id": asked}
         others = [p for p in card["photos"] if p["id"] != asked]
         assert found["card"]["photos"][1:] == others
         assert found["card"]["photos"][0]["id"] == asked
@@ -564,10 +565,11 @@ def test_a_shared_photo_stands_first_and_the_others_of_its_card_follow(
     at = datetime.fromisoformat(found["at"])
     assert (len(found["photos"]), day_of(at)) == (1, today() - timedelta(days=1))
 
-    # One that nobody chose stands alone, and not in the preview of the link.
+    # One that nobody chose stands alone. Who sends its link has picked it, so its picture has it.
     theirs = add(fan, songs[0]).json()["id"]
     found = link("photos", theirs).json()
-    assert (found["chosen"], [p["id"] for p in found["card"]["photos"]]) == (False, [theirs])
+    assert [p["id"] for p in found["card"]["photos"]] == [theirs]
+    assert found["photo"] == {"kind": "ENTRY", "id": theirs}
     assert m.EntryPhoto.objects.get(pk=theirs).front_at is None
 
 

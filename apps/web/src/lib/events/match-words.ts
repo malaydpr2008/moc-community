@@ -2,9 +2,7 @@
 import type { MatchScorecard } from "@moc-community/api-client";
 
 import { sideName } from "../draw.ts";
-import { pick, pickField } from "../pick.ts";
-import { scoreDigits } from "../score-view.ts";
-import { keepPolling } from "./live-score.ts";
+import { pick } from "../pick.ts";
 
 type Side = "A" | "B";
 /** `useTranslations()` or `getTranslations()`, for all texts. */
@@ -45,22 +43,4 @@ export function resultLine(data: MatchScorecard, locale: string, say: Say): stri
 /** What else is known in words: that the match was not played to its end, or what somebody typed. */
 export function wordsOf(data: MatchScorecard, say: Say): string {
   return data.match.status === "WALKOVER" ? say("coverage.stopped") : data.words;
-}
-
-/**
- * The text under the names in the preview of a link. The preview stays in the message as it was when it was sent, so
- * there is no score in it while the match goes on.
- */
-export function previewOf(data: MatchScorecard, locale: string, say: Say): string {
-  const { match } = data;
-  const end = keepPolling(match.status)
-    ? []
-    : [
-        match.status === "CANCELLED" ? say("events.matchStatus.CANCELLED") : resultLine(data, locale, say),
-        match.status === "COMPLETED" ? scoreDigits(match.score_payload, match.winner_side) : "",
-        wordsOf(data, say),
-      ];
-  const game = [pickField(locale, match, "module_name"), pickField(locale, match, "category_name")].filter(Boolean).join(" ");
-  const programme = [game, pickField(locale, match, "round_label")].filter(Boolean).join(", ");
-  return [...end, programme, pick(locale, data.festival_title, data.festival_title_hi)].filter(Boolean).join(" · ");
 }

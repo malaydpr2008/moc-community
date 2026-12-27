@@ -55,6 +55,7 @@ export function PhotoView({
   onOpen,
   isAdmin,
   onChanged,
+  share,
   about,
   takesOff = false,
 }: {
@@ -65,6 +66,7 @@ export function PhotoView({
   onOpen: (id: string | null) => void;
   isAdmin: boolean;
   onChanged: (id: string) => Promise<void>;
+  share?: (photo: EntryPhoto) => ShareContent;
   /** On the front page each photo is of somebody else. */
   about?: (photo: EntryPhoto) => AboutPhoto;
   /** For admins and journalists there. */
@@ -80,6 +82,7 @@ export function PhotoView({
   const photo = photos[at];
   const who = photo && about?.(photo);
   const called = who ? who.name : name;
+  const sends = photo && (who ? who.share : share?.(photo));
   const writes =
     isAdmin || (session.profile?.roles ?? []).some((r) => r.role === "JOURNALIST" || r.role === "TRUSTED_WRITER");
 
@@ -137,7 +140,7 @@ export function PhotoView({
               </p>
             )}
             <div className="grid gap-2 sm:grid-cols-2">
-              {who?.share && <SharePhoto key={photo.id} share={who.share} />}
+              {sends && <SharePhoto key={photo.id} share={sends} />}
               {writes && (
                 <Link href={`/work/events/${slug}/news/new?photo=${photo.id}`} className={cn(BUTTON, LINE)}>
                   {t("useInNews")}

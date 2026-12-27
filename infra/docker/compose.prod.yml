@@ -71,6 +71,8 @@ services:
     environment:
       NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-https://community.malayonlineclasses.in}
       INTERNAL_API_BASE_URL: http://api:8000
+      # Uploaded files, such as the logo in the picture of a link (spec 078): Caddy gives them out, not the API.
+      INTERNAL_MEDIA_BASE_URL: http://caddy
     depends_on:
       api: { condition: service_healthy }
     mem_limit: 512m

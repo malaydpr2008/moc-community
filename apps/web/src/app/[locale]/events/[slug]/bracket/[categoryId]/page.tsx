@@ -23,17 +23,11 @@ export async function generateMetadata({
       path,
       title: locale === "hi" ? "ड्रॉ" : "Bracket",
     });
-  return buildPageMetadata({
-    locale,
-    path,
-    title: `${data.gameName} — ${data.groupName} · ${data.eventTitle}`,
-    description:
-      locale === "hi"
-        ? `${data.eventTitle} का ड्रॉ`
-        : `The bracket at ${data.eventTitle}`,
-    // The picture made next to this page (opengraph-image.tsx).
-    image: absoluteUrl(`${path}/opengraph-image`),
-  });
+  const title = `${data.gameName} — ${data.groupName} · ${data.eventTitle}`;
+  const text = locale === "hi" ? `${data.eventTitle} का ड्रॉ` : `The bracket at ${data.eventTitle}`;
+  // The picture made next to this page (opengraph-image.tsx).
+  const picture = absoluteUrl(`${path}/opengraph-image`) ?? "";
+  return buildPageMetadata({ locale, path, title, shared: { page: title, title, text, picture } });
 }
 
 /** Spec 012 US5: one group's bracket to show, share and print. */

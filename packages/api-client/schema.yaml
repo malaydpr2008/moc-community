@@ -4316,6 +4316,33 @@ paths:
               schema:
                 $ref: '#/components/schemas/ActivityModule'
           description: ''
+  /api/v1/festivals/{slug}/modules/{module_slug}/card/:
+    get:
+      operationId: getProgrammeCard
+      summary: What the picture of a link to a programme or a game says
+      parameters:
+      - in: path
+        name: module_slug
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Coverage
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProgrammeCard'
+          description: ''
   /api/v1/festivals/{slug}/my-sheet-status/:
     get:
       operationId: getFestivalMySheetStatus
@@ -4755,6 +4782,33 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/EventPeople'
+          description: ''
+  /api/v1/festivals/{slug}/people/{number}/card/:
+    get:
+      operationId: getPersonCard
+      summary: What the picture of a link to a participant says
+      parameters:
+      - in: path
+        name: number
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Coverage
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonCard'
           description: ''
   /api/v1/festivals/{slug}/people/{number}/photos/:
     get:
@@ -11402,17 +11456,25 @@ components:
           allOf:
           - $ref: '#/components/schemas/CoverageCard'
           description: The photo of the link is the first one in it.
-        chosen:
-          type: boolean
-          description: An admin or a journalist took or chose the photo. Only such
-            a photo may stand in the preview of a link, which a whole chat sees.
+        photo:
+          allOf:
+          - $ref: '#/components/schemas/LinkPhoto'
+          nullable: true
+          description: 'For the picture of the link, which a whole chat sees: the
+            photo itself, or the one of the winner that an admin or a journalist took
+            or chose.'
+        rank:
+          type: integer
+          nullable: true
+          description: 'Of the entry on the photo: 1 to 3 when it is known.'
         generated_at:
           type: string
           format: date-time
       required:
       - card
-      - chosen
       - generated_at
+      - photo
+      - rank
     CoverageOutcomeEnum:
       enum:
       - WON
@@ -17119,6 +17181,41 @@ components:
           type: string
       required:
       - detail
+    LinkNext:
+      type: object
+      properties:
+        at:
+          type: string
+          format: date-time
+        place:
+          type: string
+        place_hi:
+          type: string
+      required:
+      - at
+      - place
+      - place_hi
+    LinkPhoto:
+      type: object
+      description: 'Spec 078: a photo in the picture of a link.'
+      properties:
+        kind:
+          $ref: '#/components/schemas/LinkPhotoKindEnum'
+        id:
+          type: string
+          format: uuid
+          description: The news post, or the photo.
+      required:
+      - id
+      - kind
+    LinkPhotoKindEnum:
+      enum:
+      - NEWS
+      - ENTRY
+      type: string
+      description: |-
+        * `NEWS` - Of a news post
+        * `ENTRY` - Of an entry
     LinkTeamsInput:
       type: object
       properties:
@@ -17915,10 +18012,16 @@ components:
           type: string
         festival_title_hi:
           type: string
+        photo:
+          allOf:
+          - $ref: '#/components/schemas/LinkPhoto'
+          nullable: true
+          description: Of the news about how it ended, when everybody may see it.
       required:
       - festival_title
       - festival_title_hi
       - match
+      - photo
       - players
       - side_a_name_hi
       - side_b_name_hi
@@ -21704,6 +21807,73 @@ components:
       - village_unit
       - village_unit_hi
       - wants
+    PersonCard:
+      type: object
+      properties:
+        number:
+          type: string
+          description: The number of the person today.
+        name:
+          type: string
+        name_hi:
+          type: string
+        village:
+          type: string
+        village_hi:
+          type: string
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonCardEntry'
+        on_now:
+          type: boolean
+        next:
+          allOf:
+          - $ref: '#/components/schemas/LinkNext'
+          nullable: true
+        photo:
+          allOf:
+          - $ref: '#/components/schemas/LinkPhoto'
+          nullable: true
+          description: One that an admin or a journalist took or chose.
+      required:
+      - entries
+      - name
+      - name_hi
+      - next
+      - number
+      - on_now
+      - photo
+      - village
+      - village_hi
+    PersonCardEntry:
+      type: object
+      properties:
+        game:
+          type: string
+        game_hi:
+          type: string
+        group:
+          type: string
+        group_hi:
+          type: string
+        team:
+          type: string
+          description: Empty for somebody who takes part alone.
+        team_hi:
+          type: string
+        rank:
+          type: integer
+          nullable: true
+          description: 1 to 3 when it is known.
+      required:
+      - game
+      - game_hi
+      - group
+      - group_hi
+      - rank
+      - team
+      - team_hi
     PersonGame:
       type: object
       properties:
@@ -22389,6 +22559,74 @@ components:
       type: string
       description: "* `` - \n* `draw_made` - Draw made\n* `full` - Full\n* `over`\
         \ - Over\n* `lists_locked` - Lists locked"
+    ProgrammeCard:
+      type: object
+      properties:
+        game:
+          type: string
+        game_hi:
+          type: string
+        about:
+          type: string
+          description: The short description.
+        about_hi:
+          type: string
+        entries:
+          type: integer
+          description: How many take part.
+        on_now:
+          type: boolean
+        on_stage:
+          type: string
+          description: Who is on the stage now, if anybody.
+        on_stage_hi:
+          type: string
+        next:
+          allOf:
+          - $ref: '#/components/schemas/LinkNext'
+          nullable: true
+        winners:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProgrammeCardWinner'
+          description: Of the only group that has any, or the first of each group.
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/LinkPhoto'
+          description: Those that admins and journalists took or chose, newest first.
+      required:
+      - about
+      - about_hi
+      - entries
+      - game
+      - game_hi
+      - next
+      - on_now
+      - on_stage
+      - on_stage_hi
+      - photos
+      - winners
+    ProgrammeCardWinner:
+      type: object
+      properties:
+        rank:
+          type: integer
+        name:
+          type: string
+        name_hi:
+          type: string
+        group:
+          type: string
+          description: Empty when the programme has one list only.
+        group_hi:
+          type: string
+      required:
+      - group
+      - group_hi
+      - name
+      - name_hi
+      - rank
     PublicCoordinatorOption:
       type: object
       properties:

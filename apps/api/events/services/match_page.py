@@ -11,6 +11,7 @@ from core.kept import kept
 from events.models import Match
 from events.services.control_matches import own_words
 from events.services.innings import player_names
+from events.services.link_cards import of_match
 from events.services.live_score import live_summary
 from events.services.names import entry_name
 
@@ -55,6 +56,7 @@ def scorecard(match: Match) -> dict[str, Any]:
         "words": "" if match.status == Match.Status.WALKOVER else own_words(match),
         "festival_title": festival.title,
         "festival_title_hi": festival.title_hi,
+        "photo": of_match(match),
     }
 
 

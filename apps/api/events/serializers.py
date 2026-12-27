@@ -31,6 +31,7 @@ from events.models import (
 from events.permissions import can_manage_festival
 from events.serializers_intake import PublicCoordinatorOptionSerializer
 from events.serializers_news import NewsPostSerializer
+from events.serializers_photos import LinkPhotoSerializer
 from events.services import eligibility, volunteers
 from events.services.loading import groups_with_numbers
 from events.services.templates import normalize_template_config
@@ -1970,6 +1971,9 @@ class MatchScorecardSerializer(serializers.Serializer):
     words = serializers.CharField(help_text="What staff wrote instead of a score.")
     festival_title = serializers.CharField()
     festival_title_hi = serializers.CharField()
+    photo = LinkPhotoSerializer(
+        allow_null=True, help_text="Of the news about how it ended, when everybody may see it."
+    )
 
 
 class ScoringHoldSerializer(serializers.Serializer):

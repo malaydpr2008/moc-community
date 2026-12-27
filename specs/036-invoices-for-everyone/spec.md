@@ -100,7 +100,8 @@ The About page explains the purpose in a few sentences. Every shared card and me
 - **FR-007**: Opening many invoices quickly by a program MUST be slowed down, and invoices MUST NOT appear in search engines.
 - **FR-008**: The invoice in the profile and the staff page MUST keep working and show the same amounts.
 - **FR-009**: The site settings MUST have a platform line and a purpose text in both languages, with the suggested texts as the first content.
-- **FR-010**: Every shared message, link preview and shared card image MUST have the platform line.
+- **FR-010**: Every shared message, link preview and shared card image MUST have the platform line. (Changed on 2026-12-27 by
+  [078](../078-link-cards/spec.md) FR-009: only the picture of a link and the site's own invitation have it.)
 - **FR-011**: Printed invoices and papers MUST have the line in small letters at the bottom.
 - **FR-012**: The amount of a freed person MUST be an empty space, and so MUST every total it belongs to.
 - **FR-013**: Invoices MUST name the event organizer as the one who sets fees and takes money, and the platform only as the maker of the paper.

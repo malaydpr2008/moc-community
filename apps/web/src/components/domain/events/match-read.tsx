@@ -21,6 +21,7 @@ import type { BelowAnswer } from "@/lib/events/event-below";
 import { dayAndTime } from "@/lib/events/event-home";
 import { keepPolling } from "@/lib/events/live-score";
 import { resultLine, sideOf, wordsOf } from "@/lib/events/match-words";
+import { scoreTitle, versusOf } from "@/lib/events/share-card";
 import { inningsFrom, type Innings } from "@/lib/innings";
 import { pick, pickField } from "@/lib/pick";
 import { liveView, scoreView } from "@/lib/score-view";
@@ -63,7 +64,7 @@ function MatchOnTop({
 
   const p = (m.score_payload ?? {}) as Record<string, unknown>;
   const names = [sideOf(data, "A", locale, say), sideOf(data, "B", locale, say)] as const;
-  const title = names.join(" vs ");
+  const title = versusOf(names, say);
   const on = m.status === "IN_PROGRESS" && !over;
   const score = keepPolling(m.status) ? liveView(p, live) : scoreView(p);
   const sets = score?.kind === "sets" ? score : null;
@@ -148,8 +149,8 @@ function MatchOnTop({
         {m.status === "SCHEDULED" && !over && <MatchAlertButton slug={slug} matchId={m.id} />}
         {shares && (
           <ShareButton
-            title={title}
-            text={[line, pick(locale, data.festival_title, data.festival_title_hi)].filter(Boolean).join(" · ")}
+            title={on ? scoreTitle(names, score, say) : title}
+            text={[line, pickField(locale, m, "module_name"), pick(locale, data.festival_title, data.festival_title_hi)].filter(Boolean).join(" · ")}
             path={`/events/${slug}/matches/${m.id}`}
             className="max-sm:flex max-sm:[&>button]:flex-1"
           />

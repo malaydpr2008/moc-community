@@ -16,6 +16,7 @@ import { IntakeExtrasFields } from "@/components/domain/events/intake-extras-fie
 import { JoinPanel } from "@/components/domain/events/join-panel";
 import { RegistrationClosed } from "@/components/domain/events/registration-closed";
 import { ShareButton } from "@/components/domain/ShareButton";
+import { useSite } from "@/components/domain/site-provider";
 import { StandingsTable } from "@/components/domain/StandingsTable";
 import { GroupTables, goingThrough } from "@/components/domain/bracket/group-tables";
 import { PAGE_TITLE, SECTION_TITLE, TextLink } from "@/components/domain/site/plain-list";
@@ -98,6 +99,7 @@ function ModuleDetailInner() {
   const searchParams = useSearchParams();
   const slug = String(params?.slug ?? "");
   const moduleSlug = String(params?.moduleSlug ?? "");
+  const { viewed } = useSite();
   const requestedTab = searchParams.get("tab");
   const t = useTranslations("events");
   const tBracket = useTranslations("bracketPage");
@@ -468,7 +470,8 @@ function ModuleDetailInner() {
           )}
           <ShareButton
             title={pickField(locale, moduleData, "name")}
-            text={pickField(locale, moduleData, "rules_summary") || undefined}
+            text={pickField(locale, viewed, "title")}
+            path={`/events/${slug}/activities/${moduleSlug}`}
           />
         </div>
 

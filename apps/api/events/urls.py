@@ -85,6 +85,8 @@ from events.views_coverage import (
     CoverageView,
     FrontPhotosCountView,
     FrontPhotosView,
+    PersonCardView,
+    ProgrammeCardView,
 )
 from events.views_draws import (
     DrawAdvanceView,
@@ -303,6 +305,11 @@ urlpatterns = [
         "festivals/<slug:slug>/modules/<slug:module_slug>/",
         FestivalModuleDetailView.as_view(),
         name="festival-module-detail",
+    ),
+    path(
+        "festivals/<slug:slug>/modules/<slug:module_slug>/card/",
+        ProgrammeCardView.as_view(),
+        name="programme-card",
     ),
     path(
         "modules/<uuid:module_id>/",
@@ -901,6 +908,11 @@ urlpatterns = [
         "festivals/<slug:slug>/people/<str:number>/photos/",
         PersonPhotosView.as_view(),
         name="person-photos",
+    ),
+    path(
+        "festivals/<slug:slug>/people/<str:number>/card/",
+        PersonCardView.as_view(),
+        name="person-card",
     ),
     path("festivals/<slug:slug>/photos/", EntryPhotoAddView.as_view(), name="entry-photo-add"),
     path("festivals/<slug:slug>/photos/desk/", PhotoDeskView.as_view(), name="photo-desk"),

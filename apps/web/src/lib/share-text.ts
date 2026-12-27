@@ -1,29 +1,23 @@
-/** Spec 036 (FR-010): one shape for everything shared, so the platform line is never forgotten. */
+/** One shape for everything that is shared. What this website is stands in the picture of the link (spec 078). */
 
 export interface ShareMessage {
   title: string;
   text?: string;
-  /** What this website is, from the site settings. */
-  line?: string;
   url?: string;
 }
 
-/** Title and text, the platform line, and the link last, each on its own line. */
-export function shareMessage({ title, text, line, url }: ShareMessage): string {
+/** Title and text, and the link last, on a line of its own. */
+export function shareMessage({ title, text, url }: ShareMessage): string {
   const said = text?.trim() ?? "";
   const head = said && said !== title.trim() ? `${title.trim()} — ${said}` : title.trim();
-  return [head, line?.trim(), url?.trim()].filter(Boolean).join("\n");
+  return [head, url?.trim()].filter(Boolean).join("\n");
 }
 
-/** A link preview has one short description: it ends with the line, and the text is cut for it. */
-export function previewDescription(
-  text: string,
-  line: string,
-  cut: (text: string, max: number) => string,
-  max = 160,
-): string {
-  const end = line.trim();
-  if (!end || text.includes(end)) return cut(text, max);
-  if (!text.trim()) return cut(end, max);
-  return `${cut(text, Math.max(40, max - end.length - 3))} · ${end}`;
+/**
+ * WhatsApp shows the picture that it got for an address before. What is on, who won and a corrected heading change it,
+ * so every minute the pages of an event have a new address to send. The page itself does not read this mark.
+ */
+export function freshPath(path: string, now: number): string {
+  if (!/^\/events\/[^/?]/.test(path)) return path;
+  return `${path}${path.includes("?") ? "&" : "?"}v=${Math.floor(now / 60_000).toString(36)}`;
 }

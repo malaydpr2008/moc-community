@@ -57,7 +57,7 @@ const texts = (...parts: Maybe[]) => parts.flatMap((part) => part || []);
 const common = ({ event, logo, foot }: Around) => ({ event, logo, foot });
 
 /** Everybody gets the photo from here; `size=small` is too small for the picture. */
-export const photoPath = ({ kind, id }: LinkPhoto) => `/api/v1/${kind === "NEWS" ? `news/${id}/photo` : `entry-photos/${id}`}/`;
+export const photoPath = ({ kind, id, key }: LinkPhoto) => `/api/v1/${kind === "NEWS" ? `news/${id}/photo` : `entry-photos/${id}`}/${key ? `?v=${key}` : ""}`;
 
 const photosOf = (...photos: (LinkPhoto | null)[]) => photos.flatMap((photo) => (photo ? [photoPath(photo)] : []));
 
@@ -76,23 +76,24 @@ function weekdayAndTime(locale: string, iso: string): string {
 
 // ---- News ------------------------------------------------------------------------------------
 
-/** The journalist's own heading, words and photo. */
+/** The heading, the words and the photo of the story, and the time of what has not begun. */
 export function newsCard(post: NewsPost, around: Around): LinkCard {
   const { locale, say } = around;
   const { title, small } = headline(post, locale);
-  const text = post.body.trim() || small;
+  const when = said([!around.over && post.begins_at && weekdayAndTime(locale, post.begins_at), pickField(locale, post, "place")], ", ");
+  const words = (pickField(locale, post, "body") || small).replace(/\s*\n\s*/g, " · ");
   return {
     page: title,
     title,
-    text: said([text, around.event]),
+    text: said([when, words, around.event]),
     picture: {
       ...common(around),
       tag: { text: say(`news.kind.${post.kind}`), tone: post.kind === "WINNER" || post.kind === "CLOSE" ? "win" : "plain" },
       over: pickField(locale, post, "game"),
       title,
-      text: texts(text),
+      text: texts(when, words),
       // A photo for members only stays out: the whole chat sees the picture.
-      photos: post.photo === "EVERYONE" ? photosOf({ kind: "NEWS", id: post.id }) : [],
+      photos: post.photo === "EVERYONE" ? photosOf({ kind: "NEWS", id: post.id, key: post.photo_key }) : [],
     },
   };
 }

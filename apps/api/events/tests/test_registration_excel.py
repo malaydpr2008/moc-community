@@ -1255,7 +1255,9 @@ def test_public_export_exact_9_columns_zero_pii_and_module_filter():
     rows = list(load_workbook(io.BytesIO(res.content)).active.iter_rows(values_only=True))
     assert list(rows[0]) == [*CANONICAL_PUBLIC_REGISTRATION_HEADERS, PUBLIC_NUMBER_HEADER]
     assert len(rows) == 3
-    flat = "\n".join(str(cell or "") for row in rows for cell in row)
+    # The number counts up and can hold the digits of the age ("P-8364"): checked by itself.
+    assert [row[-1] for row in rows[1:]] == [str(p.numbers.get())] * 2
+    flat = "\n".join(str(cell or "") for row in rows for cell in row[:-1])
     assert "Private Player" in flat
     assert "Public Village" in flat
     for secret in (

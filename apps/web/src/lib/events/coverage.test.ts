@@ -111,12 +111,23 @@ test("a corrected score changes in its place", () => {
 
 test("a result stays until the news or the winners that tell it now are on the screen", () => {
   const shown = [results("r", 10, "r2", "r1")];
-  const news = card("NEWS", "n", 12, { news: { id: "n", match_id: "r2" } as CoverageCard["news"] });
+  const about = (kind: string) => card("NEWS", "n", 12, { news: { id: "n", kind, match_id: "r2" } as CoverageCard["news"] });
+  const news = about("WINNER");
   const now = answer([news, results("r", 9, "r1")]);
   assert.deepEqual(settle(shown, now)[0].results.map((r) => r.id), ["r2", "r1"]);
   assert.deepEqual(freshIn(shown, now), { kind: "NEWS", ids: ["n"] });
   // Taken back by staff, it goes.
   assert.deepEqual(settle(shown, answer([results("r", 9, "r1")]))[0].results.map((r) => r.id), ["r1"]);
+  // The winners of a group stay too, until the story that has them now is on the screen.
+  const prize = { category_id: "c1", places: [], final: null } as unknown as CoverageCard["winners"];
+  const winners = [card("WINNERS", "c1", 10, { winners: prize })];
+  const story = card("NEWS", "w", 14, { news: { id: "w", kind: "WINNER", match_id: null } as CoverageCard["news"], winners: prize });
+  assert.deepEqual(keys(settle(winners, answer([story]))), keys(winners));
+  assert.deepEqual(freshIn(winners, answer([story])), { kind: "NEWS", ids: [story.key] });
+  assert.deepEqual(settle(winners, answer([about("MOMENT")])), []);
+  // News that the match comes does not tell its result, so the result itself still has to come.
+  const coming = answer([about("COMING"), results("r", 9, "r1")]);
+  assert.deepEqual(settle(shown, coming)[0].results.map((r) => r.id), ["r1"]);
 });
 
 test("cards below the end of the answer stay, and more cards are asked for", () => {

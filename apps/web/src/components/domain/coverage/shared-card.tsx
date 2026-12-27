@@ -9,6 +9,7 @@ import { useListEvent } from "@/components/domain/coverage/event-day";
 import { EventGoesOn, useBelow } from "@/components/domain/coverage/event-goes-on";
 import { hiddenPhotos, hidePhoto } from "@/components/domain/coverage/use-coverage";
 import { NotHere, useFresh } from "@/components/domain/fresh";
+import { WriteNews } from "@/components/domain/news/write-news";
 import { leaveOut } from "@/lib/events/coverage";
 import { fetchLink, type LinkKind } from "@/lib/events/coverage-api";
 import type { BelowAnswer } from "@/lib/events/event-below";
@@ -57,6 +58,11 @@ export function SharedCard({
         <div className="[&>div]:border-t-0 lg:[&>div]:border-t">
           <h1 className="sr-only">{cardTitle(card, locale, say)}</h1>
           <Cards linked eager cards={[card]} event={event} now={Date.parse(data.generated_at)} hide={hide} />
+          {kind === "winners" && (
+            <div className="px-4 pb-4 empty:hidden lg:px-0 lg:pt-4">
+              <WriteNews slug={slug} festivalId={event.id} about={{ group: id }} />
+            </div>
+          )}
         </div>
       ) : (
         <NotHere state={state} gone={t(kind === "photos" ? "photoGone" : "winnersGone")} again={() => void load()} />

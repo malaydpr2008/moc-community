@@ -1,7 +1,7 @@
 /** Spec 078: the card of a link (`events/share-card.ts`), made of what a visitor without sign-in gets right now. */
 import { createHash } from "node:crypto";
 
-import type { CoverageLink, FestivalDetail, LiveFeed, MatchScorecard, NewsPost, PersonCard, ProgrammeCard } from "@moc-community/api-client";
+import type { CoverageLink, FestivalDetail, LiveFeed, MatchScorecard, NewsRead, PersonCard, ProgrammeCard } from "@moc-community/api-client";
 import { getTranslations } from "next-intl/server";
 import { cache } from "react";
 
@@ -45,7 +45,7 @@ export const loadMatch = cache((id: string) => fetchPublicJson<MatchScorecard>(`
 const answers = keep<unknown>({ most: 400, ms: 5_000 });
 const fresh = <T>(path: string) => answers(path, () => fetchPublicJson<T>(path, 0)) as Promise<T | null>;
 
-export const loadNews = cache((id: string) => fresh<NewsPost>(newsPostPath(id)));
+export const loadNews = cache((id: string) => fresh<NewsRead>(newsPostPath(id)));
 
 /** One photo, or the winners of one group. */
 export const loadLink = cache((slug: string, kind: LinkKind, id: string) => fresh<CoverageLink>(linkPath(slug, kind, id)));

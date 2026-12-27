@@ -17,6 +17,7 @@ import { StaffBar, StaffMatchButton } from "@/components/domain/control/staff-ba
 import { LIVE_REFRESH_MS, RARELY_MS, useLiveFeed } from "@/components/domain/live/use-live-feed";
 import { NoticeBand } from "@/components/domain/live/notices";
 import { HomeNews } from "@/components/domain/news/home-news";
+import { WriteNews } from "@/components/domain/news/write-news";
 import { ChannelLine, WhatsAppBox } from "@/components/domain/site/whatsapp";
 import { InviteBox } from "@/components/domain/site/invite";
 import { Hero, HERO_BUTTON, PlainList, PlainRow, TextLink, TEXT_LINK } from "@/components/domain/site/plain-list";
@@ -522,6 +523,7 @@ export function EventHome({
     <div className="space-y-7 lg:space-y-10">
       <EventHero festival={festival} plan={plan} liveCount={live.length} canAsk={canAsk} shareText={shareText} />
       <StaffBar slug={festival.slug} festivalId={festival.id} />
+      <WriteNews slug={festival.slug} festivalId={festival.id} journalists />
       <PageDesk slug={festival.slug} festivalId={festival.id} onChanged={() => void refresh()} />
       {(feed?.notices?.length ?? 0) > 0 && <NoticeBand notices={feed?.notices ?? []} />}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-16">

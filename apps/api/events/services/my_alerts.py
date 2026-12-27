@@ -344,8 +344,8 @@ def _answers(member: MemberProfile, festival: Festival) -> tuple[list[dict[str, 
                 post.pk,
                 festival,
                 f"/events/{festival.slug}/news/{post.pk}",
-                text=post.heading or post.line,
-                text_hi=post.heading or post.line_hi,
+                text=post.heading or post.heading_hi or post.line,
+                text_hi=post.heading_hi or post.heading or post.line_hi,
             )
         )
     return out, offers

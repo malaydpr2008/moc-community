@@ -4372,13 +4372,20 @@ paths:
       summary: The news of an event, newest first
       parameters:
       - in: query
+        name: game
+        schema:
+          type: string
+        description: 'Only about this game: its short name.'
+      - in: query
         name: kind
         schema:
           type: string
           enum:
           - CLOSE
+          - COMING
           - MOMENT
           - NOTICE
+          - REPORT
           - STAGE
           - WINNER
         description: Only this kind.
@@ -4406,7 +4413,7 @@ paths:
           description: ''
     post:
       operationId: sendNews
-      summary: 'Send news: a ready line, a photo, and own words if wanted'
+      summary: 'Send news: what it is about, a photo, a ready line, and words if wanted'
       parameters:
       - in: path
         name: slug
@@ -4460,8 +4467,27 @@ paths:
   /api/v1/festivals/{slug}/news/write/:
     get:
       operationId: getNewsWriting
-      summary: The ready lines, and what news can be about
+      summary: What news can be about, with the story written already, and the ready
+        lines
       parameters:
+      - in: query
+        name: group
+        schema:
+          type: string
+          format: uuid
+        description: Start with the story about this group.
+      - in: query
+        name: match
+        schema:
+          type: string
+          format: uuid
+        description: Start with the story about this match.
+      - in: query
+        name: photo
+        schema:
+          type: string
+          format: uuid
+        description: Start with the story about this photo.
       - in: path
         name: slug
         schema:
@@ -4477,6 +4503,32 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NewsWriting'
+          description: ''
+  /api/v1/festivals/{slug}/news/write/people/:
+    get:
+      operationId: findNewsPeople
+      summary: Participants by name or village, for news about one of them
+      parameters:
+      - in: query
+        name: q
+        schema:
+          type: string
+        required: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - News
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewsPeople'
           description: ''
   /api/v1/festivals/{slug}/notices/:
     get:
@@ -7342,7 +7394,7 @@ paths:
   /api/v1/news/{post_id}/:
     get:
       operationId: getNewsPost
-      summary: One piece of posted news
+      summary: One posted story, with its photos and the facts of now
       parameters:
       - in: path
         name: post_id
@@ -7360,11 +7412,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/NewsPost'
+                $ref: '#/components/schemas/NewsRead'
           description: ''
     patch:
       operationId: changeNews
-      summary: Correct the own words, or choose who sees the photo (organizers)
+      summary: Correct words, or choose who sees the photos
       parameters:
       - in: path
         name: post_id
@@ -7397,7 +7449,8 @@ paths:
   /api/v1/news/{post_id}/decide/:
     post:
       operationId: decideNews
-      summary: Post, refuse, take down or show again (organizers)
+      summary: Post, refuse, take down or show again. Whoever sent it can take it
+        back
       parameters:
       - in: path
         name: post_id
@@ -7431,7 +7484,9 @@ paths:
   /api/v1/news/{post_id}/photo/:
     get:
       operationId: getNewsPhoto
-      summary: The photo of a post, for those who may see it
+      description: Everybody may ask for a photo. Whoever may correct the story adds,
+        changes and removes.
+      summary: The first photo of a story, for those who may see it
       parameters:
       - in: path
         name: post_id
@@ -7458,6 +7513,235 @@ paths:
               schema:
                 type: string
                 format: binary
+          description: ''
+    post:
+      operationId: changeNewsPhoto
+      description: Everybody may ask for a photo. Whoever may correct the story adds,
+        changes and removes.
+      summary: Another first photo, or the first one. The old one is deleted
+      parameters:
+      - in: path
+        name: post_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - News
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/NewsFirstPhoto'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewsDeskPost'
+          description: ''
+    delete:
+      operationId: removeNewsPhoto
+      description: Everybody may ask for a photo. Whoever may correct the story adds,
+        changes and removes.
+      summary: Remove the first photo for good. The next one takes its place
+      parameters:
+      - in: path
+        name: post_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: version
+        schema:
+          type: integer
+        required: true
+      tags:
+      - News
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewsDeskPost'
+          description: ''
+  /api/v1/news/{post_id}/photos/:
+    post:
+      operationId: addNewsPhoto
+      description: Everybody may ask for a photo. Whoever may correct the story adds,
+        changes and removes.
+      summary: One more photo of a story
+      parameters:
+      - in: path
+        name: post_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - News
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/NewsMorePhoto'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewsDeskPost'
+          description: ''
+  /api/v1/news/{post_id}/photos/{photo_id}/:
+    get:
+      operationId: getNewsMorePhoto
+      description: Everybody may ask for a photo. Whoever may correct the story adds,
+        changes and removes.
+      summary: One more photo of a story, for those who may see the first one
+      parameters:
+      - in: path
+        name: photo_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: post_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: query
+        name: size
+        schema:
+          type: string
+          enum:
+          - small
+        description: 640 px
+      tags:
+      - News
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+          description: ''
+    patch:
+      operationId: changeNewsMorePhoto
+      description: Everybody may ask for a photo. Whoever may correct the story adds,
+        changes and removes.
+      summary: The words below this photo
+      parameters:
+      - in: path
+        name: photo_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: post_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - News
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedNewsCaption'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedNewsCaption'
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedNewsCaption'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewsDeskPost'
+          description: ''
+    delete:
+      operationId: removeNewsMorePhoto
+      description: Everybody may ask for a photo. Whoever may correct the story adds,
+        changes and removes.
+      summary: Remove this photo for good
+      parameters:
+      - in: path
+        name: photo_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - in: path
+        name: post_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - News
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewsDeskPost'
+          description: ''
+  /api/v1/news/{post_id}/pin/:
+    post:
+      operationId: pinNews
+      summary: Keep a story on top of the news for some time (organizers)
+      parameters:
+      - in: path
+        name: post_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - News
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewsPin'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/NewsPin'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/NewsPin'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NewsDesk'
           description: ''
   /api/v1/notices/{notice_id}/:
     patch:
@@ -11396,6 +11680,11 @@ components:
         more:
           type: boolean
           description: There are more cards than asked.
+        pinned:
+          allOf:
+          - $ref: '#/components/schemas/NewsPost'
+          nullable: true
+          description: On top now. It can be in a card too.
         cards:
           type: array
           items:
@@ -17280,8 +17569,12 @@ components:
           type: string
           format: uuid
           description: The news post, or the photo.
+        key:
+          type: string
+          description: Another one when the photo of a news post is another one.
       required:
       - id
+      - key
       - kind
     LinkPhotoKindEnum:
       enum:
@@ -18876,17 +19169,51 @@ components:
       required:
       - name
       - name_hi
+    NewsDayFacts:
+      type: object
+      properties:
+        winners:
+          type: array
+          items:
+            $ref: '#/components/schemas/NewsDayGroup'
+      required:
+      - winners
+    NewsDayGroup:
+      type: object
+      properties:
+        game:
+          type: string
+        game_hi:
+          type: string
+        group:
+          type: string
+        group_hi:
+          type: string
+        category_id:
+          type: string
+          format: uuid
+        first:
+          type: array
+          items:
+            $ref: '#/components/schemas/NewsPerson'
+      required:
+      - category_id
+      - first
+      - game
+      - game_hi
+      - group
+      - group_hi
     NewsDecide:
       type: object
       properties:
         decision:
-          $ref: '#/components/schemas/NewsDecideDecisionEnum'
+          $ref: '#/components/schemas/NewsDecisionEnum'
         version:
           type: integer
       required:
       - decision
       - version
-    NewsDecideDecisionEnum:
+    NewsDecisionEnum:
       enum:
       - POST
       - REFUSE
@@ -18894,10 +19221,10 @@ components:
       - SHOW
       type: string
       description: |-
-        * `POST` - Post
-        * `REFUSE` - Refuse
-        * `HIDE` - Hide
-        * `SHOW` - Show
+        * `POST` - POST
+        * `REFUSE` - REFUSE
+        * `HIDE` - HIDE
+        * `SHOW` - SHOW
     NewsDesk:
       type: object
       properties:
@@ -18952,7 +19279,12 @@ components:
           type: string
         heading:
           type: string
+          description: One of the two can be empty.
+        heading_hi:
+          type: string
         body:
+          type: string
+        body_hi:
           type: string
         photo:
           allOf:
@@ -18967,10 +19299,40 @@ components:
           type: integer
           nullable: true
           description: 100 times the width over the height.
+        photo_key:
+          type: string
+          description: 'Another one when the photo is another one: for its address.'
+        photo_count:
+          type: integer
+        caption:
+          type: string
+        caption_hi:
+          type: string
+        begins_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Of what a story announces, until it has begun.
+        place:
+          type: string
+        place_hi:
+          type: string
         posted_at:
           type: string
           format: date-time
           nullable: true
+        corrected_at:
+          type: string
+          format: date-time
+          nullable: true
+        pinned:
+          type: boolean
+          description: On top of the news now.
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/NewsPhoto'
+          description: Those after the first one.
         state:
           $ref: '#/components/schemas/NewsStateEnum'
         version:
@@ -18978,6 +19340,17 @@ components:
         ready:
           type: boolean
           description: 'False: the result it speaks of is gone.'
+        outdated:
+          type: boolean
+          description: It is posted, and there is another result since then.
+        may_change:
+          type: boolean
+          description: This person can correct words and photos.
+        may_decide:
+          type: array
+          items:
+            $ref: '#/components/schemas/NewsDecisionEnum'
+          description: What this person can decide about it now.
         author:
           type: string
         author_hi:
@@ -18988,7 +19361,12 @@ components:
       required:
       - author
       - author_hi
+      - begins_at
       - body
+      - body_hi
+      - caption
+      - caption_hi
+      - corrected_at
       - created_at
       - event_slug
       - event_title
@@ -18997,17 +19375,128 @@ components:
       - game_hi
       - game_slug
       - heading
+      - heading_hi
       - id
       - kind
       - line
       - line_hi
       - match_id
+      - may_change
+      - may_decide
+      - outdated
       - photo
+      - photo_count
+      - photo_key
       - photo_ratio
+      - photos
+      - pinned
+      - place
+      - place_hi
       - posted_at
       - ready
       - state
       - version
+    NewsEntryFacts:
+      type: object
+      properties:
+        game:
+          type: string
+        game_hi:
+          type: string
+        group:
+          type: string
+        group_hi:
+          type: string
+        name:
+          type: string
+        name_hi:
+          type: string
+        village:
+          type: string
+        village_hi:
+          type: string
+        number:
+          type: string
+          description: Of the page of this person. Empty for a team.
+        rank:
+          type: integer
+          nullable: true
+          description: 1 to 3 when it is known.
+      required:
+      - game
+      - game_hi
+      - group
+      - group_hi
+      - name
+      - name_hi
+      - number
+      - rank
+      - village
+      - village_hi
+    NewsFacts:
+      type: object
+      description: As they are now. Only what fits the story is there.
+      properties:
+        match:
+          allOf:
+          - $ref: '#/components/schemas/NewsMatchFacts'
+          nullable: true
+        winners:
+          allOf:
+          - $ref: '#/components/schemas/NewsWinnersFacts'
+          nullable: true
+        entry:
+          allOf:
+          - $ref: '#/components/schemas/NewsEntryFacts'
+          nullable: true
+        programme:
+          allOf:
+          - $ref: '#/components/schemas/NewsProgrammeFacts'
+          nullable: true
+        day:
+          allOf:
+          - $ref: '#/components/schemas/NewsDayFacts'
+          nullable: true
+      required:
+      - day
+      - entry
+      - match
+      - programme
+      - winners
+    NewsFirstPhoto:
+      type: object
+      properties:
+        caption:
+          type: string
+          maxLength: 160
+        caption_hi:
+          type: string
+          maxLength: 160
+        photo:
+          type: string
+          format: uri
+        entry_photo:
+          type: string
+          format: uuid
+          nullable: true
+          description: A photo of a participant instead.
+        version:
+          type: integer
+      required:
+      - version
+    NewsGame:
+      type: object
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        name_hi:
+          type: string
+      required:
+      - name
+      - name_hi
+      - slug
     NewsKindEnum:
       enum:
       - WINNER
@@ -19015,6 +19504,8 @@ components:
       - STAGE
       - MOMENT
       - NOTICE
+      - COMING
+      - REPORT
       type: string
       description: |-
         * `WINNER` - Winner
@@ -19022,6 +19513,85 @@ components:
         * `STAGE` - On the stage
         * `MOMENT` - A nice moment
         * `NOTICE` - Notice
+        * `COMING` - Coming up
+        * `REPORT` - The day in short
+    NewsMatchFacts:
+      type: object
+      properties:
+        game:
+          type: string
+        game_hi:
+          type: string
+        group:
+          type: string
+        group_hi:
+          type: string
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/MatchStatusEnum'
+        round_label:
+          type: string
+        round_label_hi:
+          type: string
+        sides:
+          type: array
+          items:
+            $ref: '#/components/schemas/NewsSide'
+          description: Two, the winner first.
+        score:
+          type: string
+        words:
+          type: string
+          description: What staff wrote instead of a score.
+        at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When it begins, or was over.
+        place:
+          type: string
+        place_hi:
+          type: string
+      required:
+      - at
+      - game
+      - game_hi
+      - group
+      - group_hi
+      - id
+      - place
+      - place_hi
+      - round_label
+      - round_label_hi
+      - score
+      - sides
+      - status
+      - words
+    NewsMorePhoto:
+      type: object
+      properties:
+        caption:
+          type: string
+          maxLength: 160
+        caption_hi:
+          type: string
+          maxLength: 160
+        photo:
+          type: string
+          format: uri
+        entry_photo:
+          type: string
+          format: uuid
+          nullable: true
+          description: A photo of a participant instead.
+        id:
+          type: string
+          format: uuid
+          description: Made by the phone; sending it again changes nothing.
+      required:
+      - id
     NewsPage:
       type: object
       properties:
@@ -19031,9 +19601,130 @@ components:
             $ref: '#/components/schemas/NewsPost'
         more:
           type: boolean
+        pinned:
+          allOf:
+          - $ref: '#/components/schemas/NewsPost'
+          nullable: true
+          description: On top of the first page. It is in the list too.
+        games:
+          type: array
+          items:
+            $ref: '#/components/schemas/NewsGame'
+          description: Those that have news.
+        kinds:
+          type: array
+          items:
+            $ref: '#/components/schemas/NewsKindEnum'
+          description: Those that the event has.
       required:
+      - games
+      - kinds
       - more
+      - pinned
       - posts
+    NewsPeople:
+      type: object
+      properties:
+        subjects:
+          type: array
+          items:
+            $ref: '#/components/schemas/NewsSubject'
+      required:
+      - subjects
+    NewsPerson:
+      type: object
+      properties:
+        name:
+          type: string
+        name_hi:
+          type: string
+        village:
+          type: string
+        village_hi:
+          type: string
+        number:
+          type: string
+          description: Of the page of this person. Empty for a team.
+      required:
+      - name
+      - name_hi
+      - number
+      - village
+      - village_hi
+    NewsPhoto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        ratio:
+          type: integer
+          nullable: true
+        key:
+          type: string
+        caption:
+          type: string
+        caption_hi:
+          type: string
+      required:
+      - caption
+      - caption_hi
+      - id
+      - key
+      - ratio
+    NewsPin:
+      type: object
+      properties:
+        until:
+          allOf:
+          - $ref: '#/components/schemas/NewsPinEnum'
+          description: |-
+            Until the night, the next night or the end of the event.
+
+            * `TODAY` - TODAY
+            * `TOMORROW` - TOMORROW
+            * `EVENT` - EVENT
+            * `OFF` - OFF
+        version:
+          type: integer
+      required:
+      - until
+      - version
+    NewsPinEnum:
+      enum:
+      - TODAY
+      - TOMORROW
+      - EVENT
+      - 'OFF'
+      type: string
+      description: |-
+        * `TODAY` - TODAY
+        * `TOMORROW` - TOMORROW
+        * `EVENT` - EVENT
+        * `OFF` - OFF
+    NewsPlace:
+      type: object
+      properties:
+        name:
+          type: string
+        name_hi:
+          type: string
+        village:
+          type: string
+        village_hi:
+          type: string
+        number:
+          type: string
+          description: Of the page of this person. Empty for a team.
+        rank:
+          type: integer
+      required:
+      - name
+      - name_hi
+      - number
+      - rank
+      - village
+      - village_hi
     NewsPost:
       type: object
       properties:
@@ -19064,7 +19755,12 @@ components:
           type: string
         heading:
           type: string
+          description: One of the two can be empty.
+        heading_hi:
+          type: string
         body:
+          type: string
+        body_hi:
           type: string
         photo:
           allOf:
@@ -19079,12 +19775,42 @@ components:
           type: integer
           nullable: true
           description: 100 times the width over the height.
+        photo_key:
+          type: string
+          description: 'Another one when the photo is another one: for its address.'
+        photo_count:
+          type: integer
+        caption:
+          type: string
+        caption_hi:
+          type: string
+        begins_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Of what a story announces, until it has begun.
+        place:
+          type: string
+        place_hi:
+          type: string
         posted_at:
           type: string
           format: date-time
           nullable: true
+        corrected_at:
+          type: string
+          format: date-time
+          nullable: true
+        pinned:
+          type: boolean
+          description: On top of the news now.
       required:
+      - begins_at
       - body
+      - body_hi
+      - caption
+      - caption_hi
+      - corrected_at
       - event_slug
       - event_title
       - event_title_hi
@@ -19092,17 +19818,175 @@ components:
       - game_hi
       - game_slug
       - heading
+      - heading_hi
       - id
       - kind
       - line
       - line_hi
       - match_id
       - photo
+      - photo_count
+      - photo_key
       - photo_ratio
+      - pinned
+      - place
+      - place_hi
       - posted_at
+    NewsProgrammeFacts:
+      type: object
+      properties:
+        on_now:
+          type: boolean
+        at:
+          type: string
+          format: date-time
+          nullable: true
+        place:
+          type: string
+        place_hi:
+          type: string
+      required:
+      - at
+      - on_now
+      - place
+      - place_hi
+    NewsRead:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        event_slug:
+          type: string
+        event_title:
+          type: string
+        event_title_hi:
+          type: string
+        kind:
+          $ref: '#/components/schemas/NewsKindEnum'
+        game:
+          type: string
+        game_hi:
+          type: string
+        game_slug:
+          type: string
+        match_id:
+          type: string
+          format: uuid
+          nullable: true
+        line:
+          type: string
+        line_hi:
+          type: string
+        heading:
+          type: string
+          description: One of the two can be empty.
+        heading_hi:
+          type: string
+        body:
+          type: string
+        body_hi:
+          type: string
+        photo:
+          allOf:
+          - $ref: '#/components/schemas/PhotoEnum'
+          description: |-
+            Who may see the photo, if any.
+
+            * `NONE` - No photo
+            * `MEMBERS` - Members only
+            * `EVERYONE` - Everyone
+        photo_ratio:
+          type: integer
+          nullable: true
+          description: 100 times the width over the height.
+        photo_key:
+          type: string
+          description: 'Another one when the photo is another one: for its address.'
+        photo_count:
+          type: integer
+        caption:
+          type: string
+        caption_hi:
+          type: string
+        begins_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: Of what a story announces, until it has begun.
+        place:
+          type: string
+        place_hi:
+          type: string
+        posted_at:
+          type: string
+          format: date-time
+          nullable: true
+        corrected_at:
+          type: string
+          format: date-time
+          nullable: true
+        pinned:
+          type: boolean
+          description: On top of the news now.
+        event_id:
+          type: string
+          format: uuid
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/NewsPhoto'
+          description: Those after the first one.
+        facts:
+          $ref: '#/components/schemas/NewsFacts'
+      required:
+      - begins_at
+      - body
+      - body_hi
+      - caption
+      - caption_hi
+      - corrected_at
+      - event_id
+      - event_slug
+      - event_title
+      - event_title_hi
+      - facts
+      - game
+      - game_hi
+      - game_slug
+      - heading
+      - heading_hi
+      - id
+      - kind
+      - line
+      - line_hi
+      - match_id
+      - photo
+      - photo_count
+      - photo_key
+      - photo_ratio
+      - photos
+      - pinned
+      - place
+      - place_hi
+      - posted_at
+    NewsResultEnum:
+      enum:
+      - WRITE
+      - KEEP
+      type: string
+      description: |-
+        * `WRITE` - The site writes the words again
+        * `KEEP` - The words are right
     NewsSend:
       type: object
       properties:
+        caption:
+          type: string
+          maxLength: 160
+        caption_hi:
+          type: string
+          maxLength: 160
         id:
           type: string
           format: uuid
@@ -19112,16 +19996,22 @@ components:
         line:
           type: string
           format: uuid
+          nullable: true
         subject_type:
           default: ''
           oneOf:
-          - $ref: '#/components/schemas/SubjectTypeEnum'
+          - $ref: '#/components/schemas/NewsSubjectTypeEnum'
           - $ref: '#/components/schemas/BlankEnum'
         subject_id:
           type: string
-          format: uuid
-          nullable: true
+          default: ''
+          description: Its id, or a date.
+          maxLength: 36
         heading:
+          type: string
+          default: ''
+          maxLength: 120
+        heading_hi:
           type: string
           default: ''
           maxLength: 120
@@ -19129,6 +20019,16 @@ components:
           type: string
           default: ''
           maxLength: 1500
+        body_hi:
+          type: string
+          default: ''
+          maxLength: 1500
+        site_words:
+          type: array
+          items:
+            $ref: '#/components/schemas/NewsWordsEnum'
+          description: Which of these four the site writes itself, from the result
+            of now.
         photo_public:
           type: boolean
           nullable: true
@@ -19136,10 +20036,37 @@ components:
         photo:
           type: string
           format: uri
+        entry_photo:
+          type: string
+          format: uuid
+          nullable: true
+          description: A photo of a participant instead.
       required:
       - id
       - kind
-      - line
+    NewsSide:
+      type: object
+      properties:
+        name:
+          type: string
+        name_hi:
+          type: string
+        village:
+          type: string
+        village_hi:
+          type: string
+        number:
+          type: string
+          description: Of the page of this person. Empty for a team.
+        won:
+          type: boolean
+      required:
+      - name
+      - name_hi
+      - number
+      - village
+      - village_hi
+      - won
     NewsStateEnum:
       enum:
       - WAITING
@@ -19152,14 +20079,41 @@ components:
         * `POSTED` - Posted
         * `HIDDEN` - Taken down
         * `REFUSED` - Not posted
+    NewsStory:
+      type: object
+      properties:
+        kind:
+          $ref: '#/components/schemas/NewsKindEnum'
+        line:
+          type: string
+          format: uuid
+          nullable: true
+          description: A ready line that fits, if any.
+        heading:
+          type: string
+        heading_hi:
+          type: string
+        body:
+          type: string
+        body_hi:
+          type: string
+      required:
+      - body
+      - body_hi
+      - heading
+      - heading_hi
+      - kind
+      - line
     NewsSubject:
       type: object
       properties:
+        key:
+          type: string
         type:
-          $ref: '#/components/schemas/TypeEnum'
+          $ref: '#/components/schemas/NewsSubjectTypeEnum'
         id:
           type: string
-          format: uuid
+          description: The date when the news is about a day.
         title:
           type: string
         title_hi:
@@ -19168,22 +20122,63 @@ components:
           type: string
         round_label_hi:
           type: string
-        walkover:
+        score:
+          type: string
+          description: Digits only, the winner first.
+        at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When it ended, or begins.
+        told:
           type: boolean
+          description: There is news about it already.
+        photos:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Photos of the participant on the site.
         values:
           type: array
           items:
             $ref: '#/components/schemas/NewsValue'
           description: What can be filled into a line.
+        stories:
+          type: array
+          items:
+            $ref: '#/components/schemas/NewsStory'
+          description: Written already; the first one fits best.
       required:
+      - at
       - id
+      - key
+      - photos
       - round_label
       - round_label_hi
+      - score
+      - stories
       - title
       - title_hi
+      - told
       - type
       - values
-      - walkover
+    NewsSubjectTypeEnum:
+      enum:
+      - match
+      - category
+      - performance
+      - entry
+      - game
+      - day
+      type: string
+      description: |-
+        * `match` - match
+        * `category` - category
+        * `performance` - performance
+        * `entry` - entry
+        * `game` - game
+        * `day` - day
     NewsValue:
       type: object
       properties:
@@ -19215,6 +20210,43 @@ components:
         * `game` - game
         * `group` - group
         * `score` - score
+    NewsWinnersFacts:
+      type: object
+      properties:
+        game:
+          type: string
+        game_hi:
+          type: string
+        group:
+          type: string
+        group_hi:
+          type: string
+        category_id:
+          type: string
+          format: uuid
+        places:
+          type: array
+          items:
+            $ref: '#/components/schemas/NewsPlace'
+      required:
+      - category_id
+      - game
+      - game_hi
+      - group
+      - group_hi
+      - places
+    NewsWordsEnum:
+      enum:
+      - heading
+      - heading_hi
+      - body
+      - body_hi
+      type: string
+      description: |-
+        * `heading` - heading
+        * `heading_hi` - heading_hi
+        * `body` - body
+        * `body_hi` - body_hi
     NewsWriting:
       type: object
       properties:
@@ -19236,12 +20268,17 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/NewsSubject'
+        start:
+          type: string
+          nullable: true
+          description: The key of what the link asked for, when it is there.
       required:
       - at_once
       - can_post
       - event_title
       - event_title_hi
       - lines
+      - start
       - subjects
     NominationCategoryOption:
       type: object
@@ -21362,19 +22399,48 @@ components:
       - $ref: '#/components/schemas/PatchedDivision'
       - $ref: '#/components/schemas/PatchedEventType'
       - $ref: '#/components/schemas/PatchedCategoryModule'
+    PatchedNewsCaption:
+      type: object
+      properties:
+        caption:
+          type: string
+          maxLength: 160
+        caption_hi:
+          type: string
+          maxLength: 160
     PatchedNewsChange:
       type: object
       properties:
+        caption:
+          type: string
+          maxLength: 160
+        caption_hi:
+          type: string
+          maxLength: 160
         version:
           type: integer
         heading:
           type: string
           maxLength: 120
+        heading_hi:
+          type: string
+          maxLength: 120
         body:
+          type: string
+          maxLength: 1500
+        body_hi:
           type: string
           maxLength: 1500
         photo_public:
           type: boolean
+        result:
+          allOf:
+          - $ref: '#/components/schemas/NewsResultEnum'
+          description: |-
+            What to do after another result came in.
+
+            * `WRITE` - The site writes the words again
+            * `KEEP` - The words are right
     PatchedPunchLineChange:
       type: object
       properties:
@@ -25050,16 +26116,6 @@ components:
         * `GENERIC_SCORE` - Generic Score
         * `JUDGE_RUBRIC` - Judge Rubric
         * `PARTICIPATION` - Participation
-    SubjectTypeEnum:
-      enum:
-      - match
-      - category
-      - performance
-      type: string
-      description: |-
-        * `match` - A match
-        * `category` - A result
-        * `performance` - A performance
     SwitchControls:
       type: object
       properties:
@@ -25992,16 +27048,6 @@ components:
         * `GENERIC_SCORE` - Generic Score
         * `JUDGE_RUBRIC` - Judge Rubric
         * `PARTICIPATION` - Participation
-    TypeEnum:
-      enum:
-      - match
-      - category
-      - performance
-      type: string
-      description: |-
-        * `match` - A match
-        * `category` - A result
-        * `performance` - A performance
     TypedOnly:
       type: object
       properties:

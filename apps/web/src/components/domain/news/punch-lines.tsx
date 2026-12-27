@@ -179,7 +179,7 @@ export function PunchLines() {
 
       {lines && (
         <>
-          <div role="group" aria-label={t("step1")} className="flex flex-wrap gap-2">
+          <div role="group" aria-label={t("filter.label")} className="flex flex-wrap gap-2">
             {KINDS.map((k) => (
               <button
                 key={k}

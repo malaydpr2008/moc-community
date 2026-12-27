@@ -2166,6 +2166,8 @@ class NewsKind(models.TextChoices):
     STAGE = "STAGE", "On the stage"
     MOMENT = "MOMENT", "A nice moment"
     NOTICE = "NOTICE", "Notice"
+    COMING = "COMING", "Coming up"
+    REPORT = "REPORT", "The day in short"
 
 
 class PunchLine(models.Model):
@@ -2191,8 +2193,15 @@ def news_photo_upload_to(instance: NewsPost, filename: str) -> str:
     return f"private/news/{instance.festival_id}/{uuid.uuid4().hex}.jpg"
 
 
+def more_news_photo_upload_to(instance: NewsPhoto, filename: str) -> str:
+    return news_photo_upload_to(instance.post, filename)
+
+
 class NewsPost(models.Model):
-    """Spec 013 story 7. The photo is private: only `NewsPhotoView` gives it out."""
+    """Spec 013 story 7, and spec 080. The photo is private: only `NewsPhotoView` gives it out.
+
+    What it is about makes its links and its facts, so that nobody types them: a match, a group, a
+    performance, an entry, a game or a day."""
 
     class State(models.TextChoices):
         WAITING = "WAITING", "Waiting for the organizer"
@@ -2213,14 +2222,28 @@ class NewsPost(models.Model):
     performance = models.ForeignKey(
         PerformanceEntry, on_delete=models.SET_NULL, null=True, blank=True, related_name="news"
     )
+    entry = models.ForeignKey(
+        EventRegistration, on_delete=models.SET_NULL, null=True, blank=True, related_name="news"
+    )
+    module = models.ForeignKey(
+        ActivityModule, on_delete=models.SET_NULL, null=True, blank=True, related_name="news"
+    )
+    day = models.DateField(null=True, blank=True)
     # The line as it was chosen, and with the names filled in. Later changes of the line in the
-    # list of lines do not reach this post.
-    line_raw = models.CharField(max_length=160)
-    line_raw_hi = models.CharField(max_length=160)
-    line = models.CharField(max_length=500)
-    line_hi = models.CharField(max_length=500)
+    # list of lines do not reach this post. Empty when no line was there to choose.
+    line_raw = models.CharField(max_length=160, blank=True)
+    line_raw_hi = models.CharField(max_length=160, blank=True)
+    line = models.CharField(max_length=500, blank=True)
+    line_hi = models.CharField(max_length=500, blank=True)
+    # A reader sees their language, else the other one.
     heading = models.CharField(max_length=120, blank=True, default="")
+    heading_hi = models.CharField(max_length=120, blank=True, default="")
     body = models.TextField(max_length=1500, blank=True, default="")
+    body_hi = models.TextField(max_length=1500, blank=True, default="")
+    # Which of these four the site wrote. They follow the result while the post waits.
+    site_words = models.JSONField(default=list, blank=True)
+    # The result that the posted words tell. When it is another one now, the desk says so.
+    told_result = models.CharField(max_length=300, blank=True, default="")
     photo = models.FileField(upload_to=news_photo_upload_to, blank=True, default="")
     photo_small = models.FileField(upload_to=news_photo_upload_to, blank=True, default="")
     # ADR 0027: new news is sent with True, unless the writer or an admin says no.
@@ -2228,7 +2251,11 @@ class NewsPost(models.Model):
     # 100 times the width over the height, so that a page keeps the right place free. Older photos
     # have none.
     photo_ratio = models.PositiveSmallIntegerField(null=True, blank=True)
+    caption = models.CharField(max_length=160, blank=True, default="")
+    caption_hi = models.CharField(max_length=160, blank=True, default="")
     state = models.CharField(max_length=8, choices=State.choices, default=State.WAITING)
+    # On top of the news until then. It ends by itself.
+    pinned_until = models.DateTimeField(null=True, blank=True)
     author = models.ForeignKey(
         "accounts.MemberProfile", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
@@ -2237,6 +2264,8 @@ class NewsPost(models.Model):
     )
     decided_at = models.DateTimeField(null=True, blank=True)
     posted_at = models.DateTimeField(null=True, blank=True)
+    # When readers got other words or photos than those that were posted.
+    corrected_at = models.DateTimeField(null=True, blank=True)
     version = models.PositiveIntegerField(default=1)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -2246,7 +2275,27 @@ class NewsPost(models.Model):
         indexes = [models.Index(fields=["festival", "state", "-posted_at"], name="news_by_state")]
 
     def __str__(self) -> str:
-        return self.heading or self.line
+        return self.heading or self.heading_hi or self.line or self.line_hi
+
+
+class NewsPhoto(models.Model):
+    """Spec 080: one more photo of a post. The first one is in the post itself."""
+
+    # The phone makes the id, so that sending twice cannot make two photos.
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    post = models.ForeignKey(NewsPost, on_delete=models.CASCADE, related_name="more_photos")
+    photo = models.FileField(upload_to=more_news_photo_upload_to)
+    photo_small = models.FileField(upload_to=more_news_photo_upload_to)
+    ratio = models.PositiveSmallIntegerField(null=True, blank=True)  # As `NewsPost.photo_ratio`.
+    caption = models.CharField(max_length=160, blank=True, default="")
+    caption_hi = models.CharField(max_length=160, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+
+    def __str__(self) -> str:
+        return f"Photo of {self.post}"
 
 
 def entry_photo_upload_to(instance: EntryPhoto, filename: str) -> str:

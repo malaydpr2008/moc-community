@@ -11,7 +11,9 @@ Story 7 is in the row "News from ready lines", drawn on 2026-12-23, approved and
 [tasks](tasks.md)), not on the live site yet.
 
 **Replaced in part**: FR-009 is replaced by decision [0027](../../docs/adr/0027-chosen-photos-and-news-photos-are-public.md) on 2026-12-25: the photo of new news
-is for everybody, unless the writer or an admin keeps it for members.
+is for everybody, unless the writer or an admin keeps it for members. [Spec 080](../080-professional-news/spec.md) builds stories 3 and 4 since 2026-12-27: one
+story on top, and ready stories instead of drafts, which replaces FR-012. It also changes story 7: a story needs no photo when it has words, and has headline and text in
+both languages.
 
 **Before 2 January**: stories 1, 4, 5, 6 and 7 in their small form: photo, short words, post, share. Formatting, planned posts,
 pinning, albums and the preview picture come after the event.

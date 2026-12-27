@@ -22,9 +22,10 @@
 ## Left for later
 
 - [x] T020 Alert to the organizers when news waits
-- [ ] T021 Drafts written by the results (story 4)
+- [x] T021 Drafts written by the results (story 4): as ready stories, with [080](../080-professional-news/tasks.md)
 - [x] T022 News on the front page (with spec 044)
-- [ ] T023 "Post from this person without asking me" (story 6)
-- [ ] T024 A way to news from a match that has just ended, with the match chosen already
+- [x] T023 "Post from this person without asking me" (story 6): the role Trusted journalist ([0019](../../docs/adr/0019-volunteer-jobs-levels-and-record.md))
+- [x] T024 A way to news from a match that has just ended, with the match chosen already (080)
 - [ ] T025 One line about the channel at the end of each news, and ready texts for the channel (spec 053, T020 and T021)
-- [ ] T026 Preview picture with photo, title and logo (FR-004); pins, several photos, formatting, planned posts (stories 1 and 3)
+- [x] T026 Preview picture with photo, title and logo (FR-004, with 078); one story on top, several photos (080)
+- [ ] T027 Formatting and planned posts (story 1)

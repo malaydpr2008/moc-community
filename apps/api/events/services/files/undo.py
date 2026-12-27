@@ -368,6 +368,7 @@ def _games_in_use(ids: Collection[str]) -> set[str]:
         ids,
         (EventCategory.objects, "module"),
         (EventNotice.objects, "module"),
+        (NewsPost.objects, "module"),
         (EventFeedbackNote.objects, "module"),
         (ScheduleTrack.objects, "activity_module"),
         (RoleAssignment.everything, "scope_module_id"),

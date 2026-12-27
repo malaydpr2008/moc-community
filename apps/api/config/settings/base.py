@@ -208,6 +208,7 @@ REST_FRAMEWORK = {
         "claim_code": "15/hour",
         "talent_nominations": "10/hour",
         "news_send": "60/hour",  # Per person; a phone that was offline sends several at once.
+        "news_photo": "300/hour",  # Per person: at most five for each story.
         "photo_add": "200/hour",  # Per person: at most 10 for each entry anyway.
         "photo_report": "30/hour",  # Also without signing in; each hides a photo.
         "control_people": "120/min",  # Per person: search as you type on match day.
@@ -252,6 +253,11 @@ SPECTACULAR_SETTINGS = {
         "VolunteerStatusEnum": "events.models.VolunteerRequest.Status",
         "NewsKindEnum": "events.models.NewsKind",
         "NewsStateEnum": "events.models.NewsPost.State",
+        "NewsSubjectTypeEnum": "events.services.news.SUBJECTS",
+        "NewsWordsEnum": "events.services.news_words.FIELDS",
+        "NewsDecisionEnum": "events.services.news.DECISIONS",
+        "NewsPinEnum": "events.services.news.PINS",
+        "NewsResultEnum": "events.serializers_news.RESULTS",
         "RoleEnum": "accounts.models.RoleAssignment.Role",
         "EventAdminAreaEnum": "accounts.models.RoleAssignment.Area",
         "MyAlertKindEnum": "events.services.my_alerts.KINDS",

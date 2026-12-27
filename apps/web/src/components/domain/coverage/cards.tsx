@@ -1,7 +1,7 @@
 "use client";
 
 import type { CoverageCard, CoveragePhoto, CoverageResult, CoverageWinners, EventNotice, LiveItem, NewsPost } from "@moc-community/api-client";
-import { Megaphone, Share2 } from "lucide-react";
+import { Megaphone, Pin, Share2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
@@ -9,6 +9,7 @@ import { Shot } from "@/components/domain/coverage/shot";
 import { STEADY } from "@/components/domain/coverage/use-place";
 import { Words } from "@/components/domain/coverage/words";
 import { PROBLEM } from "@/components/domain/news/bits";
+import { WhenAndWhere } from "@/components/domain/news/story-facts";
 import { CARD_TITLE } from "@/components/domain/site/plain-list";
 import { useShare, type ShareContent } from "@/components/domain/use-share";
 import { Link } from "@/i18n/routing";
@@ -19,7 +20,7 @@ import { linkHref } from "@/lib/events/coverage-api";
 import { entryPhotoPath } from "@/lib/events/entry-photos-api";
 import { timeInWords } from "@/lib/events/event-home";
 import { cardTitle, peopleOf, placesOf, programmeOf } from "@/lib/events/link-words";
-import { headline } from "@/lib/events/news";
+import { headline, tagOf } from "@/lib/events/news";
 import { newsPhotoPath } from "@/lib/events/news-api";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
@@ -70,9 +71,10 @@ function useWhen(now: number) {
   };
 }
 
-function Label({ what, when, strong = false }: { what: string; when: string; strong?: boolean }) {
+function Label({ what, when, strong = false, pinned = "" }: { what: string; when: string; strong?: boolean; pinned?: string }) {
   return (
     <p className="break-words leading-[22px]">
+      {pinned && <Pin className="mr-1.5 inline h-5 w-5 fill-primary align-[-4px] text-primary" role="img" aria-label={pinned} />}
       <strong className={strong ? "text-accent-foreground" : "text-primary"}>{what}</strong>{" "}
       <span className="text-muted-foreground">{when}</span>
     </p>
@@ -166,21 +168,41 @@ function NewsCard({ card, post, first, around }: { card: CoverageCard; post: New
   const locale = useLocale();
   const when = useWhen(around.now);
   const { title, small } = headline(post, locale);
+  const text = pickField(locale, post, "body") || small;
   const href = `/events/${post.event_slug}/news/${post.id}`;
+  const more = post.photo_count - 1;
   return (
     <Box>
       {seesPhoto(post, around.signedIn) && (
-        <Shot href={href} src={newsPhotoPath(post.id, true)} alt={t("photoAlt")} ratio={frame(post.photo_ratio)} eager={first} className="lg:max-h-[70vh]" />
+        <Shot
+          href={href}
+          src={newsPhotoPath(post.id, true, post.photo_key)}
+          alt={t("photoAlt")}
+          ratio={frame(post.photo_ratio)}
+          eager={first}
+          className="lg:max-h-[70vh]"
+        >
+          {more > 0 && <span className="absolute bottom-2.5 right-2.5 rounded-lg bg-stone-900/75 px-2.5 py-1 text-[17px] font-bold text-white">+{more}</span>}
+        </Shot>
       )}
       <div className="px-4 pb-0.5 pt-3">
-        <Label what={pickField(locale, post, "game") || t(`kind.${post.kind}`)} when={when(card.at)} />
-        {small && <p className="break-words">{small}</p>}
+        <Label pinned={post.pinned ? t("onTop") : ""} what={tagOf(post, locale, (kind) => t(`kind.${kind}`))} when={when(card.at)} />
         <h2 className={cn(CARD_TITLE, "mt-0.5")}>
           <Link href={href} className={cn("rounded-md hover:text-primary", RING)}>
             {title}
           </Link>
         </h2>
-        {post.body.trim() && <Words text={post.body.trim()} className="mt-1" />}
+        {(post.begins_at || post.place) && (
+          <div className="mt-1.5">
+            <WhenAndWhere at={post.begins_at} place={pickField(locale, post, "place")} />
+          </div>
+        )}
+        {text && <Words text={text} className="mt-1" />}
+        {card.winners && (
+          <div className="mt-1.5">
+            <Places winners={card.winners} />
+          </div>
+        )}
       </div>
       <Actions share={around.shares ? { title, text: around.title, path: href } : null} />
     </Box>
@@ -232,41 +254,51 @@ function ResultsCard({ card, around }: { card: CoverageCard; around: Around }) {
   );
 }
 
+/** The places of a group, and how its final ended. */
+function Places({ winners: { places, final } }: { winners: CoverageWinners }) {
+  const t = useTranslations("coverage");
+  const locale = useLocale();
+  return (
+    <>
+      <ol>
+        {places.map((place) => {
+          const first = place.rank === 1;
+          const village = pickField(locale, place, "village");
+          return (
+            <li key={`${place.rank}-${place.registration_id}`} className="flex min-h-11 items-center gap-3 py-1">
+              <span
+                className={cn(
+                  "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-primary font-heading font-extrabold",
+                  first ? "bg-primary text-primary-foreground" : "bg-background text-primary",
+                )}
+              >
+                {place.rank}
+              </span>
+              <span className="min-w-0 flex-1 break-words">
+                <span className={cn("block leading-6", first ? "text-[20px] font-bold" : "text-[17px] font-medium")}>{pickField(locale, place, "name")}</span>
+                {place.note && <span className="block text-muted-foreground">{place.note}</span>}
+              </span>
+              {village && <span className="max-w-[40%] break-words text-right text-muted-foreground">{village}</span>}
+            </li>
+          );
+        })}
+      </ol>
+      {final?.score && <p className="pt-1 font-semibold tabular-nums">{t("final", { score: final.score })}</p>}
+    </>
+  );
+}
+
 function WinnersCard({ card, winners, around }: { card: CoverageCard; winners: CoverageWinners; around: Around }) {
   const t = useTranslations("coverage");
   const say = useTranslations();
   const locale = useLocale();
   const when = useWhen(around.now);
-  const { places, final } = winners;
   return (
     <Box className="bg-accent">
       <div className="px-4 pt-3.5">
         <Label strong what={t("winners")} when={when(card.at)} />
         <h2 className={cn(CARD_TITLE, "mb-1.5 mt-0.5")}>{programmeOf(card, locale)}</h2>
-        <ol>
-          {places.map((place) => {
-            const first = place.rank === 1;
-            const village = pickField(locale, place, "village");
-            return (
-              <li key={`${place.rank}-${place.registration_id}`} className="flex min-h-11 items-center gap-3 py-1">
-                <span
-                  className={cn(
-                    "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-primary font-heading font-extrabold",
-                    first ? "bg-primary text-primary-foreground" : "bg-background text-primary",
-                  )}
-                >
-                  {place.rank}
-                </span>
-                <span className="min-w-0 flex-1 break-words">
-                  <span className={cn("block leading-6", first ? "text-[20px] font-bold" : "text-[17px] font-medium")}>{pickField(locale, place, "name")}</span>
-                  {place.note && <span className="block text-muted-foreground">{place.note}</span>}
-                </span>
-                {village && <span className="max-w-[40%] break-words text-right text-muted-foreground">{village}</span>}
-              </li>
-            );
-          })}
-        </ol>
-        {final?.score && <p className="pt-1 font-semibold tabular-nums">{t("final", { score: final.score })}</p>}
+        <Places winners={winners} />
       </div>
       <Actions
         share={

@@ -1,10 +1,10 @@
 "use client";
 
-import type { Coverage, CoverageCard } from "@moc-community/api-client";
+import type { Coverage, CoverageCard, NewsPost } from "@moc-community/api-client";
 import * as React from "react";
 
 import { orOffline } from "@/lib/connection";
-import { AWAY_MS, CARDS, leaveOut, limitFor, olderIn, settle } from "@/lib/events/coverage";
+import { AWAY_MS, CARDS, leaveOut, limitFor, newsKey, olderIn, settle } from "@/lib/events/coverage";
 import { fetchCoverage } from "@/lib/events/coverage-api";
 import { remembered } from "@/lib/events/remembered";
 
@@ -18,6 +18,8 @@ interface State {
   earlier: string | null;
   /** What stands on the screen. */
   cards: CoverageCard[];
+  /** The story that a site admin keeps on top. It is not in the list again. */
+  pinned: NewsPost | null;
   /** The last answer of the server, with what is new. */
   latest: Coverage | null;
 }
@@ -31,14 +33,27 @@ const NOTHING: ReadonlySet<string> = new Set();
 export const hidePhoto = (photo: string) => void gone.set(photo, Date.now() + GONE_MS);
 export const hiddenPhotos = () => new Set([...gone].filter(([, until]) => until > Date.now()).map(([id]) => id));
 
+/** Without what stands elsewhere on the page. */
+function rest(answer: Coverage, top: Iterable<string>): Coverage {
+  const pinned = answer.pinned ? [newsKey(answer.pinned)] : [];
+  return { ...answer, cards: leaveOut(answer.cards ?? [], new Set([...top, ...pinned])) };
+}
+
 function taken(answer: Coverage): State {
-  return { day: answer.day ?? null, earlier: answer.earlier ?? null, cards: (answer.cards ?? []).slice(0, CARDS), latest: answer };
+  return {
+    day: answer.day ?? null,
+    earlier: answer.earlier ?? null,
+    cards: (answer.cards ?? []).slice(0, CARDS),
+    pinned: answer.pinned ?? null,
+    latest: answer,
+  };
 }
 
 function joined(state: State, answer: Coverage): State {
-  if ((answer.day ?? null) !== state.day) return { ...state, latest: answer };
+  const pinned = answer.pinned ?? null;
+  if ((answer.day ?? null) !== state.day) return { ...state, pinned, latest: answer };
   const cards = settle(state.cards, answer);
-  return cards.length ? { ...state, earlier: answer.earlier ?? null, cards, latest: answer } : taken(answer);
+  return cards.length ? { ...state, earlier: answer.earlier ?? null, cards, pinned, latest: answer } : taken(answer);
 }
 
 /** With the next cards below. */
@@ -47,7 +62,7 @@ const grown = (state: State): State => ({
   cards: [...state.cards, ...olderIn(state.cards, state.latest).slice(0, CARDS)],
 });
 
-const EMPTY: State = { day: null, earlier: null, cards: [], latest: null };
+const EMPTY: State = { day: null, earlier: null, cards: [], pinned: null, latest: null };
 
 /** Where a list stands. */
 export interface CoveragePlace {
@@ -68,7 +83,7 @@ export function useCoverage(
   const key = [slug, page, day ?? ""].join("|");
   const [old] = React.useState(() => kept.get(key));
   const [state, setState] = React.useState<State>(
-    () => old?.state ?? (first ? taken({ ...first, cards: leaveOut(first.cards ?? [], top) }) : EMPTY),
+    () => old?.state ?? (first ? taken(rest(first, top)) : EMPTY),
   );
   // The time of the server: the clock of a phone may be wrong.
   const [now, setNow] = React.useState(old?.now ?? begin);
@@ -103,7 +118,7 @@ export function useCoverage(
       if (res.data.unchanged) {
         if (whole) setState((s) => (s.latest ? taken(s.latest) : s));
       } else {
-        const answer = { ...res.data, cards: leaveOut(res.data.cards ?? [], new Set([...topRef.current, ...hiddenPhotos()])) };
+        const answer = rest(res.data, [...topRef.current, ...hiddenPhotos()]);
         if (answer.generated_at) skew.current = Date.parse(answer.generated_at) - Date.now();
         setNow(Date.now() + skew.current);
         setState((s) => (whole || !s.cards.length ? taken(answer) : joined(s, answer)));

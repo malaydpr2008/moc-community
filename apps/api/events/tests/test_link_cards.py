@@ -18,6 +18,7 @@ from accounts.services.person_numbers import person_number
 from accounts.tests.test_member_register import _person
 from events import models as m
 from events.services import link_cards
+from events.services.control_board import kept_plan
 from events.services.current import today
 from events.tests.control_client import local, make_admin, make_entries, make_game, make_knockout
 from events.tests.test_coverage import (  # noqa: F401
@@ -70,11 +71,11 @@ def rank(entries: list[Entry], group: m.EventCategory) -> None:
 
 
 def entry_photo(photo_id: str) -> dict[str, str]:
-    return {"kind": "ENTRY", "id": photo_id}
+    return {"kind": "ENTRY", "id": photo_id, "key": ""}
 
 
 def news_photo(post: m.NewsPost) -> dict[str, str]:
-    return {"kind": "NEWS", "id": str(post.pk)}
+    return {"kind": "NEWS", "id": str(post.pk), "key": post.photo.name.rsplit("/", 1)[-1][:8]}
 
 
 def plan(event: m.Festival, day: int, hour: int, title: str, **block: Any) -> None:
@@ -379,7 +380,7 @@ def test_a_card_asks_the_database_a_few_times_only(event, songs, writer) -> None
             counts.append(len(seen))
         return counts
 
-    link_cards._plan(event)  # Kept for a minute.
+    kept_plan(event)  # Kept for a minute.
     add(writer, songs[0], side=60)
     rank(songs, group)
     before = queries()

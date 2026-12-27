@@ -4,29 +4,28 @@ import type { NewsPage } from "@moc-community/api-client";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
-import { BUTTON, LINE, NewsPhoto, PROBLEM } from "@/components/domain/news/bits";
-import { NOTHING_BOX } from "@/components/domain/site/plain-list";
-import { Link } from "@/i18n/routing";
+import { BUTTON, LINE, PROBLEM } from "@/components/domain/news/bits";
+import { NewsRow } from "@/components/domain/news/news-row";
+import { NOTHING_BOX, SECTION_TITLE } from "@/components/domain/site/plain-list";
+import { LoadingBox } from "@/components/ui/loading-box";
 import { orOffline } from "@/lib/connection";
-import { dayAndTime } from "@/lib/events/event-home";
-import { headline } from "@/lib/events/news";
-import { fetchNews } from "@/lib/events/news-api";
+import { dayInWords } from "@/lib/event-desk";
+import { dayAndTime, timeInWords } from "@/lib/events/event-home";
+import { byDay, withFirst } from "@/lib/events/news";
+import { fetchNews, type NewsAsked } from "@/lib/events/news-api";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
-import { LoadingBox } from "@/components/ui/loading-box";
 
-const FILTERS = [
-  { kind: "", label: "all" },
-  { kind: "WINNER", label: "winners" },
-  { kind: "NOTICE", label: "notices" },
-] as const;
-type Filter = (typeof FILTERS)[number]["kind"];
+const SELECT =
+  "min-h-12 w-full min-w-0 rounded-[10px] border border-input bg-background px-3 text-base font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+type Choice = Required<Pick<NewsAsked, "kind" | "game">>;
+const ALL: Choice = { kind: "", game: "" };
 
-/** The news of an event, newest first. `first` is null for a draft: only the browser may ask for it. */
+/** The news of an event: one story on top, then the others by day. `first` is null for a draft: only the browser may ask for it. */
 export function NewsList({ slug, first }: { slug: string; first: NewsPage | null }) {
   const t = useTranslations("news");
   const locale = useLocale();
-  const [kind, setKind] = React.useState<Filter>("");
+  const [choice, setChoice] = React.useState(ALL);
   const [data, setData] = React.useState<NewsPage | null>(first);
   const [page, setPage] = React.useState(1);
   const [busy, setBusy] = React.useState(false);
@@ -34,22 +33,21 @@ export function NewsList({ slug, first }: { slug: string; first: NewsPage | null
   const latest = React.useRef(0);
 
   const load = React.useCallback(
-    async (nextKind: Filter, nextPage: number) => {
+    async (asked: Choice, number: number) => {
       const turn = ++latest.current;
       setBusy(true);
       setFailed(false);
-      const res = await orOffline(fetchNews(slug, nextPage, nextKind));
-      if (turn !== latest.current) return; // Another button was tapped meanwhile.
+      const res = await orOffline(fetchNews(slug, { ...asked, page: number }));
+      if (turn !== latest.current) return; // Something else was chosen meanwhile.
       setBusy(false);
       if (!res.ok || !res.data) return setFailed(true);
       const got = res.data;
-      setKind(nextKind);
-      setPage(nextPage);
+      setPage(number);
       setData((before) => {
-        if (nextPage === 1 || !before) return got;
+        if (number === 1 || !before) return got;
         // News posted meanwhile moves the pages, so the same one can come twice.
         const known = new Set(before.posts.map((p) => p.id));
-        return { ...got, posts: [...before.posts, ...got.posts.filter((p) => !known.has(p.id))] };
+        return { ...got, pinned: before.pinned, posts: [...before.posts, ...got.posts.filter((p) => !known.has(p.id))] };
       });
     },
     [slug],
@@ -57,68 +55,75 @@ export function NewsList({ slug, first }: { slug: string; first: NewsPage | null
 
   // The server's copy can be a little old: ask once more, so that the newest news is really there.
   React.useEffect(() => {
-    void load("", 1);
+    void load(ALL, 1);
   }, [load]);
 
-  const posts = data?.posts ?? [];
+  const choose = (next: Partial<Choice>) => {
+    const asked = { ...choice, ...next };
+    setChoice(asked);
+    void load(asked, 1);
+  };
+
+  const [top, ...others] = withFirst(data?.posts ?? [], data?.pinned);
+  const chosen = Boolean(choice.kind || choice.game);
+  const { kinds = [], games = [] } = data ?? {};
+  const select = (key: keyof Choice, all: string, options: [string, string][]) =>
+    (options.length > 1 || choice[key]) && (
+      <select
+        aria-label={all}
+        value={choice[key]}
+        onChange={(e) => choose({ [key]: e.target.value })}
+        className={cn(SELECT, choice[key] && "border-primary text-primary")}
+      >
+        <option value="">{all}</option>
+        {options.map(([value, name]) => (
+          <option key={value} value={value}>
+            {name}
+          </option>
+        ))}
+      </select>
+    );
+
   return (
     <div className="space-y-5">
-      {(posts.length > 0 || kind !== "") && (
-        <div role="group" aria-label={t("filter.label")} className="flex flex-wrap gap-2">
-          {FILTERS.map((f) => (
-            <button
-              key={f.label}
-              type="button"
-              aria-pressed={f.kind === kind}
-              onClick={() => void load(f.kind, 1)}
-              className={cn(
-                BUTTON,
-                "min-h-12 text-base",
-                f.kind === kind ? "border-2 border-primary bg-accent text-accent-foreground" : LINE,
-              )}
-            >
-              {t(`filter.${f.label}`)}
-            </button>
-          ))}
+      {(kinds.length > 1 || games.length > 1 || chosen) && (
+        <div role="group" aria-label={t("filter.label")} className="flex gap-2 sm:max-w-xl">
+          {select("game", t("filter.games"), games.map((g) => [g.slug, pickField(locale, g, "name")]))}
+          {select("kind", t("filter.kinds"), kinds.map((k) => [k, t(`kind.${k}`)]))}
         </div>
       )}
-      {failed && !(data && page === 1 && kind === "") && (
+      {failed && (chosen || page > 1 || !data) && (
         <p role="alert" className={PROBLEM}>
           {t("listFailed")}{" "}
-          <button type="button" onClick={() => void load(kind, 1)} className="min-h-12 font-bold underline">
+          <button type="button" onClick={() => void load(choice, 1)} className="min-h-12 font-bold underline">
             {t("tryAgain")}
           </button>
         </p>
       )}
       {!data && !failed && <LoadingBox className="h-64 rounded-xl bg-secondary" />}
-      {data && posts.length === 0 && <p className={NOTHING_BOX}>{t("nothing")}</p>}
-      <ul className="divide-y divide-border sm:grid sm:grid-cols-2 sm:gap-x-8 sm:divide-y-0">
-        {posts.map((post, i) => {
-          const { title, small } = headline(post, locale);
-          return (
-            <li key={post.id} className={cn("space-y-2 py-4", i === 0 && "pt-0 sm:pt-4")}>
-              <Link
-                href={`/events/${slug}/news/${post.id}`}
-                className="group block space-y-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <NewsPhoto id={post.id} who={post.photo} small className="aspect-[4/3] w-full rounded-lg object-cover" />
-                <p>
-                  <span className="font-bold text-primary">{pickField(locale, post, "game") || t(`kind.${post.kind}`)}</span>{" "}
-                  {post.posted_at && <span className="text-muted-foreground">{dayAndTime(locale, post.posted_at)}</span>}
-                </p>
-                {small && <p className="break-words font-semibold text-muted-foreground">{small}</p>}
-                <h2 className="break-words font-heading text-xl font-bold leading-7 group-hover:text-primary">{title}</h2>
-                {post.body && <p className="line-clamp-3 break-words text-muted-foreground">{post.body}</p>}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-      {data?.more && (
-        <button type="button" disabled={busy} onClick={() => void load(kind, page + 1)} className={cn(BUTTON, LINE, "w-full")}>
-          {t("showMore")}
-        </button>
-      )}
+      {data && !top && <p className={NOTHING_BOX}>{t("nothing")}</p>}
+      <div aria-busy={busy} className={cn("space-y-6 lg:grid lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start lg:gap-10 lg:space-y-0", busy && "opacity-60")}>
+        {top && <NewsRow key={top.id} large post={top} time={top.posted_at ? dayAndTime(locale, top.posted_at) : ""} />}
+        <div className="space-y-6">
+          {byDay(others).map(({ day, posts }) => (
+            <section key={day}>
+              <h2 className={cn(SECTION_TITLE, "border-b border-border pb-1.5")}>{day && dayInWords(locale, day)}</h2>
+              <ul className="divide-y divide-border">
+                {posts.map((post) => (
+                  <li key={post.id} className="py-3.5">
+                    <NewsRow post={post} time={post.posted_at ? timeInWords(locale, post.posted_at) : ""} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+          {data?.more && (
+            <button type="button" disabled={busy} onClick={() => void load(choice, page + 1)} className={cn(BUTTON, LINE, "w-full")}>
+              {t("showMore")}
+            </button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

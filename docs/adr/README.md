@@ -37,6 +37,7 @@ site works across several features, or is hard to undo. One decision per file, o
 | [0030](0030-a-whatsapp-group-for-everybody.md) | A WhatsApp group for everybody, beside the channel | Accepted 2026-12-27; its point 3 replaced by 0031 |
 | [0031](0031-one-group-for-everybody-and-the-volunteers.md) | One WhatsApp group may be for everybody and for the volunteers | Accepted 2026-12-27 |
 | [0032](0032-pictures-of-links-are-drawn-here.md) | The picture of a link is drawn on our server, with the score of the moment | Accepted 2026-12-27 |
+| [0033](0033-the-site-writes-the-news.md) | The site writes the news, and a person sends it | Accepted 2026-12-28 |
 
 ## Rules
 

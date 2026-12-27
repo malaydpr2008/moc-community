@@ -4,6 +4,7 @@ import { CARDS } from "@/lib/events/coverage";
 import { coveragePath } from "@/lib/events/coverage-api";
 import { isFront } from "@/lib/events/coverage-choice";
 import { homePlan } from "@/lib/events/event-home";
+import { withFirst } from "@/lib/events/news";
 import { newsListPath } from "@/lib/events/news-api";
 import { fetchPublicJson, getSite } from "@/lib/site/server";
 
@@ -21,5 +22,5 @@ export async function eventFirst(slug: string, detail: FestivalDetail | null, se
     covers ? fetchPublicJson<Coverage>(coveragePath(slug, { limit: CARDS }), 15) : null,
     covers ? fetchPublicJson<LiveFeed>(`${path}/live/`, 10) : null,
   ]);
-  return { initial: detail, sections, winners: winners ?? [], news: news?.posts, coverage, feed, choice, begin: Date.now() };
+  return { initial: detail, sections, winners: winners ?? [], news: news ? withFirst(news.posts, news.pinned) : undefined, coverage, feed, choice, begin: Date.now() };
 }

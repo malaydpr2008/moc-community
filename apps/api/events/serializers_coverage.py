@@ -75,6 +75,9 @@ class CoverageSerializer(serializers.Serializer):
         required=False, allow_null=True, help_text="The day before with something to show."
     )
     more = serializers.BooleanField(required=False, help_text="There are more cards than asked.")
+    pinned = NewsPostSerializer(
+        required=False, allow_null=True, help_text="On top now. It can be in a card too."
+    )
     cards = CoverageCardSerializer(many=True, required=False)
 
 

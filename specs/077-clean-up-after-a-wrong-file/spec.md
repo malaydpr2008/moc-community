@@ -1,6 +1,6 @@
 # 077: Clean up after a wrong file
 
-**Status**: Built 2026-12-27, not live.
+**Status**: Built 2026-12-27, live since 2026-12-27.
 **Decisions**: [decision log](../../docs/14-decision-log.md) of 2026-12-27.
 
 **Input**: owner, 2026-12-27, with a picture of "Earlier uploads" on the live site: "this is some early upload which i cant take back. also we do

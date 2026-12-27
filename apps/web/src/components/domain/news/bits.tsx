@@ -1,13 +1,15 @@
 "use client";
 
+import type { NewsPhoto as Photo, NewsPost } from "@moc-community/api-client";
 import { Lock } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { SignInButton } from "@/components/domain/events/sign-in-button";
 import { useRouter } from "@/i18n/routing";
-import { newsPhotoPath } from "@/lib/events/news-api";
+import { newsMorePhotoPath, newsPhotoPath } from "@/lib/events/news-api";
+import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
 export const BUTTON =
@@ -36,40 +38,35 @@ export function troubleOf(status: number): Trouble {
   return status === 0 ? "offline" : status === 401 || status === 403 ? "denied" : "failed";
 }
 
-/** The photo of posted news. A photo for members is not asked for before we know who looks. */
+/** A photo of posted news, with the words below it. A photo for members is not asked for before we know who looks. */
 export function NewsPhoto({
-  id,
-  who,
+  post,
+  more,
   next,
-  small = false,
-  ratio,
   className,
 }: {
-  id: string;
-  who: "NONE" | "MEMBERS" | "EVERYONE";
+  post: Pick<NewsPost, "id" | "photo" | "photo_ratio" | "photo_key" | "caption" | "caption_hi">;
+  /** One of its other photos in the place of the first one. */
+  more?: Photo;
   /** With it a visitor gets the way to become a member, and comes back to this page. */
   next?: string;
-  small?: boolean;
-  /** Hundred times its width over its height: its place is free before it comes, so that nothing jumps. */
-  ratio?: number | null;
   className?: string;
 }) {
   const t = useTranslations("news");
+  const locale = useLocale();
   const { session, isLoading } = useAuth();
   const [gone, setGone] = React.useState(false);
+  const who = post.photo;
 
   if (who === "NONE") return null;
+  const path = (small: boolean) => (more ? newsMorePhotoPath(post.id, more.id, small, more.key) : newsPhotoPath(post.id, small, post.photo_key));
+  // Hundred times its width over its height: its place is free before it comes, so that nothing jumps.
+  const ratio = more ? more.ratio : post.photo_ratio;
   const place = ratio ? { aspectRatio: ratio / 100 } : undefined;
+  const caption = pickField(locale, more ?? post, "caption");
   if (who === "MEMBERS" && isLoading) return <div aria-hidden="true" style={place} className={cn("bg-secondary", className)} />;
   if (who === "MEMBERS" && !session.authenticated) {
-    if (!next) {
-      return (
-        <p className="flex items-center gap-2 text-base text-muted-foreground">
-          <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
-          {t("photoMembersShort")}
-        </p>
-      );
-    }
+    if (!next) return null;
     return (
       <div className="space-y-3 rounded-[14px] bg-secondary p-5">
         <p className="flex items-start gap-2.5 text-[17px] font-semibold">
@@ -84,18 +81,21 @@ export function NewsPhoto({
     return <p className="rounded-xl bg-secondary p-5 text-base text-muted-foreground">{t("photoGone")}</p>;
   }
   return (
-    <picture className="contents">
-      {/* A phone gets the small copy, which is as sharp as those of the front page. */}
-      {!small && <source media="(max-width: 639px)" srcSet={newsPhotoPath(id, true)} />}
-      {/* The answer depends on who asks, so no image service may keep a copy. */}
-      <img
-        src={newsPhotoPath(id, small)}
-        alt={t("photoAlt")}
-        loading={small ? "lazy" : undefined}
-        onError={() => setGone(true)}
-        style={place}
-        className={cn("bg-secondary", className)}
-      />
-    </picture>
+    <figure className="space-y-2">
+      <picture className="contents">
+        {/* A phone gets the small copy, which is as sharp as those of the front page. */}
+        <source media="(max-width: 639px)" srcSet={path(true)} />
+        {/* The answer depends on who asks, so no image service may keep a copy. */}
+        <img
+          src={path(false)}
+          alt={caption || t("photoAlt")}
+          loading={more ? "lazy" : undefined}
+          onError={() => setGone(true)}
+          style={place}
+          className={cn("bg-secondary", className)}
+        />
+      </picture>
+      {caption && <figcaption className="break-words text-muted-foreground">{caption}</figcaption>}
+    </figure>
   );
 }

@@ -32,7 +32,7 @@ If 6 of the 8 places have a helper, the organizer has 4 actions in 25 minutes in
 | The internet or the home server is gone | Nothing can be saved | Pages say so at once. Go on with the [paper lists](runbooks/event-on-paper.md) and type the results in afterwards | [0022](adr/0022-online-only.md) |
 | The scores and photos on the front page show something wrong | A switch in the site settings, and up to two minutes | One photo: "Take off the front page". Everything: "Front page" in the workspace, then "Hide". Whoever opens the site next sees the old front page. Only site admins can do it | 075 |
 | People do not know that it started | WhatsApp messages by hand | "Start the event" sends one alert, with a WhatsApp text ready | 048 |
-| News is written days later | No news | The result writes the first draft. Helpers send photos | 013 |
+| News is written days later | No news | The site has the story of each result ready, in both languages. Tap it, add a photo, send | 013, 080 |
 
 ## Six rules
 
@@ -155,9 +155,9 @@ entered. Chess, carrom, races and stage programs need no points: winner, order o
 
 ## News
 
-A result already holds the words: who won, what, against whom. So the site writes a draft in both languages, and a person
-adds a photo and posts it. Helpers with this right send photos from where they stand. The site knows the place and the
-match, so nobody types them. Everybody sees the photo, unless the writer or an admin keeps it for members
+A result already holds the words: who won, what, against whom. So the site has the story ready in both languages, and a person
+adds a photo and posts it ([0033](adr/0033-the-site-writes-the-news.md)). Helpers with this right send photos from where they stand. The site knows the
+place and the match, so nobody types them, and nobody types a link. Everybody sees the photo, unless the writer or an admin keeps it for members
 ([0027](adr/0027-chosen-photos-and-news-photos-are-public.md)). Children are in many photos, so the writer asks first, and
 everyone can ask to have a photo taken down.
 
@@ -175,7 +175,7 @@ The owner changed the order on 23 December; the [roadmap](12-roadmap-from-decemb
 | 6 | [048](../specs/048-alerts/spec.md) Alerts and "Start the event" | Yes |
 | 7 | [050](../specs/050-cricket-pages/spec.md) Cricket pages | Match page and "get ready" first, best players next |
 | 8 | [049](../specs/049-monitor/spec.md) Monitor | Yes, without "coming trouble" |
-| 9 | [013](../specs/013-news-feed-and-sharing/spec.md) News | Drafts from results and photos, if time is left |
+| 9 | [013](../specs/013-news-feed-and-sharing/spec.md) News | Yes, with ready stories from results ([080](../specs/080-professional-news/spec.md)) |
 
 The site freezes on 30 December. A step that is not finished and tested by then waits until after the event. Steps 2 to 5
 are worth more than all the others together, so they are not cut short for a later one.

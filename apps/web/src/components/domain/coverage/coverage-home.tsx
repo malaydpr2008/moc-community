@@ -12,6 +12,7 @@ import { STEADY, useHeadHeight, useSeen, useSteady } from "@/components/domain/c
 import { OrganizationLine } from "@/components/domain/event-site/organization-line";
 import { NoticeBand } from "@/components/domain/live/notices";
 import type { useLiveFeed } from "@/components/domain/live/use-live-feed";
+import { WriteNews } from "@/components/domain/news/write-news";
 import { noticeKey, onTop } from "@/lib/events/coverage";
 import type { HomePlan } from "@/lib/events/event-home";
 import type { LocalFestivalRecord } from "@/lib/offline/db";
@@ -64,6 +65,7 @@ export function CoverageHome({
         )}
         <div className="flex gap-2 px-4 pb-1 pt-3 empty:hidden lg:px-0 lg:pb-5 lg:pt-0 [&>*]:flex-1">
           <StaffBar slug={slug} festivalId={festival.id} />
+          <WriteNews slug={slug} festivalId={festival.id} journalists />
           <FrontPhotosBar slug={slug} festivalId={festival.id} />
         </div>
         <PageDesk slug={slug} festivalId={festival.id} onChanged={() => void refresh()} />

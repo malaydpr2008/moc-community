@@ -11,6 +11,7 @@ import { InningsCard } from "@/components/domain/events/innings-card";
 import { LiveBalls, OldScore, useLiveScore } from "@/components/domain/events/live-score";
 import { NotHere, useFresh } from "@/components/domain/fresh";
 import { MatchAlertButton } from "@/components/domain/live/match-bell";
+import { WriteNews } from "@/components/domain/news/write-news";
 import { ScoreBoard, SetTable } from "@/components/domain/score-board";
 import { ShareButton } from "@/components/domain/ShareButton";
 import { BackLink } from "@/components/domain/way-back";
@@ -21,6 +22,7 @@ import type { BelowAnswer } from "@/lib/events/event-below";
 import { dayAndTime } from "@/lib/events/event-home";
 import { keepPolling } from "@/lib/events/live-score";
 import { resultLine, sideOf, wordsOf } from "@/lib/events/match-words";
+import { hasStory } from "@/lib/events/news";
 import { scoreTitle, versusOf } from "@/lib/events/share-card";
 import { inningsFrom, type Innings } from "@/lib/innings";
 import { pick, pickField } from "@/lib/pick";
@@ -156,6 +158,7 @@ function MatchOnTop({
           />
         )}
         <StaffMatchButton slug={slug} matchId={m.id} status={m.status ?? ""} festivalId={m.festival_id} />
+        {hasStory(m) && <WriteNews slug={slug} festivalId={m.festival_id} about={{ match: m.id }} />}
         {(m.side_a_registration_id || m.side_b_registration_id) && (
           // Where points come in, somebody scores already.
           <MatchScorerButton matchId={m.id} status={m.status ?? ""} festivalId={m.festival_id} offers={!score && !over} />

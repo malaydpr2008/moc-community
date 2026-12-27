@@ -80,7 +80,8 @@ To support kids, elders, and walk-in participants who do not have a phone or acc
 - **Photos**: location data removed on upload; albums are members-only unless an Admin makes them public;
   members-only photos are served only after a permission check; no face tagging.
 - **Photos of news** are public unless the writer or an admin keeps them for members
-  ([0027](adr/0027-chosen-photos-and-news-photos-are-public.md)). News from before 25 December 2026 keeps its setting.
+  ([0027](adr/0027-chosen-photos-and-news-photos-are-public.md)). News from before 25 December 2026 keeps its setting. A photo that was changed or
+  removed is deleted. The sender is "Media team": readers never see who wrote a story ([080](../specs/080-professional-news/spec.md)).
 - **Photos of participants of stage programmes** are public ([0026](adr/0026-photos-of-participants-are-public.md)). Whoever is
   signed in adds them without an approval; only admins see who did. Everybody can report one, which hides it until an admin
   decides. The participant, a linked parent, whoever added it and admins can delete it.

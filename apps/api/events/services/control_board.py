@@ -12,6 +12,7 @@ from django.core.cache import cache
 from django.utils import timezone
 
 from accounts.models import RoleAssignment
+from core.kept import kept
 from events.models import (
     ActivityModule,
     EventCategory,
@@ -75,6 +76,15 @@ def planned_items(festival: Festival, now: datetime) -> dict[UUID, Planned]:
     return out
 
 
+PLAN_SECONDS = 60  # The plan of an event has hundreds of lines, and changes seldom.
+
+
+def kept_plan(festival: Festival) -> dict[UUID, Planned]:
+    """`planned_items` for pages that many people open."""
+    key = f"moc_community:plan:{festival.pk}"
+    return kept(key, PLAN_SECONDS, lambda: planned_items(festival, timezone.now()))
+
+
 def court_of(match: Match, plan: Planned | None) -> tuple[str, str]:
     """The court, table or ground. A track named like its game is no place of its own."""
     if match.court_or_table:
@@ -84,6 +94,13 @@ def court_of(match: Match, plan: Planned | None) -> tuple[str, str]:
     if plan and plan.track_title and plan.track_title not in (module.name, module.name_hi):
         return plan.track_title, plan.track_title_hi
     return "", ""
+
+
+def stage_of(group: EventCategory, plan: Planned | None) -> tuple[str, str]:
+    """Where a race or a programme is, with the same rule as `court_of`."""
+    if plan is None or plan.track_title in (group.module.name, group.module.name_hi):
+        return "", ""
+    return plan.track_title, plan.track_title_hi
 
 
 def place_key(match: Match, plan: Planned | None) -> str:

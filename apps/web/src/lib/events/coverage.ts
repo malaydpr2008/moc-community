@@ -46,12 +46,15 @@ export function settle(shown: readonly CoverageCard[], answer: Coverage): Covera
   const same = new Map(cards.map((card) => [card.key, card]));
   const photos = new Map<string, CoveragePhoto>();
   const results = new Map<string, CoverageResult>();
-  // A result is not told twice. It stays here until the card that tells it now is on the screen too.
+  // A result is not told twice. It stays here until the card that tells it now is on the screen too. So do the winners of
+  // a group, which stand in the story about them.
   const told = new Set<string>();
   for (const card of cards) {
     for (const p of card.photos) photos.set(p.id, p);
     for (const r of card.results) results.set(r.id, r);
-    for (const id of [card.news?.match_id, card.winners?.final?.id]) if (id) told.add(id);
+    // News that announced a match does not tell how it ended.
+    const news = card.news?.kind === "WINNER" || card.news?.kind === "CLOSE" ? card.news : null;
+    for (const id of [news?.match_id, card.winners?.final?.id, card.winners?.category_id]) if (id) told.add(id);
   }
   const named = knownIn(cards);
   const reach = answer.more ? Date.parse(cards[cards.length - 1]?.at ?? "") : 0;
@@ -66,7 +69,7 @@ export function settle(shown: readonly CoverageCard[], answer: Coverage): Covera
       const left = card.results.flatMap((r) => results.get(r.id) ?? (told.has(r.id) ? [r] : []));
       return left.length ? [{ ...card, results: left }] : [];
     }
-    return same.get(card.key) ?? [];
+    return same.get(card.key) ?? (card.winners && told.has(card.winners.category_id) && card.kind === "WINNERS" ? [card] : []);
   });
 }
 
@@ -122,6 +125,25 @@ export function leaveOut(cards: readonly CoverageCard[], ids: ReadonlySet<string
     return photos.length || results.length ? [{ ...card, photos, results }] : [];
   });
 }
+
+/** The key of its card in the list. */
+export const newsKey = (post: Pick<NewsPost, "id">): string => `news-${post.id}`;
+
+/** One story as a card of its own. */
+export const newsAsCard = (post: NewsPost): CoverageCard => ({
+  key: newsKey(post),
+  kind: "NEWS",
+  at: post.posted_at ?? "",
+  game: post.game,
+  game_hi: post.game_hi,
+  group: "",
+  group_hi: "",
+  photos: [],
+  results: [],
+  winners: null,
+  news: post,
+  notice: null,
+});
 
 /** What is on and comes next, without the match that stands on top of the page. */
 export function feedWithout(feed: LiveFeed, ids: ReadonlySet<string>): LiveFeed {

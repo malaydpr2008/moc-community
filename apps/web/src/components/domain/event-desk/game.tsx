@@ -331,7 +331,7 @@ export function GamePage() {
                 <Go href={`/work/events/${slug}/awards`} icon={Medal}>
                   {t("awards")}
                 </Go>
-                <Go href={`/work/events/${slug}/news/new`} icon={Newspaper}>
+                <Go href={`/work/events/${slug}/news/new?group=${group.id}`} icon={Newspaper}>
                   {t("write")}
                 </Go>
                 <Go href={`/events/${slug}/winners`} icon={ChevronDown} className="[&_svg]:-rotate-90">

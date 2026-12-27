@@ -125,7 +125,11 @@ from events.views_news import (
     FestivalNewsView,
     NewsDecideView,
     NewsDeskView,
+    NewsMorePhotoView,
+    NewsPeopleView,
+    NewsPhotosView,
     NewsPhotoView,
+    NewsPinView,
     NewsPostView,
     NewsWritingView,
     PunchLinesView,
@@ -901,10 +905,18 @@ urlpatterns = [
     path(
         "festivals/<slug:slug>/news/write/", NewsWritingView.as_view(), name="festival-news-write"
     ),
+    path("festivals/<slug:slug>/news/write/people/", NewsPeopleView.as_view(), name="news-people"),
     path("festivals/<slug:slug>/news/desk/", NewsDeskView.as_view(), name="festival-news-desk"),
     path("news/<uuid:post_id>/", NewsPostView.as_view(), name="news-post"),
     path("news/<uuid:post_id>/decide/", NewsDecideView.as_view(), name="news-decide"),
+    path("news/<uuid:post_id>/pin/", NewsPinView.as_view(), name="news-pin"),
     path("news/<uuid:post_id>/photo/", NewsPhotoView.as_view(), name="news-photo"),
+    path("news/<uuid:post_id>/photos/", NewsPhotosView.as_view(), name="news-photos"),
+    path(
+        "news/<uuid:post_id>/photos/<uuid:photo_id>/",
+        NewsMorePhotoView.as_view(),
+        name="news-more-photo",
+    ),
     path(
         "festivals/<slug:slug>/people/<str:number>/photos/",
         PersonPhotosView.as_view(),

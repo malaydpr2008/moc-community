@@ -122,9 +122,10 @@ def put(photo_id: str, at: datetime) -> None:
 
 
 def post_news(event: m.Festival, at: datetime | None = None, **more: Any) -> m.NewsPost:
+    kind = more.pop("kind", "WINNER" if more.get("match") else "MOMENT")
     return m.NewsPost.objects.create(
         festival=event,
-        kind="MOMENT",
+        kind=kind,
         line_raw="A line",
         line_raw_hi="एक पंक्ति",
         line="A line",
@@ -163,6 +164,7 @@ def test_photos_of_admins_and_journalists_come_by_themselves_others_when_chosen(
         "earlier": None,
         "more": False,
         "cards": [],
+        "pinned": None,
     }
     theirs = add(fan, songs[0]).json()["id"]
     assert photo_ids() == []
@@ -309,6 +311,11 @@ def test_a_result_is_told_once(event) -> None:  # noqa: ANN001
     post_news(event, now - 45 * MINUTE)
     assert [c["kind"] for c in cards()] == ["RESULTS", "NEWS", "RESULTS"]
 
+    # News that announced a match does not tell its result.
+    ahead = post_news(event, now - 300 * MINUTE, match=draw["one"], kind="COMING")
+    assert [c["kind"] for c in cards()] == ["RESULTS", "NEWS", "RESULTS", "NEWS"]
+    ahead.delete()
+
     # News about a match tells its result, and the winners tell that of the final.
     post_news(event, now - 30 * MINUTE, match=draw["one"])
     final = draw["final"]
@@ -436,6 +443,46 @@ def test_posted_winners_of_a_stage_programme_and_notices(event, songs) -> None: 
     assert prize["winners"]["final"] is None
 
 
+def test_the_winners_stand_in_the_first_story_about_them(event, songs) -> None:  # noqa: ANN001
+    now = timezone.now()
+    group = songs[0].category
+    for rank, entry in enumerate(songs, start=1):
+        m.CategoryPodium.objects.create(category=group, rank=rank, registration=entry)
+    group.winners_published, group.winners_published_at = True, now - 50 * MINUTE
+    group.save()
+    play_to_the_end(event, now - 90 * MINUTE, now - 40 * MINUTE)
+    final = m.Match.objects.get(ended_at=now - 40 * MINUTE)
+    assert [c["kind"] for c in cards()] == ["WINNERS", "WINNERS", "RESULTS"]
+
+    words = {"body": "The winners in a sentence.", "body_hi": "एक वाक्य में विजेता।"}
+    by_site = {"site_words": ["body", "body_hi"], **words}
+    first = post_news(event, now - 30 * MINUTE, kind="WINNER", category=group, **by_site)
+    again = post_news(event, now - 20 * MINUTE, kind="WINNER", category=group, **by_site)
+    ended = post_news(event, now - 10 * MINUTE, kind="CLOSE", match=final, **words)
+    # News that it comes says nothing about the winners.
+    post_news(event, now - 60 * MINUTE, kind="COMING", category=group)
+    found = cards()
+    assert [c["kind"] for c in found] == ["NEWS"] * 4 + ["RESULTS"]
+    assert [c["winners"] and len(c["winners"]["places"]) for c in found[:4]] == [4, None, 3, None]
+    assert found[0]["winners"]["final"]["id"] == str(final.pk)
+    # The sentence of the site names the same people as the list. What a person wrote stays.
+    assert [c["news"]["body"] for c in found[:3]] == [words["body"], words["body"], ""]
+    assert found[2]["news"]["body_hi"] == ""
+
+    # A story on top of the page stands outside of the list, so its winners stay in the list.
+    again.delete()
+    m.NewsPost.objects.filter(pk=first.pk).update(pinned_until=now + 60 * MINUTE)
+    assert [c["kind"] for c in cards()] == ["NEWS", "NEWS", "WINNERS", "NEWS", "RESULTS"]
+    assert [c["winners"] and c["winners"]["category_id"] for c in cards("NEWS")] == [
+        str(final.category_id),
+        None,
+        None,
+    ]
+    # A story that is taken down leaves the winners there.
+    m.NewsPost.objects.filter(pk=ended.pk).update(state="HIDDEN")
+    assert [c["kind"] for c in cards()] == ["NEWS", "WINNERS", "WINNERS", "NEWS", "RESULTS"]
+
+
 # ---- The day -----------------------------------------------------------------------------------
 
 
@@ -551,7 +598,7 @@ def test_a_shared_photo_stands_first_and_the_others_of_its_card_follow(
     for asked in ids:
         found = link("photos", asked).json()
         assert found["card"]["key"] == card["key"]
-        assert found["photo"] == {"kind": "ENTRY", "id": asked}
+        assert found["photo"] == {"kind": "ENTRY", "id": asked, "key": ""}
         others = [p for p in card["photos"] if p["id"] != asked]
         assert found["card"]["photos"][1:] == others
         assert found["card"]["photos"][0]["id"] == asked
@@ -569,7 +616,7 @@ def test_a_shared_photo_stands_first_and_the_others_of_its_card_follow(
     theirs = add(fan, songs[0]).json()["id"]
     found = link("photos", theirs).json()
     assert [p["id"] for p in found["card"]["photos"]] == [theirs]
-    assert found["photo"] == {"kind": "ENTRY", "id": theirs}
+    assert found["photo"] == {"kind": "ENTRY", "id": theirs, "key": ""}
     assert m.EntryPhoto.objects.get(pk=theirs).front_at is None
 
 

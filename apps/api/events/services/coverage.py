@@ -20,13 +20,13 @@ from django.utils import timezone
 
 from core.kept import kept
 from events.models import (
-    ActivityModule,
     EntryPhoto,
     EventCategory,
     EventNotice,
     EventRegistration,
     Festival,
     Match,
+    NewsKind,
     NewsPost,
 )
 from events.services import entry_photos, link_cards, news
@@ -35,10 +35,12 @@ from events.services.event_days import day_of, day_window
 from events.services.front_photos import Front, on_front
 from events.services.live import notice_item
 from events.services.names import entry_name, entry_village
+from events.services.news_words import score_digits
 from events.services.winners import DONE, ENDED, KNOCKOUTS, last_ends, podiums
 
 KINDS = ("PHOTOS", "NEWS", "RESULTS", "WINNERS", "NOTICE")
 OUTCOMES = ("WON", "DRAW", "WALKOVER")
+TELLS = (NewsKind.WINNER, NewsKind.CLOSE)  # News about how something ended.
 CACHE_SECONDS = 10
 TOGETHER = timedelta(minutes=30)  # Photos of one programme that came within this time.
 MAX_OF_CARD = 30
@@ -158,23 +160,6 @@ def _photo_cards(photos: Iterable[EntryPhoto], groups: Groups) -> list[Card]:
     return cards
 
 
-def _score(match: Match) -> str:
-    """In digits only, right in any language: the winner first, or side A when nobody won."""
-    if match.status == Match.Status.WALKOVER:
-        return ""
-    payload = match.score_payload or {}
-    if match.category.module.template_type == ActivityModule.TemplateType.CRICKET_INNINGS:
-        first = match.winner_side or "A"
-        innings = [i for i in payload.get("innings") or [] if isinstance(i, dict)]
-        innings.sort(key=lambda i: i.get("side") != first)
-        return " – ".join(
-            f"{i.get('runs', 0)}/{i.get('wickets', 0)} ({i.get('overs', 0)})" for i in innings
-        )
-    if match.is_draw and payload.get("score_a") is not None:
-        return f"{payload['score_a']}–{payload.get('score_b')}"
-    return news.score_text(match)
-
-
 def _result(match: Match) -> dict[str, Any]:
     a, b = match.side_a_registration, match.side_b_registration
     names = {
@@ -195,7 +180,7 @@ def _result(match: Match) -> dict[str, Any]:
         "winner_hi": winner[1],
         "loser": loser[0],
         "loser_hi": loser[1],
-        "score": _score(match),
+        "score": score_digits(match),
         "words": "" if walkover else own_words(match),
     }
 
@@ -273,6 +258,31 @@ def _place(place: dict[str, Any], entry: EventRegistration | None) -> dict[str, 
     }
 
 
+def _with_winners(posts: Iterable[NewsPost], winners: list[Card]) -> dict[UUID, Card]:
+    """The winners that a story tells stand in its card, and have no card of their own. The first
+    story keeps them, so that they do not move when somebody writes about them again."""
+    groups = {card["winners"]["category_id"]: card for card in winners}
+    finals = {c["winners"]["final"]["id"]: c for c in winners if c["winners"]["final"]}
+    found: dict[UUID, Card] = {}
+    taken: set[str] = set()
+    for post in sorted(posts, key=lambda p: (p.posted_at, str(p.pk))):
+        card = groups.get(post.category_id) or finals.get(post.match_id)
+        if post.kind in TELLS and card is not None and card["key"] not in taken:
+            taken.add(card["key"])
+            found[post.pk] = card
+    return found
+
+
+def _story(post: NewsPost, winners: Card | None) -> dict[str, Any]:
+    shown = news.shown(post)
+    if winners is None:
+        return {"news": shown}
+    if {"body", "body_hi"} <= set(post.site_words):
+        # The sentence of the site names the same people as the list. What a person wrote stays.
+        shown |= {"body": "", "body_hi": ""}
+    return {"news": shown, "winners": winners["winners"]}
+
+
 def _in_order(cards: list[Card]) -> list[Card]:
     """Newest first. Results that follow each other are one card."""
     out: list[Card] = []
@@ -288,9 +298,12 @@ def _in_order(cards: list[Card]) -> list[Card]:
 
 def build(festival: Festival, wanted: date | None = None) -> dict[str, Any]:
     """The cards of one day; without a wish the newest day that has something."""
+    # What an admin keeps on top belongs to now, and not to a day that somebody looks up.
+    top = None if wanted else news.pinned(festival)
+    pinned = news.shown(top) if top else None
     day = wanted or _newest_day(festival)
     if day is None or not _belongs(festival, day) or day > day_of(timezone.now()):
-        return {"day": None, "earlier": None, "cards": []}
+        return {"day": None, "earlier": None, "cards": [], "pinned": pinned}
     begin, end = day_window(day)
     groups = entry_photos.groups_with_entries(festival)
     photos = (
@@ -307,25 +320,38 @@ def build(festival: Festival, wanted: date | None = None) -> dict[str, Any]:
         .order_by("-over_at")[:MAX_RESULTS]
     )
     winners = _winner_cards(_decided(festival, matches, begin, end), matches, groups)
-    # The news about a match and the winners of a knockout tell its result already (FR-003).
-    told = {post.match_id for post in posts}
+    # The news about how a match ended and the winners of a knockout tell its result already
+    # (FR-003). News that announced the match does not.
+    told = {post.match_id for post in posts if post.kind in TELLS}
     told |= {c["winners"]["final"]["id"] for c in winners if c["winners"]["final"]}
+    # The one on top stands outside of the list, so the winners stay in it.
+    in_story = _with_winners((p for p in posts if top is None or p.pk != top.pk), winners)
+    alone = {c["key"] for c in winners} - {c["key"] for c in in_story.values()}
     notices = _notices(festival).filter(created_at__gte=begin, created_at__lt=end)
     cards = [
         *_photo_cards(photos, groups),
-        *(_card("NEWS", p.pk, p.posted_at, news=news.shown(p)) for p in posts if p.posted_at),
+        *(
+            _card("NEWS", p.pk, p.posted_at, **_story(p, in_story.get(p.pk)))
+            for p in posts
+            if p.posted_at
+        ),
         *(
             _card("RESULTS", m.pk, m.over_at, results=[_result(m)])  # type: ignore[attr-defined]
             for m in matches
             if m.pk not in told
         ),
-        *winners,
+        *(c for c in winners if c["key"] in alone),
         *(
             _card("NOTICE", n.pk, n.created_at, notice=notice_item(n))
             for n in notices.select_related("module")[:MAX_NOTICES]
         ),
     ]
-    return {"day": day, "earlier": _newest_day(festival, before=begin), "cards": _in_order(cards)}
+    return {
+        "day": day,
+        "earlier": _newest_day(festival, before=begin),
+        "cards": _in_order(cards),
+        "pinned": pinned,
+    }
 
 
 def cached(festival: Festival, wanted: date | None = None) -> dict[str, Any]:
@@ -363,8 +389,8 @@ def _photo_link(festival: Festival, photo_id: UUID) -> dict[str, Any] | None:
     for card in _photo_cards(together, entry_photos.groups_with_entries(festival)):
         if any(p["id"] == photo_id for p in card["photos"]):
             card["photos"].sort(key=lambda p: p["id"] != photo_id)
-            picture = {"kind": "ENTRY", "id": photo_id}
-            return {"card": card, "photo": picture, "rank": link_cards.rank_of(photo.registration)}
+            rank = link_cards.rank_of(photo.registration)
+            return {"card": card, "photo": link_cards.of_entry(photo_id), "rank": rank}
     return None
 
 

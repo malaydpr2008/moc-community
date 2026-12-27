@@ -115,14 +115,25 @@ export type VolunteerPerson = components["schemas"]["VolunteerPerson"];
 export type VolunteerTask = components["schemas"]["VolunteerTaskEnum"];
 export type VolunteerDecision = components["schemas"]["DecideVolunteersDecisionEnum"];
 export type NewsPost = components["schemas"]["NewsPost"];
+/** One story as it opens: with all its photos and the facts of now. */
+export type NewsRead = components["schemas"]["NewsRead"];
+export type NewsFacts = components["schemas"]["NewsFacts"];
+export type NewsPerson = components["schemas"]["NewsPerson"];
+export type NewsPhoto = components["schemas"]["NewsPhoto"];
 export type NewsPage = components["schemas"]["NewsPage"];
+export type NewsGame = components["schemas"]["NewsGame"];
 export type NewsDesk = components["schemas"]["NewsDesk"];
 export type NewsDeskPost = components["schemas"]["NewsDeskPost"];
 export type NewsWriting = components["schemas"]["NewsWriting"];
 export type NewsSubject = components["schemas"]["NewsSubject"];
+export type NewsStory = components["schemas"]["NewsStory"];
+/** Heading and text, each in English and Hindi. */
+export type NewsWord = components["schemas"]["NewsWordsEnum"];
 export type PunchLine = components["schemas"]["PunchLine"];
 export type NewsKind = components["schemas"]["NewsKindEnum"];
-export type NewsDecision = components["schemas"]["NewsDecideDecisionEnum"];
+export type NewsDecision = components["schemas"]["NewsDecisionEnum"];
+export type NewsPin = components["schemas"]["NewsPinEnum"];
+export type NewsResult = components["schemas"]["NewsResultEnum"];
 export type ControlBoard = components["schemas"]["ControlBoard"];
 export type ControlPlace = components["schemas"]["ControlPlace"];
 export type ControlItem = components["schemas"]["ControlItem"];

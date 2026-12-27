@@ -37,6 +37,18 @@ test("news has the journalist's heading, words and photo", () => {
   assert.deepEqual(picture.photos, ["/api/v1/news/n1/photo/"]);
 });
 
+test("news says in the language of the link what is there in it, and when something begins", () => {
+  const both = post({ heading: "Coming up: Songs", heading_hi: "आगे: गीत", body: "Participants: 9.\nBring a friend.", body_hi: "", kind: "COMING", begins_at: "2027-01-03T06:00:00Z", place: "Main hall", place_hi: "मुख्य हॉल", photo_key: "ab12" });
+  const card = newsCard(both, around());
+  assert.deepEqual([card.title, card.text], ["Coming up: Songs", "Sun, 3 January, 11:30 am, Main hall · Participants: 9. · Bring a friend. · Mela"]);
+  assert.deepEqual(card.picture.text, ["Sun, 3 January, 11:30 am, Main hall", "Participants: 9. · Bring a friend."]);
+  assert.deepEqual(card.picture.photos, ["/api/v1/news/n1/photo/?v=ab12"]);
+  const hindi = newsCard(both, around({ locale: "hi" }));
+  assert.equal(hindi.title, "आगे: गीत");
+  // Words in one language only are shown to everybody.
+  assert.ok(hindi.text.includes("मुख्य हॉल") && hindi.text.includes("Bring a friend."));
+});
+
 test("without an own heading the ready line is large, and without words nothing is said twice", () => {
   assert.deepEqual([newsCard(post(), around({ locale: "hi" })).title, newsCard(post(), around()).text], ["अवनी जीती", "Mela"]);
   // The ready line stands below the heading when there are no other words.
@@ -141,9 +153,9 @@ test("a match that is over says who won, and the winner stands out", () => {
 });
 
 test("the journalist's photo of the end takes the place of the board", () => {
-  const photo = { kind: "NEWS", id: "n1" } as const;
+  const photo = { kind: "NEWS", id: "n1", key: "ab12" } as const;
   const { picture } = match({ score_payload: innings }, { photo });
-  assert.deepEqual([picture.rows, picture.title, picture.photos], [undefined, "findMatch.won Reds", ["/api/v1/news/n1/photo/"]]);
+  assert.deepEqual([picture.rows, picture.title, picture.photos], [undefined, "findMatch.won Reds", ["/api/v1/news/n1/photo/?v=ab12"]]);
   assert.deepEqual(picture.text, ["coverage.against 64/3 (8.3) – 61/8 (10.0) Blues"]);
 });
 
@@ -203,7 +215,7 @@ test("a participant has their programmes, and when it is their turn", () => {
 });
 
 test("the best place of a participant is their tag", () => {
-  const card = personCard(person({ entries: [entry("Songs", 3, "Women"), entry("Rangoli", 1, "Women"), entry("Chess"), entry("Rangoli", null, "Pairs")], on_now: true, photo: { kind: "ENTRY", id: "p1" } }), around());
+  const card = personCard(person({ entries: [entry("Songs", 3, "Women"), entry("Rangoli", 1, "Women"), entry("Chess"), entry("Rangoli", null, "Pairs")], on_now: true, photo: { kind: "ENTRY", id: "p1", key: "" } }), around());
   assert.deepEqual([card.picture.tag, card.picture.over, card.picture.text], [{ text: "cards.place 1", tone: "win" }, "Rangoli, Women", ["Songs, Chess", "Nayagaon"]]);
   assert.equal(card.text, "cards.place 1 · Rangoli, Women · Songs, Chess · Nayagaon · Mela");
   assert.deepEqual(personCard(person({ entries: [entry("Songs")], on_now: true }), around()).picture.tag, LIVE);
@@ -226,7 +238,7 @@ test("a programme says when it is, then who is on the stage, and then who won", 
   assert.deepEqual(programmeCard(programme({ on_now: true }), around()).picture.tag, LIVE);
 
   const winners = [{ rank: 1, name: "Meena", name_hi: "", group: "Women", group_hi: "" }, { rank: 1, name: "Ravi", name_hi: "", group: "", group_hi: "" }];
-  const after = programmeCard(programme({ winners, photos: [{ kind: "NEWS", id: "n1" }, { kind: "ENTRY", id: "p1" }] }), around({ over: true }));
+  const after = programmeCard(programme({ winners, photos: [{ kind: "NEWS", id: "n1", key: "" }, { kind: "ENTRY", id: "p1", key: "" }] }), around({ over: true }));
   assert.deepEqual([after.picture.tag, after.picture.text, after.picture.places?.length], [{ text: "coverage.winners", tone: "win" }, [], 2]);
   assert.ok(after.text.startsWith("eventHome.placeName 1 Meena (Women), eventHome.placeName 1 Ravi · Two hours."));
   assert.deepEqual(after.picture.photos, ["/api/v1/news/n1/photo/", "/api/v1/entry-photos/p1/"]);

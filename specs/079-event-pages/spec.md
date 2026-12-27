@@ -1,6 +1,6 @@
 # 079: Five repairs of the event pages
 
-**Status**: Built 2026-12-27, not live yet.
+**Status**: Built 2026-12-27, live since 2026-12-27 (PR 119).
 **Decisions**: the [decision log](../../docs/14-decision-log.md) of 2026-12-27, from 72.
 
 **Input**: owner, 2026-12-27: "I am worried about event pages when it goes live and i realize that something is missing. I cant see them right now so

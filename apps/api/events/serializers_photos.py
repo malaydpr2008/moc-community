@@ -12,6 +12,9 @@ class LinkPhotoSerializer(serializers.Serializer):
 
     kind = serializers.ChoiceField(choices=[("NEWS", "Of a news post"), ("ENTRY", "Of an entry")])
     id = serializers.UUIDField(help_text="The news post, or the photo.")
+    key = serializers.CharField(
+        allow_blank=True, help_text="Another one when the photo of a news post is another one."
+    )
 
 
 class ProgrammeNameSerializer(serializers.Serializer):

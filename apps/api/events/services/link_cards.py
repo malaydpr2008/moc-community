@@ -30,13 +30,12 @@ from events.models import (
 )
 from events.services import entry_photos, news
 from events.services.caps import ACTIVE_STATUSES
-from events.services.control_board import Planned, court_of, planned_items, planned_start
+from events.services.control_board import court_of, kept_plan, planned_start, stage_of
 from events.services.front_photos import on_front
 from events.services.names import entry_name
 from events.services.winners import podiums
 
 KEPT_SECONDS = 10
-PLAN_SECONDS = 60  # The plan of an event has hundreds of lines, and changes seldom.
 PHOTOS = 3
 WINNERS = 4  # Two can share the third place.
 Picture = dict[str, Any]
@@ -49,8 +48,11 @@ Timed = tuple[datetime, Picture]
 def _news(festival: Festival, about: Q) -> list[Timed]:
     """Photos of news that everybody may see, the newest first."""
     posts = news.posted(festival).filter(about, photo_public=True).exclude(photo="")
-    rows = posts.order_by("-posted_at").values_list("posted_at", "pk")[:PHOTOS]
-    return [(at, {"kind": "NEWS", "id": pk}) for at, pk in rows if at]
+    return [
+        (post.posted_at, {"kind": "NEWS", "id": post.pk, "key": news.photo_key(post.photo)})
+        for post in posts.order_by("-posted_at")[:PHOTOS]
+        if post.posted_at
+    ]
 
 
 def _chosen(festival: Festival, about: Q) -> list[Timed]:
@@ -58,8 +60,13 @@ def _chosen(festival: Festival, about: Q) -> list[Timed]:
     rows = on_front(festival).filter(about).order_by("-front_at")
     found: dict[UUID, Timed] = {}
     for at, pk, entry in rows.values_list("front_at", "pk", "registration")[:30]:
-        found.setdefault(entry, (at, {"kind": "ENTRY", "id": pk}))
+        found.setdefault(entry, (at, of_entry(pk)))
     return list(found.values())[:PHOTOS]
+
+
+def of_entry(photo_id: UUID) -> Picture:
+    """A photo of a participant. It never becomes another one."""
+    return {"kind": "ENTRY", "id": photo_id, "key": ""}
 
 
 def _newest(rows: Iterable[Timed], limit: int) -> list[Picture]:
@@ -72,7 +79,7 @@ def of_winners(festival: Festival, category_id: UUID, card: dict[str, Any]) -> P
     about = Q(category=category_id, kind=NewsKind.WINNER)
     if card["final"]:
         about |= Q(match=card["final"]["id"], kind=NewsKind.WINNER)
-    about |= Q(performance__registration__in=firsts)
+    about |= Q(performance__registration__in=firsts) | Q(entry__in=firsts)
     found = _news(festival, about) or _chosen(festival, Q(registration__in=firsts))
     return found[0][1] if found else None
 
@@ -95,17 +102,12 @@ def rank_of(entry: EventRegistration) -> int | None:
 # ---- When and where ----------------------------------------------------------------------------
 
 
-def _plan(festival: Festival) -> dict[UUID, Planned]:
-    key = f"moc_community:card:{festival.pk}:plan"
-    return kept(key, PLAN_SECONDS, lambda: planned_items(festival, timezone.now()))
-
-
 def _next(
     festival: Festival, groups: Iterable[EventCategory], matches: Iterable[Match]
 ) -> dict[str, Any] | None:
     """What of these comes first. What should have begun already is left out: nobody knows when it
     does."""
-    now, plan = timezone.now(), _plan(festival)
+    now, plan = timezone.now(), kept_plan(festival)
     coming: list[tuple[datetime, str, str]] = []
     for match in matches:
         planned = plan.get(match.pk)
@@ -116,9 +118,7 @@ def _next(
         planned = plan.get(group.pk)
         over = group.stage_over_at is not None or group.winners_published
         if planned and planned.start and planned.start >= now and not over:
-            place = (planned.track_title, planned.track_title_hi)
-            named_like_game = place[0] in (group.module.name, group.module.name_hi)
-            coming.append((planned.start, *(("", "") if named_like_game else place)))
+            coming.append((planned.start, *stage_of(group, planned)))
     if not coming:
         return None
     at, place, place_hi = min(coming)
@@ -156,6 +156,7 @@ def person_card(festival: Festival, person: MemberProfile) -> dict[str, Any] | N
             *_news(
                 festival,
                 Q(performance__registration__in=ids)
+                | Q(entry__in=ids)
                 | Q(kind=NewsKind.WINNER, match__winner_registration__in=alone),
             ),
         ],
@@ -234,10 +235,7 @@ def programme_card(festival: Festival, module: ActivityModule) -> dict[str, Any]
     going_on = any(g.stage_started_at and not g.stage_over_at for g in groups if g.is_stage)
     photos = [
         *_chosen(festival, Q(registration__category__module=module)),
-        *_news(
-            festival,
-            here | Q(match__category__module=module) | Q(performance__category__module=module),
-        ),
+        *_news(festival, news.about_game(module.slug)),
     ]
     return {
         "game": module.name,

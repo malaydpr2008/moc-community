@@ -27,6 +27,7 @@ from events.models import (
     EventCategory,
     EventRegistration,
     Festival,
+    NewsPost,
     PhotoStop,
 )
 from events.permissions import can_post_notice, can_send_news
@@ -293,8 +294,9 @@ def remove(photo: EntryPhoto, member: MemberProfile) -> None:
 
 
 def move_all(source: EventRegistration, target: EventRegistration) -> None:
-    """Two entries become one: its photos and a stop go along."""
+    """Two entries become one: its photos, the news about it and a stop go along."""
     EntryPhoto.objects.filter(registration=source).update(registration=target)
+    NewsPost.objects.filter(entry=source).update(entry=target)
     if not PhotoStop.objects.filter(registration=target).exists():
         PhotoStop.objects.filter(registration=source).update(registration=target)
 

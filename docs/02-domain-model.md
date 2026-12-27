@@ -205,7 +205,7 @@ Created whenever an incoming offline mutation has `base_version < current_server
 | `ActivityModule.activity_type`, `EventCategory.division` | 011 | Links to the library; rules are copied into the event |
 | `BracketTemplate` | 012 | Bracket shapes as data (knockout, league, groups then knockout; places, 3rd place, round names) |
 | `Draw`, `DrawGroup`, `Match.draw` | 012 | A group's draw: placements, how filled (hand, seeding, lots), draft or locked |
-| `NewsPost`, `PunchLine` | 013 | News of an event: ready line, own heading and text, one private photo, state; and the ready lines in two languages |
+| `NewsPost`, `NewsPhoto`, `PunchLine` | 013, 080 | News of an event: what it is about (match, winners, performance, participant, game or day), ready line, headline and text in two languages, which of them the site wrote, state, on top until; its photos after the first one; and the ready lines in two languages |
 | `EntryPhoto`, `PhotoStop` | 064 | Public photos of the entries of stage programmes; and where, or by whom, none may be added |
 | `Album`, `Photo`, `AlbumVideo` | 014 | Gallery: albums with visibility, resized photos, YouTube links |
 | `SiteSettings` | 015 | One record: name, short name, tagline, logo, cover, about, contact |

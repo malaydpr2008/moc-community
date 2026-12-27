@@ -13,6 +13,7 @@ import { BUTTON, LINE, PROBLEM } from "@/components/domain/news/bits";
 import { useSite } from "@/components/domain/site-provider";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Link, usePathname } from "@/i18n/routing";
+import { isJournalist } from "@/lib/leads";
 import { onlyScoresMatches, worksInControl } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
@@ -30,7 +31,7 @@ export function BellButton({ alerts }: { alerts: MyAlertsState }) {
   const slug = festival?.slug ?? "";
   const isOwner = Boolean(session.is_global_admin && slug);
   const roles = session.profile?.roles ?? [];
-  const writes = roles.some((r) => r.role === "JOURNALIST" || r.role === "TRUSTED_WRITER");
+  const writes = Boolean(festival) && isJournalist(session, festival?.id ?? "");
   // Not twice: "3 things need you" leads there too.
   const works = !items?.some((i) => i.kind === "NEEDS") && !onlyScoresMatches(roles) && Boolean(festival && worksInControl(roles, Boolean(session.is_global_admin), festival.id));
 

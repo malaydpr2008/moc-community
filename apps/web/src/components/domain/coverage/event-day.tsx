@@ -6,7 +6,7 @@ import * as React from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { Board, useBoard } from "@/components/domain/coverage/board";
-import { CardList, DayTitle, EarlierDay, type ListEvent } from "@/components/domain/coverage/card-list";
+import { CardList, Cards, DayTitle, EarlierDay, type ListEvent } from "@/components/domain/coverage/card-list";
 import { Box, SoonCard } from "@/components/domain/coverage/cards";
 import type { CoveragePlace, useCoverage } from "@/components/domain/coverage/use-coverage";
 import { STEADY, usePassed } from "@/components/domain/coverage/use-place";
@@ -14,7 +14,7 @@ import { MemberCard } from "@/components/domain/event-site/member-card";
 import type { useLiveFeed } from "@/components/domain/live/use-live-feed";
 import { useWhatsApp, WhatsAppBox, WhatsAppButton } from "@/components/domain/site/whatsapp";
 import { dayInWords } from "@/lib/event-desk";
-import { feedWithout, freshIn, soonOf, type Extra } from "@/lib/events/coverage";
+import { feedWithout, freshIn, newsAsCard, newsKey, soonOf, type Extra } from "@/lib/events/coverage";
 import { eventDay, formatDateRange } from "@/lib/events/dates";
 import type { EventBelow } from "@/lib/events/event-below";
 import { timeInWords } from "@/lib/events/event-home";
@@ -175,6 +175,7 @@ export function EventDay({
   }, [alone, openDay]);
 
   const shownDay = list.day && list.day !== eventDay(new Date(list.now)) ? list.day : null;
+  const pinned = list.pinned && !top?.has(newsKey(list.pinned)) ? list.pinned : null;
   const Title = below ? "h2" : "h1";
   const nowText = on === 0 ? "" : topRuns ? t("alsoOn") : t("onNow", { count: on });
 
@@ -229,11 +230,13 @@ export function EventDay({
             </button>
           )}
         </div>
+        {/* Before the list, so that a tap on "new" leads to what is new. */}
+        {pinned && <Cards cards={[newsAsCard(pinned)]} event={event} now={list.now} hide={list.hide} eager={!below} />}
         <div ref={start} />
         <section ref={list.listRef} tabIndex={-1} aria-label={t("list")} className="scroll-mt-[var(--head,57px)] outline-none lg:scroll-mt-[calc(var(--head,69px)+1.25rem)]">
           <CardList
             newest
-            eager={!below}
+            eager={!below && !pinned}
             list={list}
             event={event}
             head={shownDay && <DayTitle day={shownDay} joined={event.over} />}

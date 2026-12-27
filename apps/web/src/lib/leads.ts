@@ -9,12 +9,14 @@ const WRITES = new Set(["JOURNALIST", "TRUSTED_WRITER"]);
 
 type SessionLike = { is_global_admin?: boolean; profile?: { roles?: readonly RoleLike[] } | null };
 
-/** Admins and journalists of an event choose the photos of its front page (ADR 0027). */
+/** A journalist of this event, or of every event. */
+export function isJournalist(session: SessionLike, festivalId: string): boolean {
+  return (session.profile?.roles ?? []).some((r) => WRITES.has(r.role) && (!r.scope_festival_id || String(r.scope_festival_id) === String(festivalId)));
+}
+
+/** Admins and journalists of an event choose the photos of its front page (ADR 0027), and write its news. */
 export function choosesPhotos(session: SessionLike, festivalId: string): boolean {
-  return (
-    leadsEvent(session, festivalId) ||
-    (session.profile?.roles ?? []).some((r) => WRITES.has(r.role) && (!r.scope_festival_id || String(r.scope_festival_id) === String(festivalId)))
-  );
+  return leadsEvent(session, festivalId) || isJournalist(session, festivalId);
 }
 
 export function leadsEvent(

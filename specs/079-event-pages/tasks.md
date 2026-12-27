@@ -7,4 +7,4 @@
 - [x] T005 Results in the bar, with a test (FR-005)
 - [x] T006 The way from the practice event to its pages (FR-006)
 - [x] T007 Tried on a test copy: visitor and admin, English and Hindi, 360 and 320 px
-- [ ] T008 It goes live, after the owner's yes
+- [x] T008 It goes live, after the owner's yes (PR 119, live since 2026-12-27)

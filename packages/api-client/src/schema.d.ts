@@ -2109,7 +2109,7 @@ export interface paths {
         /** The news of an event, newest first */
         get: operations["listNews"];
         put?: never;
-        /** Send news: a ready line, a photo, and own words if wanted */
+        /** Send news: what it is about, a photo, a ready line, and words if wanted */
         post: operations["sendNews"];
         delete?: never;
         options?: never;
@@ -2141,8 +2141,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The ready lines, and what news can be about */
+        /** What news can be about, with the story written already, and the ready lines */
         get: operations["getNewsWriting"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/festivals/{slug}/news/write/people/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Participants by name or village, for news about one of them */
+        get: operations["findNewsPeople"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3662,14 +3679,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One piece of posted news */
+        /** One posted story, with its photos and the facts of now */
         get: operations["getNewsPost"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** Correct the own words, or choose who sees the photo (organizers) */
+        /** Correct words, or choose who sees the photos */
         patch: operations["changeNews"];
         trace?: never;
     };
@@ -3682,7 +3699,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Post, refuse, take down or show again (organizers) */
+        /** Post, refuse, take down or show again. Whoever sent it can take it back */
         post: operations["decideNews"];
         delete?: never;
         options?: never;
@@ -3697,10 +3714,86 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The photo of a post, for those who may see it */
+        /**
+         * The first photo of a story, for those who may see it
+         * @description Everybody may ask for a photo. Whoever may correct the story adds, changes and removes.
+         */
         get: operations["getNewsPhoto"];
         put?: never;
+        /**
+         * Another first photo, or the first one. The old one is deleted
+         * @description Everybody may ask for a photo. Whoever may correct the story adds, changes and removes.
+         */
+        post: operations["changeNewsPhoto"];
+        /**
+         * Remove the first photo for good. The next one takes its place
+         * @description Everybody may ask for a photo. Whoever may correct the story adds, changes and removes.
+         */
+        delete: operations["removeNewsPhoto"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/news/{post_id}/photos/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * One more photo of a story
+         * @description Everybody may ask for a photo. Whoever may correct the story adds, changes and removes.
+         */
+        post: operations["addNewsPhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/news/{post_id}/photos/{photo_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One more photo of a story, for those who may see the first one
+         * @description Everybody may ask for a photo. Whoever may correct the story adds, changes and removes.
+         */
+        get: operations["getNewsMorePhoto"];
+        put?: never;
         post?: never;
+        /**
+         * Remove this photo for good
+         * @description Everybody may ask for a photo. Whoever may correct the story adds, changes and removes.
+         */
+        delete: operations["removeNewsMorePhoto"];
+        options?: never;
+        head?: never;
+        /**
+         * The words below this photo
+         * @description Everybody may ask for a photo. Whoever may correct the story adds, changes and removes.
+         */
+        patch: operations["changeNewsMorePhoto"];
+        trace?: never;
+    };
+    "/api/v1/news/{post_id}/pin/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Keep a story on top of the news for some time (organizers) */
+        post: operations["pinNews"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5431,6 +5524,8 @@ export interface components {
             earlier?: string | null;
             /** @description There are more cards than asked. */
             more?: boolean;
+            /** @description On top now. It can be in a card too. */
+            pinned?: components["schemas"]["NewsPost"] | null;
             cards?: components["schemas"]["CoverageCard"][];
         };
         CoverageCard: {
@@ -7826,6 +7921,8 @@ export interface components {
              * @description The news post, or the photo.
              */
             id: string;
+            /** @description Another one when the photo of a news post is another one. */
+            key: string;
         };
         /**
          * @description * `NEWS` - Of a news post
@@ -8462,18 +8559,30 @@ export interface components {
             name: string;
             name_hi: string;
         };
+        NewsDayFacts: {
+            winners: components["schemas"]["NewsDayGroup"][];
+        };
+        NewsDayGroup: {
+            game: string;
+            game_hi: string;
+            group: string;
+            group_hi: string;
+            /** Format: uuid */
+            category_id: string;
+            first: components["schemas"]["NewsPerson"][];
+        };
         NewsDecide: {
-            decision: components["schemas"]["NewsDecideDecisionEnum"];
+            decision: components["schemas"]["NewsDecisionEnum"];
             version: number;
         };
         /**
-         * @description * `POST` - Post
-         *     * `REFUSE` - Refuse
-         *     * `HIDE` - Hide
-         *     * `SHOW` - Show
+         * @description * `POST` - POST
+         *     * `REFUSE` - REFUSE
+         *     * `HIDE` - HIDE
+         *     * `SHOW` - SHOW
          * @enum {string}
          */
-        NewsDecideDecisionEnum: "POST" | "REFUSE" | "HIDE" | "SHOW";
+        NewsDecisionEnum: "POST" | "REFUSE" | "HIDE" | "SHOW";
         NewsDesk: {
             event_title: string;
             event_title_hi: string;
@@ -8496,8 +8605,11 @@ export interface components {
             match_id: string | null;
             line: string;
             line_hi: string;
+            /** @description One of the two can be empty. */
             heading: string;
+            heading_hi: string;
             body: string;
+            body_hi: string;
             /**
              * @description Who may see the photo, if any.
              *
@@ -8508,16 +8620,79 @@ export interface components {
             photo: components["schemas"]["PhotoEnum"];
             /** @description 100 times the width over the height. */
             photo_ratio: number | null;
+            /** @description Another one when the photo is another one: for its address. */
+            photo_key: string;
+            photo_count: number;
+            caption: string;
+            caption_hi: string;
+            /**
+             * Format: date-time
+             * @description Of what a story announces, until it has begun.
+             */
+            begins_at: string | null;
+            place: string;
+            place_hi: string;
             /** Format: date-time */
             posted_at: string | null;
+            /** Format: date-time */
+            corrected_at: string | null;
+            /** @description On top of the news now. */
+            pinned: boolean;
+            /** @description Those after the first one. */
+            photos: components["schemas"]["NewsPhoto"][];
             state: components["schemas"]["NewsStateEnum"];
             version: number;
             /** @description False: the result it speaks of is gone. */
             ready: boolean;
+            /** @description It is posted, and there is another result since then. */
+            outdated: boolean;
+            /** @description This person can correct words and photos. */
+            may_change: boolean;
+            /** @description What this person can decide about it now. */
+            may_decide: components["schemas"]["NewsDecisionEnum"][];
             author: string;
             author_hi: string;
             /** Format: date-time */
             created_at: string;
+        };
+        NewsEntryFacts: {
+            game: string;
+            game_hi: string;
+            group: string;
+            group_hi: string;
+            name: string;
+            name_hi: string;
+            village: string;
+            village_hi: string;
+            /** @description Of the page of this person. Empty for a team. */
+            number: string;
+            /** @description 1 to 3 when it is known. */
+            rank: number | null;
+        };
+        /** @description As they are now. Only what fits the story is there. */
+        NewsFacts: {
+            match: components["schemas"]["NewsMatchFacts"] | null;
+            winners: components["schemas"]["NewsWinnersFacts"] | null;
+            entry: components["schemas"]["NewsEntryFacts"] | null;
+            programme: components["schemas"]["NewsProgrammeFacts"] | null;
+            day: components["schemas"]["NewsDayFacts"] | null;
+        };
+        NewsFirstPhoto: {
+            caption?: string;
+            caption_hi?: string;
+            /** Format: uri */
+            photo?: string;
+            /**
+             * Format: uuid
+             * @description A photo of a participant instead.
+             */
+            entry_photo?: string | null;
+            version: number;
+        };
+        NewsGame: {
+            slug: string;
+            name: string;
+            name_hi: string;
         };
         /**
          * @description * `WINNER` - Winner
@@ -8525,12 +8700,107 @@ export interface components {
          *     * `STAGE` - On the stage
          *     * `MOMENT` - A nice moment
          *     * `NOTICE` - Notice
+         *     * `COMING` - Coming up
+         *     * `REPORT` - The day in short
          * @enum {string}
          */
-        NewsKindEnum: "WINNER" | "CLOSE" | "STAGE" | "MOMENT" | "NOTICE";
+        NewsKindEnum: "WINNER" | "CLOSE" | "STAGE" | "MOMENT" | "NOTICE" | "COMING" | "REPORT";
+        NewsMatchFacts: {
+            game: string;
+            game_hi: string;
+            group: string;
+            group_hi: string;
+            /** Format: uuid */
+            id: string;
+            status: components["schemas"]["MatchStatusEnum"];
+            round_label: string;
+            round_label_hi: string;
+            /** @description Two, the winner first. */
+            sides: components["schemas"]["NewsSide"][];
+            score: string;
+            /** @description What staff wrote instead of a score. */
+            words: string;
+            /**
+             * Format: date-time
+             * @description When it begins, or was over.
+             */
+            at: string | null;
+            place: string;
+            place_hi: string;
+        };
+        NewsMorePhoto: {
+            caption?: string;
+            caption_hi?: string;
+            /** Format: uri */
+            photo?: string;
+            /**
+             * Format: uuid
+             * @description A photo of a participant instead.
+             */
+            entry_photo?: string | null;
+            /**
+             * Format: uuid
+             * @description Made by the phone; sending it again changes nothing.
+             */
+            id: string;
+        };
         NewsPage: {
             posts: components["schemas"]["NewsPost"][];
             more: boolean;
+            /** @description On top of the first page. It is in the list too. */
+            pinned: components["schemas"]["NewsPost"] | null;
+            /** @description Those that have news. */
+            games: components["schemas"]["NewsGame"][];
+            /** @description Those that the event has. */
+            kinds: components["schemas"]["NewsKindEnum"][];
+        };
+        NewsPeople: {
+            subjects: components["schemas"]["NewsSubject"][];
+        };
+        NewsPerson: {
+            name: string;
+            name_hi: string;
+            village: string;
+            village_hi: string;
+            /** @description Of the page of this person. Empty for a team. */
+            number: string;
+        };
+        NewsPhoto: {
+            /** Format: uuid */
+            id: string;
+            ratio: number | null;
+            key: string;
+            caption: string;
+            caption_hi: string;
+        };
+        NewsPin: {
+            /**
+             * @description Until the night, the next night or the end of the event.
+             *
+             *     * `TODAY` - TODAY
+             *     * `TOMORROW` - TOMORROW
+             *     * `EVENT` - EVENT
+             *     * `OFF` - OFF
+             */
+            until: components["schemas"]["NewsPinEnum"];
+            version: number;
+        };
+        /**
+         * @description * `TODAY` - TODAY
+         *     * `TOMORROW` - TOMORROW
+         *     * `EVENT` - EVENT
+         *     * `OFF` - OFF
+         * @enum {string}
+         */
+        NewsPinEnum: "TODAY" | "TOMORROW" | "EVENT" | "OFF";
+        NewsPlace: {
+            name: string;
+            name_hi: string;
+            village: string;
+            village_hi: string;
+            /** @description Of the page of this person. Empty for a team. */
+            number: string;
+            rank: number;
         };
         NewsPost: {
             /** Format: uuid */
@@ -8546,8 +8816,11 @@ export interface components {
             match_id: string | null;
             line: string;
             line_hi: string;
+            /** @description One of the two can be empty. */
             heading: string;
+            heading_hi: string;
             body: string;
+            body_hi: string;
             /**
              * @description Who may see the photo, if any.
              *
@@ -8558,10 +8831,94 @@ export interface components {
             photo: components["schemas"]["PhotoEnum"];
             /** @description 100 times the width over the height. */
             photo_ratio: number | null;
+            /** @description Another one when the photo is another one: for its address. */
+            photo_key: string;
+            photo_count: number;
+            caption: string;
+            caption_hi: string;
+            /**
+             * Format: date-time
+             * @description Of what a story announces, until it has begun.
+             */
+            begins_at: string | null;
+            place: string;
+            place_hi: string;
             /** Format: date-time */
             posted_at: string | null;
+            /** Format: date-time */
+            corrected_at: string | null;
+            /** @description On top of the news now. */
+            pinned: boolean;
         };
+        NewsProgrammeFacts: {
+            on_now: boolean;
+            /** Format: date-time */
+            at: string | null;
+            place: string;
+            place_hi: string;
+        };
+        NewsRead: {
+            /** Format: uuid */
+            id: string;
+            event_slug: string;
+            event_title: string;
+            event_title_hi: string;
+            kind: components["schemas"]["NewsKindEnum"];
+            game: string;
+            game_hi: string;
+            game_slug: string;
+            /** Format: uuid */
+            match_id: string | null;
+            line: string;
+            line_hi: string;
+            /** @description One of the two can be empty. */
+            heading: string;
+            heading_hi: string;
+            body: string;
+            body_hi: string;
+            /**
+             * @description Who may see the photo, if any.
+             *
+             *     * `NONE` - No photo
+             *     * `MEMBERS` - Members only
+             *     * `EVERYONE` - Everyone
+             */
+            photo: components["schemas"]["PhotoEnum"];
+            /** @description 100 times the width over the height. */
+            photo_ratio: number | null;
+            /** @description Another one when the photo is another one: for its address. */
+            photo_key: string;
+            photo_count: number;
+            caption: string;
+            caption_hi: string;
+            /**
+             * Format: date-time
+             * @description Of what a story announces, until it has begun.
+             */
+            begins_at: string | null;
+            place: string;
+            place_hi: string;
+            /** Format: date-time */
+            posted_at: string | null;
+            /** Format: date-time */
+            corrected_at: string | null;
+            /** @description On top of the news now. */
+            pinned: boolean;
+            /** Format: uuid */
+            event_id: string;
+            /** @description Those after the first one. */
+            photos: components["schemas"]["NewsPhoto"][];
+            facts: components["schemas"]["NewsFacts"];
+        };
+        /**
+         * @description * `WRITE` - The site writes the words again
+         *     * `KEEP` - The words are right
+         * @enum {string}
+         */
+        NewsResultEnum: "WRITE" | "KEEP";
         NewsSend: {
+            caption?: string;
+            caption_hi?: string;
             /**
              * Format: uuid
              * @description Made by the phone; sending it again changes nothing.
@@ -8569,19 +8926,42 @@ export interface components {
             id: string;
             kind: components["schemas"]["NewsKindEnum"];
             /** Format: uuid */
-            line: string;
+            line?: string | null;
             /** @default  */
-            subject_type: components["schemas"]["SubjectTypeEnum"] | components["schemas"]["BlankEnum"];
-            /** Format: uuid */
-            subject_id?: string | null;
+            subject_type: components["schemas"]["NewsSubjectTypeEnum"] | components["schemas"]["BlankEnum"];
+            /**
+             * @description Its id, or a date.
+             * @default
+             */
+            subject_id: string;
             /** @default  */
             heading: string;
             /** @default  */
+            heading_hi: string;
+            /** @default  */
             body: string;
+            /** @default  */
+            body_hi: string;
+            /** @description Which of these four the site writes itself, from the result of now. */
+            site_words?: components["schemas"]["NewsWordsEnum"][];
             /** @description Everybody sees it, unless false. */
             photo_public?: boolean | null;
             /** Format: uri */
             photo?: string;
+            /**
+             * Format: uuid
+             * @description A photo of a participant instead.
+             */
+            entry_photo?: string | null;
+        };
+        NewsSide: {
+            name: string;
+            name_hi: string;
+            village: string;
+            village_hi: string;
+            /** @description Of the page of this person. Empty for a team. */
+            number: string;
+            won: boolean;
         };
         /**
          * @description * `WAITING` - Waiting for the organizer
@@ -8591,18 +8971,53 @@ export interface components {
          * @enum {string}
          */
         NewsStateEnum: "WAITING" | "POSTED" | "HIDDEN" | "REFUSED";
+        NewsStory: {
+            kind: components["schemas"]["NewsKindEnum"];
+            /**
+             * Format: uuid
+             * @description A ready line that fits, if any.
+             */
+            line: string | null;
+            heading: string;
+            heading_hi: string;
+            body: string;
+            body_hi: string;
+        };
         NewsSubject: {
-            type: components["schemas"]["TypeEnum"];
-            /** Format: uuid */
+            key: string;
+            type: components["schemas"]["NewsSubjectTypeEnum"];
+            /** @description The date when the news is about a day. */
             id: string;
             title: string;
             title_hi: string;
             round_label: string;
             round_label_hi: string;
-            walkover: boolean;
+            /** @description Digits only, the winner first. */
+            score: string;
+            /**
+             * Format: date-time
+             * @description When it ended, or begins.
+             */
+            at: string | null;
+            /** @description There is news about it already. */
+            told: boolean;
+            /** @description Photos of the participant on the site. */
+            photos: string[];
             /** @description What can be filled into a line. */
             values: components["schemas"]["NewsValue"][];
+            /** @description Written already; the first one fits best. */
+            stories: components["schemas"]["NewsStory"][];
         };
+        /**
+         * @description * `match` - match
+         *     * `category` - category
+         *     * `performance` - performance
+         *     * `entry` - entry
+         *     * `game` - game
+         *     * `day` - day
+         * @enum {string}
+         */
+        NewsSubjectTypeEnum: "match" | "category" | "performance" | "entry" | "game" | "day";
         NewsValue: {
             place: components["schemas"]["NewsValuePlaceEnum"];
             text: string;
@@ -8619,6 +9034,23 @@ export interface components {
          * @enum {string}
          */
         NewsValuePlaceEnum: "winner" | "champion" | "name" | "village" | "game" | "group" | "score";
+        NewsWinnersFacts: {
+            game: string;
+            game_hi: string;
+            group: string;
+            group_hi: string;
+            /** Format: uuid */
+            category_id: string;
+            places: components["schemas"]["NewsPlace"][];
+        };
+        /**
+         * @description * `heading` - heading
+         *     * `heading_hi` - heading_hi
+         *     * `body` - body
+         *     * `body_hi` - body_hi
+         * @enum {string}
+         */
+        NewsWordsEnum: "heading" | "heading_hi" | "body" | "body_hi";
         NewsWriting: {
             event_title: string;
             event_title_hi: string;
@@ -8628,6 +9060,8 @@ export interface components {
             at_once: boolean;
             lines: components["schemas"]["PunchLine"][];
             subjects: components["schemas"]["NewsSubject"][];
+            /** @description The key of what the link asked for, when it is there. */
+            start: string | null;
         };
         NominationCategoryOption: {
             slug: string;
@@ -9448,11 +9882,26 @@ export interface components {
             readonly updated_at?: string;
         };
         PatchedLibraryItem: components["schemas"]["PatchedActivityType"] | components["schemas"]["PatchedDivision"] | components["schemas"]["PatchedEventType"] | components["schemas"]["PatchedCategoryModule"];
+        PatchedNewsCaption: {
+            caption?: string;
+            caption_hi?: string;
+        };
         PatchedNewsChange: {
+            caption?: string;
+            caption_hi?: string;
             version?: number;
             heading?: string;
+            heading_hi?: string;
             body?: string;
+            body_hi?: string;
             photo_public?: boolean;
+            /**
+             * @description What to do after another result came in.
+             *
+             *     * `WRITE` - The site writes the words again
+             *     * `KEEP` - The words are right
+             */
+            result?: components["schemas"]["NewsResultEnum"];
         };
         PatchedPunchLineChange: {
             text?: string;
@@ -10965,13 +11414,6 @@ export interface components {
          * @enum {string}
          */
         StyleEnum: "SETS_POINTS" | "WIN_DRAW_LOSS" | "CRICKET_INNINGS" | "GENERIC_SCORE" | "JUDGE_RUBRIC" | "PARTICIPATION";
-        /**
-         * @description * `match` - A match
-         *     * `category` - A result
-         *     * `performance` - A performance
-         * @enum {string}
-         */
-        SubjectTypeEnum: "match" | "category" | "performance";
         SwitchControls: {
             /**
              * Format: uuid
@@ -11383,13 +11825,6 @@ export interface components {
          * @enum {string}
          */
         TemplateTypeEnum: "SETS_POINTS" | "WIN_DRAW_LOSS" | "CRICKET_INNINGS" | "GENERIC_SCORE" | "JUDGE_RUBRIC" | "PARTICIPATION";
-        /**
-         * @description * `match` - A match
-         *     * `category` - A result
-         *     * `performance` - A performance
-         * @enum {string}
-         */
-        TypeEnum: "match" | "category" | "performance";
         TypedOnly: {
             name: string;
             team_name: string;
@@ -15324,8 +15759,10 @@ export interface operations {
     listNews: {
         parameters: {
             query?: {
+                /** @description Only about this game: its short name. */
+                game?: string;
                 /** @description Only this kind. */
-                kind?: "CLOSE" | "MOMENT" | "NOTICE" | "STAGE" | "WINNER";
+                kind?: "CLOSE" | "COMING" | "MOMENT" | "NOTICE" | "REPORT" | "STAGE" | "WINNER";
                 /** @description From 1. */
                 page?: number;
             };
@@ -15403,7 +15840,14 @@ export interface operations {
     };
     getNewsWriting: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Start with the story about this group. */
+                group?: string;
+                /** @description Start with the story about this match. */
+                match?: string;
+                /** @description Start with the story about this photo. */
+                photo?: string;
+            };
             header?: never;
             path: {
                 slug: string;
@@ -15418,6 +15862,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NewsWriting"];
+                };
+            };
+        };
+    };
+    findNewsPeople: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsPeople"];
                 };
             };
         };
@@ -17883,7 +18350,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["NewsPost"];
+                    "application/json": components["schemas"]["NewsRead"];
                 };
             };
         };
@@ -17962,6 +18429,181 @@ export interface operations {
                 };
                 content: {
                     "image/jpeg": string;
+                };
+            };
+        };
+    };
+    changeNewsPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["NewsFirstPhoto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsDeskPost"];
+                };
+            };
+        };
+    };
+    removeNewsPhoto: {
+        parameters: {
+            query: {
+                version: number;
+            };
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsDeskPost"];
+                };
+            };
+        };
+    };
+    addNewsPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["NewsMorePhoto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsDeskPost"];
+                };
+            };
+        };
+    };
+    getNewsMorePhoto: {
+        parameters: {
+            query?: {
+                /** @description 640 px */
+                size?: "small";
+            };
+            header?: never;
+            path: {
+                photo_id: string;
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+        };
+    };
+    removeNewsMorePhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                photo_id: string;
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsDeskPost"];
+                };
+            };
+        };
+    };
+    changeNewsMorePhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                photo_id: string;
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": components["schemas"]["PatchedNewsCaption"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedNewsCaption"];
+                "application/json": components["schemas"]["PatchedNewsCaption"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsDeskPost"];
+                };
+            };
+        };
+    };
+    pinNews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewsPin"];
+                "application/x-www-form-urlencoded": components["schemas"]["NewsPin"];
+                "multipart/form-data": components["schemas"]["NewsPin"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewsDesk"];
                 };
             };
         };

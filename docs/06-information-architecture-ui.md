@@ -73,7 +73,7 @@ A compact status indicator in the top bar communicates sync state at all times:
 | `/events/[slug]/people/[number]` | Everyone | One participant: photos, games and times. Adding photos needs a sign-in | 038, 064 |
 | `/work/events/[slug]/photos`, `/work/events/[slug]/print-photo-code` | Admins, event admins | Reported photos, switches for adding, and the QR code to print | 064 |
 | `/work/events/[slug]/front-photos` | Admins, event admins, journalists | Choose photos of participants for the front page | 075 |
-| `/events/[slug]/news`, `/events/[slug]/news/[id]` | Everyone (the photo too, unless it is kept for members) | News of an event and one post, with Share | 013 |
+| `/events/[slug]/news`, `/events/[slug]/news/[id]` | Everyone (the photo too, unless it is kept for members) | News of an event by day, kind and game; one story with its photos, the facts of now and Share | 013, 080 |
 | `/events` | Everyone | Now / Upcoming / Past | 011 |
 | `/events/[slug]` | Everyone | Overview, Schedule, Draws and results, Winners, Photos, News (tabs shown only with content) | 011 |
 | `/events/[slug]/{schedule,draws,results,winners,photos,news,info}` | Everyone | The event mini-site's sub-pages (each hidden when empty); the Overview is the live hub during the event | 015, 019 |
@@ -96,7 +96,7 @@ A compact status indicator in the top bar communicates sync state at all times:
 | `/work/events/[slug]/control` | Admins, event admins, helpers | Everything during the event: matches, what needs an answer, a message to everybody | 046, 060 |
 | `/work/events/[slug]/roles` | Admins, event admins | Give and take roles, answer volunteers (replaces `/volunteers` and `/admins`) | 060 |
 | `/work/events/[slug]/draw/[group]` | Organizers | Make the draw (template, placing, lots, lock) | 012 |
-| `/work/events/[slug]/news`, `/work/events/[slug]/news/new` | Admins, event admins, journalists | News to look at; write news | 013 |
+| `/work/events/[slug]/news`, `/work/events/[slug]/news/new` | Admins, event admins, journalists | News to look at; write news from ready stories. A match, winners and a photo of a participant have a way there | 013, 080 |
 | `/work/news-lines` | Admins | Ready lines for news | 013 |
 | `/work/gallery` | Organizers | Manage albums | 014 |
 | `/work/settings/front-page` | Admins | When visitors see the coverage: by itself on event days, now, or not at all | 075 |

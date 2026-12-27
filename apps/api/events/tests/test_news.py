@@ -115,7 +115,8 @@ def test_two_taps_and_a_photo_make_news_that_waits_until_it_is_posted(env) -> No
     assert (post.state, post.photo_public, post.photo_ratio) == ("WAITING", True, 200)
 
     visitor = APIClient()
-    assert visitor.get(URL).json() == {"posts": [], "more": False}
+    nothing = {"posts": [], "more": False, "pinned": None, "games": [], "kinds": []}
+    assert visitor.get(URL).json() == nothing
     assert visitor.get(f"/api/v1/news/{post.pk}/").status_code == 404
     assert visitor.get("/api/v1/festivals/fair/sections/").json()["news"] is False
 
@@ -261,17 +262,21 @@ def test_the_page_offers_the_champion_only_for_the_final(env) -> None:  # noqa: 
         side_b_label="Guest",
         winner_registration=env["people"][1],
         winner_side="A",
-        status="WALKOVER",
+        status="COMPLETED",
     )
-    data = _writer(env["fair"]).get(f"{URL}write/").json()
+    writer = _writer(env["fair"])
+    data = writer.get(f"{URL}write/").json()
     assert data["can_post"] is False
     about = {s["id"]: s for s in data["subjects"]}
     places = {k: {v["place"]: v["text"] for v in s["values"]} for k, s in about.items()}
     assert places[str(final.pk)]["champion"] == "Bela"
     assert places[str(final.pk)]["village"] == "Sagarpur"
     assert "champion" not in places[str(semi.pk)] and "score" not in places[str(semi.pk)]
-    assert about[str(semi.pk)]["walkover"] is True
     assert "98765" not in json.dumps(data) and "Secret Father" not in json.dumps(data)
+    # Nobody wants to read that a match did not take place, unless it was the final.
+    m.Match.objects.update(status="WALKOVER")
+    offered = {s["id"] for s in writer.get(f"{URL}write/").json()["subjects"]}
+    assert str(final.pk) in offered and str(semi.pk) not in offered
 
 
 def test_a_line_needs_its_result(env) -> None:  # noqa: ANN001
@@ -404,8 +409,10 @@ def test_list_comes_in_pages_without_a_query_per_row(  # noqa: ANN201
         )
         for i in range(25)
     )
-    with django_assert_max_num_queries(3):
+    with django_assert_max_num_queries(7):
         first = APIClient().get(URL).json()
+    with django_assert_max_num_queries(2):  # Made once for the whole crowd.
+        assert APIClient().get(URL).json() == first
     second = APIClient().get(f"{URL}?page=2").json()
     assert (len(first["posts"]), first["more"]) == (20, True)
     assert (len(second["posts"]), second["more"]) == (5, False)
@@ -490,7 +497,7 @@ def test_first_page_has_the_newest_public_news(env) -> None:  # noqa: ANN001
         assert secret not in json.dumps(json.loads(text)["latest_news"])
 
 
-def test_a_trusted_journalist_posts_at_once_and_decides_nothing_else(env) -> None:  # noqa: ANN001
+def test_a_trusted_journalist_posts_at_once_and_decides_about_no_other_news(env) -> None:  # noqa: ANN001
     waiting = _writer(env["fair"])
     _send(waiting, env["final"])
     other = m.NewsPost.objects.get()
@@ -503,9 +510,8 @@ def test_a_trusted_journalist_posts_at_once_and_decides_nothing_else(env) -> Non
     post = m.NewsPost.objects.exclude(pk=other.pk).get()
     assert (post.state, post.photo_public) == ("POSTED", True)
     assert [p["id"] for p in APIClient().get(URL).json()["posts"]] == [str(post.pk)]
-    for one in (other, post):
-        assert _decide(client, one, "POST").status_code == 403
-        assert _decide(client, one, "HIDE").status_code == 403
+    for decision in ("POST", "REFUSE", "HIDE", "SHOW"):
+        assert _decide(client, other, decision).status_code == 403
     desk = client.get("/api/v1/festivals/fair/news/desk/").json()
     assert [p["id"] for p in desk["posts"]] == [str(post.pk)]
     assert client.get("/api/v1/news-lines/").status_code == 403

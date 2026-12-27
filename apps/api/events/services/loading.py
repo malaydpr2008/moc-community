@@ -8,7 +8,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.db.models import Count, Exists, IntegerField, OuterRef, Prefetch, QuerySet, Subquery
+from django.db.models import (
+    Count,
+    Exists,
+    IntegerField,
+    OuterRef,
+    Prefetch,
+    QuerySet,
+    Subquery,
+)
 from django.db.models.functions import Coalesce
 
 from events.models import (
@@ -29,11 +37,17 @@ def _count(model: Any, **only: Any) -> Coalesce:
     )
 
 
+def _on_now(model: Any, status: str) -> Exists:
+    return Exists(model.objects.filter(category=OuterRef("pk"), status=status))
+
+
 def with_numbers(groups: QuerySet[EventCategory]) -> QuerySet[EventCategory]:
     return groups.select_related("module__festival", "division").annotate(
         n_entries=_count(EventRegistration, status__in=ACTIVE),
         n_matches=_count(Match),
         n_performances=_count(PerformanceEntry),
+        has_match_on=_on_now(Match, Match.Status.IN_PROGRESS),
+        has_performer_on=_on_now(PerformanceEntry, PerformanceEntry.Status.PERFORMING),
     )
 
 

@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 
 import { PAGE_TITLE, TextLink } from "@/components/domain/site/plain-list";
 import { useSite, type ViewedEvent } from "@/components/domain/site-provider";
-import { fetchFestivalDetail } from "@/lib/events/api";
+import { fetchFestivalDetail, fetchFestivalSections } from "@/lib/events/api";
 
 /**
  * Tells the header and menus which event is on the screen. The server cannot read a draft, so for one
@@ -36,8 +36,8 @@ export function EventScope({
       return () => setViewed(null);
     }
     let active = true;
-    void fetchFestivalDetail(slug)
-      .then((res) => {
+    void Promise.all([fetchFestivalDetail(slug), fetchFestivalSections(slug).catch(() => null)])
+      .then(([res, sections]) => {
         if (!active) return;
         if (res.status === 404) setMissing(true);
         if (!res.ok || !res.data) return;
@@ -46,7 +46,7 @@ export function EventScope({
           slug,
           title: res.data.title ?? "",
           title_hi: res.data.title_hi ?? "",
-          sections: null,
+          sections: sections?.data ?? null,
         });
       })
       .catch(() => {});

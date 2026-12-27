@@ -1,5 +1,6 @@
 import {
   apiFetch,
+  type GalleryPhoto,
   type PersonPhotos,
   type PhotoChoice,
   type PhotoDecision,
@@ -44,6 +45,11 @@ export function fetchPhotoDesk(slug: string) {
 
 export function stopPhotos(slug: string, kind: PhotoStopKind, on: boolean, target?: string) {
   return apiFetch<PhotoDesk>(`${event(slug)}/photos/stops/`, { method: "POST", body: JSON.stringify({ kind, on, target }) });
+}
+
+/** The photos that an admin or a journalist took or chose, newest first. */
+export function fetchGallery(slug: string) {
+  return apiFetch<GalleryPhoto[]>(`${event(slug)}/photos/gallery/`, { cache: "no-store" });
 }
 
 export function fetchPhotoChoices(slug: string) {

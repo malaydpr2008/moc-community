@@ -15,6 +15,14 @@ export function orderActivityTabs(format: string | undefined): ActivityTabKey[] 
 }
 
 /**
+ * The group a game page opens on: the one that is on now, else the first that somebody entered.
+ * A group without entries is a poor first thing to see.
+ */
+export function firstGroup<T extends { on_now?: boolean; registrations_count?: number }>(groups: readonly T[]): T | undefined {
+  return groups.find((g) => g.on_now) ?? groups.find((g) => g.registrations_count) ?? groups[0];
+}
+
+/**
  * Chooses the default active tab on a public activity page:
  * - valid `requestedTab` wins
  * - else `participants` before a draw is locked or any match/performance exists

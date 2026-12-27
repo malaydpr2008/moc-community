@@ -5032,6 +5032,31 @@ paths:
               schema:
                 $ref: '#/components/schemas/FrontPhotosCount'
           description: ''
+  /api/v1/festivals/{slug}/photos/gallery/:
+    get:
+      operationId: listGalleryPhotos
+      summary: The photos of the event that an admin or a journalist took or chose,
+        newest first
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Photos
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GalleryPhoto'
+          description: ''
   /api/v1/festivals/{slug}/photos/stops/:
     post:
       operationId: stopPhotos
@@ -10009,6 +10034,10 @@ components:
           description: 'Spec 062: WAITING, LIVE or OVER; empty when it is no stage
             programme.'
           readOnly: true
+        on_now:
+          type: boolean
+          readOnly: true
+          description: A match is being played, or the programme is on the stage.
         version:
           type: integer
           readOnly: true
@@ -10062,6 +10091,7 @@ components:
       - matches_count
       - module_id
       - module_signature
+      - on_now
       - performances
       - performances_count
       - podium
@@ -13047,6 +13077,10 @@ components:
           description: 'Spec 062: WAITING, LIVE or OVER; empty when it is no stage
             programme.'
           readOnly: true
+        on_now:
+          type: boolean
+          readOnly: true
+          description: A match is being played, or the programme is on the stage.
         version:
           type: integer
           readOnly: true
@@ -13061,6 +13095,7 @@ components:
       - matches_count
       - module_id
       - module_signature
+      - on_now
       - performances_count
       - registrations_count
       - stage_state
@@ -15301,6 +15336,46 @@ components:
           type: integer
       required:
       - new
+    GalleryPhoto:
+      type: object
+      properties:
+        game:
+          type: string
+        game_hi:
+          type: string
+        group:
+          type: string
+        group_hi:
+          type: string
+        id:
+          type: string
+          format: uuid
+        game_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        name_hi:
+          type: string
+        village:
+          type: string
+        village_hi:
+          type: string
+        number:
+          type: string
+          description: Of the page with all their photos, else empty.
+      required:
+      - game
+      - game_hi
+      - game_id
+      - group
+      - group_hi
+      - id
+      - name
+      - name_hi
+      - number
+      - village
+      - village_hi
     GameRanking:
       type: object
       properties:
@@ -21026,6 +21101,10 @@ components:
           description: 'Spec 062: WAITING, LIVE or OVER; empty when it is no stage
             programme.'
           readOnly: true
+        on_now:
+          type: boolean
+          readOnly: true
+          description: A match is being played, or the programme is on the stage.
         version:
           type: integer
           readOnly: true

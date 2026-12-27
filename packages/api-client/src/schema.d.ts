@@ -2428,6 +2428,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/festivals/{slug}/photos/gallery/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The photos of the event that an admin or a journalist took or chose, newest first */
+        get: operations["listGalleryPhotos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/festivals/{slug}/photos/stops/": {
         parameters: {
             query?: never;
@@ -4814,6 +4831,8 @@ export interface components {
             readonly performances_count: number;
             /** @description Spec 062: WAITING, LIVE or OVER; empty when it is no stage programme. */
             readonly stage_state: string;
+            /** @description A match is being played, or the programme is on the stage. */
+            readonly on_now: boolean;
             readonly version: number;
             /** Format: date-time */
             readonly updated_at: string;
@@ -6094,6 +6113,8 @@ export interface components {
             readonly performances_count: number;
             /** @description Spec 062: WAITING, LIVE or OVER; empty when it is no stage programme. */
             readonly stage_state: string;
+            /** @description A match is being played, or the programme is on the stage. */
+            readonly on_now: boolean;
             readonly version: number;
             /** Format: date-time */
             readonly updated_at: string;
@@ -6951,6 +6972,22 @@ export interface components {
         };
         FrontPhotosCount: {
             new: number;
+        };
+        GalleryPhoto: {
+            game: string;
+            game_hi: string;
+            group: string;
+            group_hi: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            game_id: string;
+            name: string;
+            name_hi: string;
+            village: string;
+            village_hi: string;
+            /** @description Of the page with all their photos, else empty. */
+            number: string;
         };
         GameRanking: {
             module_slug: string;
@@ -9306,6 +9343,8 @@ export interface components {
             readonly performances_count?: number;
             /** @description Spec 062: WAITING, LIVE or OVER; empty when it is no stage programme. */
             readonly stage_state?: string;
+            /** @description A match is being played, or the programme is on the stage. */
+            readonly on_now?: boolean;
             readonly version?: number;
             /** Format: date-time */
             readonly updated_at?: string;
@@ -15833,6 +15872,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FrontPhotosCount"];
+                };
+            };
+        };
+    };
+    listGalleryPhotos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GalleryPhoto"][];
                 };
             };
         };

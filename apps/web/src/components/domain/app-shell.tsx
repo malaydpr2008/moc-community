@@ -424,7 +424,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   className="flex min-h-12 items-center gap-3 rounded-lg px-3 text-base font-semibold hover:bg-secondary"
                 >
                   <Icon className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
-                  {tNav(item.key)}
+                  {label(item)}
                 </Link>
               );
             })}

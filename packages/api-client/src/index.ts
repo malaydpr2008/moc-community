@@ -416,6 +416,7 @@ export type PhotoDeskRow = components["schemas"]["PhotoDeskRow"];
 export type PhotoDecision = components["schemas"]["PhotoDecisionEnum"];
 export type PhotoStopKind = components["schemas"]["PhotoStopKindEnum"];
 export type PhotoChoice = components["schemas"]["PhotoChoice"];
+export type GalleryPhoto = components["schemas"]["GalleryPhoto"];
 // Spec 075: the coverage on the front page, and choosing its photos
 export type Coverage = components["schemas"]["Coverage"];
 export type CoverageCard = components["schemas"]["CoverageCard"];

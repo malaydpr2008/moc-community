@@ -21,6 +21,7 @@ from accounts.permissions import IsAuthenticatedMember
 from events.models import EntryPhoto, Festival
 from events.permissions import can_post_notice, can_view_festival
 from events.serializers_photos import (
+    GalleryPhotoSerializer,
     PersonPhotosSerializer,
     PhotoAddedSerializer,
     PhotoAddSerializer,
@@ -29,7 +30,7 @@ from events.serializers_photos import (
     PhotoDeskSerializer,
     PhotoStopSerializer,
 )
-from events.services import entry_photos
+from events.services import entry_photos, front_photos
 from events.views_intake import _request_profile
 from events.views_people import FORBIDDEN, NOT_FOUND, _private
 
@@ -261,6 +262,22 @@ class PhotoStopView(APIView):
         except entry_photos.PhotoError as exc:
             return _refused(exc)
         return _private(PhotoDeskSerializer(entry_photos.desk(festival)).data)
+
+
+class PhotoGalleryView(APIView):
+    permission_classes = [AllowAny]
+
+    @extend_schema(
+        operation_id="listGalleryPhotos",
+        summary="The photos of the event that an admin or a journalist took or chose, newest first",
+        tags=["Photos"],
+        responses={200: GalleryPhotoSerializer(many=True)},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        festival = _event(request, slug)
+        if festival is None:
+            return Response(NOT_FOUND, status=status.HTTP_404_NOT_FOUND)
+        return _private(GalleryPhotoSerializer(front_photos.gallery(festival), many=True).data)
 
 
 class PhotoChoicesView(APIView):

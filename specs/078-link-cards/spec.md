@@ -1,6 +1,6 @@
 # 078: A card of its own for every link
 
-**Status**: Built 2026-12-27, not live yet. The owner decides when it goes live.
+**Status**: Built 2026-12-27, live since 2026-12-27 (PR 118).
 **Decisions**: [0032](../../docs/adr/0032-pictures-of-links-are-drawn-here.md) and the [decision log](../../docs/14-decision-log.md) of 2026-12-27.
 
 **Input**: owner, 2026-12-27: "do we have proper informative cards for sharing link which is relavant to that perticular post instead of the same

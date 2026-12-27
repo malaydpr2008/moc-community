@@ -301,8 +301,8 @@ export function NoticesPanel({
                 n.important && "border-t-[3px] border-t-destructive",
               )}
             >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="space-y-3 sm:flex sm:items-start sm:justify-between sm:gap-3 sm:space-y-0">
+                <div className="min-w-0 space-y-1.5 sm:flex-1">
                   {(n.circular_number || n.title || n.title_hi) && (
                     <p className="break-words text-lg font-bold text-foreground">
                       {n.circular_number

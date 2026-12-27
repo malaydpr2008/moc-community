@@ -842,3 +842,97 @@ def test_a_site_admin_decides_when_visitors_see_the_coverage(fan, writer) -> Non
     old_switch = {"coverage_front_page": "true"}
     assert boss.patch(path, old_switch, format="multipart").status_code == 200
     assert now() == (True, False)
+
+
+# ---- Spec 079: all of these photos on one page, and the group that is on now ---------------------
+
+
+def gallery(client: APIClient | None = None) -> list[dict[str, Any]]:
+    cache.clear()
+    res = (client or APIClient()).get(f"{FAIR}photos/gallery/")
+    assert res.status_code == 200, res.content
+    assert "no-store" in res["Cache-Control"]
+    return res.json()
+
+
+def test_the_gallery_has_the_photos_of_the_front_page_and_nothing_private(  # noqa: ANN201
+    event,  # noqa: ANN001
+    songs,  # noqa: ANN001
+    fan,  # noqa: ANN001
+    writer,  # noqa: ANN001
+):
+    assert gallery() == []
+    of_fan = add(fan, songs[0], side=60).json()["id"]
+    first, second = (add(writer, s, side=60).json()["id"] for s in songs[:2])
+    # Nobody has chosen the one of the fan: it stays on the page of the participant.
+    assert [p["id"] for p in gallery()] == [second, first]
+    choose(writer, (of_fan, "NEW", "ON"))
+    assert [p["id"] for p in gallery()] == [of_fan, second, first]
+    row = gallery()[0]
+    assert (row["name_hi"], row["village"], row["number"]) == (
+        "नाम 0",
+        "Rampura",
+        person_number(songs[0].member),
+    )
+    _no_private(gallery())
+    assert not [s for s in (*SECRETS, "Fan One", "Writer One") if s in str(gallery())]
+
+    APIClient().post(f"/api/v1/entry-photos/{first}/report/")
+    choose(writer, (of_fan, "ON", "OFF"))
+    assert [p["id"] for p in gallery()] == [second]
+    m.Festival.objects.filter(pk=event.pk).update(is_published=False)
+    assert APIClient().get(f"{FAIR}photos/gallery/").status_code == 404
+
+
+def test_the_gallery_asks_the_database_a_few_times_only(event, songs, writer) -> None:  # noqa: ANN001
+    def queries() -> int:
+        cache.clear()
+        with CaptureQueriesContext(connection) as seen:
+            gallery()
+        return len(seen)
+
+    add(writer, songs[0], side=60)
+    before = queries()
+    for song in songs:
+        add(writer, song, side=60)
+    assert queries() == before
+
+
+def test_a_game_says_which_group_is_on_now(event) -> None:  # noqa: ANN001
+    game = make_game(event, "Cup")
+    women = m.EventCategory.objects.create(module=game, name="Women", format="MANUAL")
+    men = m.EventCategory.objects.create(module=game, name="Men", format="MANUAL")
+    match = m.Match.objects.create(category=men, round_label="Final", round_number=1)
+
+    def ask() -> tuple[dict[str, bool], int]:
+        with CaptureQueriesContext(connection) as seen:
+            res = APIClient().get(f"{FAIR}modules/{game.slug}/")
+        assert res.status_code == 200, res.content
+        return {c["name"]: c["on_now"] for c in res.json()["categories"]}, len(seen)
+
+    groups, before = ask()
+    assert groups == {"Women": False, "Men": False}
+    match.status = m.Match.Status.IN_PROGRESS
+    match.save()
+    assert ask()[0] == {"Women": False, "Men": True}
+    match.status = m.Match.Status.COMPLETED
+    match.save()
+    assert ask()[0] == {"Women": False, "Men": False}
+    # One more group is no more questions.
+    m.EventCategory.objects.create(module=game, name="Children", format="MANUAL")
+    assert ask()[1] == before
+    assert women.pk
+
+
+def test_a_programme_on_the_stage_is_on_now(event, songs) -> None:  # noqa: ANN001
+    group = songs[0].category
+
+    def on_now() -> bool:
+        res = APIClient().get(f"{FAIR}modules/{group.module.slug}/")
+        return next(c["on_now"] for c in res.json()["categories"] if c["id"] == str(group.pk))
+
+    assert not on_now()
+    m.EventCategory.objects.filter(pk=group.pk).update(stage_started_at=timezone.now())
+    assert on_now()
+    m.EventCategory.objects.filter(pk=group.pk).update(stage_over_at=timezone.now())
+    assert not on_now()

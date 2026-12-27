@@ -46,15 +46,18 @@ test("Schedule and Results appear by themselves, and there are never more than f
   assert.ok(keys(nav.more).includes("info"));
 });
 
-test("with news there are still five places: Results moves to the ☰ menu", () => {
-  const nav = buildNavigation({
-    event: { ...event, sections: { schedule: true, news: true, winners: true } },
-    signedIn: false,
-    isStaff: false,
-  });
-  assert.deepEqual(keys(nav.bottom), ["event", "schedule", "news", "participants", "me"]);
+test("with news and results there are still five places: Me is the first in the ☰ menu", () => {
+  const menu = (sections: NavEvent["sections"], signedIn = false) =>
+    buildNavigation({ event: { ...event, sections }, signedIn, isStaff: false });
+  const nav = menu({ schedule: true, news: true, winners: true });
+  assert.deepEqual(keys(nav.bottom), ["event", "schedule", "news", "participants", "results"]);
   assert.equal(nav.bottom[2]?.href, "/events/annual-meet/news");
-  assert.equal(nav.more[0]?.key, "results");
+  assert.deepEqual(nav.more[0], { key: "me", href: "/auth/login" });
+  assert.equal(menu({ schedule: true, news: true, winners: true }, true).more[0]?.href, "/me");
+  // As long as there is room, it stays in the bar.
+  const early = menu({ schedule: true, news: true });
+  assert.deepEqual(keys(early.bottom), ["event", "schedule", "news", "participants", "me"]);
+  assert.ok(!keys(early.more).includes("me"));
   assert.equal(activeNavKey("/events/annual-meet/news/1", event), "news");
   assert.equal(backHref("/events/annual-meet/news/1", event), "/events/annual-meet/news");
   assert.equal(backHref("/events/annual-meet/news", event), "/");

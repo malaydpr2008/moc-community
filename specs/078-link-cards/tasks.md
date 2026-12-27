@@ -9,5 +9,5 @@
 - [x] T007 Nothing older than some seconds (FR-003)
 - [x] T008 All kinds of links read on a test copy as WhatsApp reads them, English and Hindi
 - [x] T009 All parts of `just ci`, one by one
-- [ ] T010 It goes live, after the owner's yes
+- [x] T010 It goes live, after the owner's yes (PR 118, live since 2026-12-27)
 - [ ] T011 On the live site: a card with the logo of the event, and one link sent in WhatsApp from a phone

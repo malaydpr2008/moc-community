@@ -1,35 +1,41 @@
 "use client";
 
-import type { PhotoChoice } from "@moc-community/api-client";
+import type { GalleryPhoto, PhotoChoice } from "@moc-community/api-client";
 import { Images } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
 import { BUTTON, INPUT, LINE, PROBLEM } from "@/components/domain/news/bits";
-import { NOTHING_BOX, PAGE_TITLE, PlainList, PlainRow, TextLink } from "@/components/domain/site/plain-list";
+import { PhotoWall } from "@/components/domain/photos/photo-wall";
+import { NOTHING_BOX, PAGE_TITLE, SECTION_TITLE, PlainList, PlainRow, TextLink } from "@/components/domain/site/plain-list";
 import { LoadingBox } from "@/components/ui/loading-box";
 import { orOffline } from "@/lib/connection";
 import { findChoices, programmesOf } from "@/lib/events/entry-photos";
-import { fetchPhotoChoices } from "@/lib/events/entry-photos-api";
+import { fetchGallery, fetchPhotoChoices } from "@/lib/events/entry-photos-api";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
 const FEW = 60;
 
-/** Behind the one QR code of the event: choose the participant, then see or take photos on their page. */
-export function ChooseParticipant({ slug }: { slug: string }) {
+/**
+ * Behind the one QR code of the event: the photos themselves, and every participant, to see all of theirs or to take
+ * some. The search finds both.
+ */
+export function ChooseParticipant({ slug, eventId, shares }: { slug: string; eventId: string; shares: boolean }) {
   const t = useTranslations("photos");
   const locale = useLocale();
   const [all, setAll] = React.useState<PhotoChoice[] | null>(null);
+  const [photos, setPhotos] = React.useState<GalleryPhoto[]>([]);
   const [failed, setFailed] = React.useState(false);
   const [text, setText] = React.useState("");
   const [programme, setProgramme] = React.useState("");
   const [more, setMore] = React.useState(1);
 
   const load = React.useCallback(async () => {
-    const res = await orOffline(fetchPhotoChoices(slug));
+    const [res, wall] = await Promise.all([orOffline(fetchPhotoChoices(slug)), orOffline(fetchGallery(slug))]);
     if (res.ok && res.data) setAll(res.data);
-    setFailed(!res.ok);
+    if (wall.ok && wall.data) setPhotos(wall.data);
+    setFailed(!res.ok || !wall.ok);
   }, [slug]);
   React.useEffect(() => void load(), [load]);
 
@@ -37,6 +43,7 @@ export function ChooseParticipant({ slug }: { slug: string }) {
     [pickField(locale, c, "game"), pickField(locale, c, "group")].filter(Boolean).join(", ");
   const programmes = programmesOf(all ?? []);
   const found = findChoices(all ?? [], text, programme);
+  const pictures = findChoices(photos, text, programme);
 
   return (
     <div className="max-w-2xl space-y-5">
@@ -44,7 +51,7 @@ export function ChooseParticipant({ slug }: { slug: string }) {
         <h1 className={PAGE_TITLE}>{t("title")}</h1>
         <p>{t("chooseHint")}</p>
       </header>
-      {failed && !all && (
+      {failed && (
         <div role="alert" className={cn(PROBLEM, "space-y-2")}>
           <p>{t("loadError")}</p>
           <button type="button" onClick={() => void load()} className={cn(BUTTON, LINE)}>
@@ -88,6 +95,16 @@ export function ChooseParticipant({ slug }: { slug: string }) {
               </select>
             </label>
           )}
+          {pictures.length > 0 && (
+            <PhotoWall
+              slug={slug}
+              eventId={eventId}
+              shares={shares}
+              photos={pictures}
+              onHide={(id) => setPhotos((rows) => rows.filter((p) => p.id !== id))}
+            />
+          )}
+          {pictures.length > 0 && <h2 className={cn(SECTION_TITLE, "pt-3")}>{t("participants")}</h2>}
           {found.length ? (
             <PlainList>
               {found.slice(0, more * FEW).map((c) => (

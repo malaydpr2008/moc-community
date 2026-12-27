@@ -24,6 +24,7 @@ from events.models import (
 )
 from events.services import registration_excel as rx
 from events.services.category_modules import default_bracket_format
+from events.services.draws import quick_draw, unlock_draw
 from events.services.excel_io import export_registrations_xlsx
 from events.tests.test_people_and_limits import (  # noqa: F401
     HEAD,
@@ -117,6 +118,30 @@ def test_what_is_in_use_stays_and_says_why(
     assert EventRegistration.objects.filter(pk=reg.pk).exists()
     reg.member.refresh_from_db()  # type: ignore[union-attr]
     assert reg.member.deleted_at is None  # type: ignore[union-attr]
+
+
+def test_a_bye_in_a_locked_draw_stops_no_undo(event: Festival, admin: Admin) -> None:  # noqa: F811
+    """Three names in a draw for four: one place holds the word for a bye instead of an entry.
+
+    On 27 December 2026 one such draw kept every upload of the event from being taken back."""
+    for name in ("Asha Devi", "Chitra Bai", "Esha Ben"):
+        _enter(event, _card(name), "Game A")
+    elsewhere = _bring_in(event, _row("Art 2", "Bela Ben", **{"Mobile No.": "9800000002"}))
+    draw = quick_draw(_group(event, "Game A"), admin[1])
+    assert "BYE" in draw.slots and Draw.State.LOCKED == draw.state
+    out = _undo(admin[0], elsewhere)
+    assert (out["removed"], out["people_removed"], out["kept"]) == (1, 1, [])
+
+    # Who stands in the draw stays, and that is said.
+    unlock_draw(draw, admin[1])
+    here = _bring_in(event, _row("Game A", "Gita Ben", Gender="Female"))
+    EventRegistration.objects.filter(member__full_name="Asha Devi").delete()
+    assert "BYE" in quick_draw(_group(event, "Game A"), admin[1]).slots
+    out = _undo(admin[0], here)
+    assert (out["removed"], [(k["name"], k["reason"]) for k in out["kept"]]) == (
+        0,
+        [("Gita Ben", "drawn")],
+    )
 
 
 def test_a_draft_draw_loses_only_the_taken_back_entry(event: Festival, admin: Admin) -> None:  # noqa: F811

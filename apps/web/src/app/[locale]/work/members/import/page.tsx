@@ -446,10 +446,19 @@ function ImportMembersContent() {
             </p>
             {counts.entries_new > 0 && <p className="mt-2 text-base">{t("doneEntries", { count: counts.entries_new })}</p>}
             {counts.problem > 0 && <p className="mt-2 text-base">{t("doneProblems", { count: counts.problem })}</p>}
+            {result.uploads_of && <p className="mt-2 text-base">{t("wrongFile")}</p>}
             <div className="mt-4 flex flex-wrap gap-2">
               <Link href="/work/members" className="inline-flex min-h-12 items-center rounded-lg bg-primary px-4 font-semibold text-primary-foreground">
                 {t("seeMembers")}
               </Link>
+              {result.uploads_of && (
+                <Link
+                  href={deskHref(result.uploads_of, "files", { part: "past" })}
+                  className="inline-flex min-h-12 items-center rounded-lg border border-border px-4 font-semibold hover:border-primary"
+                >
+                  {t("toUploads")}
+                </Link>
+              )}
               <Button
                 size="lg"
                 variant="outline"

@@ -1,6 +1,6 @@
 # 0011: Admins can delete an event for good, and start the site fresh
 
-**Status**: Accepted 2026-12-22 (owner)
+**Status**: Accepted 2026-12-22 (owner). Only the names of an event, a game or a group can go too: [spec 077](../../specs/077-clean-up-after-a-wrong-file/spec.md)
 
 ## Context
 

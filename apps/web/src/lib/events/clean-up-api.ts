@@ -1,4 +1,4 @@
-import { apiFetch, type CleanUpPreview, type PracticeEvent } from "@moc-community/api-client";
+import { apiFetch, type CleanUpPreview, type EmptyListsPreview, type PracticeEvent } from "@moc-community/api-client";
 
 /** ADR 0011: what goes, and `seen`, which must still fit when the Admin confirms. */
 export interface FreshStartChoice {
@@ -27,6 +27,31 @@ export function previewFreshStart(choice: FreshStartChoice) {
     games: String(choice.games),
   });
   return apiFetch<CleanUpPreview>(`${FRESH}?${qs}`, { cache: "no-store" });
+}
+
+/** Spec 077: one group, one game, or with neither of them the whole event. */
+export interface EmptyWhere {
+  game: string;
+  group: string;
+}
+
+const emptyUrl = (slug: string) => `/api/v1/festivals/${encodeURIComponent(slug)}/empty/`;
+/** The whole event at once can take some seconds. */
+const LIMIT_MS = 60_000;
+
+/** What goes with all names there. Nothing is removed. */
+export function previewEmptyLists(slug: string, { game, group }: EmptyWhere) {
+  const qs = new URLSearchParams({ ...(game && { game }), ...(group && { group }) });
+  return apiFetch<EmptyListsPreview>(`${emptyUrl(slug)}?${qs}`, { cache: "no-store", limitMs: LIMIT_MS });
+}
+
+/** Removes what the preview with this `seen` has shown, and nothing else. */
+export function emptyLists(slug: string, { game, group }: EmptyWhere, body: { people: boolean; confirm: string; seen: string }) {
+  return apiFetch<EmptyListsPreview>(emptyUrl(slug), {
+    method: "POST",
+    body: JSON.stringify({ game: game || null, group: group || null, ...body }),
+    limitMs: LIMIT_MS,
+  });
 }
 
 const PRACTICE = "/api/v1/admin/practice-event/";

@@ -52,5 +52,5 @@
 - [x] T020 All parts of `just ci`, one by one
 - [x] T021 A look at 360 px and on a computer, English and Hindi: first page, check, questions, saved, taken back, no script errors
 - [x] T022 1,201 lines with 100 groups: times are in the spec
-- [ ] T023 It goes live, after the owner's yes
+- [x] T023 It goes live, after the owner's yes (PR 111, live since 2026-12-27)
 - [ ] T024 The owner's own lists, brought in on the live site

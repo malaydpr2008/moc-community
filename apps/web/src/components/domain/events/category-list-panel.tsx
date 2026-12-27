@@ -76,6 +76,7 @@ export function CategoryListPanel({
   eventStartDate,
   also,
   importHref,
+  emptyHref,
   matchesHref,
   peopleHref,
   frozen: listsFrozen = false,
@@ -90,6 +91,8 @@ export function CategoryListPanel({
   also?: ReadonlyMap<string, AlsoPlays>;
   /** Only for whoever may bring in lists. */
   importHref?: string;
+  /** Where all names of this list go at once. */
+  emptyHref?: string;
   /** Where a match can be given to the other side. */
   matchesHref: string;
   /** Where people who may be the same person are compared. */
@@ -484,6 +487,11 @@ export function CategoryListPanel({
         <Go href={`/events/${eventSlug}/participants/print`} icon={Printer}>
           {tGame("print")}
         </Go>
+        {!frozen && emptyHref && registrations.length > 1 && (
+          <Go href={emptyHref} icon={Trash2}>
+            {tGame("removeAll", { count: registrations.length })}
+          </Go>
+        )}
       </div>
 
       <div className={cn("space-y-3 rounded-xl border border-border p-3.5", (!adding || frozen) && "hidden")}>

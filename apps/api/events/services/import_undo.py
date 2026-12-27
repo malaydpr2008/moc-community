@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
 from django.db import transaction
-from django.db.models import Exists, F, OuterRef
+from django.db.models import Exists, F, Model, OuterRef, Q, QuerySet
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import APIException
@@ -25,6 +25,7 @@ from events.models import (
     EventRegistration,
     Festival,
     IdentityClaimRequest,
+    LastingTeam,
     LastingTeamPlayer,
     Match,
     PerformanceEntry,
@@ -37,11 +38,12 @@ from events.models import (
     TeamMember,
     VolunteerRequest,
 )
-from events.services.files.undo import how_many_changes, undo_more
+from events.services.files.undo import More, how_many_changes, undo_more
 from events.services.final_lists import need_unlocked
 
-SHOWN = 10
 WITHDRAWN = EventRegistration.Status.WITHDRAWN
+# Of a person everybody may see only these: a log keeps no other old value.
+SEEN_BY_ALL = {"full_name", "full_name_hi", "village_unit", "village_unit_hi"}
 # What a file brings in and what counts its own changes.
 _COUNTED = (EventRegistration, EventCategory, ActivityModule, MemberProfile)
 
@@ -103,12 +105,75 @@ class LaterFirst(APIException):
         super().__init__({"code": self.default_code, "detail": self.default_code})
 
 
-def _waits_for(log: RegistrationImport, logs: Iterable[RegistrationImport]) -> UUID | None:
-    """The newest upload that names or changes something of this one and is still there."""
-    return next(
-        (x.pk for x in logs if x.undone_at is None and str(log.pk) in (x.more or {}).get("on", [])),
-        None,
-    )
+class _Uploads:
+    """All uploads of an event, the newest first, and what of each is still there. Names also go
+    one by one, or all at once (spec 077): then nothing of an upload may be left to take back."""
+
+    def __init__(self, festival: Festival) -> None:
+        self.logs = list(festival.registration_imports.select_related("made_by"))
+        mores = [log.more or {} for log in self.logs]
+
+        def named(*keys: str, of: str = "id") -> set[str]:
+            rows = (row for more in mores for key in keys for row in more.get(key, []))
+            return {row if isinstance(row, str) else row[of] for row in rows}
+
+        people = named("filled") | named("dropped", of="member")
+        people.update(*(log.people for log in self.logs))
+        pages = named("pages") | named("before") | named("dropped", of="team")
+        inside = {"category__module__festival": festival}
+        entries = EventRegistration.objects.filter(**inside).values_list("pk", "status")
+        self.off = {str(pk) for pk, status in entries if status == WITHDRAWN}
+        self.here = {str(pk) for pk, _status in entries}
+        for rows in (
+            festival.modules.all(),
+            EventCategory.objects.filter(module__festival=festival),
+            Team.objects.filter(**inside),
+            TeamMember.objects.filter(team__category__module__festival=festival),
+            MemberProfile.objects.filter(pk__in=people, deleted_at__isnull=True),
+            LastingTeam.objects.filter(pk__in=pages),
+            LastingTeamPlayer.objects.filter(pk__in=named("squad", "squad_roles")),
+            LastingTeamPlayer.objects.filter(pk__in=named("left_squad"), left_at__isnull=False),
+        ):
+            self.here.update(map(str, rows.values_list("pk", flat=True)))
+        self.gone = {x.pk for x in self.logs if not any(self.did(x, still=True).values())}
+
+    def did(self, log: RegistrationImport, *, still: bool = False) -> dict[str, int]:
+        """How much it added and changed. ``still``: how much of that there is now."""
+        more = log.more or {}
+
+        def there(row: Any, *keys: str) -> bool:
+            return all((row if isinstance(row, str) else row[k]) in self.here for k in keys)
+
+        def rows(found: Iterable[Any], *keys: str) -> list[Any]:
+            return [row for row in found if not still or there(row, *(keys or ("id",)))]
+
+        def of(what: str, *keys: str) -> list[Any]:
+            return rows(more.get(what, []), *keys)
+
+        changes = {what: of(what) for what in ("roles", "before", "named", "filled")}
+        changes |= {what: of(what, "team") for what in ("captains", "out")}
+        # An entry that was off the list, and one that went off it for a new pair.
+        revived = [r for r in rows(log.revived) if not still or r["id"] not in self.off]
+        replaced = [r for r in rows(log.replaced) if not still or r["id"] in self.off]
+        squads = [*of("squad"), *of("squad_roles"), *of("left_squad")]
+        return {
+            "entries": len(rows(log.entries)) + len(revived),
+            "team_players": len(rows(log.players)),
+            "people": len(rows(log.people)),
+            "games": len(of("games")),
+            "groups": len(of("groups")),
+            "pages": len(of("pages")),
+            "squads": len(squads) + len(of("dropped", "team", "member")),
+            "changed": how_many_changes(changes) + len(replaced),
+        }
+
+    def waits_for(self, log: RegistrationImport) -> UUID | None:
+        """The newest upload that names or changes something of this one and is still there."""
+        for later in self.logs:
+            on = (later.more or {}).get("on", [])
+            if later.undone_at is None and later.pk not in self.gone and str(log.pk) in on:
+                return later.pk
+        return None
 
 
 class _Steps:
@@ -116,15 +181,16 @@ class _Steps:
     one was taken back and everything is as before. Each writes down from which version to which it
     went, so that only what somebody changed by hand counts as changed."""
 
-    def __init__(self, festival: Festival) -> None:
+    def __init__(self, uploads: _Uploads) -> None:
         self.back: dict[tuple[str, int], int] = {}
         self.later: set[tuple[str, int]] = set()
-        for undone_at, more in festival.registration_imports.values_list("undone_at", "more"):
-            for pk, was, now in (more or {}).get("steps", []):
-                if undone_at is None:
-                    self.later.add((pk, was))
-                else:
+        for log in uploads.logs:
+            over = log.undone_at is not None or log.pk in uploads.gone
+            for pk, was, now in (log.more or {}).get("steps", []):
+                if over:
                     self.back[pk, was] = now
+                else:
+                    self.later.add((pk, was))
 
     def why(self, row: dict[str, Any], version: int) -> str:
         """Why the thing is not as the upload left it. Empty: it still is."""
@@ -164,6 +230,17 @@ class AddedByImport:
 
     def note(self, what: str, value: Any) -> None:
         self.more.setdefault(what, []).append(value)
+
+    def card_changed(self, card: Any, version: int, was: More, now: More) -> None:
+        """For a card that was there before the file: which of its details are different since."""
+        other = [f for f in was if was[f] != now[f]]
+        if not other:
+            return
+        empty = [f for f in other if was[f] in (None, "")]
+        seen = {f: was[f] for f in other if f in SEEN_BY_ALL and f not in empty}
+        lost = [f for f in other if f not in empty and f not in seen]
+        row = {"id": str(card), "version": version, "fields": empty, "was": seen, "lost": lost}
+        self.note("filled", row)
 
     def save(
         self, festival: Festival, *, actor: MemberProfile | None, file_name: str
@@ -224,12 +301,27 @@ _ON_A_CARD = (
 )
 
 
-def _busy(people: Iterable[UUID]) -> set[UUID]:
-    """Whose card something still hangs on: an entry, a place in a team, a role, a wish."""
+def busy(people: Iterable[UUID], leaving: Mapping[type[Model], Q] | None = None) -> set[UUID]:
+    """Whose card something still hangs on: an entry, a place in a team, a role, a wish.
+
+    ``leaving``: rows that are about to go themselves, so they hold no card back."""
     ids, found = list(people), set()
     for rows, who in _ON_A_CARD:
-        found.update(rows.filter(**{f"{who}__in": ids}).values_list(who, flat=True))
+        there = rows.filter(**{f"{who}__in": ids})
+        if leaving and there.model in leaving:
+            there = there.exclude(leaving[there.model])
+        found.update(there.values_list(who, flat=True))
     return found
+
+
+def unclaimed_cards() -> QuerySet[MemberProfile]:
+    """Cards that no account stands behind. A child of a signed-up parent has one (ADR 0018)."""
+    return MemberProfile.objects.filter(
+        deleted_at__isnull=True,
+        is_guest_profile=True,
+        user__isnull=True,
+        linked_guardians__isnull=True,
+    )
 
 
 def drop_unused_cards(people: Iterable[UUID]) -> list[UUID]:
@@ -237,14 +329,7 @@ def drop_unused_cards(people: Iterable[UUID]) -> list[UUID]:
     ids = set(people)
     if not ids:
         return []
-    cards = MemberProfile.objects.filter(
-        pk__in=ids - _busy(ids),
-        deleted_at__isnull=True,
-        is_guest_profile=True,
-        user__isnull=True,
-        linked_guardians__isnull=True,  # A child of a signed-up parent stays (ADR 0018).
-    )
-    found = list(cards.values_list("pk", flat=True))
+    found = list(unclaimed_cards().filter(pk__in=ids - busy(ids)).values_list("pk", flat=True))
     now = timezone.now()
     MemberProfile.objects.filter(pk__in=found).update(
         deleted_at=now, claim_code=None, version=F("version") + 1, updated_at=now
@@ -253,36 +338,34 @@ def drop_unused_cards(people: Iterable[UUID]) -> list[UUID]:
 
 
 class _InUse:
-    """Everything that makes an entry unsafe to take back, read once for the whole event."""
+    """Everything that makes an entry unsafe to take back, read once for the whole event.
+
+    Kept as text, as in a draw: a place there can also be a bye or empty."""
 
     def __init__(self, festival: Festival) -> None:
-        self.drawn: set[UUID] = set()
+        self.drawn: set[str] = set()
         for sides in Match.objects.filter(category__module__festival=festival).values_list(
             "side_a_registration_id", "side_b_registration_id", "winner_registration_id"
         ):
-            self.drawn.update(s for s in sides if s is not None)
+            self.drawn.update(map(str, sides))
         for slots in Draw.objects.filter(
             category__module__festival=festival, state=Draw.State.LOCKED
         ).values_list("slots", flat=True):
-            self.drawn.update(UUID(str(s)) for s in slots or [] if s)
+            self.drawn.update(map(str, slots or []))
 
-        self.placed: set[UUID] = {
-            *PerformanceEntry.objects.filter(category__module__festival=festival).values_list(
-                "registration_id", flat=True
-            ),
-            *CategoryPodium.objects.filter(category__module__festival=festival).values_list(
-                "registration_id", flat=True
-            ),
-        }
+        self.placed: set[str] = set()
+        for model in (PerformanceEntry, CategoryPodium):
+            rows = model.objects.filter(category__module__festival=festival)
+            self.placed.update(map(str, rows.values_list("registration_id", flat=True)))
         for ids in DirectPodiumHeat.objects.filter(category__module__festival=festival).values_list(
             "participant_registration_ids", flat=True
         ):
-            self.placed.update(UUID(str(i)) for i in ids or [])
+            self.placed.update(map(str, ids or []))
 
     def why(self, reg: EventRegistration) -> str:
-        if reg.pk in self.drawn:
+        if str(reg.pk) in self.drawn:
             return "drawn"
-        if reg.pk in self.placed:
+        if str(reg.pk) in self.placed:
             return "placed"
         return ""
 
@@ -309,25 +392,22 @@ def _remove(regs: list[EventRegistration], draws: list[Draw]) -> None:
     Team.objects.filter(pk__in=teams).delete()
 
 
-def recent_imports(festival: Festival) -> list[dict[str, Any]]:
-    rows = list(festival.registration_imports.select_related("made_by")[:SHOWN])
+def past_imports(festival: Festival) -> list[dict[str, Any]]:
+    """Every file of this event, the newest first."""
+    uploads = _Uploads(festival)
     return [
         {
-            "id": r.id,
-            "file_name": r.file_name,
-            "made_at": r.made_at,
-            "made_by": r.made_by.full_name if r.made_by is not None else "",
-            "about": (r.more or {}).get("about", []),
-            "entries": len(r.entries) + len(r.revived),
-            "team_players": len(r.players),
-            "people": len(r.people),
-            "games": len((r.more or {}).get("games", [])),
-            "groups": len((r.more or {}).get("groups", [])),
-            "changed": how_many_changes(r.more or {}),
-            "undone_at": r.undone_at,
-            "waits_for": _waits_for(r, rows),
+            "id": log.id,
+            "file_name": log.file_name,
+            "made_at": log.made_at,
+            "made_by": log.made_by.full_name if log.made_by is not None else "",
+            "about": (log.more or {}).get("about", []),
+            **uploads.did(log),
+            "still": uploads.did(log, still=True),
+            "undone_at": log.undone_at,
+            "waits_for": uploads.waits_for(log),
         }
-        for r in rows
+        for log in uploads.logs
     ]
 
 
@@ -340,11 +420,12 @@ def undo_import(
     # Not while somebody saves the next file, which may build on this one.
     Festival.objects.select_for_update().filter(pk=festival.pk).first()
     log = RegistrationImport.objects.select_for_update().get(pk=import_id, festival=festival)
-    if _waits_for(log, festival.registration_imports.all()) is not None:
+    uploads = _Uploads(festival)
+    if uploads.waits_for(log) is not None:
         raise LaterFirst
     # Held to the end, so no draw can be locked with an entry that is being taken back.
     draws = list(Draw.objects.select_for_update().filter(category__module__festival=festival))
-    in_use, steps, before = _InUse(festival), _Steps(festival), _left_by_uploads(festival)
+    in_use, steps, before = _InUse(festival), _Steps(uploads), _left_by_uploads(festival)
     regs = {
         str(r.pk): r
         for r in EventRegistration.objects.select_for_update(of=("self",))

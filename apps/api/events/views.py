@@ -40,7 +40,6 @@ from events.models import (
     MatchFollow,
     PerformanceEntry,
     PushSubscription,
-    RegistrationRequest,
     Team,
     TeamMember,
 )
@@ -153,6 +152,7 @@ from events.services.caps import (
     evaluate_member_combined_caps,
 )
 from events.services.casual import create_casual_match, get_or_create_casual_festival
+from events.services.clean_up import CleanUpError
 from events.services.current import (
     current_festival,
     live_counts,
@@ -168,6 +168,7 @@ from events.services.direct_podium import (
     generate_balanced_heats,
     update_podium_heat,
 )
+from events.services.empty_lists import drop_lines, is_asked_for, take_out
 from events.services.final_lists import is_day_work, need_unlocked
 from events.services.library import find_activity, module_values
 from events.services.live import _MATCH_RELATED, cached_feed, match_item, notice_item
@@ -661,39 +662,22 @@ class ModuleDetailUpdateDeleteView(APIView):
 
     @extend_schema(
         operation_id="deleteModule",
-        summary="Delete a game unless a match was played or a performance recorded",
+        summary="Take a game out, unless it has a played match, a result or a photo",
         tags=["Events"],
         responses={204: None},
     )
     def delete(self, request: Request, module_id: str) -> Response:
         module = get_object_or_404(ActivityModule, pk=module_id)
-        if not can_manage_festival(_request_profile(request), module.festival_id):
+        profile = _request_profile(request)
+        if profile is None or not can_manage_festival(profile, module.festival_id):
             return Response(
                 {"detail": "You do not have permission to delete this module."},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        if EventRegistration.objects.filter(
-            category__module=module, status__in=ACTIVE_STATUSES
-        ).exists():
-            need_unlocked(_request_profile(request), module.festival)
-        # Spec 021: a bracket that was only drawn (no match started) goes with the game.
-        played = Match.objects.filter(category__module=module).exclude(
-            status__in=[Match.Status.SCHEDULED, Match.Status.CANCELLED]
-        )
-        if played.exists():
-            return Response(
-                {
-                    "detail": "Cannot delete a game that already has played matches.",
-                    "code": "played",
-                },
-                status=status.HTTP_409_CONFLICT,
-            )
-        if PerformanceEntry.objects.filter(category__module=module).exists():
-            return Response(
-                {"detail": "Cannot delete a module that already has performance entries."},
-                status=status.HTTP_409_CONFLICT,
-            )
-        module.delete()
+        try:
+            take_out(module, actor=profile)
+        except CleanUpError as error:
+            return Response({"code": error.code, "detail": error.code}, status=error.http_status)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -818,16 +802,7 @@ class CategoryDetailView(APIView):
                 },
                 status=status.HTTP_409_CONFLICT,
             )
-        cat_id_str = str(category.id)
-        has_waiting = any(
-            isinstance(item, dict) and str(item.get("category_id") or "") == cat_id_str
-            for items in RegistrationRequest.objects.filter(
-                festival_id=module.festival_id,
-                status=RegistrationRequest.Status.WAITING,
-            ).values_list("items", flat=True)
-            for item in (items or [])
-        )
-        if has_waiting:
+        if is_asked_for(module.festival_id, [category.pk]):
             return Response(
                 {
                     "code": "has_waiting_requests",
@@ -836,8 +811,10 @@ class CategoryDetailView(APIView):
                 status=status.HTTP_409_CONFLICT,
             )
 
-        cat_name = category.display_name
-        category.delete()
+        cat_id_str, cat_name = str(category.id), category.display_name
+        with transaction.atomic():
+            drop_lines([category.pk])
+            category.delete()
         record(
             profile,
             "event.category.deleted",

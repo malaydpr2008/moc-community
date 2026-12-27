@@ -180,20 +180,28 @@ class PastImportGameSerializer(serializers.Serializer):
     name_hi = serializers.CharField()
 
 
-class PastImportSerializer(serializers.Serializer):
-    id = serializers.UUIDField()
-    file_name = serializers.CharField()
-    about = PastImportGameSerializer(many=True, help_text="The games of the file.")
-    made_at = serializers.DateTimeField()
-    made_by = serializers.CharField()
+class PastImportNumbersSerializer(serializers.Serializer):
     entries = serializers.IntegerField()
     team_players = serializers.IntegerField()
     people = serializers.IntegerField()
     games = serializers.IntegerField()
     groups = serializers.IntegerField()
+    pages = serializers.IntegerField(help_text="Pages of teams.")
+    squads = serializers.IntegerField(help_text="Places in the squads of these pages.")
     changed = serializers.IntegerField(
         help_text="Games, groups, teams, entries and people it changed or took out."
     )
+
+
+class PastImportSerializer(PastImportNumbersSerializer):
+    """What a file did, and how much of that there is now: names also go in other ways."""
+
+    id = serializers.UUIDField()
+    file_name = serializers.CharField()
+    about = PastImportGameSerializer(many=True, help_text="The games of the file.")
+    made_at = serializers.DateTimeField()
+    made_by = serializers.CharField()
+    still = PastImportNumbersSerializer(help_text="Nothing: there is nothing to take back.")
     undone_at = serializers.DateTimeField(allow_null=True)
     waits_for = serializers.UUIDField(
         allow_null=True, help_text="A later upload that builds on this one has to go back first."

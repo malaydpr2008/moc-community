@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from core.files import Line, blank, clean
-from core.filewords import header_field, is_sensitive
+from core.filewords import column_field, is_sensitive
 from events.services.files.fields import NAMES
 from events.services.files.words import is_total, yes_no
 
@@ -55,7 +55,7 @@ def cell_at(line: Line, index: int) -> str:
 
 def of_people(head: Line, rows: list[Line]) -> list[Line]:
     """The rows with a name, without the sums below them."""
-    names = [i for i, c in enumerate(head.cells) if header_field(c) in NAMES]
+    names = [i for i, c in enumerate(head.cells) if column_field(c) in NAMES]
     return [
         r for r in rows if any(cell_at(r, i) for i in names) and not any(map(is_total, r.cells))
     ]
@@ -71,7 +71,7 @@ def one_head(head: Line, below: Line | None, is_group: Callable[[str], bool]) ->
     for i in range(max(len(head.cells), len(below.cells))):
         top, sub = cell_at(head, i), cell_at(below, i)
         if top:
-            over = "" if header_field(top) else top
+            over = "" if column_field(top) else top
         if sub and not (over and is_group(sub)):
             return None
         cells.append(f"{over} - {sub}" if sub else top)
@@ -88,7 +88,7 @@ def tick_columns(
 ) -> dict[int, Tick]:
     """The columns that hold only ticks, by their number in the row. ``kind_of``: what a heading
     names, by what the site knows. ``placed``: a title or the page said the game already."""
-    fields = [header_field(c) for c in head.cells]
+    fields = [column_field(c) for c in head.cells]
     people = of_people(head, rows)
     if not {*NAMES, "team"} & {*fields} and "activity" in fields:
         # No people at all: each row is a game, and the ticks say which groups it has.

@@ -952,7 +952,9 @@
       "field": {
         "full_name_hi": "Name in Hindi",
         "village_unit_hi": "Village in Hindi"
-      }
+      },
+      "wrongFile": "Was it the wrong file? You can take it back under “Uploads”.",
+      "toUploads": "To the uploads"
     }
   },
   "people": {
@@ -2278,8 +2280,6 @@
     },
     "saved": "Saved.",
     "saveError": "Could not save changes. Please try again.",
-    "removeGameError": "Cannot remove a game that already has entries or matches.",
-    "confirmRemoveGame": "Remove {name} from this event?",
     "cancel": "Cancel",
     "close": "Close",
     "exportExcelDone": "Excel file downloaded.",
@@ -4182,7 +4182,8 @@
     "error": {
       "forbidden": "Only a site admin can do this.",
       "offline": "No internet. Nothing was removed.",
-      "failed": "This could not be taken back. Please try again.",
+      "unsure": "The site did not answer, so it is not certain whether the file was taken back. Look at this page again.",
+      "failed": "This could not be taken back. Nothing was changed. If it does not work the next time either, remove all names at once: the button is at the end of this page.",
       "lists_locked": "The final lists are locked. Only a site admin can change them.",
       "later_first": "A newer file builds on this one. Take that one back first.",
       "load": "The earlier uploads could not be loaded."
@@ -4190,7 +4191,24 @@
     "addedGames": "{games, plural, =0 {} one {# new game. } other {# new games. }}{groups, plural, =0 {} one {# new group.} other {# new groups.}}",
     "changed": "{count, plural, one {It changed # thing that was there.} other {It changed # things that were there.}}",
     "undoneGames": "{games, plural, =0 {} one {# game removed. } other {# games removed. }}{groups, plural, =0 {} one {# group removed.} other {# groups removed.}}",
-    "putBack": "{count, plural, one {# change is} other {# changes are}} as before again."
+    "putBack": "{count, plural, one {# change is} other {# changes are}} as before again.",
+    "addedPages": "{count, plural, one {# new team page.} other {# new team pages.}}",
+    "still": "Still here: {what}.",
+    "gone": "Nothing of it is here any more.",
+    "part": {
+      "entries": "{count, plural, one {# entry} other {# entries}}",
+      "team_players": "{count, plural, one {# player in a team} other {# players in teams}}",
+      "people": "{count, plural, one {# person} other {# people}}",
+      "games": "{count, plural, one {# game} other {# games}}",
+      "groups": "{count, plural, one {# group} other {# groups}}",
+      "pages": "{count, plural, one {# team page} other {# team pages}}",
+      "squads": "{count, plural, one {# place in a squad} other {# places in squads}}",
+      "changed": "{count, plural, one {# change} other {# changes}}"
+    },
+    "keptDrawn": "What is in a draw can go after you unlock it: open the game, then “Draw”. Come back here and tap “Try again for the rest”.",
+    "showAll": "Show all {count}",
+    "allAtOnce": "Too much went wrong? Then all names of a game, or of the whole event, can go in one step.",
+    "allAtOnceGo": "Remove all"
   },
   "birthDate": {
     "choose": "Choose the date",
@@ -5947,7 +5965,10 @@
       "scoring_take": "Scorer changed: {what}",
       "scoring_give_up": "Scorer gave the match back: {what}",
       "scoring_move": "Scorer moved: {what}",
-      "festival_file_brought_in": "A file was imported"
+      "festival_file_brought_in": "A file was imported",
+      "event_lists_emptied": "All names removed: {what}",
+      "event_game_out": "Game taken out: {what}",
+      "event_category_deleted": "Group removed from: {what}"
     },
     "settings": {
       "title": "Settings",
@@ -5962,7 +5983,7 @@
         "honours": "Honours and nominations",
         "organizer": "Organizer on papers"
       },
-      "empty": "Not filled in yet",
+      "empty": "Remove all names",
       "textSub": "What visitors read first",
       "noLimit": "No limit for a person",
       "limit": {
@@ -5993,6 +6014,7 @@
       "draftSub": "Entries and results stay saved.",
       "draftAsk": "Hide the event? Visitors will not find it until you show it again.",
       "draftYes": "Yes, hide it",
+      "emptySub": "After a wrong list: from a group, a game or the whole event",
       "delete": "Delete the event",
       "deleteSub": "Opens a page of its own and asks again",
       "yes": "Yes",
@@ -6116,12 +6138,22 @@
       "dates": "Last date and other settings",
       "remove": "Take the game out",
       "removeYes": "Yes, take it out",
+      "removeAll": "Remove all {count}",
       "no": "No",
       "winnersFromFinal": "The three names come from the final and the semi-finals. Change them only if something is wrong.",
       "winnersNote": "Choose the names. Visitors see them only after you publish.",
       "awards": "Awards",
       "write": "Write news",
-      "publicWinners": "The page with all winners"
+      "publicWinners": "The page with all winners",
+      "removeAsk": "Take “{name}” out of this event?",
+      "removeGoes": "{groups, plural, one {# group} other {# groups}} and {entries, plural, one {# entry} other {# entries}} go with it, also the draw and its lines in the schedule. The people stay on the site.",
+      "removeNames": "Remove only the names",
+      "removeRequests": "To the requests",
+      "removeClose": "Close",
+      "removeNot": {
+        "played": "This game has a match, a result or a photo already. Remove its names first: there you see exactly what goes.",
+        "has_waiting_requests": "Somebody sent an entry for this game, and it waits for your answer. Answer it first."
+      }
     },
     "matches": {
       "close": "Close",
@@ -6243,10 +6275,89 @@
       "part": {
         "in": "Bring in",
         "out": "Take out",
-        "past": "Earlier uploads"
+        "past": "Uploads",
+        "remove": "Remove all"
       },
       "past": {
         "empty": "Nothing was brought in from a file yet."
+      },
+      "remove": {
+        "lead": "For a wrong list: all names of a group, a game or the whole event go in one step. The games, their groups and rules stay, so the right list can come in at once.",
+        "from": "Remove the names from",
+        "event": "The whole event ({count})",
+        "of": "{name} ({count})",
+        "group": "Group",
+        "allGroups": "All groups",
+        "whatGoes": "What goes from “{name}”",
+        "goes": {
+          "entries": "{count, plural, one {# entry} other {# entries}}",
+          "withdrawn": "{count, plural, one {# entry that was taken off the list before} other {# entries that were taken off the list before}}",
+          "draws": "{count, plural, one {# locked draw} other {# locked draws}}",
+          "matches": "{count, plural, one {# match} other {# matches}}",
+          "stage": "{count, plural, one {# place in the order of the stage} other {# places in the order of the stage}}",
+          "results": "{count, plural, one {the winners of # group} other {the winners of # groups}}",
+          "photos": "{count, plural, one {# photo of an entry} other {# photos of entries}}",
+          "lines": "{count, plural, one {# line of the schedule} other {# lines of the schedule}}",
+          "people": "{count, plural, one {# person who is then in no list} other {# people who are then in no list}}",
+          "teams": "{count, plural, one {# team page} other {# team pages}}"
+        },
+        "names": "Show the names",
+        "used": {
+          "by_themselves": "{count, plural, one {One of them was sent by people themselves, so it is in no file.} other {# of them were sent by people themselves, so they are in no file.}}",
+          "played": "{count, plural, one {One of them has begun or is over.} other {# of them have begun or are over.}}",
+          "on_stage": "{count, plural, one {One of them was on the stage already or has marks.} other {# of them were on the stage already or have marks.}}"
+        },
+        "people": "Also remove the people and team pages that are then in no list",
+        "peopleHint": "Right after a wrong file. For 30 days you can bring a person back: Members, “Recently deleted”.",
+        "whatStays": "What stays",
+        "stays": "The games with their groups and rules, news, notices, requests that people sent, and the points of volunteers.",
+        "peopleStay": "{count, plural, one {One person of these lists stays too: in another list, with an account or a task, or added under Members.} other {# people of these lists stay too: in another list, with an account or a task, or added under Members.}}",
+        "teamsStay": "{count, plural, one {One team page stays too: the team plays elsewhere, or somebody worked on its page.} other {# team pages stay too: the teams play elsewhere, or somebody worked on their pages.}}",
+        "copy": "Take a copy first",
+        "copyText": "An Excel file with the same names and their details. If this was a mistake, bring it in again. Draws and results are not in it. Do not pass this file on.",
+        "copyDo": "Download the copy",
+        "copying": "Loading…",
+        "copied": "Downloaded: {name}",
+        "locked": "The final lists are locked. Open them first, then the names can go.",
+        "lockedGo": "To the lock",
+        "do": "{count, plural, one {Remove # entry} other {Remove # entries}}",
+        "doRest": "Remove all this",
+        "ask": "Remove all this from “{name}”? Without a copy it cannot come back.",
+        "yes": "Yes, remove it",
+        "removing": "Removing…",
+        "no": "No",
+        "done": "Removed from “{name}”: {what}.",
+        "donePeople": "{count, plural, one {# person} other {# people}}",
+        "bringIn": "Bring in the right list",
+        "toLists": "To the lists",
+        "nothing": "There are no names in “{name}”.",
+        "again": "Try again",
+        "others": "Other ways to clean up",
+        "other": {
+          "file": "Only one file was wrong",
+          "name": "Only one name was wrong",
+          "game": "The game itself is wrong, or a group of it",
+          "event": "The whole event was a trial",
+          "fresh": "Start the whole site fresh"
+        },
+        "otherSub": {
+          "file": "Uploads: what that file added or changed is taken back, the rest stays. A list of members stands there too.",
+          "name": "In the list of its group, with the bin beside the name.",
+          "game": "Open the game, then “Game settings”: take the game out, or tick empty groups.",
+          "event": "Deletes the event with its games. A page of its own asks again.",
+          "fresh": "One event stays, without names. Everybody with an account stays."
+        },
+        "error": {
+          "wrong_name": "The name does not match. Nothing was removed.",
+          "changed": "Somebody changed the lists meanwhile. Nothing was removed. Look at the numbers again.",
+          "lists_locked": "The final lists are locked. Nothing was removed.",
+          "forbidden": "Only a site admin can do this.",
+          "offline": "No internet. Nothing was removed.",
+          "unsure": "The site did not answer, so it is not certain whether the names were removed. Look at the numbers again.",
+          "load": "The numbers could not be loaded.",
+          "copy": "The copy could not be downloaded. Please try again.",
+          "failed": "This did not work, and nothing was removed. Please try again."
+        }
       },
       "in": {
         "lead": "Games, groups, teams and names, all from one file. You see everything before it is saved.",
@@ -6434,7 +6545,8 @@
         "already_used": "{what} stays: there are entries or matches already",
         "not_possible": "{what}: this does not fit this game",
         "no_team_pages": "The teams get no page of their own, because the number of players in a match is not known",
-        "teams_not_kept": "One person plays here, so the names of teams are not kept",
+        "teams_not_kept": "One person or a pair plays here, so these names of teams or villages above the players are not kept: {names}",
+        "only_names": "{count, plural, one {One line has only a name: {names}. Is it a person? If it is a team or a village, write it beside each of its people} other {# lines have only a name: {names}. Are these people? If they are teams or villages, write them beside each of their people}}",
         "only_team_names": "{count} teams, and no player in any of them. Are these names of people?",
         "two_details": "{what}: two lines of the file say different things. The first one counts",
         "listed_twice": "{count, plural, one {# name stands twice here and counts once: {names}. Is it one person? For two people, write the village beside each} other {# names stand twice here and count once: {names}. Are they the same people? Otherwise write the village beside each}}",

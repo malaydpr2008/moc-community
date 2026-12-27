@@ -29,7 +29,13 @@ from events.models import (
     TeamGame,
     TeamMember,
 )
-from events.services.import_undo import LaterFirst, recent_imports, undo_import
+from events.services import empty_lists
+from events.services.import_undo import (
+    LaterFirst,
+    drop_unused_cards,
+    past_imports,
+    undo_import,
+)
 from events.tests.file_trials import (
     bring,
     card,
@@ -217,7 +223,7 @@ def test_a_team_that_has_played_stays(fest: Festival) -> None:
 
 def test_the_list_of_uploads_and_the_history_say_what_happened(fest: Festival) -> None:
     result = bring(fest, FILE, name="final.md")
-    (row,) = recent_imports(fest)
+    (row,) = past_imports(fest)
     assert (row["file_name"], row["games"], row["groups"], row["people"]) == ("final.md", 1, 1, 4)
     assert row["changed"] > 0
     entry = HistoryEntry.objects.get(action="festival.file_brought_in")
@@ -242,7 +248,7 @@ def test_a_file_of_an_empty_event_leaves_nothing(fest: Festival) -> None:
     )
     assert on_site(other) == ["Net · Men · Lions: Asha New*", "Net · Men · Wolves: "]
     # The captain of a new team is no change of something that was there.
-    assert recent_imports(other)[0]["changed"] == 0
+    assert past_imports(other)[0]["changed"] == 0
     done = undo(other, result)
     assert (done["removed"], done["put_back"], done["kept"]) == (2, 0, [])
     assert (
@@ -372,13 +378,13 @@ def test_a_file_that_adds_nothing_can_be_taken_back_too(
     changed = everything(fest)
     assert changed != before
     # The page shows its button for what the list of uploads counts.
-    (row,) = recent_imports(fest)
+    (row,) = past_imports(fest)
     assert row["changed"] > 0
     seen = dict(EventRegistration.objects.values_list("pk", "version"))
     done = undo(fest, result)
     assert done["put_back"] == row["changed"] and done["kept"] == []
     assert {k: v for k, v in everything(fest).items() if v != before[k]} == {}
-    assert recent_imports(fest)[0]["changed"] == 0
+    assert past_imports(fest)[0]["changed"] == 0
     # Phones that keep a copy of a team hear of both: the file, and that it was taken back.
     now = dict(EventRegistration.objects.values_list("pk", "version"))
     teams = [pk for pk in seen if seen[pk] != versions[pk]]
@@ -523,7 +529,7 @@ def test_files_that_build_on_each_other_go_back_from_the_newest(fest: Festival) 
     fourth = bring(fest, "# Kites\n## Everybody\n- Lata Twelve\n")
 
     def waiting() -> list[str | None]:
-        found = {str(r["id"]): r["waits_for"] for r in recent_imports(fest)}
+        found = {str(r["id"]): r["waits_for"] for r in past_imports(fest)}
         ids = [r["import_id"] for r in (first, second, third, fourth)]
         return [str(found[pk]) if found[pk] else None for pk in ids]
 
@@ -539,6 +545,106 @@ def test_files_that_build_on_each_other_go_back_from_the_newest(fest: Festival) 
     assert undo(fest, first)["kept"] == []
     assert undo(fest, fourth)["kept"] == []
     assert everything(fest) == before
+
+
+def still(fest: Festival) -> list[dict[str, int]]:
+    """Of each upload, the newest first: what there is of it now."""
+    return [{k: n for k, n in row["still"].items() if n} for row in past_imports(fest)]
+
+
+def all_names_go(fest: Festival, *, with_people: bool = True, **where: Any) -> None:
+    boss = MemberProfile.objects.filter(full_name="Boss").first() or card("Boss")
+    RoleAssignment.objects.get_or_create(member=boss, role="ADMIN")
+    seen = empty_lists.preview(fest, **where)["seen"]
+    empty_lists.empty(fest, actor=boss, seen=seen, people=with_people, confirm=fest.title, **where)
+
+
+def test_an_upload_says_what_of_it_is_still_there(fest: Festival) -> None:
+    """The names were taken off one by one, and the upload still spoke of all of them."""
+    bring(fest, "# Board\n## Singles\n- Jay Ten\n- Kim Eleven\n- Lata Twelve\n")
+    (row,) = past_imports(fest)
+    assert (row["entries"], row["people"]) == (3, 3)
+    assert row["still"] == {k: row[k] for k in row["still"]}
+
+    by_hand = EventRegistration.objects.filter(member__full_name__in=["Jay Ten", "Kim Eleven"])
+    by_hand.delete()
+    assert still(fest) == [{"entries": 1, "people": 3}]
+    all_names_go(fest, with_people=False, group=group(fest, "Board", "Singles").pk)
+    assert still(fest) == [{"people": 3}]
+    (row,) = past_imports(fest)
+    assert (row["entries"], row["undone_at"]) == (3, None)  # What it did stays to be read.
+    drop_unused_cards(MemberProfile.objects.values_list("pk", flat=True))
+    assert still(fest) == [{}]
+
+
+def test_what_a_file_changed_counts_as_long_as_it_is_there(fest: Festival) -> None:
+    dev = MemberProfile.objects.get(full_name="Dev Four")
+    lions = LastingTeam.objects.get(name="Lions")
+    LastingTeam.objects.filter(pk=lions.pk).update(logo="teams/lions.png")
+    text = (
+        "# Rope\nRules: New rules\n## Men\n### Lions\n- Dev Four | Mobile: 98250 00004\n- Zed New"
+    )
+    result = bring(fest, text)
+    now = still(fest)[0]
+    assert now["squads"] >= 1 and now["changed"] >= 1 and now["people"] == 1
+    all_names_go(fest)
+    # The page has a badge, so it stays, and with it the squad and the people in it.
+    assert still(fest)[0]["squads"] == now["squads"]
+    assert LastingTeamPlayer.objects.filter(team=lions, member=dev).exists()
+    assert undo(fest, result)["kept"] == []
+    assert still(fest) == [{}] and "Zed New" not in people()
+    assert ActivityModule.objects.get(name="Rope").rules_summary == "Old rules"
+
+
+def test_an_upload_of_which_nothing_is_left_holds_no_older_one_back(fest: Festival) -> None:
+    before = everything(fest)
+    first = bring(fest, "# Net\n## Men\n### Wolves\n- Jay Ten\n")
+    second = bring(fest, "# Net\n## Men\n### Wolves\n- Jay Ten\n- Kim Eleven\n")
+    assert [r["waits_for"] is None for r in past_imports(fest)] == [True, False]
+    with pytest.raises(LaterFirst):
+        undo(fest, first)
+    # Somebody takes the second player off by hand, and with that all that the second file did.
+    wolves = Team.objects.get(name="Wolves")
+    wolves.members.filter(member__full_name="Kim Eleven").delete()
+    LastingTeamPlayer.objects.filter(member__full_name="Kim Eleven").delete()
+    drop_unused_cards(MemberProfile.objects.values_list("pk", flat=True))
+    assert still(fest)[0] == {}
+    assert [r["waits_for"] for r in past_imports(fest)] == [None, None]
+    assert undo(fest, first)["kept"] == []
+    after = everything(fest)
+    after["people"], before["people"] = [], []
+    assert after == before
+    # The second one can be asked as well. It finds nothing.
+    done = undo(fest, second)
+    assert (done["removed"], done["people_removed"], done["put_back"], done["kept"]) == (
+        0,
+        0,
+        0,
+        [],
+    )
+
+
+def test_nobody_is_sent_to_a_file_that_is_gone(fest: Festival) -> None:
+    """What a file changed about an older one that has nothing left is a change by hand by now."""
+    first = bring(fest, "# Net\n## Men\n### Wolves\n- Jay Ten\n")
+    bring(fest, "# Net\n## Men\n### Wolves\n- Jay Ten\n- Kim Eleven\n")
+    entry = EventRegistration.objects.get(team__name="Wolves")
+    entry.team.members.filter(member__full_name="Kim Eleven").delete()
+    LastingTeamPlayer.objects.filter(member__full_name="Kim Eleven").delete()
+    entry.version += 1  # As the page of the team does.
+    entry.save()
+    drop_unused_cards(MemberProfile.objects.values_list("pk", flat=True))
+    assert {k["reason"] for k in undo(fest, first)["kept"]} == {"changed", "used"}
+
+
+def test_all_uploads_are_listed_with_a_few_questions(
+    fest: Festival, django_assert_max_num_queries: Any
+) -> None:
+    for n in range(12):
+        bring(fest, f"# Board\n## Singles\n- Person {chr(65 + n) * 3} New\n")
+    with django_assert_max_num_queries(12):
+        rows = past_imports(fest)
+    assert len(rows) == 12 and all(r["still"]["entries"] == 1 for r in rows)
 
 
 def test_details_that_a_later_file_changed_wait_for_it(fest: Festival) -> None:
@@ -570,7 +676,7 @@ def test_what_somebody_changed_by_hand_since_then_is_named(fest: Festival) -> No
     assert entry.performance_title == "By hand"
     assert ActivityModule.objects.get(name="Rope").rules_summary == "By hand"
     # Nothing of the file is left there, so there is nothing to try again.
-    (row,) = recent_imports(fest)
+    (row,) = past_imports(fest)
     assert (row["entries"], row["people"], row["changed"]) == (0, 0, 0)
 
 

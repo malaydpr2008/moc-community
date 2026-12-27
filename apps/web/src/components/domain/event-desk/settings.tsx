@@ -240,6 +240,9 @@ export function SettingsPage() {
                 {asked === "hide" && (
                   <Asked text={t("draftAsk")} yes={t("draftYes")} no={no} busy={busy} onYes={() => void setShown(false)} onNo={() => setAsked("")} />
                 )}
+                <OpenRow href={deskHref(slug, "files", { part: "remove" })} title={t("empty")}>
+                  {t("emptySub")}
+                </OpenRow>
                 {may.own && (
                   <OpenRow href={`/work/events/${slug}/delete`} title={t("delete")}>
                     {t("deleteSub")}

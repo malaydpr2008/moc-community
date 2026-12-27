@@ -30,6 +30,16 @@ Style = ActivityModule.TemplateType
 Kind = ActivityModule.Kind
 Played = EventCategory.Format
 
+# What people and programs call a sheet when its name says nothing about the list in it.
+_ANY_SHEET = frozenset(
+    clean("""all and book contacts contents copy cover data details entries entry event export file
+    final form guide help hints import index info instructions list lists members name names new
+    notes of old options page participant participants people player players public readme responses
+    result results rules schedule settings sheet staff summary tab table team teams template the
+    total untitled upload अंतिम एंट्री खिलाड़ी टीम टीमें नई नया नाम नियम पत्रक पेज प्रतिभागी लिस्ट लोग
+    शीट सदस्य सूचना सूची""").split()
+)
+
 ENTRY: dict[str, tuple[str, ...]] = {
     Entry.SOLO: (
         "One person",
@@ -267,6 +277,12 @@ def is_looking(text: Any) -> bool:
 
 _NONE = (None, None, None)
 _READ = {"play_format": entry_of, "played_as": played_of, "kind": kind_of, "style": style_of}
+
+
+def says_a_game(sheet: str) -> bool:
+    """Whether the name of a sheet can be the name of a game: not `Sheet1` or `Final list 2027`."""
+    words = re.split(r"[\s\d_.,()\[\]/|:–-]+", clean(sheet).casefold())
+    return any(word and word not in _ANY_SHEET for word in words)
 
 
 def setting_of(name: str, said: Iterable[Any], facts: Callable[[str], Facts]) -> str:

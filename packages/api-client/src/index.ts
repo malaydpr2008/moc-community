@@ -152,6 +152,7 @@ export type ChangedResult = components["schemas"]["ChangedResult"];
 export type LaterMatch = components["schemas"]["LaterMatch"];
 export type ImportUndone = components["schemas"]["ImportUndone"];
 export type PastImport = components["schemas"]["PastImport"];
+export type PastImportNumbers = components["schemas"]["PastImportNumbers"];
 // Spec 076: import and export
 export type FileCheck = components["schemas"]["FileCheck"];
 export type FileSaved = components["schemas"]["FileSaved"];
@@ -278,6 +279,7 @@ export type QuickPodiumPlaceInput = components["schemas"]["QuickPodiumPlaceInput
 export type QuickPodiumWrite = components["schemas"]["QuickPodiumWrite"];
 // Spec 030 Phase 4: stage calling queue & backstage status stepping
 export type CleanUpPreview = components["schemas"]["CleanUpPreview"];
+export type EmptyListsPreview = components["schemas"]["EmptyListsPreview"];
 export type PracticeEvent = components["schemas"]["PracticeEvent"];
 export type { paths, components };
 

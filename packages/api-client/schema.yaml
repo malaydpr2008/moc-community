@@ -3214,6 +3214,75 @@ paths:
               schema:
                 $ref: '#/components/schemas/RegistrationEditSuggestionReceipt'
           description: ''
+  /api/v1/festivals/{slug}/empty/:
+    get:
+      operationId: previewEmptyLists
+      description: 'Spec 077: after a wrong file. The games, the groups and their
+        rules stay.'
+      summary: What goes with all names of a group, a game or the whole event (Admin)
+      parameters:
+      - in: query
+        name: game
+        schema:
+          type: string
+          format: uuid
+          nullable: true
+      - in: query
+        name: group
+        schema:
+          type: string
+          format: uuid
+          nullable: true
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Admin
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmptyListsPreview'
+          description: ''
+    post:
+      operationId: emptyLists
+      description: 'Spec 077: after a wrong file. The games, the groups and their
+        rules stay.'
+      summary: Remove all names of a group, a game or the whole event (Admin)
+      parameters:
+      - in: path
+        name: slug
+        schema:
+          type: string
+        required: true
+      tags:
+      - Admin
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmptyLists'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/EmptyLists'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/EmptyLists'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmptyListsPreview'
+          description: ''
   /api/v1/festivals/{slug}/event-admins/:
     get:
       operationId: listEventAdmins
@@ -5194,9 +5263,10 @@ paths:
   /api/v1/festivals/{slug}/registrations/imports/:
     get:
       operationId: listRegistrationImports
-      description: 'Spec 033 FR-024: the last sheets uploaded, so a wrong one can
+      description: 'Spec 033 FR-024: the sheets uploaded so far, so a wrong one can
         be taken back.'
-      summary: The last uploaded registration sheets of an event (organizers only)
+      summary: The uploaded files of an event and what of each is still there (site
+        admins)
       parameters:
       - in: path
         name: slug
@@ -6995,7 +7065,7 @@ paths:
           description: ''
     delete:
       operationId: deleteModule
-      summary: Delete a game unless a match was played or a performance recorded
+      summary: Take a game out, unless it has a played match, a result or a photo
       parameters:
       - in: path
         name: module_id
@@ -12236,6 +12306,106 @@ components:
         * `PENDING` - Pending
         * `APPROVED` - Approved
         * `REJECTED` - Rejected
+    EmptyLists:
+      type: object
+      description: One group, one game or, with neither of them, the whole event.
+      properties:
+        game:
+          type: string
+          format: uuid
+          nullable: true
+        group:
+          type: string
+          format: uuid
+          nullable: true
+        people:
+          type: boolean
+          default: true
+          description: Also the cards and team pages that are then in no list.
+        confirm:
+          type: string
+          default: ''
+          description: The name of the event, when the preview asks for it.
+          maxLength: 200
+        seen:
+          type: string
+          maxLength: 32
+      required:
+      - seen
+    EmptyListsPreview:
+      type: object
+      description: What goes with the names. ``seen`` is sent back with the confirmation.
+      properties:
+        entries:
+          type: integer
+        withdrawn:
+          type: integer
+          description: Entries that were taken off before.
+        by_themselves:
+          type: integer
+          description: 'Of the entries: sent by people themselves, so they are in
+            no file.'
+        draws:
+          type: integer
+          description: Groups with a locked draw.
+        matches:
+          type: integer
+        played:
+          type: integer
+          description: 'Of the matches: begun or over.'
+        stage:
+          type: integer
+          description: Places in the running order of a stage.
+        on_stage:
+          type: integer
+          description: 'Of these: called, over or with marks.'
+        results:
+          type: integer
+          description: Groups with winners.
+        photos:
+          type: integer
+        lines:
+          type: integer
+          description: Lines of the programme for a match or a name.
+        people:
+          type: integer
+          description: Cards that are then in no list.
+        people_stay:
+          type: integer
+          description: People of these lists whose card stays.
+        teams:
+          type: array
+          items:
+            type: string
+        teams_stay:
+          type: integer
+        type_name:
+          type: boolean
+          description: The name of the event has to be typed.
+        locked:
+          type: boolean
+          description: 'The final lists are locked: nothing goes.'
+        seen:
+          type: string
+      required:
+      - by_themselves
+      - draws
+      - entries
+      - lines
+      - locked
+      - matches
+      - on_stage
+      - people
+      - people_stay
+      - photos
+      - played
+      - results
+      - seen
+      - stage
+      - teams
+      - teams_stay
+      - type_name
+      - withdrawn
     EntryForm:
       type: object
       description: Private details of the people of one entry, only for site admins.
@@ -17895,6 +18065,10 @@ components:
       properties:
         saved:
           type: boolean
+        uploads_of:
+          type: string
+          description: Slug of the event among whose uploads the list can be taken
+            back; empty if none
         columns:
           $ref: '#/components/schemas/ImportColumns'
         counts:
@@ -17908,6 +18082,7 @@ components:
       - counts
       - rows
       - saved
+      - uploads_of
     MemberMatch:
       type: object
       description: 'Spec 010 duplicate warning: enough to recognise the card (staff
@@ -20070,7 +20245,29 @@ components:
       - village_unit_hi
     PastImport:
       type: object
+      description: 'What a file did, and how much of that there is now: names also
+        go in other ways.'
       properties:
+        entries:
+          type: integer
+        team_players:
+          type: integer
+        people:
+          type: integer
+        games:
+          type: integer
+        groups:
+          type: integer
+        pages:
+          type: integer
+          description: Pages of teams.
+        squads:
+          type: integer
+          description: Places in the squads of these pages.
+        changed:
+          type: integer
+          description: Games, groups, teams, entries and people it changed or took
+            out.
         id:
           type: string
           format: uuid
@@ -20086,20 +20283,10 @@ components:
           format: date-time
         made_by:
           type: string
-        entries:
-          type: integer
-        team_players:
-          type: integer
-        people:
-          type: integer
-        games:
-          type: integer
-        groups:
-          type: integer
-        changed:
-          type: integer
-          description: Games, groups, teams, entries and people it changed or took
-            out.
+        still:
+          allOf:
+          - $ref: '#/components/schemas/PastImportNumbers'
+          description: 'Nothing: there is nothing to take back.'
         undone_at:
           type: string
           format: date-time
@@ -20119,7 +20306,10 @@ components:
       - id
       - made_at
       - made_by
+      - pages
       - people
+      - squads
+      - still
       - team_players
       - undone_at
       - waits_for
@@ -20133,6 +20323,38 @@ components:
       required:
       - name
       - name_hi
+    PastImportNumbers:
+      type: object
+      properties:
+        entries:
+          type: integer
+        team_players:
+          type: integer
+        people:
+          type: integer
+        games:
+          type: integer
+        groups:
+          type: integer
+        pages:
+          type: integer
+          description: Pages of teams.
+        squads:
+          type: integer
+          description: Places in the squads of these pages.
+        changed:
+          type: integer
+          description: Games, groups, teams, entries and people it changed or took
+            out.
+      required:
+      - changed
+      - entries
+      - games
+      - groups
+      - pages
+      - people
+      - squads
+      - team_players
     PatchedActivityModule:
       type: object
       properties:

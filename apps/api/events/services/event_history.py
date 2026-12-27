@@ -62,7 +62,7 @@ def last_changes(festival: Festival, limit: int = 5) -> list[dict[str, Any]]:
                 {
                     "id": entry.pk,
                     "action": entry.action,
-                    "label": "" if entry.target_type == "festival" else entry.target_label,
+                    "label": entry.target_label,
                     "who": entry.actor_name,
                     "at": entry.created_at,
                 }

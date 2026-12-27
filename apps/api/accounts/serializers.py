@@ -395,6 +395,9 @@ class ImportCountsSerializer(serializers.Serializer):
 
 class MemberImportResultSerializer(serializers.Serializer):
     saved = serializers.BooleanField()
+    uploads_of = serializers.CharField(
+        help_text="Slug of the event among whose uploads the list can be taken back; empty if none"
+    )
     columns = ImportColumnsSerializer()
     counts = ImportCountsSerializer()
     rows = ImportRowSerializer(many=True)

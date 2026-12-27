@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.generics import get_object_or_404
@@ -10,15 +12,19 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.permissions import IsGlobalAdmin
-from events.models import Festival
+from events.models import EventCategory, Festival
 from events.serializers_clean_up import (
     CleanUpPreviewSerializer,
     DeleteEventSerializer,
+    EmptyListsPreviewSerializer,
+    EmptyListsQuerySerializer,
+    EmptyListsSerializer,
     FreshStartQuerySerializer,
     FreshStartSerializer,
     PracticeEventSerializer,
 )
-from events.services import clean_up, practice
+from events.services import clean_up, empty_lists, practice
+from events.views_people import _private
 
 
 def _refused(error: clean_up.CleanUpError) -> Response:
@@ -58,6 +64,53 @@ class EventDeleteView(APIView):
         except clean_up.CleanUpError as error:
             return _refused(error)
         return Response(gone, status=status.HTTP_200_OK)
+
+
+class EmptyListsView(APIView):
+    """Spec 077: after a wrong file. The games, the groups and their rules stay."""
+
+    permission_classes = [IsGlobalAdmin]
+
+    @staticmethod
+    def _place(slug: str, asked: dict[str, Any]) -> Festival:
+        """The event, if the game or the group is one of it."""
+        festival = _event(slug)
+        if asked["game"] is not None:
+            get_object_or_404(festival.modules, pk=asked["game"])
+        if asked["group"] is not None:
+            get_object_or_404(EventCategory, pk=asked["group"], module__festival=festival)
+        return festival
+
+    @extend_schema(
+        operation_id="previewEmptyLists",
+        summary="What goes with all names of a group, a game or the whole event (Admin)",
+        tags=["Admin"],
+        parameters=[EmptyListsQuerySerializer],
+        responses={200: EmptyListsPreviewSerializer},
+    )
+    def get(self, request: Request, slug: str) -> Response:
+        query = EmptyListsQuerySerializer(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        asked = dict(query.validated_data)
+        return _private(empty_lists.preview(self._place(slug, asked), **asked))
+
+    @extend_schema(
+        operation_id="emptyLists",
+        summary="Remove all names of a group, a game or the whole event (Admin)",
+        tags=["Admin"],
+        request=EmptyListsSerializer,
+        responses={200: EmptyListsPreviewSerializer},
+    )
+    def post(self, request: Request, slug: str) -> Response:
+        body = EmptyListsSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        asked = dict(body.validated_data)
+        festival = self._place(slug, asked)
+        try:
+            gone = empty_lists.empty(festival, actor=request.user.member_profile, **asked)
+        except clean_up.CleanUpError as error:
+            return _refused(error)
+        return _private(gone)
 
 
 class FreshStartView(APIView):

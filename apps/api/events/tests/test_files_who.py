@@ -400,6 +400,26 @@ def test_a_status_that_is_only_beside_some_players_is_named(fest: Festival) -> N
     assert states == {"Lions": "REGISTERED", "Bears": "WITHDRAWN"}
 
 
+@pytest.mark.parametrize(
+    ("one", "other", "counts", "named"),
+    [
+        ("Digitized", "Checked in", "REGISTERED", "Checked in"),
+        ("Checked in", "Digitized", "CHECKED_IN", "Digitized"),
+        ("Checked in", "Withdrawn", "WITHDRAWN", "Checked in"),
+        ("Withdrawn", "Checked in", "WITHDRAWN", "Checked in"),
+        ("Disqualified", "Withdrawn", "DISQUALIFIED", "Withdrawn"),
+    ],
+)
+def test_two_states_of_one_person_are_both_named(
+    fest: Festival, one: str, other: str, counts: str, named: str
+) -> None:
+    text = f"# Board\n## Singles\n- Asha One | Status: {one}\n- Asha One | Status: {other}\n"
+    (line,) = bring(fest, text)["games"][0]["groups"][0]["entries"]
+    said = [n for n in line["notes"] if n["code"] == "said_twice"]
+    assert said == [{"code": "said_twice", "what": "status", "value": named}]
+    assert EventRegistration.objects.get().status == counts
+
+
 def test_a_typed_name_has_one_place_only(fest: Festival) -> None:
     """Two people of the file share the name that somebody typed for one player."""
     enter(group(fest, "Rope", "Men"), "Same Name", card("Bina Two"), name="Lions")

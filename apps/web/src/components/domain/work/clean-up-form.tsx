@@ -9,6 +9,7 @@ import { useSync } from "@/components/domain/sync-provider";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Link } from "@/i18n/routing";
+import { isNameOf } from "@/lib/events/clean-up";
 import { pickField } from "@/lib/pick";
 import { LoadingBox } from "@/components/ui/loading-box";
 
@@ -98,9 +99,6 @@ export function CleanUpForm({
     );
   }
 
-  const plain = (text?: string) => (text ?? "").trim().replace(/\s+/g, " ").toLowerCase();
-  const same = plain(typed) !== "" && [plain(event.title), plain(event.title_hi)].includes(plain(typed));
-
   return (
     <form onSubmit={submit} className="space-y-6">
       {children}
@@ -157,7 +155,7 @@ export function CleanUpForm({
       )}
       <button
         type="submit"
-        disabled={!preview || !same || busy || !isOnline}
+        disabled={!preview || !isNameOf(typed, event) || busy || !isOnline}
         className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-destructive px-5 font-bold text-white disabled:opacity-50 sm:w-auto"
       >
         <Trash2 className="h-5 w-5" aria-hidden="true" />

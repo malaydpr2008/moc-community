@@ -145,6 +145,8 @@ keys.
 - Files (`docs/adr/0028`, `specs/076-files-in-and-out/plan.md`): read them with `core/files.py`, and write the words above columns only in
   `core/filewords.py`. What the site gives out must come in again without a change. Never drop a line or a column without naming it. After a
   change of these words or of `events/starter/files_guide.md`, write `docs/16-files-for-import.md` again: `manage.py files_guide`.
+- `Draw.slots` holds the ids of entries as text, but also `"BYE"` or `None`. The match of a bye is `COMPLETED` from the start, and nobody played
+  it: ask `begun` in `events/services/draws.py`.
 - Avoid a query per row on lists; events can have thousands of entries. Also none per group: the real event has 110 groups,
   far more than `just seed` makes. Try the speed of public lists with an event of that size.
 - An answer that many phones ask for at the same time goes through `kept` in `apps/api/core/kept.py`: one request makes it for all.

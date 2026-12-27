@@ -56,6 +56,8 @@ FIELDS = [
     "full_name_hi",
     "village_unit_hi",
 ]
+# With a day of birth the site works out the age group.
+OF_A_CARD = (*FIELDS, "age_group")
 
 LOOKING_FOR_PARTNER_MARKERS = (
     "looking for partner",
@@ -110,7 +112,7 @@ def _strip_excel_quote(text: str) -> str:
 
 def match_header(text: Any) -> str | None:
     """`Name / नाम`, `Mobile No.`, `फ़ोन*` → the field, or None."""
-    found = filewords.header_field(text)
+    found = filewords.column_field(text)
     name = _CARD.get(found, found) if found else None
     return name if name in _COLUMNS else None
 
@@ -302,7 +304,7 @@ def _columns(cells: list[Any], result: ImportResult) -> dict[int, str]:
         if name and name not in columns.values():
             columns[index] = name
             continue
-        if filewords.header_field(text) == "serial_no":
+        if filewords.column_field(text) == "serial_no":
             continue  # a number for each row: nothing is missing without it
         where = result.ignored_sensitive if is_sensitive_ignored_header(text) else result.unknown
         if text not in where:
@@ -668,6 +670,9 @@ def _match_entries(rows: list[Row], festival: Any, allowed: bool) -> None:
                 else:
                     entry["status"] = "new"
                     entry["category"] = group
+                if row.existing is not None and "category" in entry:
+                    # The list may name this person for the same group once more.
+                    already.add((row.existing.pk, group.id))
             row.entries.append(entry)
         if not festival.is_casual_bucket:
             incoming_modules = [
@@ -797,12 +802,32 @@ def _stamp() -> str:
     return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
 
-@transaction.atomic
-def save(result: ImportResult, actor: MemberProfile | None, file_name: str) -> None:
-    from events.models import EventRegistration
+def _event_of_the_upload(chosen: Any) -> Any:
+    """Uploads stand with an event. Without a choice it is the current one, or the newest."""
+    from events.models import Festival
+    from events.services.current import current_festival
 
+    real = Festival.objects.filter(is_casual_bucket=False, is_practice=False)
+    return chosen or current_festival() or real.order_by("-created_at").first()
+
+
+@transaction.atomic
+def save(
+    result: ImportResult, actor: MemberProfile | None, file_name: str, festival: Any = None
+) -> Any:
+    """Saves every good row. Returns the upload, with which a site admin can take the list back
+    (spec 077), or None when there was nothing to save or there is no event."""
+    from events.models import EventRegistration, Festival
+    from events.services.import_undo import AddedByImport
+
+    festival = _event_of_the_upload(festival)
+    added = AddedByImport()
+    if festival is not None:
+        # Not while somebody saves another file or takes one back.
+        Festival.objects.select_for_update().filter(pk=festival.pk).first()
+        added.look(festival)
     now = _stamp()
-    entries: list[EventRegistration] = []
+    before: dict[Any, tuple[MemberProfile, dict[str, Any]]] = {}
     for row in result.rows:
         card = row.existing
         if row.status == "new":
@@ -815,7 +840,9 @@ def save(result: ImportResult, actor: MemberProfile | None, file_name: str) -> N
                 added_by=actor,
                 field_updated_at=dict.fromkeys(values, now),
             )
+            added.people.append(card.pk)
         elif row.status == "update" and row.existing is not None:
+            before.setdefault(card.pk, (card, {f: getattr(card, f) for f in OF_A_CARD}))
             stamps = dict(card.field_updated_at or {})
             has_phone_conflict = any(w.get("code") == "phone_conflict" for w in row.warnings)
             for name in row.changes:
@@ -829,29 +856,19 @@ def save(result: ImportResult, actor: MemberProfile | None, file_name: str) -> N
         if row.status == "problem" or card is None:
             continue
         for entry in row.entries:
-            if entry["status"] == "new":
-                entries.append(
-                    EventRegistration.objects.create(
-                        category=entry["category"],
-                        member=card,
-                        status=EventRegistration.Status.REGISTERED,
-                        registered_by=actor,
-                        version=1,
-                        field_updated_at={"status": now},
-                    )
+            if entry["status"] in ("new", "looking_for_partner"):
+                made = EventRegistration.objects.create(
+                    category=entry["category"],
+                    member=card,
+                    status=EventRegistration.Status.REGISTERED,
+                    needs_partner=entry["status"] == "looking_for_partner",
+                    registered_by=actor,
+                    version=1,
+                    field_updated_at={"status": now},
                 )
-            elif entry["status"] == "looking_for_partner":
-                entries.append(
-                    EventRegistration.objects.create(
-                        category=entry["category"],
-                        member=card,
-                        status=EventRegistration.Status.REGISTERED,
-                        needs_partner=True,
-                        registered_by=actor,
-                        version=1,
-                        field_updated_at={"status": now},
-                    )
-                )
+                added.entries.append(made.pk)
+    for card, was in before.values():
+        added.card_changed(card.pk, card.version, was, {f: getattr(card, f) for f in OF_A_CARD})
     counts = result.counts
     record(
         actor,
@@ -866,6 +883,10 @@ def save(result: ImportResult, actor: MemberProfile | None, file_name: str) -> N
             "entries": counts["entries_new"],
         },
     )
+    if festival is None or not (added.people or added.entries or added.more):
+        return None
+    added.note("list", "members")
+    return added.save(festival, actor=actor, file_name=file_name)
 
 
 def sample_workbook(festival: Any = None) -> bytes:

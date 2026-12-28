@@ -83,7 +83,9 @@ services:
   caddy:
     image: caddy:2.10-alpine
     volumes:
-      - ./Caddyfile.prod:/etc/caddy/Caddyfile:ro
+      # The folder, not the file: a container keeps the one file it started with, while git puts a new file in its
+      # place. With the folder, the reload at the end of a deploy reads the new settings.
+      - ./caddy-prod:/etc/caddy:ro
       - type: bind
         source: ${COMMUNITY_MEDIA_DIR}
         target: /srv/media

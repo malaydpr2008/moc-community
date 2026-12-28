@@ -208,7 +208,7 @@ def test_public_metadata_endpoints_exclude_drafts_and_pii():
 def test_guests_behind_the_tunnel_have_their_own_request_limits() -> None:
     """The live proxy keeps each visitor's address, so guests never share one upload limit."""
     docker = Path(__file__).resolve().parents[4] / "infra" / "docker"
-    caddy = (docker / "Caddyfile.prod").read_text(encoding="utf-8")
+    caddy = (docker / "caddy-prod" / "Caddyfile").read_text(encoding="utf-8")
     assert "trusted_proxies static private_ranges" in caddy.split("\n:80 {")[0]
     assert 'DJANGO_NUM_PROXIES: "2"' in (docker / "compose.prod.yml").read_text(encoding="utf-8")
 
@@ -224,3 +224,12 @@ def test_guests_behind_the_tunnel_have_their_own_request_limits() -> None:
     assert sender("198.51.100.7, 172.24.0.1") == "198.51.100.7"
     # Sending a made-up address does not get a guest around the limit.
     assert sender("9.9.9.9, 203.0.113.5, 172.24.0.1") == "203.0.113.5"
+
+
+def test_a_deploy_can_change_the_settings_of_the_running_proxy() -> None:
+    """A container keeps a single shared file as it was at its start, so Caddy gets the folder."""
+    docker = Path(__file__).resolve().parents[4] / "infra" / "docker"
+    compose = (docker / "compose.prod.yml").read_text(encoding="utf-8")
+    assert "- ./caddy-prod:/etc/caddy:ro\n" in compose
+    assert "Caddyfile:/etc/caddy" not in compose
+    assert (docker / "caddy-prod" / "Caddyfile").is_file()

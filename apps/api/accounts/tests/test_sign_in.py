@@ -2,18 +2,25 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+from importlib import import_module
 from urllib.parse import parse_qs, urlparse
 
 import pytest
+from allauth.account.adapter import get_adapter as get_account_adapter
 from allauth.socialaccount.models import SocialAccount
 from django.core.cache import cache
+from django.core.checks import run_checks
 from django.core.management import call_command
 from django.test import Client
+from django.urls import get_resolver
+from django.utils import timezone
 
 from accounts.models import MemberProfile, RoleAssignment, User
 from accounts.services.guests import create_guest_profile
 from accounts.tests import oidc_stub
 from accounts.tests.oidc_stub import Member, Stub, sign_in
+from core.history import record
 
 
 @pytest.fixture(autouse=True)
@@ -154,7 +161,11 @@ def test_returning_member_is_found_by_account_number_after_an_email_change(stub:
 def test_same_email_but_another_account_number_is_not_merged(stub: Stub) -> None:
     sign_in(Client(), stub)
     stub.member = Member(sub="2002")  # same email, another shared account
-    sign_in(Client(), stub)
+    client = Client()
+    response = sign_in(client, stub, lang="hi")
+    assert response["Location"] == "/hi/auth/login?error=ask_staff"
+    assert session_of(client)["authenticated"] is False
+    assert User.objects.count() == 1
     assert SocialAccount.objects.filter(uid="2002").count() == 0  # never joined by email alone
     assert SocialAccount.objects.get(uid="1001").user.email == "asha@example.com"
 
@@ -189,6 +200,103 @@ def test_cancel_at_the_main_site_returns_to_the_sign_in_page(stub: Stub) -> None
     assert response["Location"] == "/hi/auth/login?error=cancelled"
     assert session_of(client)["authenticated"] is False
     assert User.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_an_address_that_the_main_site_has_not_confirmed_makes_no_account(stub: Stub) -> None:
+    stub.member = Member(email_verified=False)
+    client = Client()
+    response = sign_in(client, stub)
+    assert response["Location"] == "/auth/login?error=no_email"
+    assert session_of(client)["authenticated"] is False
+    assert User.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_a_second_account_is_never_tied_to_a_person(stub: Stub) -> None:
+    client = Client()
+    sign_in(client, stub)
+    stub.member = Member(sub="2002", email="other@example.com")
+    login = client.get("/accounts/oidc/moc/login/", {"process": "connect", "next": "/me"})
+    query = parse_qs(urlparse(login["Location"]).query)
+    stub.nonce = query.get("nonce", [""])[0]
+    response = client.get(
+        "/accounts/oidc/moc/login/callback/", {"code": "stub-code", "state": query["state"][0]}
+    )
+    assert response["Location"] == "/auth/login?error=failed"
+    assert list(SocialAccount.objects.values_list("uid", flat=True)) == ["1001"]
+
+
+@pytest.mark.django_db
+def test_a_closed_account_is_told_whom_to_ask(stub: Stub) -> None:
+    sign_in(Client(), stub)
+    User.objects.update(is_active=False)
+    client = Client()
+    assert sign_in(client, stub)["Location"] == "/auth/login?error=ask_staff"
+    assert session_of(client)["authenticated"] is False
+
+
+# ---- only the main site makes accounts (FR-002) ----
+
+
+def test_only_two_addresses_of_the_library_are_open() -> None:
+    names = [p.name for p in get_resolver().url_patterns if str(p.pattern).startswith("accounts/")]
+    assert names == ["openid_connect_login", "openid_connect_callback"]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "page",
+    [
+        "",
+        "login/",
+        "signup/",
+        "email/",
+        "password/set/",
+        "password/change/",
+        "password/reset/",
+        "reauthenticate/",
+        "3rdparty/",
+        "3rdparty/signup/",
+        "social/signup/",
+        "oidc/moc/logout/",
+    ],
+)
+def test_the_pages_of_the_library_are_closed(page: str) -> None:
+    client = Client()
+    form = {"email": "somebody@example.com", "password1": "x", "password2": "x"}
+    assert client.get(f"/accounts/{page}").status_code == 404
+    assert client.post(f"/accounts/{page}", form).status_code == 404
+    assert User.objects.count() == 0
+
+
+def test_the_library_would_not_make_accounts_even_if_its_pages_were_open(rf) -> None:
+    assert get_account_adapter().is_open_for_signup(rf.get("/")) is False
+    assert "account_signup" not in {
+        p.name for p in import_module("allauth.account.urls").urlpatterns
+    }
+    assert not [m for m in run_checks() if m.is_serious()]
+
+
+@pytest.mark.django_db
+def test_the_operator_sees_accounts_that_came_another_way(stub: Stub, capsys) -> None:
+    sign_in(Client(), stub)
+    call_command("accounts_without_main_site")
+    assert capsys.readouterr().out.strip() == "All 1 accounts came through the main site."
+
+    other = User.objects.create_user(email="somebody@example.com")
+    member = MemberProfile.objects.create(user=other, full_name="Somebody Else")
+    record(member, "event.identity_claim.approved", "identity_claim")
+    before = User.objects.create_user(email="before@example.com")
+    User.objects.filter(pk=before.pk).update(date_joined=timezone.now() - timedelta(hours=1))
+    SocialAccount.objects.create(user=before, provider="moc", uid="3003")
+    call_command("accounts_without_main_site")
+    shown = capsys.readouterr().out
+    first, second = shown.split("tied to it later")
+    assert "somebody@example.com | Somebody Else" in first
+    assert "event.identity_claim.approved: 1" in first
+    assert "before@example.com" in second
+    assert "asha@example.com" not in shown
 
 
 @pytest.mark.django_db

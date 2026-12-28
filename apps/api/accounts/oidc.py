@@ -14,7 +14,7 @@ from typing import Any
 from urllib.parse import urlencode, urlparse
 
 import requests
-from allauth.socialaccount.models import SocialToken
+from allauth.socialaccount.models import SocialAccount, SocialToken
 from django.conf import settings
 from django.core.cache import cache
 from django.db import transaction
@@ -117,6 +117,10 @@ def check_due(user_id: object) -> bool:
     return not cache.get(_ok_key(user_id))
 
 
+def came_through_main_site(user: Any) -> bool:
+    return SocialAccount.objects.filter(user=user, provider=settings.MOC_OIDC_PROVIDER_ID).exists()
+
+
 def check_account(user: Any) -> str:
     """Ask the main site whether the account may still sign in, with the stored refresh token."""
     if not check_due(user.pk):
@@ -129,11 +133,15 @@ def check_account(user: Any) -> str:
             .first()
         )
         if token is None:
-            # not a shared-account member (e.g. a superuser made on the server): nothing to check
-            return SKIPPED
-        if not check_due(user.pk):  # another request checked while this one waited for the lock
+            # Nothing to ask with. Only a site admin made on the server may be here without the main
+            # site; nobody has checked who another such account belongs to.
+            if user.is_superuser or came_through_main_site(user):
+                return SKIPPED
+            result = REFUSED
+        elif not check_due(user.pk):  # another request checked while this one waited for the lock
             return OK
-        result = _refresh(token)
+        else:
+            result = _refresh(token)
     if result == OK:
         mark_checked(user.pk)
     elif result == REFUSED:

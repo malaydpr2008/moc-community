@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 from allauth.socialaccount.models import SocialToken
 from django.core.cache import cache
+from django.core.management import call_command
 from django.test import Client
 
 from accounts import oidc
@@ -105,12 +106,34 @@ def test_the_main_site_down_never_ends_the_session(stub: Stub) -> None:
 
 
 @pytest.mark.django_db
-def test_a_member_without_a_shared_account_is_not_checked(stub: Stub) -> None:
-    admin = User.objects.create_user(email="operator@example.com")
+def test_a_site_admin_made_on_the_server_is_not_checked(stub: Stub) -> None:
+    call_command("promote_admin", "operator@example.com")
     client = Client()
-    client.force_login(admin)
+    client.force_login(User.objects.get())
     assert client.get("/api/v1/auth/session/").json()["authenticated"] is True
     assert stub.calls == []
+
+
+@pytest.mark.django_db
+def test_nobody_else_is_here_without_the_main_site(stub: Stub) -> None:
+    """Nobody has checked who such an account belongs to, so its sessions end, also older ones."""
+    user = User.objects.create_user(
+        email="somebody@example.com", password="a-password-of-their-own"
+    )
+    client = Client()
+    client.force_login(user)
+    assert client.get("/api/v1/auth/session/").json()["authenticated"] is False
+    assert client.get("/api/v1/me/").status_code == 403
+    assert User.objects.filter(pk=user.pk).exists()  # Nothing is deleted.
+    assert stub.calls == []
+
+
+@pytest.mark.django_db
+def test_an_account_of_the_main_site_without_a_stored_token_stays(stub: Stub) -> None:
+    client = signed_in(stub)
+    make_due()
+    SocialToken.objects.all().delete()
+    assert client.get("/api/v1/auth/session/").json()["authenticated"] is True
 
 
 @pytest.mark.django_db

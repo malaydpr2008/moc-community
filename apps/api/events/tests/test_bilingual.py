@@ -6,6 +6,7 @@ import importlib
 
 import pytest
 from django.apps import apps as django_apps
+from rest_framework.test import APIClient
 
 from accounts.models import RoleAssignment
 from core.models import SiteSettings
@@ -102,6 +103,17 @@ def test_game_and_group_names_in_both_languages():
         f"/api/v1/categories/{cat.data['id']}/", {"name": "", "name_hi": ""}, format="json"
     )
     assert bad.status_code == 400
+    new_name = client.patch(
+        f"/api/v1/categories/{cat.data['id']}/",
+        {"name": "Everybody", "name_hi": "सब लोग"},
+        format="json",
+    )
+    assert new_name.status_code == 200, new_name.data
+    assert (new_name.data["name"], new_name.data["name_hi"]) == ("Everybody", "सब लोग")
+    stranger = APIClient().patch(
+        f"/api/v1/categories/{cat.data['id']}/", {"name": "Mine"}, format="json"
+    )
+    assert stranger.status_code in (401, 403)
 
 
 @pytest.mark.django_db

@@ -9,12 +9,15 @@ from __future__ import annotations
 
 import io
 import logging
-from typing import Any
+from typing import Any, NoReturn
 from urllib.parse import urlparse
 
 import requests
+from allauth.account.adapter import DefaultAccountAdapter
+from allauth.account.utils import filter_users_by_email
 from allauth.core.exceptions import ImmediateHttpResponse
 from allauth.socialaccount.adapter import DefaultSocialAccountAdapter
+from allauth.socialaccount.providers.base import AuthProcess
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
@@ -117,7 +120,31 @@ def fill_profile(user: User, claims: dict[str, Any]) -> MemberProfile:
     return profile
 
 
+def _sign_in_page(request: HttpRequest, reason: str) -> HttpResponseRedirect:
+    lang = oidc.lang_of(request.session.get(oidc.LANG_SESSION))
+    return HttpResponseRedirect(oidc.login_page(lang, reason))
+
+
+def _stop(request: HttpRequest, reason: str) -> NoReturn:
+    """Back to our own sign-in page, which says why."""
+    log.info("moc sign-in: stopped (%s)", reason)
+    raise ImmediateHttpResponse(_sign_in_page(request, reason))
+
+
+class CommunityAccountAdapter(DefaultAccountAdapter):
+    """The library's own accounts are not used: a person comes only through the main site."""
+
+    def is_open_for_signup(self, request: HttpRequest) -> bool:
+        return False
+
+    def respond_user_inactive(self, request: HttpRequest, user: Any) -> HttpResponseRedirect:
+        return _sign_in_page(request, "ask_staff")
+
+
 class CommunitySocialAccountAdapter(DefaultSocialAccountAdapter):
+    def is_open_for_signup(self, request: HttpRequest, sociallogin: Any) -> bool:
+        return True
+
     def save_user(self, request: HttpRequest, sociallogin: Any, form: object = None) -> User:
         user: User = super().save_user(request, sociallogin, form)
         fill_profile(user, claims_of(sociallogin.account.extra_data))
@@ -125,9 +152,17 @@ class CommunitySocialAccountAdapter(DefaultSocialAccountAdapter):
         return user
 
     def pre_social_login(self, request: HttpRequest, sociallogin: Any) -> None:
-        if not sociallogin.is_existing:
-            return
+        if sociallogin.state.get("process") != AuthProcess.LOGIN:
+            _stop(request, "failed")  # A second account is never tied to a person here.
         claims = claims_of(sociallogin.account.extra_data)
+        if not sociallogin.is_existing:
+            # The library would now ask for another address, which nobody has checked.
+            email = _verified_email(claims)
+            if not email:
+                _stop(request, "no_email")
+            if filter_users_by_email(email):
+                _stop(request, "ask_staff")
+            return
         copy_email(sociallogin.user, claims)
         fill_profile(sociallogin.user, claims)
         oidc.mark_checked(sociallogin.user.pk)
@@ -140,7 +175,6 @@ class CommunitySocialAccountAdapter(DefaultSocialAccountAdapter):
         exception: Exception | None = None,
         extra_context: dict[str, Any] | None = None,
     ) -> None:
-        lang = oidc.lang_of(request.session.get(oidc.LANG_SESSION))
         reason = "cancelled" if error == "cancelled" else "failed"
         log.info("moc sign-in: %s (%s)", reason, type(exception).__name__ if exception else error)
-        raise ImmediateHttpResponse(HttpResponseRedirect(oidc.login_page(lang, reason)))
+        raise ImmediateHttpResponse(_sign_in_page(request, reason))

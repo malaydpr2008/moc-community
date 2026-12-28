@@ -2,6 +2,7 @@
 
 from django.core.management.base import BaseCommand, CommandParser
 
+from accounts import oidc
 from accounts.adapters import ensure_member_profile_for_user
 from accounts.models import RoleAssignment, User
 from accounts.services.roles import assign_role
@@ -22,3 +23,10 @@ class Command(BaseCommand):
         assign_role(member=profile, role=RoleAssignment.Role.ADMIN)
         status_word = "Created & promoted" if created else "Promoted"
         self.stdout.write(self.style.SUCCESS(f"{status_word} {email} to global ADMIN."))
+        if not oidc.came_through_main_site(user):
+            self.stdout.write(
+                self.style.WARNING(
+                    "This account has not signed in through the main site, so nobody has checked "
+                    "that the address belongs to this person."
+                )
+            )

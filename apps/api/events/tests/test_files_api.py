@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from allauth.socialaccount.models import SocialAccount
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -49,6 +51,7 @@ def fest() -> Festival:
 def person(name: str, role: str = "", fest: Festival | None = None) -> Any:
     email = f"{name.replace(' ', '.').lower()}@example.org"
     user = get_user_model().objects.create_user(email=email)
+    SocialAccount.objects.create(user=user, provider=settings.MOC_OIDC_PROVIDER_ID, uid=email)
     member = MemberProfile.objects.create(user=user, full_name=name)
     if role:
         where = {"scope_festival_id": fest.id} if fest is not None else {}

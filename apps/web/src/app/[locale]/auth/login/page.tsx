@@ -15,6 +15,8 @@ const ERRORS = {
   unavailable: "errorUnavailable",
   cancelled: "errorCancelled",
   failed: "errorFailed",
+  no_email: "errorNoEmail",
+  ask_staff: "errorAskStaff",
 } as const;
 
 export default function LoginPage() {

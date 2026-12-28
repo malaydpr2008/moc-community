@@ -21,7 +21,9 @@ test("a name they wrote themselves is not asked for again", () => {
 
 test("the way back stays on this site", () => {
   assert.equal(safePath("/hi/me?a=1"), "/hi/me?a=1");
-  for (const bad of [null, "", "https://bad.test", "//bad.test", "/\\bad.test"]) assert.equal(safePath(bad), "/");
+  const away = ["https://bad.test", "//bad.test", "/\\bad.test", "/\t/bad.test", "/\n/bad.test", "\t//bad.test", "//:0"];
+  for (const bad of [null, "", "me", ...away]) assert.equal(safePath(bad), "/", JSON.stringify(bad));
+  assert.equal(safePath("//bad.test", "/hi"), "/hi");
 });
 
 test("Google opens at once and comes back to the short page", () => {

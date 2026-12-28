@@ -77,12 +77,13 @@ def may_link_child(account: MemberProfile, card: MemberProfile) -> bool:
 def may_join_self(account: MemberProfile, card: MemberProfile) -> bool:
     """Joining cannot be undone, and a parent's phone and email are on their children's cards.
 
-    So the name must be alike too, and a card that carries a staff role always waits for staff.
+    So the name must be alike too, and a card that carries a staff role always waits for staff,
+    also when the role begins later or is stopped now: joining gives it to the account.
     """
     return (
         (contact_matches(account, card) and names_alike(account, card))
         or birth_date_matches(account, card)
-    ) and not RoleAssignment.objects.filter(member=card).exists()
+    ) and not RoleAssignment.everything.filter(member=card).exists()
 
 
 def matching_cards(account: MemberProfile) -> list[MemberProfile]:

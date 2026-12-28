@@ -20,7 +20,7 @@ from events.permissions import (
     can_post_notice,
     can_send_news,
 )
-from events.services import event_admins, volunteer_controls
+from events.services import event_admins, volunteer_controls, volunteers
 from events.tests.control_client import (
     act,
     code_of,
@@ -140,6 +140,40 @@ def test_who_leaves_the_team_or_a_task_loses_the_controls(event, boss, owner) ->
         {"ids": [str(row.pk)], "decision": "DECLINE"},
         format="json",
     )
+    assert not left.exists()
+
+
+def test_what_holds_for_every_event_is_not_ended_by_one_event(event, boss, owner) -> None:  # noqa: ANN001
+    phone, ravi = volunteer(event, "Ravi", ("MEDIA",))
+    switch(owner[0], ravi, ["TRUSTED_WRITER"])
+    left = RoleAssignment.everything.filter(member=ravi)
+    given = set(left.values_list("role", flat=True))
+    row = m.VolunteerRequest.objects.get(member=ravi)
+
+    def decide(client: Any, decision: str) -> None:
+        body = {"ids": [str(row.pk)], "decision": decision}
+        url = "/api/v1/festivals/fair/volunteers/decide/"
+        assert client.post(url, body, format="json").status_code == 200
+
+    decide(boss[0], "DECLINE")
+    row.refresh_from_db()
+    assert row.status == "DECLINED"
+    assert set(left.values_list("role", flat=True)) == given == {"JOURNALIST", "TRUSTED_WRITER"}
+
+    # The practice event is only for trying, whoever tries it.
+    practice = m.Festival.objects.create(title="Try", slug="try", is_practice=True)
+    trial = m.VolunteerRequest.objects.create(
+        festival=practice, member=ravi, tasks=["MEDIA"], asked_at=timezone.now()
+    )
+    volunteers.decide(practice, [trial.pk], "APPROVE", owner[1])
+    volunteers.decide(practice, [trial.pk], "UNDO", owner[1])
+    volunteers.offer(practice, ravi, [], [])
+    assert left.count() == 2
+
+    # The site admin who gave it can always end it, also this way.
+    decide(owner[0], "UNDO")
+    assert left.count() == 2
+    decide(owner[0], "DECLINE")
     assert not left.exists()
 
 

@@ -928,10 +928,6 @@ class ControlActionSyncHandler:
             return
         if instance.made_by_id != actor.pk and not _leads(actor, instance.festival):
             raise ForbiddenSyncError("forbidden")
-        if instance.made_by_id == actor.pk and scoring_jobs.just_done(
-            actor, instance.match_id or instance.category_id
-        ):
-            return  # The job ended with this tap. It can still be taken back for a moment.
         if (
             instance.kind in (Kind.RESULT, Kind.NOT_HERE)
             and instance.match_id
@@ -939,6 +935,10 @@ class ControlActionSyncHandler:
             and not _leads(actor, instance.festival)
         ):
             raise ForbiddenSyncError("ask_event_admin")  # Undo would open the match again.
+        if instance.made_by_id == actor.pk and scoring_jobs.just_done(
+            actor, instance.match_id or instance.category_id
+        ):
+            return  # The job ended with this tap. It can still be taken back for a moment.
         self._check(actor, instance)
 
     def create_instance(

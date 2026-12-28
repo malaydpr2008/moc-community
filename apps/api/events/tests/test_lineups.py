@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import uuid
+from datetime import timedelta
 
 import pytest
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from accounts.models import RoleAssignment
@@ -15,8 +17,13 @@ from events.tests.test_team_entries import _event, _team
 
 
 def _push(
-    client: APIClient, payload: dict, entity_id: str | None = None, base: int = 0, ts: str = ""
+    client: APIClient,
+    payload: dict,
+    entity_id: str | None = None,
+    base: int = 0,
+    hours_ago: int = 0,
 ):  # noqa: ANN202
+    made = (timezone.now() - timedelta(hours=hours_ago)).isoformat()
     mutation = {
         "mutation_id": str(uuid.uuid4()),
         "entity_type": "MatchLineup",
@@ -24,7 +31,7 @@ def _push(
         "operation": "UPSERT",
         "base_version": base,
         "payload": payload,
-        "field_timestamps": {k: ts or "2027-01-02T10:00:00Z" for k in payload},
+        "field_timestamps": dict.fromkeys(payload, made),
     }
     res = client.post("/api/v1/sync/push/", {"mutations": [mutation]}, format="json")
     assert res.status_code == 200
@@ -105,7 +112,7 @@ def test_offline_edits_from_two_phones_land_on_one_row_exactly():
     first = _push(
         ravi,
         {"match_id": str(match.id), "side": "A", "players": order, "captain": order[2]},
-        ts="2027-01-02T09:00:00Z",
+        hours_ago=1,
     )
     assert first["status"] == "APPLIED"
     # The scorer's phone made its own row id offline, with an older edit of the captain only.
@@ -113,7 +120,7 @@ def test_offline_edits_from_two_phones_land_on_one_row_exactly():
         scorer,
         {"match_id": str(match.id), "side": "A", "captain": order[5]},
         base=0,
-        ts="2027-01-02T08:00:00Z",
+        hours_ago=2,
     )
     assert second["status"] in ("APPLIED", "MERGED_WITH_CONFLICT")
     assert MatchLineup.objects.filter(match=match).count() == 1

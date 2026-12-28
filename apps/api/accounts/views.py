@@ -38,6 +38,7 @@ from accounts.serializers import (
     GuestCreateSerializer,
     GuestMergeSerializer,
     HistoryEntrySerializer,
+    LogoutRequestSerializer,
     LogoutResponseSerializer,
     MemberImportResultSerializer,
     MemberMatchSerializer,
@@ -63,6 +64,7 @@ from accounts.services.roles import (
 )
 from core.history import record
 from core.models import HistoryEntry
+from core.private_images import delete_files
 
 
 def _build_session_payload(request: Request) -> dict[str, object]:
@@ -131,11 +133,16 @@ class LogoutView(APIView):
         operation_id="logoutSession",
         summary="End current authenticated session",
         tags=["Auth"],
-        request=None,
+        request=LogoutRequestSerializer,
         responses={200: LogoutResponseSerializer},
     )
     def post(self, request: Request) -> Response:
+        from events.services.push import forget_whose_phone
+
         lang = oidc.lang_of(request.session.get(oidc.LANG_SESSION))
+        phone = LogoutRequestSerializer(data=request.data)
+        if phone.is_valid() and phone.validated_data.get("endpoint"):  # Leaving always works.
+            forget_whose_phone(request.user, phone.validated_data["endpoint"])
         logout(request)
         # the main site asks whether to sign out there too, then returns to the home page (FR-007)
         return Response({"redirect": oidc.logout_url(lang)})
@@ -172,24 +179,31 @@ class MyProfileView(APIView):
 class MyAvatarUploadView(APIView):
     permission_classes = [IsAuthenticatedMember]
     parser_classes = [MultiPartParser, FormParser]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "picture"
 
     @extend_schema(
         operation_id="uploadMyAvatar",
-        summary="Upload profile avatar image (JPEG/PNG/WebP, max 2 MB)",
+        summary="Upload profile avatar image (JPEG/PNG/WebP, max 5 MB)",
         tags=["Profile"],
         request=AvatarUploadSerializer,
         responses={200: SelfMemberProfileSerializer},
     )
     def post(self, request: Request) -> Response:
+        from events.services.stored_pictures import changed_for
+
         serializer = AvatarUploadSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         profile: MemberProfile = request.user.member_profile
+        before = profile.avatar
         profile.avatar = serializer.validated_data["avatar"]
         profile.version += 1
         timestamps = dict(profile.field_updated_at or {})
         timestamps["avatar"] = datetime.now(UTC).isoformat().replace("+00:00", "Z")
         profile.field_updated_at = timestamps
         profile.save()
+        changed_for([profile.pk])
+        delete_files([before])
         return Response(SelfMemberProfileSerializer(profile).data)
 
 

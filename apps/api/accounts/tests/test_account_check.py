@@ -11,7 +11,8 @@ from django.core.management import call_command
 from django.test import Client
 
 from accounts import oidc
-from accounts.models import User
+from accounts.models import RoleAssignment, User
+from accounts.services.roles import assign_role
 from accounts.tests import oidc_stub
 from accounts.tests.oidc_stub import Stub, sign_in
 
@@ -82,6 +83,17 @@ def test_blocked_or_deleted_on_the_main_site_ends_the_session(stub: Stub) -> Non
     calls = refresh_calls(stub)
     assert other.get("/api/v1/auth/session/").json()["authenticated"] is False
     assert refresh_calls(stub) == calls
+
+
+@pytest.mark.django_db
+def test_the_admin_pages_of_django_ask_as_well(stub: Stub) -> None:
+    client = signed_in(stub)
+    assign_role(User.objects.get().member_profile, RoleAssignment.Role.ADMIN)
+    assert client.get("/admin/").status_code == 200
+    make_due()
+    stub.refresh = "refused"
+    answer = client.get("/admin/")
+    assert (answer.status_code, answer["Location"].split("?")[0]) == (302, "/admin/login/")
 
 
 @pytest.mark.django_db

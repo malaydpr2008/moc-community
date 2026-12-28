@@ -18,6 +18,7 @@ from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from accounts.models import MemberProfile, RoleAssignment
@@ -2675,6 +2676,8 @@ class PushKeyView(APIView):
 
 class PushSubscribeView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "push"
 
     @extend_schema(
         operation_id="subscribePush",
@@ -2694,25 +2697,33 @@ class PushSubscribeView(APIView):
         festival = _published_event(request, data["festival"])
         if festival is None:
             return Response({"detail": "Festival not found."}, status=status.HTTP_404_NOT_FOUND)
-        follows = [str(i) for i in _festival_registration_ids(festival, data["follows"])]
-        defaults: dict[str, Any] = {
-            "p256dh": data["keys"]["p256dh"],
-            "auth": data["keys"]["auth"],
-            "language": data["language"],
-            "follows": follows,
-            "matches": [str(i) for i in _festival_match_ids(festival, data["matches"])],
-        }
-        profile = _request_profile(request)
-        if profile is not None:
-            defaults["member"] = profile
+        keys = {"p256dh": data["keys"]["p256dh"], "auth": data["keys"]["auth"]}
+        same = PushSubscription.objects.filter(festival=festival, endpoint=data["endpoint"])
+        if same.exclude(**keys).exists():
+            # Only the phone itself knows its keys, and they stay with the address.
+            return Response(
+                {"detail": "This address belongs to another phone."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         PushSubscription.objects.update_or_create(
-            festival=festival, endpoint=data["endpoint"], defaults=defaults
+            festival=festival,
+            endpoint=data["endpoint"],
+            defaults={
+                **keys,
+                # Nobody is signed in here any more: then no alert is meant for one person.
+                "member": _request_profile(request),
+                "language": data["language"],
+                "follows": [str(i) for i in _festival_registration_ids(festival, data["follows"])],
+                "matches": [str(i) for i in _festival_match_ids(festival, data["matches"])],
+            },
         )
         return Response({"ok": True})
 
 
 class PushUnsubscribeView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "push"
 
     @extend_schema(
         operation_id="unsubscribePush",

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import time
 from collections.abc import Callable, Iterable
@@ -69,6 +70,21 @@ def enabled() -> bool:
     return bool(settings.WEBPUSH_VAPID_PUBLIC_KEY and settings.WEBPUSH_VAPID_PRIVATE_KEY)
 
 
+# Only plain letters, so that nothing which reads the address after us finds another name in it.
+ADDRESS = re.compile(r"https://([a-z0-9.-]+)(?::443)?(?:/[!-\[\]-~]*)?", re.IGNORECASE)
+
+
+def is_push_service(address: str) -> bool:
+    """The address comes from a phone, and this server sends to it. So it must be one of the
+    browsers' own services, never a machine of the house or a stranger's."""
+    found = ADDRESS.fullmatch(address)
+    host = found[1].lower() if found else ""
+    return any(
+        host.endswith(name) if name.startswith(".") else host == name
+        for name in settings.WEBPUSH_SERVICES
+    )
+
+
 def _lang(language: str) -> str:
     return "hi" if language == "hi" else "en"
 
@@ -124,6 +140,9 @@ def followed_ids(subscription: PushSubscription) -> set[str]:
 def _send_one(subscription: PushSubscription, payload: dict[str, Any]) -> None:
     from pywebpush import WebPushException, webpush
 
+    if not is_push_service(subscription.endpoint):
+        subscription.delete()  # From before addresses were checked.
+        return
     try:
         webpush(
             subscription_info={
@@ -160,6 +179,13 @@ def deliver(
         _send_one(subscription, build(_lang(subscription.language)))
         sent += 1
     return sent
+
+
+def forget_whose_phone(user: Any, endpoint: str) -> None:
+    """Somebody signs out: what is meant for them alone does not ring on this phone any more. What
+    the phone itself follows stays, as for every visitor."""
+    if user.is_authenticated:
+        PushSubscription.objects.filter(endpoint=endpoint, member__user=user).update(member=None)
 
 
 def _run_later(job: Callable[[], None]) -> None:

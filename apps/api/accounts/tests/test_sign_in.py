@@ -120,7 +120,7 @@ def test_a_new_member_gets_a_user_a_link_and_a_private_profile(stub: Stub) -> No
     profile = MemberProfile.objects.get(user=user)
     assert profile.full_name == "Asha Verma"
     assert profile.email == "asha@example.com"
-    assert profile.avatar and profile.avatar.name.endswith(".png")
+    assert profile.avatar and profile.avatar.name.endswith(".jpg")
     # slice 01's privacy defaults (US3-1)
     assert profile.directory_opt_in is False
     assert profile.is_guest_profile is False

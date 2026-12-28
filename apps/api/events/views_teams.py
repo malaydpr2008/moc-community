@@ -12,12 +12,14 @@ from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from accounts.models import MemberProfile
-from accounts.serializers import AvatarUploadSerializer
 from accounts.services.roles import member_is_global_admin
 from core.history import record
+from core.private_images import small_logo
+from core.serializers import drawn_anew
 from events.models import EventCategory, EventRegistration, LastingTeam, LastingTeamPlayer, TeamGame
 from events.serializers_intake import IntakePromptOptionSerializer
 from events.services import team_entries as te
@@ -147,7 +149,7 @@ class TeamLogoSerializer(serializers.Serializer):
     logo = serializers.FileField()
 
     def validate_logo(self, value: Any) -> Any:
-        return AvatarUploadSerializer().validate_avatar(value)
+        return drawn_anew(value, small_logo)
 
 
 class TeamProblemSerializer(serializers.Serializer):
@@ -494,10 +496,12 @@ class TeamDetailView(APIView):
 class TeamLogoView(APIView):
     permission_classes = [AllowAny]
     parser_classes = [MultiPartParser, FormParser]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "picture"
 
     @extend_schema(
         operation_id="uploadTeamLogo",
-        summary="Upload a team's logo (JPEG/PNG/WebP, max 2 MB)",
+        summary="Upload a team's logo (JPEG/PNG/WebP, max 5 MB)",
         tags=["Teams"],
         request=TeamLogoSerializer,
         responses={200: LastingTeamSerializer, 403: TeamProblemSerializer},
@@ -547,9 +551,11 @@ class TeamPersonSerializer(serializers.Serializer):
 
 
 class TeamPeopleView(APIView):
-    """Names to add to a squad: members and cards, names and photos only."""
+    """Names to add to a squad: names and photos only, and only of people whom they may find."""
 
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "team_people"
 
     @extend_schema(
         operation_id="searchTeamPeople",
@@ -559,16 +565,18 @@ class TeamPeopleView(APIView):
         responses={200: TeamPersonSerializer(many=True), 403: TeamProblemSerializer},
     )
     def get(self, request: Request, team_id: str) -> Response:
-        _member, team, denied = _team_for(request, team_id)
+        member, team, denied = _team_for(request, team_id)
         if denied:
             return denied
         q = (request.query_params.get("q") or "").strip()
         if len(q) < 2:
             return Response([])
         in_squad = {p.member_id for p in svc.squad(team)}
-        qs = MemberProfile.objects.filter(
-            Q(full_name__icontains=q) | Q(full_name_hi__icontains=q), deleted_at__isnull=True
-        ).order_by("full_name")[:20]
+        qs = (
+            svc.people_for(member, team)
+            .filter(Q(full_name__icontains=q) | Q(full_name_hi__icontains=q))
+            .order_by("full_name")[:20]
+        )
         return Response(
             [
                 {
@@ -605,7 +613,9 @@ class TeamPlayersView(APIView):
         s.is_valid(raise_exception=True)
         person = None
         if s.validated_data.get("member_id"):
-            person = get_object_or_404(MemberProfile, pk=s.validated_data["member_id"])
+            person = get_object_or_404(
+                svc.people_for(member, team), pk=s.validated_data["member_id"]
+            )
         try:
             svc.add_player(
                 member,
@@ -1139,7 +1149,8 @@ class RegistrationSquadAddView(APIView):
             return _problem(TeamError("override_cap_forbidden"))
         who = None
         if s.validated_data.get("member_id"):
-            who = get_object_or_404(MemberProfile, pk=s.validated_data["member_id"])
+            team = registration.team.lasting_team if registration.team else None
+            who = get_object_or_404(svc.people_for(member, team), pk=s.validated_data["member_id"])
         names = s.validated_data.get("names")
         try:
             if names:

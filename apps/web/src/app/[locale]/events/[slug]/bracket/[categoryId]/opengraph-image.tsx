@@ -4,8 +4,9 @@ import { join } from "node:path";
 import { ImageResponse } from "next/og";
 
 import { bracketRounds } from "@/lib/bracket";
-import { loadBracket } from "@/lib/bracket-data";
+import { type BracketData, loadBracket } from "@/lib/bracket-data";
 import { sideName } from "@/lib/draw";
+import { keep } from "@/lib/kept";
 import type { LocalMatchRecord } from "@/lib/offline/db";
 import { getSite } from "@/lib/site/server";
 
@@ -43,6 +44,9 @@ const DEVANAGARI = /[\u0900-\u097F]/;
 const latin = (text: string | undefined | null) =>
   text && !DEVANAGARI.test(text) ? text : "";
 
+const keptFonts = keep<Awaited<ReturnType<typeof fonts>>>({ most: 1, ms: Infinity });
+const keptPictures = keep<ArrayBuffer>({ most: 40, ms: 60_000, atOnce: 2 });
+
 /** Spec 012 US5: the preview picture for a shared bracket link (event, game, group, the last rounds). */
 export default async function Image({
   params,
@@ -50,10 +54,16 @@ export default async function Image({
   params: Promise<{ locale: string; slug: string; categoryId: string }>;
 }) {
   const { slug, categoryId } = await params;
-  const [data, site] = await Promise.all([loadBracket("en", slug, categoryId), getSite()]);
-  const platformLine = latin(site.platformLineEn);
+  const data = await loadBracket("en", slug, categoryId);
+  if (!data) return new Response(null, { status: 404 });
+  const picture = await keptPictures(`${slug}/${categoryId}`, () => draw(data));
+  return new Response(picture, { headers: { "Cache-Control": "public, max-age=60", "Content-Type": contentType } });
+}
+
+async function draw(data: BracketData): Promise<ArrayBuffer> {
+  const platformLine = latin((await getSite()).platformLineEn);
   const matches = (
-    (data?.category.matches ?? []) as unknown as LocalMatchRecord[]
+    (data.category.matches ?? []) as unknown as LocalMatchRecord[]
   ).filter((m) => !m.score_payload?.bye);
   const rounds = bracketRounds(matches, "en", (n) => `Round ${n}`).filter(
     (r) => !r.third,
@@ -68,11 +78,11 @@ export default async function Image({
           ? latin(sideName(final.side_b_name, "en"))
           : ""
       : "";
-  const heading = [latin(data?.gameName), latin(data?.groupName)]
+  const heading = [latin(data.gameName), latin(data.groupName)]
     .filter(Boolean)
     .join(" — ");
 
-  return new ImageResponse(
+  const image = new ImageResponse(
     <div
       style={{
         width: "100%",
@@ -93,7 +103,7 @@ export default async function Image({
           fontWeight: 700,
         }}
       >
-        {latin(data?.eventTitle)}
+        {latin(data.eventTitle)}
       </div>
       <div
         style={{ display: "flex", fontSize: 64, fontWeight: 700, marginTop: 8 }}
@@ -167,6 +177,7 @@ export default async function Image({
         </div>
       ) : null}
     </div>,
-    { ...size, fonts: await fonts() },
+    { ...size, fonts: await keptFonts("fonts", fonts) },
   );
+  return image.arrayBuffer();
 }

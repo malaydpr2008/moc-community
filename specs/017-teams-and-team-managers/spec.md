@@ -89,7 +89,8 @@ team's past squads still show them for past events.
   active; with a squad of players (members or cards) and team roles (captain, vice-captain, wicket-keeper; the list is
   data per game).
 - **FR-002**: A new role **TEAM_MANAGER**, scoped to one team, MUST let a person manage that team's squad, entries
-  and playing lineups only (constitution 2.1.0).
+  and playing lineups only (constitution 2.1.0). A manager who is not staff finds only members who let themself be seen in the
+  directory, whoever is or was in the team, and their own family; everybody else is added by name (2026-12-28).
 - **FR-003**: An event entry for a team game MUST copy the squad at entry time (the entry's squad), so later squad
   changes don't change past events; limits per group (squad size, eligibility) MUST be checked.
 - **FR-004**: Matches MUST record each side's lineup (playing players, captain, wicket-keeper, order) and bench;

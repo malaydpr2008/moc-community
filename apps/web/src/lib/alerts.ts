@@ -3,7 +3,8 @@
 export const FOLLOWS_KEY = (slug: string) => `moc:follows:${slug}`;
 /** Matches a visitor waits for on this device (spec 056). */
 export const MATCHES_KEY = (slug: string) => `moc:match-alerts:${slug}`;
-export const ALERTS_KEY = (slug: string) => `moc:alerts:${slug}`;
+const ALERTS = "moc:alerts:";
+export const ALERTS_KEY = (slug: string) => `${ALERTS}${slug}`;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Read a stored list of registration ids, keeping only well-formed, unique ones (at most 200). */
@@ -17,6 +18,22 @@ export function parseIds(raw: string | null | undefined): string[] {
   } catch {
     return [];
   }
+}
+
+/** The events this phone gets alerts for. */
+export function eventsWithAlerts(store: Pick<Storage, "length" | "key">): string[] {
+  const keys = Array.from({ length: store.length }, (_, i) => store.key(i) ?? "");
+  return keys.filter((key) => key.startsWith(ALERTS)).map((key) => key.slice(ALERTS.length));
+}
+
+/** Where this phone gets its alerts. Null when it gets none, or does not say so soon. */
+export async function phoneAddress(limitMs = 1000): Promise<string | null> {
+  const ask = async () => {
+    const worker = await navigator.serviceWorker?.getRegistration();
+    return (await worker?.pushManager?.getSubscription())?.endpoint ?? null;
+  };
+  const late = new Promise<null>((done) => setTimeout(() => done(null), limitMs));
+  return Promise.race([ask().catch(() => null), late]);
 }
 
 /** Add the id when missing, remove it when present. */

@@ -38,7 +38,7 @@ No critical ambiguity was left; two defaults were recorded rather than asked:
   stays, and the check is tried again after 15 minutes. Only a clear "refused" from the main site ends it (offline
   first, constitution I; FR-009).
 - Q: Is the photo copied or linked? → Default: **copied once** into the profile's own avatar when it is empty (max
-  2 MB, an image check), so public pages never load images from another site.
+  2 MB, an image check; since 2026-12-28 5 MB, and drawn anew), so public pages never load images from another site.
 
 ## User Scenarios & Testing *(mandatory)*
 

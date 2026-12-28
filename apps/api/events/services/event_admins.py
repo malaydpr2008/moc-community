@@ -201,13 +201,13 @@ def did(festival: Festival, limit: int = 40) -> list[HistoryEntry]:
 # ---- The jobs of volunteers -----------------------------------------------------------------
 
 
-def drop_jobs(festival: Festival, member_id: UUID) -> None:
+def drop_jobs(festival: Festival, member_id: UUID, actor: MemberProfile) -> None:
     """Somebody who is not in the team any more has no job either."""
     from events.services import volunteer_controls
     from events.services.scoring_jobs import drop_all
 
     drop_all(festival, member_id)
-    volunteer_controls.drop(festival, member_id)
+    volunteer_controls.drop(festival, member_id, actor)
 
 
 @receiver(post_save, sender=Festival)

@@ -12,6 +12,7 @@ server: `hc-apps` keeps the website's tunnel and this stack in step.
 | `sudo hc-apps --stack community rollback [tag]` | back to an earlier version (refused if the database is ahead) |
 | `sudo hc-apps --stack community manage promote_admin <email>` | make the first global Admin |
 | `sudo hc-apps --stack community manage accounts_without_main_site` | list accounts that have not come through the sign-in of the main site. It only reads |
+| `sudo hc-apps --stack community manage clean_pictures` | draw the stored pictures anew that came in before the server did that by itself, and list files that nothing uses. With `--delete-unused` it deletes those files too. It can run again at any time |
 | `sudo hc-backup-status` | backup rows for every database, `community_db` included |
 
 ## First launch (S23)

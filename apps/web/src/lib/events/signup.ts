@@ -180,8 +180,16 @@ export interface SignupDraft {
 const DRAFT_DAYS = 14;
 const WHO: readonly SignupWho[] = ["SELF", "OTHER", "GUEST"];
 
+const DRAFT = "moc_signup_draft:";
+
 export function draftKey(slug: string): string {
-  return `moc_signup_draft:${slug}`;
+  return `${DRAFT}${slug}`;
+}
+
+/** Somebody leaves this phone: what they typed and did not send, such as a phone number, goes too. */
+export function forgetDrafts(store: Pick<Storage, "length" | "key" | "removeItem">): void {
+  const keys = Array.from({ length: store.length }, (_, i) => store.key(i));
+  for (const key of keys) if (key?.startsWith(DRAFT)) store.removeItem(key);
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

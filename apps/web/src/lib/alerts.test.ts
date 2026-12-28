@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { alertSupport, keyBytes, parseIds, toggleId } from "./alerts.ts";
+import { ALERTS_KEY, FOLLOWS_KEY, alertSupport, eventsWithAlerts, keyBytes, parseIds, toggleId } from "./alerts.ts";
 
 const A = "11111111-2222-3333-4444-555555555555";
 const B = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
@@ -11,6 +11,11 @@ test("stored follows are cleaned", () => {
   assert.deepEqual(parseIds("not json"), []);
   assert.deepEqual(parseIds('{"a":1}'), []);
   assert.deepEqual(parseIds(JSON.stringify([A, A, "x", 3, B])), [A, B]);
+});
+
+test("the events with alerts are read from what the phone keeps", () => {
+  const keys = [FOLLOWS_KEY("cup"), ALERTS_KEY("cup"), "theme", ALERTS_KEY("fair")];
+  assert.deepEqual(eventsWithAlerts({ length: keys.length, key: (i) => keys[i] ?? null }), ["cup", "fair"]);
 });
 
 test("toggle adds and removes", () => {

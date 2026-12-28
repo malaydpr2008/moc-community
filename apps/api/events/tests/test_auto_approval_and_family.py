@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -137,12 +138,15 @@ def test_a_childs_card_is_never_joined_to_the_parent(fest: Festival) -> None:  #
     assert child.user_id is None
 
 
-def test_a_card_with_a_staff_role_waits(fest: Festival) -> None:  # noqa: F811
+@pytest.mark.parametrize("time", [{}, {"starts_at": 1}, {"paused_at": -1}])
+def test_a_card_with_a_staff_role_waits(fest: Festival, time: dict[str, int]) -> None:  # noqa: F811
+    """Also when the role begins tomorrow, or was stopped."""
     client, me = _parent()
     card = _card(fest, "Asha Rao")
-    RoleAssignment.objects.create(member=card, role=RoleAssignment.Role.ADMIN)
+    when = {name: timezone.now() + timedelta(days=days) for name, days in time.items()}
+    RoleAssignment.objects.create(member=card, role=RoleAssignment.Role.ADMIN, **when)
     assert _ask(client, fest, card).json()["status"] == "PENDING"
-    assert not RoleAssignment.objects.filter(member=me).exists()
+    assert not RoleAssignment.everything.filter(member=me).exists()
 
 
 def test_partners_and_opponents_wait(fest: Festival) -> None:  # noqa: F811

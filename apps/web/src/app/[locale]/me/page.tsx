@@ -30,6 +30,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { plainError } from "@/lib/connection";
+import { compressReceiptImage } from "@/lib/events/image-compress";
 
 export default function ProfilePage() {
   const t = useTranslations("profile");
@@ -206,15 +207,18 @@ export default function ProfilePage() {
     if (!file) return;
     setBusy(true);
     setError(null);
+    setMessage(null);
+    // A small copy, as for the photos of entries: what the camera made is larger than what may come in.
+    const photo = await compressReceiptImage(file, { maxDimension: 800 }).catch(() => file);
     const form = new FormData();
-    form.append("avatar", file);
+    form.append("avatar", photo);
     const res = await apiFetch<SelfMemberProfile>("/api/v1/me/avatar/", {
       method: "POST",
       body: form,
     });
     setBusy(false);
     if (!res.ok) {
-      setError(plainError(res));
+      setError(res.status === 400 ? t("photoRefused") : plainError(res));
       return;
     }
     setMessage(t("savedSuccess"));

@@ -188,11 +188,20 @@ def _where(festival: Festival, owner: bool) -> dict[str, Any]:
     }
 
 
-def drop(festival: Festival, member_id: UUID, tasks: Iterable[str] | None = None) -> None:
-    """Out of the team, or a task is not offered any more: the controls end, also lasting ones. To
-    stop somebody must always be possible, and at once."""
+def drop(
+    festival: Festival,
+    member_id: UUID,
+    actor: MemberProfile,
+    tasks: Iterable[str] | None = None,
+) -> None:
+    """Out of the team, or a task is not offered any more: the controls of this event end at once.
+    What holds for every event ends only through a site admin, who gave it, or the person
+    themself; never through the practice event."""
     roles = CONTROLS if tasks is None else [r for t in tasks for r in OF_TASK[t]]
-    rows(festival).filter(member_id=member_id, role__in=roles).delete()
+    gone = rows(festival).filter(member_id=member_id, role__in=roles)
+    if festival.is_practice or not (actor.pk == member_id or is_global_admin(actor)):
+        gone = gone.filter(scope_festival_id=festival.pk)
+    gone.delete()
 
 
 def _tell(festival: Festival, member_id: UUID, new: set[str]) -> None:

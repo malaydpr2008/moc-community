@@ -205,6 +205,8 @@ def _apply_single_mutation(actor: MemberProfile, mut: dict[str, Any]) -> dict[st
             "detail": "",
         }
 
+    if base_version > instance.version:
+        base_version = 0  # Nobody saw what is not there yet, so this knows least of all.
     # Something newer than this phone knows stands against it, and a person has to decide.
     if base_version < instance.version and hasattr(handler, "stands_against"):
         code = handler.stands_against(actor, instance, payload)
@@ -383,9 +385,11 @@ def _made_at(mut: dict[str, Any]) -> datetime | None:
 
 def _by_server_time(mut: dict[str, Any]) -> dict[str, Any]:
     """A save that says what the person saw was made now. The clock of the phone may be wrong."""
-    if mut.get("seen") is None:
-        return mut  # From an older app: it may have waited on the phone.
     now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    if mut.get("seen") is None:
+        # From an older app: it may have waited on the phone, but nothing was made later than now.
+        times = {k: min(str(at or now_iso), now_iso) for k, at in mut["field_timestamps"].items()}
+        return {**mut, "field_timestamps": times}
     return {
         **mut,
         "payload": {k: v for k, v in mut["payload"].items() if k != "made_at"},

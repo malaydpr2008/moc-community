@@ -227,7 +227,7 @@ def offer(
             in_team = row.status == Status.APPROVED or _in_team(row)
             row.delete()
             if in_team:
-                drop_jobs(festival, member.pk)
+                drop_jobs(festival, member.pk, member)
                 _tell_gone(festival, member)
             else:
                 scoring_jobs.drop_all(festival, member.pk)
@@ -245,7 +245,7 @@ def offer(
     row.save()
     if Task.SCORER in old and Task.SCORER not in chosen:
         scoring_jobs.drop_all(festival, member.pk)
-    volunteer_controls.drop(festival, member.pk, set(old) - set(chosen))
+    volunteer_controls.drop(festival, member.pk, member, set(old) - set(chosen))
     if new:
         push.something_new("volunteers", festival)
         tell_organizers(festival)
@@ -359,7 +359,7 @@ def decide(festival: Festival, ids: Iterable[UUID], decision: str, actor: Member
             {"tasks": row.tasks},
         )
         if row.status != Status.APPROVED:
-            drop_jobs(festival, row.member_id)
+            drop_jobs(festival, row.member_id, actor)
         if decision == "APPROVE":
             _tell_approved(festival, row)
     return len(changed)

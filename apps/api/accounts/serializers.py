@@ -169,6 +169,7 @@ class AdminMemberProfileSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "full_name",
+            "full_name_hi",
             "phone",
             "email",
             "avatar_url",

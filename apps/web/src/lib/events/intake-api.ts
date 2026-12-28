@@ -190,9 +190,12 @@ export function undoAutoAddedRequest(
   );
 }
 
+/** One of three: another entry that looks for a partner, a person of the site, or a new name. */
+export type PartnerChoice = { registration_b_id: string } | { member_b_id: string } | { guest_b_name: string };
+
 export function combineCategoryPair(
   categoryId: string,
-  body: { registration_a_id: string; registration_b_id: string; pair_name?: string },
+  body: { registration_a_id: string; pair_name?: string; override_cap?: boolean } & PartnerChoice,
 ) {
   return apiFetch<EventRegistrationPublic>(
     `/api/v1/categories/${encodeURIComponent(categoryId)}/pairs/combine/`,

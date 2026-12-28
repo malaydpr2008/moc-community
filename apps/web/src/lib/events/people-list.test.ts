@@ -11,7 +11,7 @@ const person = (name: string, extra: Partial<Parameters<typeof peopleShown>[0][n
   phone: "",
   person_number: "",
   has_birth_date: true,
-  games: [] as { name: string }[],
+  games: [] as { name: string; looking_entry?: string | null }[],
   cultural: [] as { name: string }[],
   fun: [] as { name: string }[],
   over_limit: false,
@@ -48,4 +48,13 @@ test("the lists for planning: several games, no birth date, no mobile, and the p
   const villages = [person("B", { village_unit: "Y" }), person("C", { village_unit: "X" }), person("A", { village_unit: "Y" })];
   assert.deepEqual(peopleShown(villages, "nophone", "").map((p) => p.name), ["C", "A", "B"]);
   assert.deepEqual(peopleShown(some, "all", "p-0007").map((p) => p.name), ["One"]);
+});
+
+test("who still looks for a partner", () => {
+  const some = [
+    person("One", { games: [{ name: "a", looking_entry: "e1" }] }),
+    person("Two", { games: [{ name: "a", looking_entry: null }] }),
+    person("Three"),
+  ];
+  assert.deepEqual(peopleShown(some, "partner", "").map((p) => p.name), ["One"]);
 });

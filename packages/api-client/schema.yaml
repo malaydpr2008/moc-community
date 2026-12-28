@@ -1694,7 +1694,8 @@ paths:
       operationId: combineCategoryPair
       description: 'Spec 023 US5: combine two unpaired needs_partner=True entries
         into one Team pair.'
-      summary: Combine two unpaired Doubles entries into one pair
+      summary: 'Give a player who looks for a partner one: another entry, a person
+        or a new name'
       parameters:
       - in: path
         name: category_id
@@ -9694,6 +9695,9 @@ components:
         full_name:
           type: string
           readOnly: true
+        full_name_hi:
+          type: string
+          readOnly: true
         phone:
           type: string
           readOnly: true
@@ -9796,6 +9800,7 @@ components:
       - email
       - father_or_spouse_name
       - full_name
+      - full_name_hi
       - gender
       - id
       - is_guest_profile
@@ -20507,6 +20512,9 @@ components:
       - scores
     PairCombine:
       type: object
+      description: |-
+        The partner is one of three: another entry that looks for a partner, a person of the site,
+        or a new name.
       properties:
         registration_a_id:
           type: string
@@ -20514,13 +20522,24 @@ components:
         registration_b_id:
           type: string
           format: uuid
+          nullable: true
+        member_b_id:
+          type: string
+          format: uuid
+          nullable: true
+        guest_b_name:
+          type: string
+          default: ''
+          maxLength: 120
         pair_name:
           type: string
           default: ''
           maxLength: 120
+        override_cap:
+          type: boolean
+          default: false
       required:
       - registration_a_id
-      - registration_b_id
     PairDecision:
       type: object
       properties:
@@ -23117,9 +23136,19 @@ components:
           type: string
         group_hi:
           type: string
+        group_id:
+          type: string
+          format: uuid
+        looking_entry:
+          type: string
+          format: uuid
+          nullable: true
+          description: The entry here that still needs a partner, in a doubles group.
       required:
       - group
       - group_hi
+      - group_id
+      - looking_entry
       - name
       - name_hi
     PersonPhotos:

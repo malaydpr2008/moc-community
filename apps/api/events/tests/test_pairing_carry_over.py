@@ -9,7 +9,7 @@ import pytest
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from accounts.models import RoleAssignment
+from accounts.models import MemberProfile, RoleAssignment
 from accounts.services.guests import create_guest_profile, merge_guest_into_profile
 from events.models import (
     EventRegistration,
@@ -178,3 +178,83 @@ def test_merging_a_guest_never_replaces_the_kept_entrys_own_answers() -> None:
     kept.refresh_from_db()
     assert kept.custom_intake_responses == {"size": "s"}
     assert kept.rules_declaration_accepted_at == earlier
+
+
+def _give(env: dict[str, Any], a: EventRegistration, **partner: Any):  # noqa: ANN202
+    url = f"/api/v1/categories/{env['cat'].id}/pairs/combine/"
+    return env["client"].post(url, {"registration_a_id": str(a.id), **partner}, format="json")
+
+
+@pytest.mark.django_db
+def test_a_partner_who_is_not_in_the_group_yet():
+    env = _env()
+    one = _single(env, "Asha One", "9000000001", size="s")
+    two = _single(env, "Bela Two", "9000000002", size="l")
+    three = _single(env, "Chetan Three", "9000000003", size="l")
+    known = create_guest_profile(full_name="Dev Known", phone="+919000000004")
+
+    made = _give(env, one, guest_b_name="  Esha   New ")
+    assert made.status_code == 201, made.content
+    assert made.json()["display_name"] == "Asha One & Esha New"
+    # The same request again makes nobody twice.
+    assert _give(env, one, guest_b_name="Esha New").status_code == 409
+    assert MemberProfile.objects.filter(full_name="Esha New").count() == 1
+
+    made = _give(env, two, member_b_id=str(known.pk))
+    assert made.status_code == 201, made.content
+    assert "9000000004" not in made.content.decode()
+    pair = EventRegistration.objects.get(pk=made.json()["id"])
+    assert {m.member_id for m in pair.team.members.all()} == {two.member_id, known.pk}
+    # The answers of the one who looked go into the pair.
+    assert pair.custom_intake_responses["size"]
+
+    # Somebody who is in a pair here is not taken twice, and nobody pairs with themselves.
+    taken = _give(env, three, member_b_id=str(known.pk))
+    assert (taken.status_code, taken.json()["code"]) == (409, "already_entered")
+    assert _give(env, three, member_b_id=str(three.member_id)).status_code == 400
+    assert _give(env, three).status_code == 400
+    assert _give(env, three, guest_b_name="X Y", member_b_id=str(known.pk)).status_code == 400
+    three.refresh_from_db()
+    assert three.needs_partner is True
+
+
+@pytest.mark.django_db
+def test_a_partner_who_looks_here_too_keeps_one_entry():
+    env = _env()
+    one = _single(env, "Asha One", "9000000001", size="s")
+    two = _single(env, "Bela Two", "9000000002", size="s")
+    assert _give(env, one, member_b_id=str(two.member_id)).status_code == 201
+    assert EventRegistration.objects.filter(category=env["cat"]).count() == 1
+
+
+@pytest.mark.django_db
+def test_the_limit_is_asked_about_and_strangers_are_refused():
+    env = _env()
+    env["festival"].max_sports_per_person = 0
+    env["festival"].save()
+    one = _single(env, "Asha One", "9000000001", size="s")
+    known = create_guest_profile(full_name="Dev Known")
+    over = _give(env, one, member_b_id=str(known.pk))
+    assert (over.status_code, over.json()["code"]) == (409, "entry_limit_exceeded")
+    assert not EventRegistration.objects.filter(member=known).exists()
+
+    anyway = {"member_b_id": str(known.pk), "override_cap": True}
+    plain, _ = _user_client("plain@samaj.test", "Plain Member", None)
+    for client in (plain, APIClient()):
+        assert _give({**env, "client": client}, one, **anyway).status_code in (401, 403)
+    assert _give(env, one, **anyway).status_code == 201
+
+
+@pytest.mark.django_db
+def test_the_people_list_says_who_looks_for_a_partner():
+    env = _env()
+    one = _single(env, "Asha One", "9000000001", size="s")
+    url = f"/api/v1/festivals/{env['festival'].slug}/people/"
+
+    def look() -> dict[str, Any]:
+        people = env["client"].get(url).json()["people"]
+        return {p["name"]: p["games"][0]["looking_entry"] for p in people if p["games"]}
+
+    assert look()["Asha One"] == str(one.pk)
+    assert _give(env, one, guest_b_name="Esha New").status_code == 201
+    assert look() == {**look(), "Asha One": None, "Esha New": None}

@@ -96,6 +96,10 @@ class PersonGameSerializer(serializers.Serializer):
     name_hi = serializers.CharField()
     group = serializers.CharField()
     group_hi = serializers.CharField()
+    group_id = serializers.UUIDField()
+    looking_entry = serializers.UUIDField(
+        allow_null=True, help_text="The entry here that still needs a partner, in a doubles group."
+    )
 
 
 class EventPersonSerializer(serializers.Serializer):

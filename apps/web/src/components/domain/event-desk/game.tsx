@@ -1,12 +1,10 @@
 "use client";
 
-import {
-  apiFetch,
-  type AdminMemberProfile,
-  type CategoryDetail,
-  type CategoryFormatEnum,
-  type EventCategory,
-  type FestivalDetail,
+import type {
+  CategoryDetail,
+  CategoryFormatEnum,
+  EventCategory,
+  FestivalDetail,
 } from "@moc-community/api-client";
 import { CalendarCog, Printer, Settings, Trash2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
@@ -25,10 +23,10 @@ import { CategoryListPanel, type AlsoPlays } from "@/components/domain/events/ca
 import { FinalListsNote, useListsFrozen } from "@/components/domain/events/final-lists";
 import { GameLists } from "@/components/domain/events/game-lists";
 import { RallySettings } from "@/components/domain/events/rally-settings";
+import { useMembers } from "@/components/domain/events/use-members";
 import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { useRouter } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
-import type { EntryPerson } from "@/lib/entries";
 import { deskHref, gameHref, readDesk, type GamePart } from "@/lib/event-desk";
 import { deleteModule, fetchCategoryDetail, updateCategory } from "@/lib/events/api";
 import { papersHref } from "@/lib/events/papers";
@@ -38,34 +36,6 @@ import { cn } from "@/lib/utils";
 
 type Game = FestivalDetail["modules"][number];
 const FORMATS = ["KNOCKOUT", "ROUND_ROBIN", "GROUPS_KNOCKOUT", "DIRECT_PODIUM", "MANUAL"] as const;
-
-/** Everybody who can be entered. Only staff may ask, so it is loaded where entries are made. */
-function useMembers(wanted: boolean): EntryPerson[] {
-  const [people, setPeople] = React.useState<EntryPerson[]>([]);
-  React.useEffect(() => {
-    if (!wanted) return;
-    let here = true;
-    void orOffline(apiFetch<AdminMemberProfile[]>("/api/v1/members/")).then((r) => {
-      if (!here || !r.ok || !r.data) return;
-      setPeople(
-        r.data.map((m) => ({
-          id: m.id,
-          full_name: m.full_name,
-          phone: m.phone ?? "",
-          date_of_birth: m.date_of_birth ?? null,
-          approx_age: m.approx_age ?? null,
-          village_unit: m.village_unit ?? "",
-          gender: m.gender ?? "",
-          age_group: m.age_group ?? "",
-        })),
-      );
-    });
-    return () => {
-      here = false;
-    };
-  }, [wanted]);
-  return people;
-}
 
 /** What else each person plays at this event, and who may be entered twice. Never kept on the phone. */
 function useAlsoPlays(slug: string, wanted: boolean, game: Game, again: unknown): ReadonlyMap<string, AlsoPlays> | undefined {

@@ -500,7 +500,7 @@ class CategoryPairCombineView(APIView):
 
     @extend_schema(
         operation_id="combineCategoryPair",
-        summary="Combine two unpaired Doubles entries into one pair",
+        summary="Give a player who looks for a partner one: another entry, a person or a new name",
         tags=["Events"],
         request=PairCombineSerializer,
         responses={201: EventRegistrationWithWarningsSerializer},
@@ -516,13 +516,24 @@ class CategoryPairCombineView(APIView):
         serializer.is_valid(raise_exception=True)
         d = serializer.validated_data
         try:
-            combined = svc.combine_pair(
-                category,
-                registration_a_id=d["registration_a_id"],
-                registration_b_id=d["registration_b_id"],
-                pair_name=d.get("pair_name", ""),
-                actor=profile,
-            )
+            if d.get("registration_b_id"):
+                combined = svc.combine_pair(
+                    category,
+                    registration_a_id=d["registration_a_id"],
+                    registration_b_id=d["registration_b_id"],
+                    pair_name=d.get("pair_name", ""),
+                    actor=profile,
+                )
+            else:
+                combined = svc.give_partner(
+                    category,
+                    registration_id=d["registration_a_id"],
+                    member_id=d.get("member_b_id"),
+                    name=d.get("guest_b_name", ""),
+                    pair_name=d.get("pair_name", ""),
+                    override_cap=d["override_cap"],
+                    actor=profile,
+                )
         except svc.IntakeError as exc:
             return _intake_error_response(exc)
         warnings: list[dict[str, Any]] = []

@@ -29,8 +29,8 @@ Everything is in `apps/web/src/components/domain/site/whatsapp.tsx`: `WhatsAppBo
 `ChannelLink`, the button of an event day, and `WhatsAppPageLink` for small places. No part of it gives out the group's link without these
 words. The page is `/whatsapp`, and the poster `/work/events/<slug>/print-whatsapp`.
 
-On an event day the box is one of the cards between the news (`feedWithout` in `lib/events/coverage.ts`). It stays while somebody comes back
-from WhatsApp, so the page does not move under their eyes, and is left out at the next visit once both were opened.
+On an event day the box is one of the cards between the news (`feedWithout` in `lib/events/coverage.ts`). It is always there, also for people
+who used it before (the owner, 28 December).
 
 ## Who gets the group link
 
@@ -46,6 +46,4 @@ everybody, approved people of every age get it.
 
 ## On the phone
 
-`useOpened` notes in `localStorage` only that a link was opened. The link of a group only for the volunteers is never kept there. The group for
-everybody is noted with its public link, so that a new link is a new offer. If the volunteers use it too, both pages share this note. What was
-opened becomes a line in the box. WhatsApp's own app opens without internet and says itself what is missing, so our buttons are never blocked.
+Nothing is noted: not which link was opened, and no link of a group. WhatsApp's own app opens without internet and says itself what is missing, so our buttons are never blocked.

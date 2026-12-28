@@ -266,7 +266,7 @@ export function VolunteerPage({ slug }: { slug: string }) {
               <p role="status" className="text-[17px] font-bold text-emerald-800 dark:text-emerald-300">
                 {t(waiting ? "sent" : "inTeam")}
               </p>
-              {mine.group_link && <TeamGroup slug={slug} link={mine.group_link} />}
+              {mine.group_link && <TeamGroup link={mine.group_link} />}
               {mine.ask_parents && <p className="rounded-xl bg-secondary p-3.5">{t("group.parents")}</p>}
               {times.length > 0 && (
                 <>

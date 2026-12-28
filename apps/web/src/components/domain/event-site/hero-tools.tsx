@@ -42,7 +42,7 @@ export function AppButton({ className, children }: { className?: string; childre
 
 /**
  * One row under the first block: the app, WhatsApp and share. With a channel, "Follow channel" takes the
- * place of sending on WhatsApp, because two such signs would confuse. It is green until it was opened on this phone.
+ * place of sending on WhatsApp, because two such signs would confuse.
  */
 export function HeroTools({ share, className }: { share: ShareContent | null; className?: string }) {
   const t = useTranslations("join");
@@ -64,7 +64,7 @@ export function HeroTools({ share, className }: { share: ShareContent | null; cl
         <Download className="h-6 w-6 shrink-0" aria-hidden="true" />
         {t("app")}
       </AppButton>
-      <ChannelLink className={cn(TOOL, !channel?.opened && GREEN)}>
+      <ChannelLink className={cn(TOOL, GREEN)}>
         <MessageCircle className="h-6 w-6 shrink-0" aria-hidden="true" />
         {tWhatsApp("short")}
       </ChannelLink>

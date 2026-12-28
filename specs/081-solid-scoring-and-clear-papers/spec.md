@@ -1,6 +1,6 @@
 # 081: Solid scoring, simple results, clear papers and codes
 
-**Status**: Built 2026-12-28, not live yet. For whoever works on it: [plan](plan.md), [tasks](tasks.md).
+**Status**: Live since 2026-12-28 (pull request 121). For whoever works on it: [plan](plan.md), [tasks](tasks.md).
 **Decisions**: [0034](../../docs/adr/0034-simple-results.md), and the [decision log](../../docs/14-decision-log.md) of 2026-12-28.
 **Builds on**: [018](../018-cricket-scorecards/spec.md), [031](../031-cricket-ball-by-ball/spec.md), [032](../032-registration-payment-readiness/spec.md) stories 6 and 7,
 [062](../062-scorers-do-the-work/spec.md). It replaces the pages for papers of 030 and 032.

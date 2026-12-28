@@ -45,10 +45,10 @@ group stands only in the large box, because there is room for the words about th
 
 | Place | How | Why there |
 |---|---|---|
-| Before the event, first screen | "Follow channel" in the row with "Download app" and "Share", green until it was opened. It takes the place of "WhatsApp" there, which only shared the page | Seen without scrolling, and two WhatsApp signs side by side would confuse |
+| Before the event, first screen | "Follow channel" in the row with "Download app" and "Share", always green. It takes the place of "WhatsApp" there, which only shared the page | Seen without scrolling, and two WhatsApp signs side by side would confuse |
 | Before the event, right after the name search | Large green box with both | People have just looked for a name and want to know when it is their turn |
-| During the event, beside "on now" | Green button "Follow us on WhatsApp", straight into the channel. After that it says "WhatsApp" and leads to the page below | Always on the first screen, and it takes no line from the scores |
-| During the event, after the second card of the list | Large green box, until both were opened | Whoever scrolls wants more |
+| During the event, beside "on now" | Green button "Follow us on WhatsApp", straight into the channel. | Always on the first screen, and it takes no line from the scores |
+| During the event, after the second card of the list | Large green box | Whoever scrolls wants more |
 | After the event, after the results, and at the end of the front page while there is no event | Large green box | They like the results and want the next ones |
 | After an entry is sent | Large green box | The strongest moment: they are in, and wait for news |
 | Winners, the news and each post, page of a participant, "Me" | One line with a green button for the channel | They like what they see, or wait for their match |
@@ -59,9 +59,9 @@ group stands only in the large box, because there is room for the words about th
 **Not shown**: in the Workspace, while scoring, on the sign-in and welcome pages, in the entry form before it is sent, and on
 private pages of other people. There it would interrupt.
 
-**Rules against too much**: one large box on a page at most. What was opened on this phone becomes a small line, and on an event day the box
-is gone at the next visit once both were opened. Nothing floats above a page, no strip stands above the bar at the bottom, and no window opens
-by itself. The site cannot know whether the person really followed, so it says only "You opened the channel".
+**Rules against too much**: one large box on a page at most. The boxes and buttons always look the same, also for people who used
+them before. Nothing floats above a page, no strip stands above the bar at the bottom, and no window opens
+by itself. The site cannot know who follows or has joined, so it says nothing about it and remembers no tap (the owner, 28 December).
 
 ## Where the volunteers' group is shown
 
@@ -84,7 +84,7 @@ A visitor taps "Follow the channel". WhatsApp opens at the channel. No sign-in i
 
 1. **Given** no channel link is saved, **When** any page opens, **Then** nothing about the channel is shown.
 2. **Given** a link, **When** the front page opens on a 360 px phone, **Then** "Follow channel" is on the first screen.
-3. **Given** the channel was opened on this phone, **When** a page with a large box opens, **Then** one small line with "Open again" is there.
+3. **Given** the channel was opened on this phone, **When** a page with a large box opens, **Then** the box looks as before.
 4. **Given** "Share" or "Send on WhatsApp", **When** it is tapped, **Then** the page is shared as today. The words "follow" and "send"
    are never mixed.
 
@@ -155,10 +155,9 @@ the group, and has read before that everyone there sees the number.
 **Acceptance Scenarios**:
 
 1. **Given** an event day, **When** the site opens, **Then** the button is on the first screen, and as many live matches as before.
-2. **Given** the button was used, **When** the page is open again, **Then** it is quiet, and the box says "You opened the channel" and still
-   offers the group.
-3. **Given** both were opened on this phone, **When** the site opens the next time, **Then** the box is gone from the list.
-4. **Given** the group has got a new link, **When** the site opens, **Then** it is offered again, also to those who had opened the old one.
+2. **Given** the button was used, **When** the page is open again, **Then** it looks the same, and so does the box.
+3. **Given** both were opened on this phone, **When** the site opens the next time, **Then** the box is still in the list.
+4. **Given** the group has got a new link, **When** the site opens, **Then** everybody is offered the new one.
 5. **Given** a link into the group, **When** it is seen, **Then** the words about the numbers and about children stand with it.
 6. **Given** the link of the volunteers' group, **When** an admin saves it as the group for everybody, **Then** it is saved, together with
    the rest of the form. The other way round too.
@@ -184,7 +183,7 @@ the group, and has read before that everyone there sees the number.
   under 18, never in a public answer, a list of events, an offline copy or the history. A test MUST prove it. This is so as long as it is
   not also the group for everybody (FR-012).
 - **FR-004**: The page MUST say that phone numbers are seen in the group before WhatsApp opens for the first time.
-- **FR-005**: At most one large box per page. What was opened on this phone MUST become a line in it.
+- **FR-005**: At most one large box per page. It MUST look the same for everybody, whatever was opened before.
 - **FR-006**: The site MUST NOT claim that somebody follows or has joined, and MUST NOT send names or numbers to WhatsApp.
 - **FR-007**: Links MUST open in a new window without telling WhatsApp which page the person came from.
 - **FR-008**: All words MUST be in English and Hindi. "Follow" is for the channel, "Join" for the group, "Send" for sharing.

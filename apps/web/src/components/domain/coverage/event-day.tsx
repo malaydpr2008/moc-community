@@ -132,14 +132,8 @@ export function EventDay({
   const Arrow = passed || important ? ArrowUp : ArrowDown;
   const soon = soonOf(feed?.up_next ?? [], list.now);
   const joins = !isLoading && (!session.authenticated || !session.profile || missingFields(session.profile).length > 0);
-  // Only what was not opened on this phone yet. The card stays when somebody comes back from it, and is gone the next time.
-  const offers = !isLoading && [whatsapp.channel, whatsapp.group].some((way) => way && !way.opened);
-  const [offered, setOffered] = React.useState(false);
-  React.useEffect(() => {
-    if (offers) setOffered(true);
-  }, [offers]);
   const extras = [
-    ...(offers || offered ? [{ name: "whatsapp" as const, after: WHATSAPP_AFTER }] : []),
+    ...(whatsapp.channel || whatsapp.group ? [{ name: "whatsapp" as const, after: WHATSAPP_AFTER }] : []),
     ...(soon ? [{ name: "soon" as const, after: soonAfter }] : []),
     ...(joins ? [{ name: "member" as const, after: MEMBER_AFTER }] : []),
   ];

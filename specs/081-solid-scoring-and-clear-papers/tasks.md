@@ -39,4 +39,4 @@
 
 - [x] T021 Tried on a test copy: complete matches with taps on a phone of 360 pixels, bad internet, two people at once, every sheet printed in English and Hindi, codes read back,
       and an event with 110 groups
-- [ ] T022 It goes live, after the owner's yes
+- [x] T022 It goes live, after the owner's yes (2026-12-28, pull request 121)

@@ -4482,8 +4482,6 @@
       "sureText": "Everyone in the group can see your phone number, and you can see theirs. Please do not pass numbers on.",
       "yes": "Yes, open WhatsApp",
       "notNow": "Not now",
-      "opened": "WhatsApp was opened. The organizer lets you in.",
-      "again": "Open again",
       "onlyTeam": "Only approved volunteers see this. Please do not share the link.",
       "parents": "The organizer will speak with you and your parents."
     },
@@ -4579,7 +4577,6 @@
     "text": "Times, results and photos of the event, straight to your phone.",
     "missNothing": "So that you miss nothing",
     "button": "Follow us on\nWhatsApp",
-    "name": "WhatsApp",
     "follow": "Follow the channel",
     "short": "Follow channel",
     "join": "Join the group",
@@ -4588,11 +4585,6 @@
       "group": "In the group you can talk with the others, but everyone sees your number. Children, please ask your parents first.",
       "both": "In the channel the others cannot see your number. In the group you can also talk, but everyone sees your number. For children the channel is better."
     },
-    "opened": {
-      "channel": "You opened the channel. Tap “Follow” there.",
-      "group": "You opened the group. Tap “Join” there."
-    },
-    "again": "Open again",
     "line": {
       "live": "Get the results on WhatsApp as they come.",
       "results": "Get the next results on WhatsApp.",

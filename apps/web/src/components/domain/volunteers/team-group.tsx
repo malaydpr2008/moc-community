@@ -6,38 +6,23 @@ import * as React from "react";
 
 import { GREEN_BUTTON, useWhatsApp } from "@/components/domain/site/whatsapp";
 import { SECTION_TITLE } from "@/components/domain/site/plain-list";
-import { useOpened } from "@/components/domain/use-opened";
 
 const LINE_BUTTON =
   "inline-flex min-h-12 w-full items-center justify-center rounded-[10px] border border-border bg-card px-5 text-base font-semibold hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-auto";
 
 /**
  * The volunteers' WhatsApp group. The server sends the link only to approved people who are not
- * under 18. Before WhatsApp opens for the first time, the page says that numbers are seen there.
- * It may also be the group that the website offers to all (ADR 0031): then its link is no secret,
- * and whoever opened it on another page has opened it here too.
+ * under 18. Before WhatsApp opens, the page says that numbers are seen there.
+ * It may also be the group that the website offers to all (ADR 0031): then its link is no secret.
  */
-export function TeamGroup({ slug, link }: { slug: string; link: string }) {
+export function TeamGroup({ link }: { link: string }) {
   const t = useTranslations("volunteer.group");
-  const tAll = useTranslations("whatsapp");
   const { group } = useWhatsApp();
-  const forAll = group?.link === link ? group : null;
-  const [ownOpened, noteOwn] = useOpened(`moc:volunteer-group:${slug}`);
-  const opened = forAll ? forAll.opened : ownOpened;
-  const note = forAll ? forAll.open : noteOwn;
+  const forAll = group?.link === link;
   const [asking, setAsking] = React.useState(false);
 
   const out = (className: string, children: React.ReactNode) => (
-    <a
-      href={link}
-      target="_blank"
-      rel="noopener noreferrer"
-      onClick={() => {
-        note();
-        setAsking(false);
-      }}
-      className={className}
-    >
+    <a href={link} target="_blank" rel="noopener noreferrer" onClick={() => setAsking(false)} className={className}>
       {children}
     </a>
   );
@@ -60,12 +45,6 @@ export function TeamGroup({ slug, link }: { slug: string; link: string }) {
               {t("notNow")}
             </button>
           </div>
-        </section>
-      ) : opened ? (
-        <section className="space-y-3 rounded-[14px] border border-border p-4">
-          <h2 className={SECTION_TITLE}>{t("title")}</h2>
-          <p role="status">{forAll ? tAll("opened.group") : t("opened")}</p>
-          {out(LINE_BUTTON, t("again"))}
         </section>
       ) : (
         <section className="space-y-3 rounded-[14px] border-2 border-[#0b6b4b] p-4">

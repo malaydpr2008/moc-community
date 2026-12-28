@@ -35,3 +35,5 @@
 - [ ] T035 The owner saves both links on the live site, prints the poster, and tries both codes with a phone
 - [x] T036 One group for everybody and the volunteers: both forms take the same link, such a group leaves nobody out, and the words, alerts and
   tests fit ([ADR 0031](../../docs/adr/0031-one-group-for-everybody-and-the-volunteers.md))
+- [x] T037 The boxes and buttons always look the same: the lines "You opened …" are gone, and no tap is remembered. Looked at on a phone of
+  360 px and a computer, in both languages

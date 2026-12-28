@@ -1,22 +1,24 @@
 "use client";
 
 import type { EventPeople, EventPerson, MaybeSamePair } from "@moc-community/api-client";
-import { ArrowLeft, Download, Phone, Printer } from "lucide-react";
+import { ArrowLeft, Download, Phone, Printer, UserPlus } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Pick } from "@/components/domain/event-desk/bits";
 import { DocumentHeader } from "@/components/domain/events/document-header";
+import { PartnerSheet } from "@/components/domain/events/partner-sheet";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
 import { decidePair, fetchPeople, makePeopleCards } from "@/lib/events/people-api";
 import { downloadPeopleList } from "@/lib/events/ops-api";
-import { type PeopleFilter, peopleShown } from "@/lib/events/people-list";
+import { allGames, groupFromPeople } from "@/lib/events/partner";
+import { isLooking, type PeopleFilter, peopleShown } from "@/lib/events/people-list";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
 
-const FILTERS: PeopleFilter[] = ["all", "same", "over", "several", "sharing", "nodob", "nophone"];
+const FILTERS: PeopleFilter[] = ["all", "partner", "same", "over", "several", "sharing", "nodob", "nophone"];
 /** So many people at once on the screen; paper gets all. */
 const FIRST = 30;
 const PLAIN_BUTTON =
@@ -197,6 +199,8 @@ export function EventPeoplePage({
   const [count, setCount] = useState(FIRST);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ bad: boolean; text: string } | null>(null);
+  /** Whose partner is being chosen, and in which group. */
+  const [partnerFor, setPartnerFor] = useState<{ person: EventPerson; game: EventPerson["games"][number] } | null>(null);
 
   const load = useCallback(async () => {
     const res = await orOffline(fetchPeople(slug));
@@ -259,8 +263,12 @@ export function EventPeoplePage({
     );
   }
 
+  const gameName = (g: EventPerson["games"][number]) => `${pickField(locale, g, "name")} (${pickField(locale, g, "group")})`;
+  const partnerGroup = data && partnerFor ? groupFromPeople(data.people, partnerFor.game.group_id, partnerFor.person.member_id) : null;
+
   const counts = data && {
     all: data.counts.people,
+    partner: data.people.filter(isLooking).length,
     over: data.counts.over_limit,
     same: data.counts.maybe_same,
     several: data.counts.several,
@@ -410,6 +418,29 @@ export function EventPeoplePage({
                         </p>
                       )}
                       <Games person={person} />
+                      {allGames(person)
+                        .filter((g) => g.looking_entry)
+                        .map((g) => (
+                          <div key={g.group_id}>
+                            <p className="hidden print:block">
+                              {t("looking")}: {gameName(g)}
+                            </p>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => {
+                                setMessage(null);
+                                setPartnerFor({ person, game: g });
+                              }}
+                              className={cn(PLAIN_BUTTON, "bg-accent text-left text-accent-foreground print:hidden dark:border-stone-600")}
+                            >
+                              <UserPlus className="h-5 w-5 shrink-0" aria-hidden="true" />
+                              <span className="min-w-0 break-words py-1">
+                                {t("looking")}: {gameName(g)}
+                              </span>
+                            </button>
+                          </div>
+                        ))}
                     </li>
                   ))}
                 </ul>
@@ -422,6 +453,26 @@ export function EventPeoplePage({
             </>
           )}
         </>
+      )}
+      {partnerFor?.game.looking_entry && partnerGroup && (
+        <PartnerSheet
+          key={partnerFor.game.looking_entry}
+          groupId={partnerFor.game.group_id}
+          groupName={gameName(partnerFor.game)}
+          entryId={partnerFor.game.looking_entry}
+          name={pickField(locale, partnerFor.person, "name")}
+          looking={partnerGroup.looking.map((l) => ({ entry: l.entry, name: pickField(locale, l, "name"), village: l.village_unit }))}
+          inGroup={partnerGroup.inGroup}
+          onClose={() => {
+            setPartnerFor(null);
+            void load();
+          }}
+          onSaved={(pair) => {
+            setPartnerFor(null);
+            setMessage({ bad: false, text: t("pairSaved", { pair }) });
+            void load();
+          }}
+        />
       )}
     </div>
   );

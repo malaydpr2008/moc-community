@@ -15,6 +15,7 @@ import { BUTTON, DARK, LINE } from "@/components/domain/news/bits";
 import { EntryDetailsSheet } from "@/components/domain/events/entry-details-sheet";
 import { EnterManySheet } from "@/components/domain/events/enter-many-sheet";
 import { PairEntrySheet } from "@/components/domain/events/pair-entry-sheet";
+import { PartnerSheet } from "@/components/domain/events/partner-sheet";
 import { TeamBuilder } from "@/components/domain/events/team-builder";
 import { isTeamType } from "@/lib/events/signup";
 import { useSync } from "@/components/domain/sync-provider";
@@ -126,6 +127,8 @@ export function CategoryListPanel({
   const [pairOpen, setPairOpen] = useState(false);
   const [selectedUnpaired, setSelectedUnpaired] = useState<string[]>([]);
   const [combining, setCombining] = useState(false);
+  /** The player whose partner is being chosen. */
+  const [partnerFor, setPartnerFor] = useState<StaffRegistrationRecord | null>(null);
   const [guestName, setGuestName] = useState("");
   const [guestVillage, setGuestVillage] = useState("");
   const [guestNotes, setGuestNotes] = useState("");
@@ -744,7 +747,19 @@ export function CategoryListPanel({
                       {t("addPlayers")}
                     </Go>
                   )}
-                  {reg.needs_partner && <Mark mood="warn">{t(isTeamType(entryType) ? "lookingForTeam" : "lookingForPartner")}</Mark>}
+                  {reg.needs_partner &&
+                    (entryType === "DOUBLES" && !frozen ? (
+                      <Do
+                        icon={UserPlus}
+                        aria-label={t("choosePartnerFor", { name: reg.display_name })}
+                        onClick={() => setPartnerFor(reg)}
+                        className="border-accent-foreground/40 bg-accent text-accent-foreground"
+                      >
+                        {t("lookingForPartner")}
+                      </Do>
+                    ) : (
+                      <Mark mood="warn">{t(isTeamType(entryType) ? "lookingForTeam" : "lookingForPartner")}</Mark>
+                    ))}
                   {about?.check && (
                     <Link href={peopleHref} className="inline-flex min-h-12 items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       <Mark mood="warn">{tGame(`check.${about.check}`)}</Mark>
@@ -802,6 +817,33 @@ export function CategoryListPanel({
               .update(id, { notes } as Partial<StaffRegistrationRecord>)
               .catch(() => 0)
               .then(refreshAll);
+          }}
+        />
+      )}
+
+      {partnerFor && (
+        <PartnerSheet
+          key={partnerFor.id}
+          groupId={category.id}
+          groupName={listName}
+          entryId={partnerFor.id}
+          name={partnerFor.display_name}
+          looking={unpaired
+            .filter((r) => r.id !== partnerFor.id)
+            .map((r) => ({ entry: r.id, name: r.display_name, village: r.village_unit }))}
+          inGroup={enteredIds}
+          onClose={() => {
+            setPartnerFor(null);
+            // Somebody else may have paired them meanwhile.
+            void load();
+          }}
+          onSaved={(pair, data) => {
+            setPartnerFor(null);
+            setSelectedUnpaired([]);
+            setError(null);
+            setNotice(t("pairSaved", { pair }));
+            setSameGenderWarning(hasMixedDoublesSameGenderWarning(data));
+            void refreshAll();
           }}
         />
       )}

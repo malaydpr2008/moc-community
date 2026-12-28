@@ -820,7 +820,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Combine two unpaired Doubles entries into one pair
+         * Give a player who looks for a partner one: another entry, a person or a new name
          * @description Spec 023 US5: combine two unpaired needs_partner=True entries into one Team pair.
          */
         post: operations["combineCategoryPair"];
@@ -4669,6 +4669,7 @@ export interface components {
             /** Format: uuid */
             readonly id: string;
             readonly full_name: string;
+            readonly full_name_hi: string;
             readonly phone: string;
             /** Format: email */
             readonly email: string;
@@ -9146,13 +9147,23 @@ export interface components {
             id: string;
             item: components["schemas"]["WhichMatch"] | null;
         };
+        /**
+         * @description The partner is one of three: another entry that looks for a partner, a person of the site,
+         *     or a new name.
+         */
         PairCombine: {
             /** Format: uuid */
             registration_a_id: string;
             /** Format: uuid */
-            registration_b_id: string;
+            registration_b_id?: string | null;
+            /** Format: uuid */
+            member_b_id?: string | null;
+            /** @default  */
+            guest_b_name: string;
             /** @default  */
             pair_name: string;
+            /** @default false */
+            override_cap: boolean;
         };
         PairDecision: {
             /** Format: uuid */
@@ -10153,6 +10164,13 @@ export interface components {
             name_hi: string;
             group: string;
             group_hi: string;
+            /** Format: uuid */
+            group_id: string;
+            /**
+             * Format: uuid
+             * @description The entry here that still needs a partner, in a doubles group.
+             */
+            looking_entry: string | null;
         };
         PersonPhotos: {
             /** @description The number of the person today. */

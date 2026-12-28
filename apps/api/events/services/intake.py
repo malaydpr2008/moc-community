@@ -2254,6 +2254,91 @@ def combine_pair(
 
 
 @transaction.atomic
+def give_partner(
+    category: EventCategory,
+    *,
+    registration_id: uuid.UUID | str,
+    member_id: uuid.UUID | str | None = None,
+    name: str = "",
+    pair_name: str = "",
+    override_cap: bool = False,
+    actor: MemberProfile,
+) -> EventRegistration:
+    """A pair with somebody who is not in the group yet: a person of the site, or a new name.
+
+    Somebody who looks for a partner here too is taken with their own entry. A repeated request
+    finds the first entry gone, so it makes nobody twice.
+    """
+    festival = category.module.festival
+    need_unlocked(actor, festival)
+    if category.entry_type != EventCategory.EntryType.DOUBLES:
+        raise IntakeError("not_doubles_category")
+    here = EventRegistration.objects.filter(category=category, status__in=ACTIVE_STATUSES)
+    single = (
+        here.select_for_update(of=("self",))
+        .filter(pk=registration_id, needs_partner=True, member__isnull=False)
+        .first()
+    )
+    if single is None:
+        raise IntakeError("unpaired_entry_not_found", http_status=409)
+    if member_id is None:
+        name = " ".join(name.split())
+        if not name:
+            raise IntakeError("name_needed")
+        partner = create_guest_profile(full_name=name[:120])
+    else:
+        # Two people may choose the same partner in the same moment.
+        found = (
+            MemberProfile.objects.select_for_update(of=("self",))
+            .filter(pk=member_id, deleted_at__isnull=True)
+            .first()
+        )
+        if found is None:
+            raise IntakeError("person_not_found", http_status=404)
+        partner = found
+    if partner.pk == single.member_id:
+        raise IntakeError("same_registration")
+    if here.filter(team__members__member=partner).exists():
+        raise IntakeError("already_entered", http_status=409)
+    entry = here.filter(member=partner).first()
+    if entry is not None and not entry.needs_partner:
+        raise IntakeError("already_entered", http_status=409)
+    if entry is None:
+        if not festival.is_casual_bucket:
+            cap = evaluate_member_combined_caps(festival, partner, [category.module])
+            if not cap["ok"]:
+                if not (override_cap and can_manage_festival(actor, festival.pk)):
+                    raise IntakeError("entry_limit_exceeded", http_status=409)
+                record(
+                    actor,
+                    "registration.cap_overridden",
+                    "category",
+                    category.pk,
+                    category.display_name,
+                    {
+                        "override_cap": True,
+                        "member_ids": [str(partner.pk)],
+                        "violations": cap["violations"],
+                    },
+                )
+        entry = EventRegistration.objects.create(
+            category=category,
+            member=partner,
+            needs_partner=True,
+            registered_by=actor,
+            version=1,
+            field_updated_at={"status": _now_iso()},
+        )
+    return combine_pair(
+        category,
+        registration_a_id=single.pk,
+        registration_b_id=entry.pk,
+        pair_name=pair_name,
+        actor=actor,
+    )
+
+
+@transaction.atomic
 def build_team(
     category: EventCategory,
     *,

@@ -2159,7 +2159,32 @@
     "requestedPartnerLabel": "Preferred partner name (optional)",
     "requestedPartnerHint": "Leave blank if unknown"
   },
+  "partner": {
+    "loading": "Looking for people on the site …",
+    "noList": "We could not look up who is already on the site. If this person is there already, a new person would make them twice.",
+    "here": "Already in this group: {names}",
+    "title": "A partner for {name}",
+    "search": "Find a person or write a name",
+    "searchHint": "Name or village",
+    "fresh": "New person: {name}",
+    "looking": "{count, plural, =0 {Nobody else is looking for a partner here.} other {Also looking for a partner}}",
+    "save": "Save this pair",
+    "anyway": "Save the pair anyway",
+    "saving": "Please wait…",
+    "other": "Choose somebody else",
+    "problem": {
+      "offline": "Not saved. This needs internet.",
+      "other": "Not saved. Please try again.",
+      "entry_limit_exceeded": "Not saved yet: this person would have more games than the limit of the event.",
+      "already_entered": "This person is already in a pair of this group.",
+      "unpaired_entry_not_found": "One of the two is not looking for a partner any more. Close this and look at the list again.",
+      "person_not_found": "This person is not on the site any more. Choose somebody else.",
+      "forbidden": "You may not change this list."
+    }
+  },
   "eventLists": {
+    "choosePartnerFor": "Choose a partner for {name}",
+    "pairSaved": "Saved: {pair} are a pair.",
     "addPlayers": "Add players",
     "addPlayersTo": "Add players to {name}",
     "pickPeople": "Pick people",
@@ -4043,10 +4068,13 @@
     "leaveOut": "Leave them out"
   },
   "eventPeople": {
+    "looking": "Looking for a partner",
+    "pairSaved": "Saved: {pair} are a pair.",
     "title": "People and limits",
     "hint": "Everyone once, with all their games and events. Settle the people who may be on the list twice before you print the final lists.",
     "back": "Back to the event",
     "filter": {
+      "partner": "Looking for a partner",
       "all": "Everyone",
       "over": "Over the limit",
       "same": "Maybe the same person",

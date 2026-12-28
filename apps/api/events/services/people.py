@@ -18,6 +18,7 @@ from core.history import record
 from events.models import (
     ActivityModule,
     DifferentPeople,
+    EventCategory,
     EventRegistration,
     Festival,
     Match,
@@ -68,7 +69,7 @@ def _modules_of(book: EntryBook, member_id: UUID) -> list[ActivityModule]:
 
 
 def _person(book: EntryBook, festival: Festival, member: MemberProfile) -> dict[str, Any]:
-    games: dict[str, list[dict[str, str]]] = {"games": [], "cultural": [], "fun": []}
+    games: dict[str, list[dict[str, Any]]] = {"games": [], "cultural": [], "fun": []}
     seen: set[tuple[UUID, UUID]] = set()
     for reg in book.of_member.get(member.id, []):
         module = reg.category.module
@@ -88,6 +89,10 @@ def _person(book: EntryBook, festival: Festival, member: MemberProfile) -> dict[
                 "name_hi": module.name_hi,
                 "group": reg.category.name,
                 "group_hi": reg.category.name_hi,
+                "group_id": reg.category_id,
+                "looking_entry": reg.pk
+                if reg.needs_partner and reg.category.entry_type == EventCategory.EntryType.DOUBLES
+                else None,
             }
         )
     return {

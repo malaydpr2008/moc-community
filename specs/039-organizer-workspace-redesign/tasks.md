@@ -20,6 +20,7 @@
 - [ ] T013 Print papers: choose one, see it, print it
 - [x] T014a The list of events as in the approved picture: main event first, dates in words, "Open" and "Delete" in each card (2026-12-28)
 - [x] T014b "Change the name" beside the name of a group on the page of its game, in both languages (2026-12-28)
+- [x] T014c "Looking for a partner" is a button that opens the choice of a partner, and a filter in the list of people (2026-12-28)
 - [ ] T014 Small repairs: Workspace home, Games and dates, People and limits, People and roles
 - [ ] T015 The change history gets a page
 - [ ] T016 A scorer starts with their own matches (story 3)

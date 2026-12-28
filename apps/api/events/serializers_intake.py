@@ -645,9 +645,23 @@ class RejectUndoRequestSerializer(serializers.Serializer):
 
 
 class PairCombineSerializer(serializers.Serializer):
+    """The partner is one of three: another entry that looks for a partner, a person of the site,
+    or a new name."""
+
     registration_a_id = serializers.UUIDField()
-    registration_b_id = serializers.UUIDField()
+    registration_b_id = serializers.UUIDField(required=False, allow_null=True)
+    member_b_id = serializers.UUIDField(required=False, allow_null=True)
+    guest_b_name = serializers.CharField(
+        required=False, allow_blank=True, default="", max_length=120
+    )
     pair_name = serializers.CharField(required=False, allow_blank=True, default="", max_length=120)
+    override_cap = serializers.BooleanField(required=False, default=False)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        given = [attrs.get(k) for k in ("registration_b_id", "member_b_id", "guest_b_name")]
+        if sum(bool(v) for v in given) != 1:
+            raise serializers.ValidationError({"registration_b_id": "Choose one partner."})
+        return attrs
 
 
 class VerificationTeamMemberSerializer(serializers.Serializer):

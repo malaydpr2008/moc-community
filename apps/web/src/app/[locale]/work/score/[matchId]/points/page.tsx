@@ -8,17 +8,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/domain/auth-provider";
 import { ScoredByMe } from "@/components/domain/scored-by-me";
 import { useScoreNeeds } from "@/components/domain/score-needs";
+import { ScoreHead } from "@/components/domain/scoring/score-head";
 import { useSync } from "@/components/domain/sync-provider";
 import { useBackOnline } from "@/hooks/use-back-online";
 import { Link } from "@/i18n/routing";
 import { ballId, ballsLeftOut } from "@/lib/balls";
 import { sideName } from "@/lib/draw";
 import { leadsEvent } from "@/lib/leads";
-import { fetchMatchDetail, releaseMatchScoring, takeMatchScoring } from "@/lib/events/api";
+import { releaseMatchScoring, takeMatchScoring } from "@/lib/events/api";
 import { NOT_REACHED, SIGN_IN_AGAIN } from "@/lib/direct-save";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
-import { dismissRejectedMutation, enqueueMatchBallsMutation, pullBriefly } from "@/lib/offline/sync-client";
-import { pickField } from "@/lib/pick";
+import { dismissRejectedMutation, enqueueMatchBallsMutation, newestMatch, pullBriefly } from "@/lib/offline/sync-client";
 import { rallyFrom, replayRally, rulesFrom, type RallyPoint, type RallySetup, type Side } from "@/lib/rally";
 import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
@@ -45,7 +45,7 @@ const primary =
   "inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-lg font-bold text-primary-foreground disabled:opacity-40";
 
 /**
- * Spec 032 Release C: score a game played in sets point by point; phone first, works offline.
+ * Spec 032 Release C: score a game played in sets point by point; phone first.
  * A tap is saved on the phone at once and sent in the background, so a slow network never
  * swallows the next point.
  */
@@ -59,7 +59,7 @@ export default function PointByPointPage() {
   const params = useParams<{ matchId: string }>();
   const matchId = String(params?.matchId ?? "");
   const { session, isLoading } = useAuth();
-  const { syncNow, refreshLocalState } = useSync();
+  const { sendSave, refreshLocalState } = useSync();
 
   const [match, setMatch] = useState<LocalMatchRecord | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -97,10 +97,7 @@ export default function PointByPointPage() {
     const before = latest.current;
     let m = await localDb.matches.get(matchId);
     if (navigator.onLine) {
-      if ((await mySaves("QUEUED", "RETRYING")).length === 0) {
-        const res = await fetchMatchDetail(matchId).catch(() => null);
-        if (res?.ok && res.data) m = res.data as unknown as LocalMatchRecord;
-      }
+      m = (await newestMatch(matchId)) ?? (await localDb.matches.get(matchId));
       if (!m) {
         // The match itself comes first: a new phone may need long for everything else.
         await pullBriefly();
@@ -108,12 +105,9 @@ export default function PointByPointPage() {
       }
     }
     // A point tapped while this was loading must stay on the screen.
-    if (latest.current === before && !unsent.current && (m || !before)) {
-      if (m && (await mySaves("QUEUED", "RETRYING")).length === 0) await localDb.matches.put(m).catch(() => {});
-      if (latest.current === before) show(m ?? null);
-    }
+    if (latest.current === before && !unsent.current && (m || !before)) show(m ?? null);
     setLoaded(true);
-  }, [matchId, mySaves, show]);
+  }, [matchId, show]);
 
   useEffect(() => {
     if (!isLoading && session.authenticated && matchId) void load();
@@ -177,7 +171,9 @@ export default function PointByPointPage() {
       for (let round = 0; unsent.current || round < 2; round += 1) {
         unsent.current = false;
         await saves.current; // the last tap is on the phone before it is sent
-        await syncNow().catch(() => null);
+        const [mine] = await mySaves("QUEUED", "RETRYING");
+        if (!mine) break;
+        await sendSave(mine.mutation_id).catch(() => null);
         if ((await mySaves("QUEUED")).length === 0) break;
       }
       await saves.current;
@@ -286,25 +282,29 @@ export default function PointByPointPage() {
 
   const doneSets = result.sets.slice(0, result.sets_won_a + result.sets_won_b);
   const lastDone = doneSets[doneSets.length - 1];
+  const undoButton = (
+    <button type="button" className={cn(small, "w-full")} disabled={blocked || points.length === 0} onClick={undo}>
+      <RotateCcw className="h-5 w-5" />
+      {t("undo")}
+    </button>
+  );
 
   return (
-    <div className="mx-auto max-w-xl space-y-4 pb-10">
-      <Link
-        href={`/work/score/${match.id}`}
-        className="inline-flex min-h-12 items-center gap-1.5 text-base font-semibold text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        {t("back")}
-      </Link>
-      <div>
-        <p className="text-sm font-semibold text-primary">
-          {pickField(locale, match, "module_name")} · {pickField(locale, match, "round_label")}
-          {match.court_or_table ? ` · ${match.court_or_table}` : ""}
-        </p>
-        <h1 className="font-heading text-2xl font-bold">
-          {label("A")} vs {label("B")}
-        </h1>
-      </div>
+    <div className={cn("mx-auto max-w-xl pb-10", finished ? "space-y-4" : "space-y-3")}>
+      <ScoreHead
+        match={match}
+        names={`${label("A")} vs ${label("B")}`}
+        tapping={!finished}
+        back={
+          <Link
+            href={`/work/score/${match.id}`}
+            className="inline-flex min-h-12 items-center gap-1.5 text-base font-semibold text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            {t("back")}
+          </Link>
+        }
+      />
 
       {leftOut && (
         <p className="rounded-xl border border-amber-300 bg-amber-50/70 p-4 text-base font-semibold text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
@@ -369,18 +369,19 @@ export default function PointByPointPage() {
       {setup && (
         <>
           <section className="space-y-2" aria-live="polite">
-            <p className="flex flex-wrap items-center justify-between gap-2 text-base font-semibold">
-              <span>{t("setOf", { n: live.set, total: setup.best_of })}</span>
-              <span className="text-muted-foreground">{t("playTo", { points: live.target })}</span>
-            </p>
-            <p className="text-center text-lg font-bold tabular-nums">
-              {t("setsWon", { a: result.sets_won_a, b: result.sets_won_b })}
-              {doneSets.length > 0 && (
-                <span className="font-normal text-muted-foreground"> ({doneSets.map((s) => `${s.a}–${s.b}`).join(", ")})</span>
-              )}
+            <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-base">
+              <span className="font-semibold">
+                {t("setOf", { n: live.set, total: setup.best_of })} · {t("playTo", { points: live.target })}
+              </span>
+              <span className="font-bold tabular-nums">
+                {t("setsWon", { a: result.sets_won_a, b: result.sets_won_b })}
+                {doneSets.length > 0 && (
+                  <span className="font-normal text-muted-foreground"> ({doneSets.map((s) => `${s.a}–${s.b}`).join(", ")})</span>
+                )}
+              </span>
             </p>
             {live.set_point && !live.match_over && (
-              <p className="rounded-lg bg-primary/10 px-3 py-2 text-center text-base font-bold text-primary">
+              <p className="rounded-lg bg-primary/10 px-3 py-1 text-center text-base font-bold text-primary">
                 {live.match_point.length === 1
                   ? t("matchPoint", { side: label(live.match_point as Side) })
                   : live.set_point.length === 1
@@ -391,14 +392,14 @@ export default function PointByPointPage() {
           </section>
 
           {setStart && !finished && (live.set > 1 || points.length === 0) && (
-            <section className="space-y-2 rounded-xl border-2 border-primary/40 bg-primary/5 p-4 text-base">
+            <section className="space-y-2 rounded-xl border-2 border-primary/40 bg-primary/5 p-3 text-base">
               {lastDone && (
                 <p className="font-bold">
                   {t("setDone", { n: live.set - 1, side: label(lastDone.a > lastDone.b ? "A" : "B"), a: lastDone.a, b: lastDone.b })}
                 </p>
               )}
               <p>
-                {deciding ? `${t("newToss")} ` : ""}
+                {deciding && setup.serve_rule === "RALLY" ? `${t("newToss")} ` : ""}
                 {live.serving && t("servesFirst", { side: label(live.serving) })}
               </p>
               {live.serving && (
@@ -430,7 +431,12 @@ export default function PointByPointPage() {
               </button>
             ))}
           </div>
-          {!finished && !live.match_over && <p className="text-center text-base text-muted-foreground">{t("tapHint")}</p>}
+          {!finished && !live.match_over && (
+            <>
+              <p className="text-center text-base text-muted-foreground">{t("tapHint")}</p>
+              {undoButton}
+            </>
+          )}
 
           {live.match_over && !finished && (
             <p className="text-center text-xl font-bold">
@@ -459,12 +465,7 @@ export default function PointByPointPage() {
               )}
             </div>
           )}
-          {!finished && (
-            <button type="button" className={cn(small, "w-full")} disabled={blocked || points.length === 0} onClick={undo}>
-              <RotateCcw className="h-5 w-5" />
-              {t("undo")}
-            </button>
-          )}
+          {!finished && live.match_over && undoButton}
         </>
       )}
 
@@ -477,7 +478,7 @@ export default function PointByPointPage() {
       )}
       {finished && <ScoredByMe at={finishedAt} match={match} />}
 
-      {(setup || waiting) && (
+      {(setup || waiting) && !unsaved && (
         <p role="status" className="flex items-center gap-2 text-base text-muted-foreground">
           {waiting ? <CloudOff className="h-5 w-5 shrink-0" /> : <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />}
           {waiting ? t("waiting") : t("sent")}

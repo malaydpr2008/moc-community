@@ -13,7 +13,6 @@ from django.utils import timezone
 
 from core.history import record
 from events.models import (
-    ActivityModule,
     BracketTemplate,
     Draw,
     EventCategory,
@@ -491,6 +490,7 @@ def unlock_draw(draw: Draw, actor: Any) -> Draw:
     if draw.state != Draw.State.LOCKED:
         raise DrawError("not_locked")
     _clear_matches(draw.category)
+    draw.structure = {k: v for k, v in (draw.structure or {}).items() if k != "lots"}
     draw.state = Draw.State.DRAFT
     draw.locked_by = None
     draw.locked_at = None
@@ -572,27 +572,13 @@ def quick_draw(category: EventCategory, actor: Any) -> Draw:
 def group_tables(draw: Draw) -> dict[str, list[dict[str, Any]]]:
     from events.services.standings import compute_category_standings
 
-    tables: dict[str, list[dict[str, Any]]] = {}
-    innings = draw.category.module.template_type == ActivityModule.TemplateType.CRICKET_INNINGS
-    for letter, ids in group_members(draw).items():
-        rows = compute_category_standings(draw.category, group=letter, members=ids)
-        keys = ("nrr", "won") if innings else ("score_diff", "won")
-        for row, below in zip(rows, [*rows[1:], None], strict=False):
-            row["tie_break"] = _tie_reason(row, below, keys)
-        tables[letter] = rows
-    return tables
-
-
-def _tie_reason(
-    row: dict[str, Any], below: dict[str, Any] | None, keys: tuple[str, ...] = ("score_diff", "won")
-) -> str:
-    """Why a row is above the next one on the same points: shown on the table (FR-005)."""
-    if below is None or row["played"] == 0 or row["points"] != below["points"]:
-        return ""
-    for key in keys:
-        if row[key] != below[key]:
-            return key
-    return "name"
+    lots = (draw.structure or {}).get("lots") or {}
+    return {
+        letter: compute_category_standings(
+            draw.category, group=letter, members=ids, lots=lots.get(letter) or ()
+        )
+        for letter, ids in group_members(draw).items()
+    }
 
 
 def groups_progress(draw: Draw | None) -> dict[str, bool]:
@@ -609,6 +595,84 @@ def groups_progress(draw: Draw | None) -> dict[str, bool]:
     first = Match.objects.filter(draw=draw, stage="KNOCKOUT", round_number=1)
     filled = first.exists() and not first.filter(side_a_registration=None).exists()
     return {"groups_done": done, "knockout_filled": filled}
+
+
+def _knockout_begun(draw: Draw) -> bool:
+    return (
+        Match.objects.filter(draw=draw, stage="KNOCKOUT")
+        .exclude(status=Match.Status.SCHEDULED)
+        .exclude(score_payload__has_key="bye")
+        .exists()
+    )
+
+
+def level_sides(draw: Draw | None) -> list[dict[str, Any]]:
+    """Spec 081: who is level on everything, where it counts for the knockout. The table has them
+    by name, and a name must not decide who goes on. `chosen` are those whom the organizers put
+    ahead, in this order, `open` the others; `asks` while it still matters who of them is next."""
+    if draw is None or not groups_progress(draw)["groups_done"] or _knockout_begun(draw):
+        return []
+    through = int((draw.structure or {}).get("advance") or 0)
+    out: list[dict[str, Any]] = []
+    for letter, rows in group_tables(draw).items():
+        start = 0
+        while start < min(through, len(rows)):
+            end = start
+            while end < len(rows) - 1 and rows[end]["tie_break"] in ("lot", "name"):
+                end += 1
+            level = rows[start : end + 1]
+            chosen = [row for row in level if row["tie_break"] == "lot"]
+            if len(level) > 1:
+                out.append(
+                    {
+                        "letter": letter,
+                        "chosen": chosen,
+                        "open": level[len(chosen) :],
+                        "asks": len(level) - len(chosen) > 1 and start + len(chosen) < through,
+                    }
+                )
+            start = end + 1
+    return out
+
+
+@transaction.atomic
+def put_ahead(draw: Draw, letter: str, entry: str | None, shown: list[str], actor: Any) -> Draw:
+    """The organizers drew lots, or the level sides played once more: this one is ahead of the
+    others, after those in `shown`. Without an entry they decide this group again."""
+    draw = Draw.objects.select_for_update(of=("self",)).get(pk=draw.pk)
+    if _knockout_begun(draw):
+        raise DrawError("started")
+    here = [part for part in level_sides(draw) if part["letter"] == letter]
+    lots = []
+    names: list[str] = []
+    for part in here if entry else []:
+        chosen = [row["registration_id"] for row in part["chosen"]]
+        rest = {row["registration_id"]: row["display_name"] for row in part["open"]}
+        if entry in chosen:
+            return draw  # Sent twice, saved once.
+        if entry in rest:
+            if shown != chosen:
+                raise DrawError("stale")
+            names = [*(row["display_name"] for row in part["chosen"]), rest[entry]]
+        if entry in rest or chosen:
+            ahead = [*chosen, entry] if entry in rest else chosen
+            lots.append({"level": [*chosen, *rest], "ahead": ahead})
+    if not here or (entry and not names):
+        raise DrawError("not_level")
+    structure = draw.structure or {}
+    before = structure.get("lots") or {}
+    if not entry and not before.get(letter):
+        return draw
+    draw.structure = {**structure, "lots": {**before, letter: lots}}
+    draw.version += 1
+    draw.save(update_fields=["structure", "version", "updated_at"])
+    said = {"group": letter, "ahead": names}
+    record(actor, "draw.ahead", "draw", draw.pk, str(draw.category), said)
+    # The knockout keeps those who are in it until the group is decided again.
+    asks = any(part["asks"] for part in level_sides(draw) if part["letter"] == letter)
+    if not asks and groups_progress(draw)["knockout_filled"]:
+        draw = advance_groups(draw, actor)
+    return draw
 
 
 def who_goes_on(

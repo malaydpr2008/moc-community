@@ -43,6 +43,7 @@ from events.services.brackets import (
 )
 from events.services.caps import ACTIVE_STATUSES, evaluate_member_combined_caps
 from events.services.casual import create_casual_match
+from events.services.control_board import forget
 from events.services.final_lists import LOCKED, is_day_work, is_locked_for
 from events.services.innings import balls_held_by_other, decision_changed, lineups_of
 from events.services.live_guard import LiveGuardError, assert_activity_editable
@@ -378,6 +379,9 @@ class MatchSyncHandler:
             if simple_field in cleaned:
                 setattr(instance, simple_field, cleaned[simple_field])
         match_rules.stamp(instance, prev_status)
+        if instance.scoring_by_id == instance._sync_actor.pk:  # type: ignore[attr-defined]
+            # Whoever goes on scoring keeps the match, however long it takes.
+            instance.scoring_at = timezone.now()
 
         instance.version += 1
         instance.field_updated_at = timestamps
@@ -393,6 +397,9 @@ class MatchSyncHandler:
 
         if prev_status not in FINISHED and new_status in FINISHED:
             mark_linked_blocks_completed(match_id=instance.id, ended_at=timezone.now())
+        if prev_status in FINISHED or new_status in FINISHED:
+            # The winners and the live list are kept for some seconds. A result is shown at once.
+            forget(instance.category.module.festival_id)
 
         return instance
 
@@ -2333,6 +2340,7 @@ class CategoryPodiumSyncHandler:
                 code = exc.code if isinstance(exc, PodiumError) else "invalid_podium_places"
                 raise InvalidSyncPayloadError(code) from exc
             instance.refresh_from_db()
+            forget(instance.module.festival_id)
             return instance
 
         if "winners_published" in cleaned:
@@ -2349,4 +2357,5 @@ class CategoryPodiumSyncHandler:
                     "updated_at",
                 ]
             )
+            forget(instance.module.festival_id)
         return instance

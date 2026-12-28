@@ -9,13 +9,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/components/domain/auth-provider";
 import { useSync } from "@/components/domain/sync-provider";
 import { useBackOnline } from "@/hooks/use-back-online";
+import { useUntilPicked } from "@/hooks/use-until-picked";
 import { btn, input, primary } from "@/components/domain/teams/team-bits";
 import { Link } from "@/i18n/routing";
 import { leadsEvent } from "@/lib/leads";
 import { NOT_REACHED } from "@/lib/direct-save";
-import { orOffline } from "@/lib/connection";
 import { sideName } from "@/lib/draw";
-import { fetchFestivalDetail, fetchMatchDetail, releaseMatchScoring, takeMatchScoring } from "@/lib/events/api";
+import { fetchFestivalDetail, releaseMatchScoring, takeMatchScoring } from "@/lib/events/api";
 import {
   BOWLER_WICKETS,
   EXTRAS,
@@ -54,6 +54,8 @@ import {
   enqueueMatchMutation,
   localRegistration,
   matchAfterRefusal,
+  NEWEST_MS,
+  newestMatch,
   pullBriefly,
 } from "@/lib/offline/sync-client";
 import { CHANGED_MEANWHILE } from "@/lib/seen";
@@ -108,24 +110,17 @@ export default function ScorecardPage() {
     typedNow.current = typed;
   }, [typed]);
 
-  const load = useCallback(async (mayReplace?: () => boolean) => {
+  /** `players` false: only the match itself, at once. */
+  const load = useCallback(async (mayReplace?: () => boolean, players = true) => {
     let m = await localDb.matches.get(matchId);
     if (navigator.onLine) {
-      if (!m) await pullBriefly();
-      const pending = await localDb.sync_outbox
-        .where("entity_id")
-        .equals(matchId)
-        .filter((i) => i.status !== "REJECTED")
-        .count();
-      if (pending === 0) {
-        const res = await orOffline(fetchMatchDetail(matchId));
-        if (res.ok && res.data) m = res.data as unknown as LocalMatchRecord;
-      }
-      m = m ?? (await localDb.matches.get(matchId));
+      // Who plays is often picked or changed on another phone, so the newest state comes first.
+      if (players || !m) await pullBriefly(m ? NEWEST_MS : undefined);
+      m = (await newestMatch(matchId)) ?? (await localDb.matches.get(matchId));
     }
     if (mayReplace && (!m || !mayReplace())) return;
-    setMatch(m ?? null);
-    if (m) {
+    if (!m) setMatch(null);
+    else {
       const [a, b] = await Promise.all([
         m.side_a_registration_id ? localRegistration(m.side_a_registration_id) : undefined,
         m.side_b_registration_id ? localRegistration(m.side_b_registration_id) : undefined,
@@ -134,6 +129,8 @@ export default function ScorecardPage() {
       const rows = await localDb.lineups.where("match_id").equals(matchId).toArray();
       const lu = { A: rows.find((r) => r.side === "A"), B: rows.find((r) => r.side === "B") };
       setLineups(lu);
+      // The players first: a match without them looks as if they were missing.
+      setMatch(m);
       const p = (m.score_payload ?? {}) as Record<string, unknown>;
       const saved = Array.isArray(p.innings) ? (p.innings as Record<string, unknown>[]) : [];
       const bySide = (s: Side) => saved.find((i) => String(i.side) === s);
@@ -169,6 +166,7 @@ export default function ScorecardPage() {
           const mod = await localDb.modules.get(m.module_id).catch(() => undefined);
           if (mod?.live_status) setModuleLiveStatus(mod.live_status);
         }
+        setLoaded(true); // The event answers later on slow internet; nobody waits for it.
         if ((typeof navigator === "undefined" || navigator.onLine) && m.festival_slug && m.module_id) {
           const festRes = await fetchFestivalDetail(m.festival_slug).catch(() => null);
           if (festRes?.ok && festRes.data) {
@@ -186,11 +184,13 @@ export default function ScorecardPage() {
     if (!isLoading && session.authenticated && matchId) void load();
   }, [isLoading, session.authenticated, matchId, load]);
 
-  // On a new phone the match can be here before its players. Fill them in once they arrive.
+  // On a new phone the match can be here before its players. What was typed since stays.
   const noPlayers = match !== null && !regs.A && !regs.B;
-  useEffect(() => {
-    if (noPlayers && lastSyncedAt) void load(() => typedNow.current === filledWith.current);
-  }, [noPlayers, lastSyncedAt, load]);
+  const noLineup = !lineups.A?.players.length || !lineups.B?.players.length;
+  useUntilPicked(noPlayers || (match !== null && match.status !== "COMPLETED" && noLineup), () => {
+    void load(() => typedNow.current === filledWith.current);
+  });
+  const playersOnTheWay = noPlayers && !lastSyncedAt && Boolean(match?.side_a_registration_id);
 
   // FR-006: hold the scorecard while it is open; let it go on leaving.
   const take = useCallback(
@@ -220,8 +220,10 @@ export default function ScorecardPage() {
       if (!res.ok || !res.data) return setHold({ state: "offline" });
       setLockNotice(null);
       setHold(res.data.ok ? { state: "mine" } : { state: "other", holder: res.data.holder_name, since: res.data.since });
+      // What the other Scorer saved since this page was opened.
+      if (takeOver && res.data.ok) await load(() => typedNow.current === filledWith.current, false);
     },
-    [matchId, tLive],
+    [matchId, tLive, load],
   );
   const haveMatch = match !== null;
   useEffect(() => {
@@ -239,7 +241,7 @@ export default function ScorecardPage() {
     await syncNow().catch(() => null);
     if (!haveMatch) return load();
     await take(false);
-    await load(() => typedNow.current === filledWith.current);
+    await load(() => typedNow.current === filledWith.current, false);
   });
 
   const names = useMemo(() => {
@@ -267,8 +269,13 @@ export default function ScorecardPage() {
   const used = (inn: Innings) =>
     inn.runs.trim() !== "" || inn.batting.some((b) => b.how_out !== "did_not_bat") || hasCard({ ...inn, batting: [] });
   const playing = order.filter((s) => used(cards[s]));
-  const problems: Problem[] = playing.flatMap((s) =>
-    checkInnings(cards[s], { overLimit, battingSide: lineups[s]?.players, fieldingSide: lineups[other(s)]?.players }),
+  const problems: Problem[] = playing.flatMap((s, at) =>
+    checkInnings(cards[s], {
+      // Shortened after the first innings: that one was played to its full overs.
+      overLimit: at === 0 ? num(config.overs_per_side) || 10 : overLimit,
+      battingSide: lineups[s]?.players,
+      fieldingSide: lineups[other(s)]?.players,
+    }),
   );
   const savedPayload = (match.score_payload ?? {}) as Record<string, unknown>;
   const superOver = (Array.isArray(savedPayload.super_over) ? savedPayload.super_over : []) as SuperOverTotals[];
@@ -284,7 +291,6 @@ export default function ScorecardPage() {
       noResult,
       completed: true,
     }).kind === "tie";
-  const noLineup = !lineups.A?.players.length || !lineups.B?.players.length;
   const hasBalls =
     (Array.isArray(match.score_payload?.balls) && (match.score_payload.balls as unknown[]).length > 0) ||
     ballsLeftOut(match.score_payload as Record<string, unknown> | null);
@@ -579,7 +585,12 @@ export default function ScorecardPage() {
           {t("offline")}
         </p>
       )}
-      {noLineup && (
+      {noLineup && playersOnTheWay && (
+        <p role="status" className="rounded-lg bg-muted px-3 py-2 text-base">
+          {tBalls("playersComing")}
+        </p>
+      )}
+      {noLineup && !playersOnTheWay && (
         <div className="space-y-2 rounded-xl border border-border bg-card p-4">
           <p className="text-base">{t("needLineup")}</p>
           <Link href={`/work/lineup/${match.id}`} className={btn}>

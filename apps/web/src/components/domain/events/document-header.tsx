@@ -95,6 +95,21 @@ function useHead(slug: string, lang: DocumentLang) {
   return { text, picture, waiting: organizer === undefined && "invisible" };
 }
 
+/** Whether the papers know whose name stands on them. Before that nobody should print. */
+export function useHeadReady(slug: string): boolean {
+  const [ready, setReady] = React.useState(false);
+  React.useEffect(() => {
+    let active = true;
+    void askOrganizer(slug).then(() => {
+      if (active) setReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [slug]);
+  return ready;
+}
+
 /** Spec 032 (FR-016): the head of a paper that has none of its own, as a line above everything. */
 export function DocumentHeader({ slug, lang, className }: { slug: string; lang: DocumentLang; className?: string }) {
   const { text, picture, waiting } = useHead(slug, lang);
@@ -120,11 +135,17 @@ export function SheetHead({
   slug,
   lang,
   className,
+  small = false,
+  beside,
   children,
 }: {
   slug: string;
   lang: DocumentLang;
   className?: string;
+  /** For a card of which several stand on a page. */
+  small?: boolean;
+  /** Stands after the name, on the same line, where a line of its own has no room. */
+  beside?: string;
   children: React.ReactNode;
 }) {
   const { text, picture, waiting } = useHead(slug, lang);
@@ -132,11 +153,12 @@ export function SheetHead({
     <div className={cn("flex min-w-0 grow items-start gap-2.5", className)}>
       {picture && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={picture} alt="" className={cn("h-14 w-14 shrink-0 object-contain", waiting)} />
+        <img src={picture} alt="" className={cn("shrink-0 object-contain", small ? "h-9 w-9" : "h-14 w-14", waiting)} />
       )}
       <div className="min-w-0">
-        <p data-document-header className={cn("break-words text-[13px] font-bold leading-5", waiting)}>
+        <p data-document-header className={cn("break-words font-bold", small ? "text-[10px] leading-3.5" : "text-[13px] leading-5", waiting)}>
           {text}
+          {beside && <span className="font-normal"> · {beside}</span>}
         </p>
         {children}
       </div>

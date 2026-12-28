@@ -3,6 +3,8 @@ import { test } from "node:test";
 
 import {
   BYE,
+  cannotEndLevel,
+  sideIn,
   sideName,
   clearSlot,
   groupChunks,
@@ -63,6 +65,22 @@ test("group chunks and groups too small to lock", () => {
   );
   assert.deepEqual(smallGroups(slots, 4, 2), ["B"]);
   assert.deepEqual(groupChunks(slots, 0), []);
+});
+
+test("a knockout match cannot end level, a match in a group can", () => {
+  assert.equal(cannotEndLevel({ category_format: "KNOCKOUT", stage: "" }), true);
+  assert.equal(cannotEndLevel({ category_format: "GROUPS_KNOCKOUT", stage: "KNOCKOUT" }), true);
+  assert.equal(cannotEndLevel({ category_format: "GROUPS_KNOCKOUT", stage: "GROUP" }), false);
+  assert.equal(cannotEndLevel({ category_format: "ROUND_ROBIN" }), false);
+});
+
+test("a side has its name in the language of the reader, and none while nobody is known", () => {
+  const match = { side_a_name: "Reds", side_a_name_hi: "लाल", side_b_name: "Blues", side_b_name_hi: "" };
+  assert.equal(sideIn("hi", match, "a"), "लाल");
+  assert.equal(sideIn("en", match, "a"), "Reds");
+  assert.equal(sideIn("hi", match, "b"), "Blues");
+  assert.equal(sideIn("hi", { side_a_name: "B2" }, "a"), "समूह B · दूसरा स्थान");
+  assert.equal(sideIn("en", { side_a_name: "TBD" }, "a"), "");
 });
 
 test("sideName shows group and place in words", () => {

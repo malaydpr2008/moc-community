@@ -1,19 +1,23 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import type { StandingsRow } from "@moc-community/api-client";
+import { useLocale, useTranslations } from "next-intl";
 
-import type { StandingsRowView } from "@/lib/events/standings";
 import { nrrText } from "@/lib/innings";
+import { pickField } from "@/lib/pick";
+import { tablePlaces } from "@/lib/places";
 import { cn } from "@/lib/utils";
 
 interface StandingsTableProps {
-  rows: StandingsRowView[];
+  rows: StandingsRow[];
   /** Spec 018: innings games show tied, no result and net run rate (and order by it). */
   innings?: boolean;
 }
 
 export function StandingsTable({ rows, innings = false }: StandingsTableProps) {
   const t = useTranslations("events");
+  const tTable = useTranslations("bracketPage");
+  const locale = useLocale();
 
   if (rows.length === 0) {
     return (
@@ -23,8 +27,16 @@ export function StandingsTable({ rows, innings = false }: StandingsTableProps) {
     );
   }
 
-  const diff = (row: StandingsRowView) => (row.score_diff > 0 ? `+${row.score_diff}` : String(row.score_diff));
-  const cols: { key: string; label: string; value: (row: StandingsRowView) => string | number; className?: string }[] = [
+  /** On the same points: why this one stands above the next. */
+  const why = (row: StandingsRow) =>
+    row.tie_break && (
+      <p className="text-base font-semibold text-amber-700 dark:text-amber-400">
+        {tTable(tTable.has(`tie.${row.tie_break}`) ? `tie.${row.tie_break}` : "tie.name")}
+      </p>
+    );
+  const places = tablePlaces(rows);
+  const diff = (row: StandingsRow) => (row.score_diff > 0 ? `+${row.score_diff}` : String(row.score_diff));
+  const cols: { key: string; label: string; value: (row: StandingsRow) => string | number; className?: string }[] = [
     { key: "played", label: t("standingsCols.played"), value: (r) => r.played },
     {
       key: "won",
@@ -35,12 +47,12 @@ export function StandingsTable({ rows, innings = false }: StandingsTableProps) {
     { key: "lost", label: t("standingsCols.lost"), value: (r) => r.lost },
     ...(innings
       ? [
-          { key: "tied", label: t("standingsCols.tied"), value: (r: StandingsRowView) => r.drawn },
-          { key: "nr", label: t("standingsCols.noResult"), value: (r: StandingsRowView) => r.no_result ?? 0 },
-          { key: "nrr", label: t("standingsCols.nrr"), value: (r: StandingsRowView) => nrrText(r.nrr) },
+          { key: "tied", label: t("standingsCols.tied"), value: (r: StandingsRow) => r.drawn },
+          { key: "nr", label: t("standingsCols.noResult"), value: (r: StandingsRow) => r.no_result ?? 0 },
+          { key: "nrr", label: t("standingsCols.nrr"), value: (r: StandingsRow) => nrrText(r.nrr) },
         ]
       : [
-          { key: "drawn", label: t("standingsCols.drawn"), value: (r: StandingsRowView) => r.drawn },
+          { key: "drawn", label: t("standingsCols.drawn"), value: (r: StandingsRow) => r.drawn },
           { key: "diff", label: t("standingsCols.diff"), value: diff },
         ]),
   ];
@@ -54,14 +66,14 @@ export function StandingsTable({ rows, innings = false }: StandingsTableProps) {
             key={row.registration_id}
             className={cn(
               "rounded-xl border border-border bg-card p-3",
-              index < 2 && "border-emerald-300 bg-emerald-50/40 dark:border-emerald-900 dark:bg-emerald-950/20",
+              places[index] <= 2 && "border-emerald-300 bg-emerald-50/40 dark:border-emerald-900 dark:bg-emerald-950/20",
             )}
           >
             <div className="flex items-center gap-2">
               <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-muted text-base font-bold tabular-nums">
-                {index + 1}
+                {places[index]}
               </span>
-              <span className="flex-1 text-base font-semibold">{row.display_name}</span>
+              <span className="flex-1 text-base font-semibold">{pickField(locale, row, "display_name")}</span>
               <span className="text-base font-bold tabular-nums">
                 {row.points} {t("standingsCols.points")}
               </span>
@@ -74,6 +86,7 @@ export function StandingsTable({ rows, innings = false }: StandingsTableProps) {
                 </div>
               ))}
             </dl>
+            <div className="pl-8">{why(row)}</div>
           </li>
         ))}
       </ol>
@@ -95,13 +108,14 @@ export function StandingsTable({ rows, innings = false }: StandingsTableProps) {
             {rows.map((row, index) => (
               <tr
                 key={row.registration_id}
-                className={index < 2 ? "bg-emerald-50/40 dark:bg-emerald-950/20" : "hover:bg-muted/20"}
+                className={places[index] <= 2 ? "bg-emerald-50/40 dark:bg-emerald-950/20" : "hover:bg-muted/20"}
               >
                 <td className="sticky left-0 z-10 bg-inherit px-4 py-3 font-semibold text-foreground">
                   <span className="mr-2 inline-flex h-5 w-5 items-center justify-center rounded-full bg-muted text-base font-bold tabular-nums">
-                    {index + 1}
+                    {places[index]}
                   </span>
-                  <span>{row.display_name}</span>
+                  <span>{pickField(locale, row, "display_name")}</span>
+                  {why(row)}
                 </td>
                 {cols.map((c) => (
                   <td key={c.key} className={cn("px-3 py-3 text-right tabular-nums", c.className)}>

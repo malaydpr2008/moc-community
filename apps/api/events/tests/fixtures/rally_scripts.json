@@ -128,6 +128,51 @@
         "sets": [[15, 0], [0, 15]], "sets_won": [1, 1], "summary": "1–1 (15-0, 0-15)",
         "live": { "set": 2, "a": 0, "b": 15, "target": 15, "serving": "", "set_point": "", "match_point": "", "match_over": true, "winner": "" }
       }
+    },
+    {
+      "name": "two serves each: after five points it is still the third turn, whoever won them",
+      "setup": { "best_of": 3, "points": 11, "last_points": 11, "win_by_two": true, "serve_rule": "TWO_EACH", "serves": ["A"] },
+      "points": "A3 B2",
+      "expect": {
+        "sets": [[3, 2]], "sets_won": [0, 0], "summary": "0–0 (3-2)",
+        "live": { "set": 1, "a": 3, "b": 2, "target": 11, "serving": "A", "set_point": "", "match_point": "", "match_over": false, "winner": "" }
+      }
+    },
+    {
+      "name": "two serves each: from 10-10 on it is one each, and 11-10 goes on",
+      "setup": { "best_of": 3, "points": 11, "last_points": 11, "win_by_two": true, "serve_rule": "TWO_EACH", "serves": ["A"] },
+      "points": "A10 B10 A1",
+      "expect": {
+        "sets": [[11, 10]], "sets_won": [0, 0], "summary": "0–0 (11-10)",
+        "live": { "set": 1, "a": 11, "b": 10, "target": 11, "serving": "B", "set_point": "A", "match_point": "", "match_over": false, "winner": "" }
+      }
+    },
+    {
+      "name": "two serves each: the other side begins the next set and keeps its second serve",
+      "setup": { "best_of": 3, "points": 11, "last_points": 11, "win_by_two": true, "serve_rule": "TWO_EACH", "serves": ["A"] },
+      "points": "A11 A1",
+      "expect": {
+        "sets": [[11, 0], [1, 0]], "sets_won": [1, 0], "summary": "1–0 (11-0, 1-0)",
+        "live": { "set": 2, "a": 1, "b": 0, "target": 11, "serving": "B", "set_point": "", "match_point": "", "match_over": false, "winner": "" }
+      }
+    },
+    {
+      "name": "the winner of a set begins the next one",
+      "setup": { "best_of": 3, "points": 21, "last_points": 21, "win_by_two": true, "cap": 30, "serve_rule": "RALLY_WINNER", "serves": ["A"] },
+      "points": "B3 A21",
+      "expect": {
+        "sets": [[21, 3]], "sets_won": [1, 0], "summary": "1–0 (21-3)",
+        "live": { "set": 2, "a": 0, "b": 0, "target": 21, "serving": "A", "set_point": "", "match_point": "", "match_over": false, "winner": "" }
+      }
+    },
+    {
+      "name": "the winner of the second set begins the third",
+      "setup": { "best_of": 3, "points": 21, "last_points": 21, "win_by_two": true, "cap": 30, "serve_rule": "RALLY_WINNER", "serves": ["A"] },
+      "points": "A21 B21",
+      "expect": {
+        "sets": [[21, 0], [0, 21]], "sets_won": [1, 1], "summary": "1–1 (21-0, 0-21)",
+        "live": { "set": 3, "a": 0, "b": 0, "target": 21, "serving": "B", "set_point": "", "match_point": "", "match_over": false, "winner": "" }
+      }
     }
   ]
 }

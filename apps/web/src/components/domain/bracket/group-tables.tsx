@@ -1,10 +1,12 @@
 "use client";
 
 import type { GroupStandings } from "@moc-community/api-client";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 import { nrrText } from "@/lib/innings";
 import type { LocalMatchRecord } from "@/lib/offline/db";
+import { pickField } from "@/lib/pick";
+import { tablePlaces } from "@/lib/places";
 import { cn } from "@/lib/utils";
 
 /** How many of each group go through: the knockout's first-round places shared by the groups. */
@@ -20,6 +22,12 @@ export function goingThrough(
   return Math.floor(places / groups);
 }
 
+/** Whoever is level on everything shares a place, also at the border of those who go through. */
+function withPlaces<T extends { tie_break?: string }>(rows: readonly T[]): { row: T; at: number }[] {
+  const places = tablePlaces(rows);
+  return rows.map((row, i) => ({ row, at: places[i] }));
+}
+
 /** Spec 012 Part C: each group's league table as cards (no tables on phones). */
 export function GroupTables({
   groups,
@@ -32,6 +40,7 @@ export function GroupTables({
   innings?: boolean;
 }) {
   const t = useTranslations("bracketPage");
+  const locale = useLocale();
   if (!groups.length) return null;
   return (
     <section className="space-y-2">
@@ -56,20 +65,20 @@ export function GroupTables({
               <p className="text-base text-muted-foreground">{t("groupEmpty")}</p>
             ) : (
               <ol className="space-y-1.5">
-                {group.rows.map((row, i) => (
+                {withPlaces(group.rows).map(({ row, at }) => (
                   <li
                     key={row.registration_id}
                     className={cn(
                       "rounded-lg px-3 py-2",
-                      i < advance ? "bg-primary/10" : "bg-muted/40",
+                      at <= advance ? "bg-primary/10" : "bg-muted/40",
                     )}
                   >
                     <div className="flex items-center gap-2">
                       <span className="w-5 text-base font-bold tabular-nums text-muted-foreground">
-                        {i + 1}
+                        {at}
                       </span>
                       <span className="flex-1 font-semibold">
-                        {row.display_name}
+                        {pickField(locale, row, "display_name")}
                       </span>
                       <span className="text-base font-bold tabular-nums">
                         {t("points", { points: row.points })}

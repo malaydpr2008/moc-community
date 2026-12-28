@@ -139,6 +139,7 @@ from events.services import (
 from events.services import innings as innings_svc
 from events.services import intake as intake_svc
 from events.services import nominations as nominations_svc
+from events.services import places as place_taps
 from events.services.brackets import (
     RegenerationBlockedError,
     RegenerationConfirmationRequiredError,
@@ -153,6 +154,7 @@ from events.services.caps import (
 )
 from events.services.casual import create_casual_match, get_or_create_casual_festival
 from events.services.clean_up import CleanUpError
+from events.services.control_board import forget
 from events.services.current import (
     current_festival,
     live_counts,
@@ -184,7 +186,7 @@ from events.services.winners import (
     all_winners,
     category_podium,
     clear_quick_podium,
-    festival_winners,
+    kept_winners,
     latest_winners,
     member_medals,
     save_quick_podium,
@@ -2167,8 +2169,7 @@ class FestivalWinnersView(APIView):
         festival = get_object_or_404(Festival, slug=slug, is_casual_bucket=False)
         if not can_view_festival(_request_profile(request), festival):
             return Response({"detail": "Festival not found."}, status=status.HTTP_404_NOT_FOUND)
-        podiums = festival_winners(festival, request)
-        return Response(CategoryWinnersSerializer(podiums, many=True).data)
+        return Response(CategoryWinnersSerializer(kept_winners(festival), many=True).data)
 
 
 class HomeView(APIView):
@@ -3085,6 +3086,14 @@ class ModuleCombineCategoriesView(APIView):
         )
 
 
+def _podium_refused(exc: PodiumError) -> Response:
+    late = exc.code == "changed_meanwhile"
+    return Response(
+        {"code": exc.code, "detail": str(exc)},
+        status=status.HTTP_409_CONFLICT if late else status.HTTP_400_BAD_REQUEST,
+    )
+
+
 class CategoryPodiumView(APIView):
     """Spec 022 / Spec 030: pick and publish 1st/2nd/3rd winners (with ties & notes)."""
 
@@ -3139,6 +3148,26 @@ class CategoryPodiumView(APIView):
             return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
         serializer = QuickPodiumWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        tapped = serializer.validated_data["publish"] and not category.matches.exists()
+        if profile is not None and tapped:
+            if code := place_taps.refusal(profile, category):
+                return Response({"code": code, "detail": code}, status=status.HTTP_403_FORBIDDEN)
+            # Nobody counts this game: whoever is first has won, and the group is over with it.
+            shown = serializer.validated_data.get("shown")
+            rows = serializer.validated_data["places"]
+            try:
+                category, places = place_taps.enter(
+                    category, rows, profile, shown=shown, request=request
+                )
+            except PodiumError as exc:
+                return _podium_refused(exc)
+            return Response(
+                {
+                    "places": places,
+                    "winners_published": category.winners_published,
+                    "category_version": category.version,
+                }
+            )
         try:
             assert_activity_editable(
                 profile,
@@ -3159,6 +3188,7 @@ class CategoryPodiumView(APIView):
         except ValueError as exc:
             code = exc.code if isinstance(exc, PodiumError) else "invalid_podium_places"
             return Response({"code": code, "detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        forget(category.module.festival_id)
         return Response(
             {
                 "places": places,
@@ -3180,6 +3210,11 @@ class CategoryPodiumView(APIView):
         profile = _request_profile(request)
         if not can_enter_places(profile, category):
             return Response({"detail": "forbidden"}, status=status.HTTP_403_FORBIDDEN)
+        if profile is not None and not category.matches.exists():
+            if code := place_taps.refusal(profile, category):
+                return Response({"code": code, "detail": code}, status=status.HTTP_403_FORBIDDEN)
+            place_taps.clear(category, profile)
+            return Response(status=status.HTTP_204_NO_CONTENT)
         override_not_live = str(request.query_params.get("override_not_live") or "").lower() in (
             "1",
             "true",
@@ -3195,6 +3230,7 @@ class CategoryPodiumView(APIView):
         except LiveGuardError as exc:
             return Response(exc.to_payload(), status=exc.http_status)
         clear_quick_podium(category, actor=profile)
+        forget(category.module.festival_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

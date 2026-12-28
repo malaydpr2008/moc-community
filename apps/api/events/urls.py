@@ -90,6 +90,7 @@ from events.views_coverage import (
 )
 from events.views_draws import (
     DrawAdvanceView,
+    DrawAheadView,
     DrawFillView,
     DrawLockView,
     DrawQuickView,
@@ -505,6 +506,7 @@ urlpatterns = [
         DrawAdvanceView.as_view(),
         name="draw-advance",
     ),
+    path("categories/<uuid:category_id>/draw/ahead/", DrawAheadView.as_view(), name="draw-ahead"),
     # Spec 023: pre-registration intake, staff review inbox, doubles combine & verification summary
     path(
         "festivals/<slug:slug>/intake/options/",

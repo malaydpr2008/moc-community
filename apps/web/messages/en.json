@@ -284,6 +284,12 @@
   "scorer": {
     "removeUnit": "Remove {unit} {n}",
     "removeSure": "{unit} {n} has the score {score}. Remove it?",
+    "notBegun": "This match has not begun.",
+    "start": "Start the match",
+    "startThen": "The site then shows the match as live, with its score.",
+    "overAlready": "It is over already: enter the result",
+    "oneMore": "One more for {name}",
+    "oneLess": "One less for {name}",
     "playTo": "{unit} {n} goes to {points} points.",
     "playToTwo": "{unit} {n} goes to {points} points, with 2 more than the other.",
     "changeRules": "Change the rule",
@@ -293,26 +299,27 @@
     "askAdmin": "Is this game played to other points, or does it end early? An event admin can finish it.",
     "saveAgain": "Save again",
     "itself": {
-      "ready": "Every point is saved by itself. Everybody sees it on the site.",
+      "ready": "Every change is saved by itself.",
       "saving": "Saving…",
-      "saved": "Saved. Everybody sees this score on the site.",
+      "saved": "Saved. Everybody sees it.",
       "unsaved": "The last change is not saved. Check the internet, then tap \"Save again\"."
     },
     "back": "Back",
     "backToWork": "Back to Workspace",
     "matchNotFound": "This match is not on this phone yet. Connect to the internet and open it again.",
-    "liveSummary": "Live Score Summary",
     "addUnit": "Add {unit}",
     "queen": "Queen",
     "none": "None",
-    "draw": "Draw",
-    "termination": "Termination",
-    "tossWinner": "Toss Winner",
-    "tossDecision": "Toss Decision",
+    "draw": "Draw, nobody won",
+    "termination": "How it ended (if you want)",
+    "tossWinner": "Who won the toss?",
     "runs": "Runs",
     "wickets": "Wickets",
     "overs": "Overs",
-    "resultTextOptional": "Result Summary (auto-computed if blank)",
+    "resultTextOptional": "Result in your own words (leave empty, the site writes it)",
+    "oversHelp": "9.4 means 9 overs and 4 balls. After the point only 0 to 5.",
+    "inningsOver": "This innings is over: all are out, or no over is left.",
+    "moreOnInnings": "Toss, best players, your own words",
     "playerOfTheMatch": "Player of the Match (optional)",
     "playerOfTheMatchPlaceholder": "Player name",
     "topPerformers": "Top Performers (optional)",
@@ -323,14 +330,15 @@
     "walkoverSide": "{name} wins",
     "saveDraft": "Save, the match goes on",
     "completeMatch": "Finish the match",
-    "selectResultError": "Please select a match outcome before completing.",
+    "selectResultError": "Tap who won first.",
     "knockoutWinnerRequired": "Knockout matches cannot end in a draw; a winner is required.",
     "savedAndSynced": "Saved.",
     "fullCardNote": "This match has a full scorecard. Change runs and wickets there.",
     "finishedNow": "Finished: {summary}",
     "toMatches": "Back to the matches",
     "correctScore": "Correct the score",
-    "changeResult": "Change result"
+    "changeResult": "Change result",
+    "won": "{name} won"
   },
   "casual": {
     "logCasualMatch": "Add a friendly match",
@@ -1136,7 +1144,8 @@
     "again": "Draw again",
     "confirmAgain": "Draw the lots again? Everybody gets a new place.",
     "swapTwo": "Swap two players",
-    "print": "Print"
+    "print": "Print",
+    "confirmUndecided": "Some are level on everything, and nobody has said yet who is ahead: there the order of the names decides."
   },
   "bracketPage": {
     "allDraws": "All draws",
@@ -1156,11 +1165,24 @@
     "knockoutTitle": "Knockout",
     "tie": {
       "score_diff": "Level on points: ahead on score difference",
+      "set_points": "Level on points and sets: ahead on the points in all sets",
+      "between": "Level on everything else: ahead because of the match between these two",
       "won": "Level on points: ahead on wins",
-      "name": "Level on everything: placed by name order",
-      "nrr": "Level on points: ahead on net run rate"
+      "name": "Level on everything: the same place",
+      "nrr": "Level on points: ahead on net run rate",
+      "lot": "Level on everything: decided by the organizers"
     },
     "rowFactsInnings": "Played {played} · Won {won} · Lost {lost} · Tied {tied} · No result {nr} · Net run rate {nrr}"
+  },
+  "levelSides": {
+    "who": "Group {letter}: {names} are level on everything.",
+    "ask": "Who is ahead? Let them play once more, or draw lots. Then tap the name.",
+    "next": "And who comes next?",
+    "ahead": "{name} is ahead",
+    "then": "then {name}",
+    "again": "Decide again",
+    "changed": "Not saved: somebody else changed this meanwhile. This is how it is now.",
+    "failed": "Not saved. Please try again."
   },
   "brackets": {
     "back": "Back to Workspace",
@@ -1541,7 +1563,7 @@
     "resultStyle": "How results are kept",
     "style": {
       "SETS_POINTS": "Sets and points",
-      "WIN_DRAW_LOSS": "Win / draw / lose",
+      "WIN_DRAW_LOSS": "Who won, no points",
       "CRICKET_INNINGS": "Cricket innings",
       "GENERIC_SCORE": "Any score",
       "JUDGE_RUBRIC": "On stage",
@@ -1549,11 +1571,11 @@
     },
     "styleHelp": {
       "SETS_POINTS": "Matches in sets, boards or games, each played to a number of points.",
-      "WIN_DRAW_LOSS": "One result per match: win, draw or lose.",
+      "WIN_DRAW_LOSS": "After each match one tap: who won, or a draw.",
       "CRICKET_INNINGS": "Runs, wickets and overs for each side.",
       "GENERIC_SCORE": "A score for each side, higher or lower wins.",
       "JUDGE_RUBRIC": "One after the other on stage. The site shows who is on stage now.",
-      "PARTICIPATION": "No scores: people take part and may get a certificate."
+      "PARTICIPATION": "No scores. At the end you can tap who came first, second and third."
     },
     "cfg": {
       "unit": "Called",
@@ -2167,74 +2189,6 @@
     "editDetails": "Change name, village and details of {name}",
     "detailsSaved": "Saved: {name}."
   },
-  "quickResult": {
-    "title": "Match result",
-    "whoWon": "Record result",
-    "sideWon": "{name} won",
-    "draw": "Draw",
-    "walkoverTitle": "Walkover",
-    "walkoverTo": "Walkover → {name}",
-    "scoreNote": "Short score note (optional)",
-    "scoreNoteHint": "For example: 21-18, 21-15",
-    "court": "Court / table (optional)",
-    "courtHint": "For example: Court 2",
-    "time": "Match time (optional)",
-    "saveResult": "Save result",
-    "saveInfoOnly": "Save match info",
-    "clearResult": "Clear recorded result",
-    "clearBlocked": "Next round is already decided",
-    "savedSynced": "Saved.",
-    "saveError": "Could not save this match. Please try again."
-  },
-  "quickPodium": {
-    "hint": "Pick 1st, 2nd, and 3rd directly from this list to publish winners right away.",
-    "publishedBadge": "Published",
-    "noEntries": "Add entries to this list first before picking winners.",
-    "first": "1st place (Gold)",
-    "second": "2nd place (Silver)",
-    "third": "3rd place (Bronze)",
-    "thirdJoint": "Joint 3rd place (optional)",
-    "none": "— None —",
-    "publishWinners": "Publish winners",
-    "clear": "Clear winners",
-    "cancel": "Cancel",
-    "confirmClear": "Remove published winners for {list}?",
-    "pickAtLeastOne": "Choose at least one winner.",
-    "duplicateWinner": "The same entry cannot be chosen for two places.",
-    "publishedNote": "Winners published.",
-    "clearedNote": "Winners cleared.",
-    "saveError": "Could not save winners. Please try again.",
-    "searchPlaceholder": "Search by name, village, or serial #",
-    "noSearchMatches": "No matching participants.",
-    "addTiedWinner": "Add tied winner",
-    "removeWinner": "Remove winner",
-    "maxTiedReached": "Up to 4 tied winners are allowed per place.",
-    "maxTotalReached": "Up to 12 podium entries are allowed in total.",
-    "resultNoteLabel": "Result remark (optional)",
-    "resultNotePlaceholder": "For example: 11.8s or 4.2m",
-    "optionalPlaceHint": "2nd and 3rd place are optional.",
-    "queuedOffline": "An earlier change on this phone is not sent yet.",
-    "offlineStatus": "No internet. Nothing can be saved until it is back.",
-    "selectParticipant": "Choose participant",
-    "clearParticipant": "Clear choice",
-    "serialLabel": "#{serial}",
-    "tiedSuffix": "(tied)",
-    "saveAndPublish": "Publish winners",
-    "saveDraft": "Save without showing",
-    "draftSavedNote": "Podium draft saved.",
-    "confirmChangePublished": "The winners for {list} are already public. Save these changes and update the public Results and Winners pages?",
-    "confirmChangePublishedButton": "Yes, update winners",
-    "confirmUnpublish": "The winners for {list} are public. Saving a draft takes them off the public Results and Winners pages until you publish again. Continue?",
-    "confirmUnpublishButton": "Yes, save as draft",
-    "nobodyYet": "Nobody yet",
-    "changeName": "Change",
-    "chooseName": "Choose",
-    "shareWhich": "Which place do two people share?",
-    "sharedPlace": "Add a shared place",
-    "addRemark": "Add a remark",
-    "confirmNotLive": "{list} is not live now. Save its winners all the same? The change is noted in the history.",
-    "confirmNotLiveButton": "Save anyway"
-  },
   "scoreBoard": {
     "set": "Set",
     "setN": "Set {n}",
@@ -2246,6 +2200,61 @@
     "over": "Set {n} is over.",
     "overs": "{overs} overs",
     "notBatted": "not batted yet"
+  },
+  "places": {
+    "hint": "Tap 1, 2 or 3 beside a name. Two people may share a place.",
+    "hintStage": "Only if you give places here: tap 1, 2 or 3 beside a name.",
+    "hintMatches": "These names come from the matches. Change them only if something is wrong.",
+    "find": "Find a name or a village",
+    "notFound": "No such name in this list.",
+    "give": "{place}: {name}",
+    "rank": {
+      "1": "First place",
+      "2": "Second place",
+      "3": "Third place"
+    },
+    "needFirst": "Tap who came first",
+    "show": "Show the winners",
+    "change": "Save the change",
+    "back": "Undo",
+    "onSite": "Everybody sees these winners",
+    "saved": "The winners are on the site now.",
+    "removed": "Taken away.",
+    "remove": "Take the winners away",
+    "removeAsk": "Take these winners off the site?",
+    "removeYes": "Yes, take them away",
+    "no": "No",
+    "fromMatches": "Use the names from the matches again",
+    "fromMatchesAsk": "Somebody put other names here. Go back to the names from the matches?",
+    "fromMatchesYes": "Yes, go back",
+    "write": "Write news",
+    "publicPage": "Page of the winners",
+    "sheet": "Print a sheet for the field",
+    "empty": "Nobody is entered in this group yet.",
+    "problem": {
+      "offline": "No internet, so this is not saved. The names stay here; try again.",
+      "failed": "This is not saved. Please try again.",
+      "forbidden": "Only admins and the scorer of this game may enter the winners.",
+      "not_yet": "Winners can be entered from the first day of the event on.",
+      "event_over": "The event is over. Only a site admin can change this now.",
+      "changed_meanwhile": "Somebody else entered these winners meanwhile. You see them here now.",
+      "podium_no_first": "Somebody has to be first.",
+      "podium_entry_not_active": "One of these names is not in this group any more. Open the page again.",
+      "activity_not_live": "This game is not being played now. Ask an admin."
+    },
+    "page": {
+      "title": "Winners",
+      "sub": "Games without matches: tap who came first, second and third.",
+      "open": "Winners missing ({count})",
+      "done": "Winners are on the site ({count})",
+      "stage": "Stage programmes ({count})",
+      "stageHint": "Only if you give places there. Otherwise leave them as they are.",
+      "entries": "{count, plural, one {# entry} other {# entries}}",
+      "empty": "Nobody entered yet: {names}",
+      "none": "No game waits for its winners here. Games with matches get them from the final.",
+      "awards": "Awards",
+      "public": "Page of the winners"
+    }
   },
   "liveScoreboard": {
     "title": "Live scoreboard",
@@ -2265,8 +2274,6 @@
     "setupTitle": "Setup & Library",
     "setupDesc": "Games, Play formats, Groups, Age ranges, bracket shapes, and site details.",
     "libraryLink": "Games & list building blocks",
-    "scoreboard": "Scoreboard",
-    "enterResult": "Result",
     "printPaperworkPack": "Print papers",
     "paperworkSectionTitle": "Offline Paperwork Pack"
   },
@@ -2644,6 +2651,8 @@
       "lists_locked": "The final lists are locked. Only a site admin can change them.",
       "not_your_match": "Somebody else scores this match now, so this was not counted.",
       "other_result": "This match already has another result. An admin looks at both.",
+      "draw_not_allowed": "This match needs a winner, so it cannot end level. Play on until somebody has won, or ask an Organizer to decide.",
+      "broken_score": "This score could not be read, so it was not saved. Open the match again and type it once more.",
       "score_needed": "The final score is missing. An event admin can finish the match without one.",
       "score_not_final": "This score is not final, so the match is not finished.",
       "ask_event_admin": "This match is finished. An event admin can open it again.",
@@ -3592,87 +3601,6 @@
     "sign_in_again": "Not saved. Please sign in again, then save once more.",
     "no_marks_any_more": "Marks are not given any more. This was not saved."
   },
-  "paperworkPack": {
-    "title": "Print papers",
-    "subtitle": "Everything needed to run the event with pen and paper. Choose a paper, or print everything.",
-    "backToEventManager": "Back to event manager",
-    "backToEvent": "Back to event",
-    "printButton": "Print / Save as PDF",
-    "refreshButton": "Refresh",
-    "loading": "Preparing paperwork pack…",
-    "loadError": "Could not load the paperwork pack. Please try again.",
-    "offlineTitle": "You are offline",
-    "offlineBody": "Connect to the internet once to load the latest paperwork pack for printing. Once loaded on this screen, you can print without internet.",
-    "accessDeniedTitle": "Staff access required",
-    "accessDeniedBody": "Only site admins can open the papers.",
-    "docTypeLabel": "Which paper?",
-    "languageLabel": "Print language",
-    "langEn": "EN",
-    "langHi": "HI",
-    "langBoth": "EN + HI",
-    "activitiesLabel": "Activities",
-    "allActivities": "All permitted activities",
-    "selectAll": "Select all",
-    "clearSelection": "Clear filter",
-    "categoriesLabel": "Groups / lists",
-    "allCategories": "All groups",
-    "blankCountLabel": "Blank sheets per activity",
-    "blankCountHint": "0 to 50. Adds empty copies to fill in by hand.",
-    "invalidOptionsHint": "Enter blank sheets from 0 to 50.",
-    "privacyNotice": "Papers for the grounds and the stage never show phone numbers, ages, family names or notes.",
-    "summaryActivities": "{count, plural, one {# activity} other {# activities}}",
-    "summaryGroups": "{count, plural, one {# group} other {# groups}}",
-    "summaryGeneratedAt": "Prepared on {time}",
-    "emptyTitle": "No printable sheets found",
-    "emptyBody": "No games match what you chose. Choose “Everything” or clear the filters.",
-    "emptyGroupHint": "Add entries, draws, or lineups — or set blank sheets above 0 to print ready-to-fill templates.",
-    "inningsPartsLabel": "Sheets for innings games",
-    "inningsPart": {
-      "fixtures": "Fixtures",
-      "team_sheet": "Team sheets",
-      "innings": "Innings scoresheets",
-      "super_over": "Super over",
-      "squad_form": "Squad form"
-    },
-    "inningsPartsHint": "Each match gets two team sheets and two innings sheets, sized to its overs. Blank copies add empty scoresheets and squad forms.",
-    "matchLabel": "Which match?",
-    "matchAll": "All matches",
-    "matchSideUnknown": "To be decided",
-    "matchHint": "Prints only this match's team sheets and innings sheets, as chosen below. For fixtures, squad forms and blank copies choose “All matches”.",
-    "printEverything": "Print everything",
-    "everythingHint": "Prints the forms and the schedule, then each game’s papers and the winners sheet. Buttons with a small arrow open their own page; print those there.",
-    "someMissing": "The entry forms could not be loaded, so they may be missing below. Press Refresh.",
-    "paper": {
-      "all": "Everything",
-      "signup_form": "Blank entry form",
-      "late_form": "Late request form",
-      "team_sheets": "Team sheets",
-      "brackets": "Draws and fixtures",
-      "schedule": "Day schedule",
-      "scorecards": "Score cards",
-      "set_points": "Point-by-point set sheets",
-      "innings": "Innings sheets",
-      "heats": "Rounds and places",
-      "stage_queue": "Stage list",
-      "winners": "Winners sheet"
-    },
-    "group": {
-      "signup": "Entries",
-      "teams": "Teams",
-      "matches": "Matches",
-      "scoring": "Scoring",
-      "cultural": "Stage programmes",
-      "results": "Results",
-      "wall": "To hang up"
-    },
-    "link": {
-      "names": "Public name list",
-      "checkin": "Check-in list",
-      "honors": "Honours list",
-      "whatsapp": "WhatsApp channel and group",
-      "photos": "Photos of participants"
-    }
-  },
   "directPodium": {
     "title": "Direct Podium & Heats",
     "formatUpdated": "Group format updated.",
@@ -3692,7 +3620,7 @@
   },
   "balls": {
     "title": "Ball by ball",
-    "back": "Back to the scorecard",
+    "back": "Back",
     "open": "Score ball by ball",
     "notFound": "This match was not found on this phone.",
     "unknownPlayer": "Player",
@@ -3730,6 +3658,13 @@
     },
     "out": "Out",
     "undo": "Undo last ball",
+    "undoInnings": "Open the innings again",
+    "undoSuperOver": "Take back the super over",
+    "whoFaces": "Who faces the next ball?",
+    "needsWinner": "This match needs a winner. Play a super over, or ask an Organizer to decide on the scorecard.",
+    "unsaved": "No internet, or you were signed out. The last ball is not saved. Keep this page open and save it when you are connected.",
+    "saveAgain": "Save the last ball",
+    "leaveOut": "Leave it out",
     "retire": "Retire",
     "retireTitle": "Who retires?",
     "endInnings": "End innings",
@@ -3757,7 +3692,7 @@
     "finished": "This match is finished.",
     "confirmEnd": "End this innings now? Use this when no one is left to bat or the side gives up the rest of its overs.",
     "confirmFinish": "Finish the match and save the result?",
-    "refused": "The server did not accept this ball. Check the playing XIs and try again.",
+    "refused": "The server did not accept this ball. Look at the score, then try again.",
     "result": {
       "tie": "Match tied",
       "byWickets": "{side} won by {count, plural, one {# wicket} other {# wickets}}",
@@ -3777,8 +3712,9 @@
     "superOverStart": "Super over: {side} bat first. Pick the batters and the bowler.",
     "playersLeft": "{count, plural, =0 {No one left to bat} one {1 player left to bat} other {# players left to bat}}",
     "ballsNotOnPhone": "This phone has only a short copy of this match. Connect to the internet once and open it again before scoring.",
-    "allBalls": "All balls of this innings ({count})",
-    "changeHint": "Tap a ball to change its runs or extra. To change a wicket, use Undo.",
+    "ballsOf": "{side}: all balls ({count})",
+    "superOverBalls": "{side}, super over: all balls ({count})",
+    "changeHint": "Tap a ball to change its runs or extra. To change a wicket, use “Undo last ball”.",
     "ballNumber": "Ball {n}: {label}",
     "noExtra": "No extra",
     "saveChange": "Save change",
@@ -3801,7 +3737,8 @@
         "BOWL": "{side} won the toss and chose to bowl."
       }
     },
-    "finishNeeds": "Finish works when the match is decided. To end it early, for example for rain, ask an event admin."
+    "finishNeeds": "Finish works when the match is decided. To end it early, for example for rain, ask an event admin.",
+    "playersComing": "The names of the players are still on their way to this phone."
   },
   "signup": {
     "title": "Digitization",
@@ -4036,7 +3973,7 @@
     "title": "Point by point",
     "open": "Score point by point",
     "openPublic": "Live score",
-    "back": "Back to the match",
+    "back": "Back",
     "notFound": "This match was not found on this phone.",
     "pointsNotOnPhone": "This phone has only a short copy of the match. Connect to the internet and open it again to score.",
     "heldBy": "{name} is scoring this match now.",
@@ -4083,6 +4020,12 @@
       "points": "Points to win a set",
       "last": "Points in the last set",
       "two": "A set needs a two-point lead",
+      "serve": "Who serves next?",
+      "serveRule": {
+        "RALLY": "Whoever won the point. The sides take turns to begin a set.",
+        "RALLY_WINNER": "Whoever won the point. The winner of a set begins the next one.",
+        "TWO_EACH": "Two serves each, in turn. The sides take turns to begin a set."
+      },
       "started": "Matches already started keep the rules they began with.",
       "save": "Save",
       "saved": "Saved.",
@@ -4921,7 +4864,6 @@
     "allDoneHere": "All done here.",
     "nothingHere": "Nothing planned here yet.",
     "noPlaces": "There are no games yet.",
-    "postWinners": "Post the winners",
     "won": "{name} won",
     "need": {
       "VOLUNTEERS": {
@@ -4937,7 +4879,9 @@
       "GROUPS": {
         "where": "Group matches",
         "title": "All group matches are done: {what}",
-        "go": "Let the best go on"
+        "go": "Let the best go on",
+        "undecided": "Nobody has said yet who is ahead. Until then the order of the names decides.",
+        "anyway": "Let them go on all the same"
       },
       "RESULTS": {
         "where": "Results",
@@ -4971,11 +4915,8 @@
     "levelHint": "Level at the end? Tap the side that goes on.",
     "somebodyMissing": "Somebody did not come",
     "tookPart": "{count, plural, one {# takes part} other {# take part}}",
-    "tapOrder": "Tap them in the order they finished",
-    "tapOrderHint": "First tap is first place. Tap again to take one back.",
     "nobodyInRace": "Nobody is on the list of this game yet.",
     "findName": "Find a name",
-    "rank": "No. {n}",
     "whichMatch": "Which match?",
     "noOpenMatch": "No match is open now.",
     "missingTitle": "A player is missing",
@@ -5070,7 +5011,7 @@
     "offlineCopy": "No internet. This is how it was at {time}. Nothing can be saved until it is back.",
     "trouble": {
       "needsNet": "This needs internet. Please try again when you are connected.",
-      "groupsFailed": "That did not work. Two may be level: the organizer has to look at the table.",
+      "groupsFailed": "That did not work. Perhaps a match has begun meanwhile, or a result is still missing.",
       "pointsCame": "Points came in just now, so nothing was cleared. Look at the score, then try again.",
       "matchOver": "This match is finished. Open it again first.",
       "notLiveFailed": "That did not work. The match is unchanged. Please try again."
@@ -5198,6 +5139,8 @@
     "addResult": "Add the result",
     "scoreIfKnown": "Score, if you know it",
     "scoreWanted": "Write the final score",
+    "totalsFirst": "This match ends with the runs of both sides. The winner follows from them.",
+    "writeTotals": "Write the runs",
     "scoreOf": "{unit} {n}, {name}",
     "scoreOfOne": "Score of {name}",
     "whyEarly": "Points were counted, and nobody has won by them yet. Why does the match end now?",
@@ -5318,7 +5261,8 @@
     "sheet": {
       "title": "Manage a match",
       "close": "Back to the schedule"
-    }
+    },
+    "winners": "Winners"
   },
   "eventAdmins": {
     "title": "Event admins",
@@ -5790,7 +5734,7 @@
     }
   },
   "finalScore": {
-    "needs": "Needed: {points} points{two, select, yes { and 2 more than the other} other {}}{sets, plural, =1 {} one {} other {, in # sets}}.",
+    "needs": "Needed: {points} points{two, select, yes { and 2 more than the other} other {}}{sets, plural, =1 {} one {} other {, # times}}.",
     "needsLast": "In the last set {points} points are enough.",
     "whenWon": "Finish works when somebody has won.",
     "score_not_final": "This score is not final.",
@@ -5926,7 +5870,8 @@
       "settings": "Settings",
       "more": "More",
       "team": "Team and visitors",
-      "once": "Once"
+      "once": "Once",
+      "winners": "Winners"
     },
     "find": {
       "label": "Find a person or game",
@@ -5983,7 +5928,8 @@
         "entries": "{count, plural, one {entry} other {entries}}",
         "games": "{count, plural, one {game} other {games}}",
         "matches": "{count, plural, one {match} other {matches}}"
-      }
+      },
+      "noWinners": "{count, plural, one {One game has no winners yet} other {# games have no winners yet}}"
     },
     "changes": {
       "title": "Last changes",
@@ -6177,7 +6123,8 @@
         "drawsMissing": "{count, plural, one {1 needs a draw} other {# need a draw}}",
         "drawMissing": "Needs a draw",
         "drawReady": "Draw ready",
-        "stageReady": "On stage, no draw"
+        "stageReady": "On stage, no draw",
+        "raceReady": "Ready, no draw"
       },
       "fromFile": "Games from a file"
     },
@@ -6208,7 +6155,6 @@
         "draw": "Draw",
         "matches": "Matches {count}",
         "stage": "Stage",
-        "places": "Places",
         "winners": "Winners"
       },
       "groupsFirst": "Choose the groups of this game first. Then entries can come in.",
@@ -6219,11 +6165,6 @@
       "removeYes": "Yes, take it out",
       "removeAll": "Remove all {count}",
       "no": "No",
-      "winnersFromFinal": "The three names come from the final and the semi-finals. Change them only if something is wrong.",
-      "winnersNote": "Choose the names. Visitors see them only after you publish.",
-      "awards": "Awards",
-      "write": "Write news",
-      "publicWinners": "The page with all winners",
       "removeAsk": "Take “{name}” out of this event?",
       "removeGoes": "{groups, plural, one {# group} other {# groups}} and {entries, plural, one {# entry} other {# entries}} go with it, also the draw and its lines in the schedule. The people stay on the site.",
       "removeNames": "Remove only the names",
@@ -6257,9 +6198,6 @@
       },
       "stage": "Who is on stage",
       "control": "Open Control",
-      "podiumHint": "This group has no matches. You write down who came first, second and third.",
-      "podium": "Enter the places",
-      "podiumSheet": "Print the sheet",
       "noDraw": "No matches yet. They are made when the draw is locked.",
       "toDraw": "Go to the draw",
       "sentLater": "Being saved…",
@@ -6321,7 +6259,8 @@
         "record": "Volunteer record",
         "events": "All events",
         "front": "Front page",
-        "site": "Site settings"
+        "site": "Site settings",
+        "winners": "Winners"
       },
       "sub": {
         "settings": "Dates, place, limits, what is shown",
@@ -6342,7 +6281,8 @@
         "record": "Only you see it",
         "events": "New event, practice event",
         "front": "When visitors see the coverage",
-        "site": "Name, links, contact, start fresh"
+        "site": "Name, links, contact, start fresh",
+        "winners": "First, second and third in games without matches"
       },
       "title": "More",
       "asVisitor": "See the site as visitors do",
@@ -6800,7 +6740,8 @@
       "not_found": "This programme was not found.",
       "failed": "That did not work. Please try again."
     },
-    "namesOptional": "One after the other? Choose who comes now, in any order. Does everybody work at the same time? Then tap only Start and End."
+    "namesOptional": "One after the other? Choose who comes now, in any order. Does everybody work at the same time? Then tap only Start and End.",
+    "places": "First, second and third place"
   },
   "photos": {
     "title": "Photos of participants",
@@ -6894,6 +6835,110 @@
       "two": "Choose a participant.",
       "three": "See their photos, or take one."
     }
+  },
+  "papers": {
+    "title": "Papers",
+    "sub": "Choose only what you need. You see every page before it prints.",
+    "part": {
+      "games": "Papers of one game",
+      "entries": "Entries",
+      "day": "On the day",
+      "wall": "To hang up for visitors",
+      "after": "Winners and prizes"
+    },
+    "partSub": {
+      "games": "Draw, score cards, lists of names and teams, winners, QR code."
+    },
+    "row": {
+      "signup": "Entry form",
+      "late": "Late request",
+      "names": "List of names",
+      "checkin": "Check-in list",
+      "schedule": "Schedule",
+      "scorers": "Codes for scorers",
+      "codes": "QR codes of the games",
+      "whatsapp": "WhatsApp poster",
+      "photos": "Poster for photos",
+      "winners": "Winners of all games",
+      "honors": "Honours list"
+    },
+    "rowSub": {
+      "signup": "Empty, for people who give their name on paper.",
+      "late": "Empty, for people who come after the last date.",
+      "names": "Who plays in which game. Everybody may see it.",
+      "checkin": "To tick off who has come.",
+      "schedule": "Each day on its own page, by place and time.",
+      "scorers": "A card for each match. Whoever scans it asks to write its score.",
+      "codes": "Visitors scan a code and see that game or programme on their phone.",
+      "whatsapp": "For the channel and the group.",
+      "photos": "Visitors scan it to see photos and to add their own.",
+      "winners": "First, second and third of every group, to give the prizes.",
+      "honors": "Who is honoured, in the order in which they are called."
+    },
+    "ofGame": "Tick what you want to print.",
+    "group": "Which group?",
+    "allGroups": "All groups ({count})",
+    "paper": {
+      "draw": "Draw and matches",
+      "cards": "Score cards",
+      "points": "Point by point",
+      "innings": "Innings",
+      "superOver": "Super over",
+      "places": "Names and places",
+      "stage": "Stage list",
+      "teams": "Teams",
+      "winners": "Winners",
+      "code": "QR code"
+    },
+    "paperSub": {
+      "draw": "Every match with time, place and result. To hang up.",
+      "cards": "A small card for each match, four on a page.",
+      "points": "A page for each match, to note every point.",
+      "innings": "Two pages for each match: overs, batting, bowling.",
+      "superOver": "Two pages more, for a match that ends level.",
+      "places": "Who is here, and who comes first, second and third.",
+      "stage": "Who performs what, to tick off.",
+      "teams": "A page for each team with its players.",
+      "winners": "First, second and third of each group of this game.",
+      "code": "A poster. Visitors scan it and see this game on their phone."
+    },
+    "which": "Which matches?",
+    "whichAll": "All matches ({count})",
+    "whichOpen": "Not played yet ({count})",
+    "whichDay": "One day",
+    "whichRound": "One round",
+    "whichOne": "One match",
+    "whichCount": "{name} ({count})",
+    "round": "Round {n}",
+    "match": "Match {n}",
+    "empty": "Empty sheets",
+    "emptySub": "To write on by hand.",
+    "fewer": "One empty sheet less",
+    "more": "One empty sheet more",
+    "allDays": "All days",
+    "noTime": "Without a time",
+    "codesWhich": "Which codes?",
+    "codesAll": "The event and all games ({count})",
+    "codesEvent": "Only the event",
+    "codesSize": "Size",
+    "codesLarge": "One on a page",
+    "codesSmall": "Eight on a page",
+    "codesGroups": "Also for each group",
+    "codesGroupsSub": "Then the code opens the game with that group.",
+    "codesHidden": "This event is still hidden. Visitors can use the codes when it is shown on the site.",
+    "lang": "Language on the paper",
+    "langs": {
+      "en": "English",
+      "hi": "हिंदी",
+      "both": "Both"
+    },
+    "print": "{count, plural, =0 {Print} one {Print # page} other {Print # pages}}",
+    "pdf": "For a PDF choose “Save as PDF” in the window that opens.",
+    "preview": "Preview",
+    "tickFirst": "Nothing is ticked yet. The pages appear here.",
+    "loading": "The pages are coming…",
+    "again": "Try again",
+    "denied": "Only site admins can open the papers."
   },
   "cards": {
     "live": "LIVE {time}",

@@ -8,6 +8,7 @@ from rest_framework import serializers
 
 from accounts.models import RoleAssignment
 from events.models import ActivityModule, ControlAction, Match, MatchStep
+from events.serializers import LevelSidesSerializer
 from events.services.needs import AREAS
 
 ITEM_KINDS = [
@@ -143,6 +144,9 @@ class ControlNeedSerializer(serializers.Serializer):
     count = serializers.IntegerField()
     results = ControlResultSerializer(
         many=True, help_text="Two different results of one match, the one that counts first."
+    )
+    level = LevelSidesSerializer(
+        many=True, help_text="The groups are done, but some are level on everything."
     )
 
 

@@ -88,12 +88,19 @@ def test_rules_come_from_the_game_and_start_at_25_15_and_a_two_point_lead() -> N
         "last_points": 15,
         "win_by_two": True,
         "cap": 0,
+        "serve_rule": "RALLY",
     }
     assert rules_from({"points_to_win": 21})["cap"] == 30
     assert rules_from({"points_to_win": 21, "points_cap": 0})["cap"] == 0
     assert rules_from({"points_to_win": 21, "allow_doubles": False})["cap"] == 0
     assert rules_from({"points_to_win": 21})["last_points"] == 21
     assert rules_from({"points_to_win": 25, "last_set_points": 25})["last_points"] == 25
+    assert rules_from({"points_to_win": 21})["serve_rule"] == "RALLY_WINNER"
+    assert rules_from({"points_to_win": 21, "allow_doubles": False})["serve_rule"] == "RALLY"
+    assert rules_from({"points_to_win": 11})["serve_rule"] == "TWO_EACH"
+    assert rules_from({"points_to_win": 11, "serve_rule": "RALLY"})["serve_rule"] == "RALLY"
+    assert normalize_template_config(SETS, {"serve_rule": "TWO_EACH"})["serve_rule"] == "TWO_EACH"
+    assert "serve_rule" not in normalize_template_config(SETS, {"serve_rule": "coin"})
     config = normalize_template_config(SETS, {"points_to_win": 25, "last_set_points": "15"})
     assert config["last_set_points"] == 15 and config["rally_scoring"] is False
     with pytest.raises(ValidationError):

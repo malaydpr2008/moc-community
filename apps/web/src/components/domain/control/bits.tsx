@@ -10,6 +10,7 @@ import type { Finished } from "@/components/domain/control/finish-panel";
 import { MatchButtons } from "@/components/domain/control/match-buttons";
 import { LastStep } from "@/components/domain/control/match-steps";
 import { ScorerLine } from "@/components/domain/control/scorer-line";
+import { LevelSides } from "@/components/domain/scoring/level-sides";
 import { Link } from "@/i18n/routing";
 import { sideName } from "@/lib/draw";
 import { AlertTriangle } from "lucide-react";
@@ -180,6 +181,8 @@ export interface ItemDo {
   back: (item: ControlItem, place: ControlPlace) => void;
   /** The groups are done: the best of each go on. This needs the server. */
   groups: (categoryId: string) => void;
+  /** Something was saved without a tap of its own: read the board again. */
+  reload: () => Promise<void>;
   /** Two different results: this one counts. */
   settle: (need: ControlNeed, chosen: ControlResult) => void;
   open: (view: string) => void;
@@ -429,6 +432,8 @@ export function NeedCard({
     </Link>
   );
   const base = `/work/events/${slug}`;
+  const level = need.level ?? [];
+  const undecided = level.some((part) => part.asks);
 
   return (
     <li className={CARD}>
@@ -446,9 +451,13 @@ export function NeedCard({
       {need.kind === "PHOTOS" && link(`${base}/photos`, t("need.PHOTOS.go"))}
       {need.kind === "RESULTS" && may && <TwoResults results={need.results} onChoose={(r) => act.settle(need, r)} />}
       {need.kind === "GROUPS" && may && need.item_id && (
-        <button type="button" onClick={() => act.groups(String(need.item_id))} className={cn(BUTTON, MAIN, "w-full")}>
-          {t("need.GROUPS.go")}
-        </button>
+        <>
+          <LevelSides categoryId={String(need.item_id)} level={level} onSaved={act.reload} />
+          {undecided && <p>{t("need.GROUPS.undecided")}</p>}
+          <button type="button" onClick={() => act.groups(String(need.item_id))} className={cn(BUTTON, undecided ? LINE : MAIN, "w-full")}>
+            {t(undecided ? "need.GROUPS.anyway" : "need.GROUPS.go")}
+          </button>
+        </>
       )}
       {children}
     </li>

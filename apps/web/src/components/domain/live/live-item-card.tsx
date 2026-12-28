@@ -9,7 +9,7 @@ import { clockTime, itemState, type ItemState } from "@/lib/live";
 import { pickField } from "@/lib/pick";
 import { mediaPath } from "@/lib/site/shared";
 import { cn } from "@/lib/utils";
-import { sideName } from "@/lib/draw";
+import { sideIn } from "@/lib/draw";
 import { FollowStar } from "./follow-star";
 import type { Follows } from "./use-follows";
 
@@ -72,9 +72,10 @@ export function LiveItemCard({
     .filter(Boolean)
     .join(" · ");
   const finished = state === "finished";
+  const performer = pickField(locale, item, "performer_name");
 
   const side = (which: "a" | "b") => {
-    const name = sideName(which === "a" ? item.side_a_name : item.side_b_name, locale) || t("tbd");
+    const name = sideIn(locale, item, which) || t("tbd");
     const avatar = which === "a" ? item.side_a_avatar_url : item.side_b_avatar_url;
     const won = finished && item.winner_side === (which === "a" ? "A" : "B");
     return (
@@ -111,11 +112,11 @@ export function LiveItemCard({
 
       {item.kind === "performance" ? item.performer_name && (
         <div className="flex items-center gap-3">
-          <Avatar url={item.side_a_avatar_url} name={item.performer_name} />
+          <Avatar url={item.side_a_avatar_url} name={performer} />
           <div className="min-w-0">
             <p className="flex items-center gap-1">
-              <span className={cn("truncate font-bold", large ? "text-lg" : "text-sm")}>{item.performer_name}</span>
-              {follows && <FollowStar follows={follows} id={item.side_a_registration_id} name={item.performer_name} />}
+              <span className={cn("truncate font-bold", large ? "text-lg" : "text-sm")}>{performer}</span>
+              {follows && <FollowStar follows={follows} id={item.side_a_registration_id} name={performer} />}
             </p>
             {item.title_or_topic && (
               <p className="truncate text-xs text-muted-foreground">{item.title_or_topic}</p>

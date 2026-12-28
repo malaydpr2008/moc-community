@@ -20,6 +20,10 @@ from django.db.models import Q
 from events.models import ActivityModule
 
 MAX_POINTS = 1200
+# Who serves after a point, and who begins the next set. RALLY: whoever won the point; the sides
+# take turns to begin. RALLY_WINNER: the same, but the winner of a set also begins the next one.
+# TWO_EACH: two serves for each side in turn, and one each once both are a point away from the end.
+SERVE_RULES = ("RALLY", "RALLY_WINNER", "TWO_EACH")
 
 
 def default_last_points(points: int) -> int:
@@ -30,6 +34,13 @@ def default_last_points(points: int) -> int:
 def default_cap(config: dict[str, Any], points: int) -> int:
     """Games to 21 for one or two players end at 30–29 at the latest; others go on. 0: no end."""
     return 30 if points == 21 and config.get("allow_doubles", True) else 0
+
+
+def default_serve(config: dict[str, Any], points: int) -> str:
+    """The usual rule for games of this length, until the settings of the game say otherwise."""
+    if points == 11:
+        return "TWO_EACH"
+    return "RALLY_WINNER" if points == 21 and config.get("allow_doubles", True) else "RALLY"
 
 
 def rules_from(config: dict[str, Any] | None) -> dict[str, Any]:
@@ -43,6 +54,9 @@ def rules_from(config: dict[str, Any] | None) -> dict[str, Any]:
         "cap": default_cap(config, points)
         if config.get("points_cap") in (None, "")
         else int(config["points_cap"]),
+        "serve_rule": config.get("serve_rule")
+        if config.get("serve_rule") in SERVE_RULES
+        else default_serve(config, points),
     }
 
 
@@ -86,6 +100,8 @@ def clean_setup(raw: dict[str, Any], config: dict[str, Any] | None = None) -> di
         "win_by_two": bool(rules["win_by_two"]),
         # Only from the match itself: one that began before there was such an end has none.
         "cap": _whole(raw.get("cap") or 0, "cap", 0, 400),
+        # The same: a match that began before there were such rules goes on as it began.
+        "serve_rule": raw["serve_rule"] if raw.get("serve_rule") in SERVE_RULES else "RALLY",
         "serves": [s if s in ("A", "B") else "" for s in serves[:best_of]],
     }
 
@@ -114,18 +130,29 @@ def _other(side: str) -> str:
     return "B" if side == "A" else "A"
 
 
-def _first_server(serves: list[str], index: int) -> str:
-    """The side chosen for this set, or else the sides take turns."""
+def _first_server(serves: list[str], index: int, winners: list[str], rule: str) -> str:
+    """The side chosen for this set. Or else the sides take turns, or the winner of the last one."""
     side = "A"
     for i in range(index + 1):
         chosen = serves[i] if i < len(serves) else ""
-        side = chosen or (side if i == 0 else _other(side))
+        if chosen:
+            side = chosen
+        elif i:
+            side = winners[i - 1] if rule == "RALLY_WINNER" else _other(side)
     return side
+
+
+def _next_server(first: str, score: dict[str, int], target: int) -> str:
+    """Two serves for each side in turn, and one each once both are a point away from the end."""
+    played, both = score["A"] + score["B"], 2 * (target - 1)
+    turns = played // 2 if min(score.values()) < target - 1 else both // 2 + played - both
+    return first if turns % 2 == 0 else _other(first)
 
 
 def replay(points: list[dict[str, str]], setup: dict[str, Any]) -> dict[str, Any]:
     best_of = setup["best_of"]
     need = best_of // 2 + 1
+    rule = setup.get("serve_rule") or "RALLY"
 
     def target(index: int) -> int:
         return setup["last_points"] if best_of > 1 and index == best_of - 1 else setup["points"]
@@ -140,19 +167,21 @@ def replay(points: list[dict[str, str]], setup: dict[str, Any]) -> dict[str, Any
 
     sets: list[dict[str, int]] = []
     sets_won = {"A": 0, "B": 0}
+    winners: list[str] = []
     index = 0
     score = {"A": 0, "B": 0}
-    serving = _first_server(setup["serves"], 0)
+    began = serving = _first_server(setup["serves"], 0, winners, rule)
     over = False
     for point in points:
         if over:
             break
         side = point["side"]
         score[side] += 1
-        serving = side
+        serving = _next_server(began, score, target(index)) if rule == "TWO_EACH" else side
         if not won(score[side], score[_other(side)], index):
             continue
         sets_won[side] += 1
+        winners.append(side)
         sets.append({"a": score["A"], "b": score["B"]})
         if sets_won[side] == need or len(sets) == best_of:
             over = True
@@ -160,7 +189,7 @@ def replay(points: list[dict[str, str]], setup: dict[str, Any]) -> dict[str, Any
         else:
             index += 1
             score = {"A": 0, "B": 0}
-            serving = _first_server(setup["serves"], index)
+            began = serving = _first_server(setup["serves"], index, winners, rule)
     if not over and (score["A"] or score["B"]):
         sets.append({"a": score["A"], "b": score["B"]})
 

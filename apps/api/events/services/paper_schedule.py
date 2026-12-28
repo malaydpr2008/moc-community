@@ -35,6 +35,9 @@ def _row(**values: Any) -> dict[str, Any]:
         "side_a_hi": "",
         "side_b": "",
         "side_b_hi": "",
+        "side_a_from": None,
+        "side_b_from": None,
+        "stage": "",
         **values,
     }
 
@@ -59,7 +62,7 @@ def paper_schedule(
 ) -> list[dict[str, Any]]:
     """Every match and stage session of these games. ``whole_event`` adds the timetable lines
     that belong to no game. A match keeps the number it has on its draw and score sheets."""
-    from events.services.paperwork import _match_side_fields
+    from events.services.paperwork import _match_side_fields, sides_from
 
     groups_qs = EventCategory.objects.filter(module_id__in=module_ids).select_related("module")
     if category_ids:
@@ -76,7 +79,7 @@ def paper_schedule(
 
     rows: list[dict[str, Any]] = []
     numbers: dict[UUID, int] = defaultdict(int)
-    matches = (
+    matches = list(
         Match.objects.filter(category_id__in=groups)
         .select_related(
             "side_a_registration__member",
@@ -90,6 +93,10 @@ def paper_schedule(
         )
         .order_by("round_number", "bracket_position", "created_at")
     )
+    by_group: dict[UUID, list[Match]] = defaultdict(list)
+    for match in matches:
+        by_group[match.category_id].append(match)
+    comes = {pk: found for own in by_group.values() for pk, found in sides_from(own).items()}
     for match in matches:
         numbers[match.category_id] += 1
         if (match.score_payload or {}).get("bye"):
@@ -115,6 +122,9 @@ def paper_schedule(
                 side_a_hi=side_a["name_hi"],
                 side_b=side_b["name"],
                 side_b_hi=side_b["name_hi"],
+                side_a_from=comes.get(match.pk, {}).get("A"),
+                side_b_from=comes.get(match.pk, {}).get("B"),
+                stage=match.stage,
             )
         )
 

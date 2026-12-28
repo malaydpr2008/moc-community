@@ -26,7 +26,6 @@ import { useLocale, useTranslations } from "next-intl";
 import { useAuth } from "@/components/domain/auth-provider";
 import { ControlLinks } from "@/components/domain/control/control-links";
 import { FrontPhotosLink } from "@/components/domain/coverage/front-bar";
-import { QuickResultSheet } from "@/components/domain/events/quick-result-sheet";
 import { NewsLink } from "@/components/domain/news/news-link";
 import { useSite } from "@/components/domain/site-provider";
 import { useSync } from "@/components/domain/sync-provider";
@@ -35,6 +34,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Link, useRouter } from "@/i18n/routing";
 import { fetchWorkAssignments } from "@/lib/events/api";
+import { papersHref } from "@/lib/events/papers";
 import { sideName } from "@/lib/draw";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 import { putListedMatches } from "@/lib/offline/sync-client";
@@ -66,7 +66,6 @@ export default function WorkspacePage() {
   >([]);
   const [practiceSlug, setPracticeSlug] = React.useState<string | null>(null);
   const tRally = useTranslations("rally");
-  const [quickMatch, setQuickMatch] = React.useState<LocalMatchRecord | null>(null);
 
   React.useEffect(() => {
     if (!isLoading && !session.authenticated) {
@@ -200,13 +199,13 @@ export default function WorkspacePage() {
             {mainEvent && <VolunteersLink slug={mainEvent.slug} />}
             {mainEvent && <NewsLink slug={mainEvent.slug} />}
             {mainEvent && <FrontPhotosLink slug={mainEvent.slug} />}
-            {mainEvent && (
+            {mainEvent && seesAll && (
               <Button
                 asChild
                 variant="outline"
                 className="min-h-12 w-full justify-start gap-2 border-primary/50 text-base font-semibold text-primary hover:bg-primary/10"
               >
-                <Link href={`/work/events/${mainEvent.slug}/paperwork`}>
+                <Link href={papersHref(mainEvent.slug)}>
                   <Printer className="h-5 w-5 shrink-0" aria-hidden="true" />
                   <span className="truncate">{tSimple("printPaperworkPack")}</span>
                 </Link>
@@ -296,36 +295,16 @@ export default function WorkspacePage() {
                     {m.score_payload?.summary ? String(m.score_payload.summary) : tStatus(m.status)}
                   </div>
                 </div>
-                {usesRally(m) ? (
-                  <Button asChild size="sm" className="min-h-12">
-                    <Link href={`/work/score/${m.id}/points`}>{tRally("score")}</Link>
-                  </Button>
-                ) : m.module_template_type === "CRICKET_INNINGS" ? (
-                  <Button asChild size="sm" className="min-h-12">
-                    <Link href={`/work/scorecard/${m.id}`}>{tSimple("scoreboard")}</Link>
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="min-h-12"
-                    onClick={() => setQuickMatch(m)}
-                  >
-                    {tSimple("enterResult")}
-                  </Button>
-                )}
+                {/* The page of the score starts the match, counts it, or takes only its result. */}
+                <Button asChild size="sm" className="min-h-12">
+                  <Link href={usesRally(m) ? `/work/score/${m.id}/points` : `/work/score/${m.id}`}>{tRally("score")}</Link>
+                </Button>
               </div>
             ))}
           </div>
         </div>
       )}
 
-      <QuickResultSheet
-        match={quickMatch}
-        allowDraw={quickMatch?.stage === "GROUP" || quickMatch?.stage === ""}
-        onOpenChange={(open) => !open && setQuickMatch(null)}
-        onSaved={() => loadAssignments()}
-      />
     </div>
   );
 }

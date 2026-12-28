@@ -40,7 +40,47 @@ test("two typed innings are over when the second one is", () => {
   assert.equal(over(60, 7, "8.0"), true);
   assert.equal(over(80, 3, "10.0"), true);
   assert.equal(over(80, 3, "9.5"), false);
+  // A side with fewer players is all out earlier: the Scorer says so.
+  const said = { runs: 60, wickets: 5, overs: "8.0", closed: true };
+  assert.equal(inningsAreOver([{ runs: 80, wickets: 4, overs: "10.0" }, said], { overs_per_side: 10 }), true);
   assert.equal(inningsAreOver([], {}), false);
+});
+
+test("a typed innings score names nobody while they still play, in either order of batting", () => {
+  const score = (innings: object[], goesOn: boolean, more: object = {}) =>
+    computeClientScoreSummary("CRICKET_INNINGS", { players_per_team: 11, overs_per_side: 10 }, { innings, ...more }, "Reds", "Blues", goesOn);
+  const blues = { side: "B", runs: 80, wickets: 4, overs: "10.0" };
+  const reds = (runs: number, wickets: number, overs: string) => ({ side: "A", runs, wickets, overs });
+  assert.equal(score([blues, reds(30, 2, "4.0")], true).winnerSide, "");
+  assert.equal(score([blues, reds(30, 2, "4.0")], true).summary, "Blues 80/4 (10.0) vs Reds 30/2 (4.0)");
+  assert.equal(score([blues, reds(81, 2, "7.4")], true).winnerSide, "A");
+  assert.equal(score([blues, reds(60, 6, "10.0")], true).winnerSide, "B");
+  assert.equal(score([blues, reds(80, 6, "10.0")], true).isDraw, true);
+  // Finished by an event admin before the overs were bowled.
+  assert.equal(score([blues, reds(30, 2, "4.0")], false).winnerSide, "B");
+  // Own words stay; a line that the site wrote for an older score does not.
+  assert.equal(score([blues, reds(60, 6, "10.0")], true, { result_text: "Rain" }).summary, "Rain");
+  assert.equal(score([blues, reds(60, 6, "10.0")], true, { result_text: "Reds won by 5 runs" }).summary, "Blues 80/4 (10.0) vs Reds 60/6 (10.0)");
+});
+
+test("whoever is ahead has not won while the match goes on", () => {
+  const sets = (rows: [number, number][], goesOn: boolean) =>
+    computeClientScoreSummary("SETS_POINTS", { best_of: 3, points_to_win: 21 }, { sets: rows.map(([a, b]) => ({ a, b })) }, "Reds", "Blues", goesOn);
+  assert.equal(sets([[21, 15]], true).winnerSide, "");
+  assert.equal(sets([[21, 15], [4, 9]], true).winnerSide, "");
+  assert.equal(sets([[21, 15], [15, 21]], true).isDraw, false);
+  // The rules say who won, before anybody taps "Finish".
+  assert.equal(sets([[21, 15], [21, 9]], true).winnerSide, "A");
+  // An event admin ends it here.
+  assert.equal(sets([[21, 15]], false).winnerSide, "A");
+  assert.equal(sets([[21, 15], [15, 21]], false).isDraw, true);
+  const points = (a: number, b: number, goesOn: boolean, higher = true) =>
+    computeClientScoreSummary("GENERIC_SCORE", { higher_is_better: higher }, { score_a: a, score_b: b }, "Reds", "Blues", goesOn);
+  assert.equal(points(2, 1, true).winnerSide, "");
+  assert.equal(points(0, 0, true).isDraw, false);
+  assert.equal(points(2, 1, false).winnerSide, "A");
+  assert.equal(points(2, 1, false, false).winnerSide, "B");
+  assert.equal(points(1, 1, false).isDraw, true);
 });
 
 test("the winner has more sets", () => {

@@ -5,16 +5,22 @@ import { useState } from "react";
 
 import { bracketRounds } from "@/lib/bracket";
 import type { LocalMatchRecord } from "@/lib/offline/db";
-import { sideName } from "@/lib/draw";
+import { sideIn } from "@/lib/draw";
+import { dayAndTime } from "@/lib/events/event-home";
+import { Link } from "@/i18n/routing";
 
 interface BracketTabsMobileProps {
   matches: LocalMatchRecord[];
+  /** The event: then a tap on a match opens it. */
+  slug?: string;
 }
 
 export function BracketTabsMobile({
   matches,
+  slug,
 }: BracketTabsMobileProps) {
   const t = useTranslations("events");
+  const tLive = useTranslations("live");
 
   const locale = useLocale();
   const rounds = bracketRounds(matches, locale, (n) => t("roundN", { n }));
@@ -56,16 +62,13 @@ export function BracketTabsMobile({
           const aWon = match.winner_side === "A";
           const bWon = match.winner_side === "B";
 
-          return (
-            <div
-              key={match.id}
-              className={`rounded-xl border bg-card p-4 ${
-                isBye ? "border-border/60 opacity-75" : "border-border"
-              }`}
-            >
-              <div className="mb-2 flex items-center justify-between text-base text-muted-foreground">
-                <span>{match.court_or_table || activeGroup.label}</span>
-                <span className="rounded-full bg-muted px-2.5 py-0.5 font-semibold">
+          const look = `block rounded-xl border bg-card p-4 ${isBye ? "border-border/60 opacity-75" : "border-border"}`;
+          const when = match.status === "SCHEDULED" && match.scheduled_at ? dayAndTime(locale, match.scheduled_at) : "";
+          const card = (
+            <>
+              <div className="mb-2 flex items-start justify-between gap-3 text-base text-muted-foreground">
+                <span className="min-w-0 break-words">{[match.court_or_table, when].filter(Boolean).join(", ") || activeGroup.label}</span>
+                <span className="shrink-0 rounded-full bg-muted px-2.5 py-0.5 font-semibold">
                   {isBye ? "BYE" : t(`matchStatus.${match.status}`, { defaultValue: match.status })}
                 </span>
               </div>
@@ -79,7 +82,7 @@ export function BracketTabsMobile({
                   }`}
                 >
                   {match.side_a_seed ? `#${match.side_a_seed} ` : ""}
-                  {sideName(match.side_a_name, locale)}
+                  {sideIn(locale, match, "a") || tLive("tbd")}
                 </div>
                 <div
                   className={`rounded-lg px-3 py-2 text-base ${
@@ -89,7 +92,7 @@ export function BracketTabsMobile({
                   }`}
                 >
                   {match.side_b_seed ? `#${match.side_b_seed} ` : ""}
-                  {sideName(match.side_b_name, locale)}
+                  {sideIn(locale, match, "b") || tLive("tbd")}
                 </div>
               </div>
 
@@ -98,6 +101,15 @@ export function BracketTabsMobile({
                   {summary}
                 </div>
               )}
+            </>
+          );
+          return slug && !isBye ? (
+            <Link key={match.id} href={`/events/${slug}/matches/${match.id}`} className={`${look} hover:border-primary`}>
+              {card}
+            </Link>
+          ) : (
+            <div key={match.id} className={look}>
+              {card}
             </div>
           );
         })}

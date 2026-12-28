@@ -1362,11 +1362,11 @@ def test_direct_podium_rbac_and_live_guard(env: dict[str, Any]) -> None:
             == 403
         )
 
-    # Live guard: mod_f is currently UPCOMING -> assigned scorer blocked on write
+    # Live guard: mod_f is currently UPCOMING -> assigned scorer blocked on a draft
     scorer_f_client = _client_for(mod_f_scorer_user)
     not_live_res = scorer_f_client.put(
         podium_url,
-        {"places": [{"rank": 1, "registration_id": str(r1.id)}], "publish": True},
+        {"places": [{"rank": 1, "registration_id": str(r1.id)}], "publish": False},
         format="json",
     )
     assert not_live_res.status_code == 409

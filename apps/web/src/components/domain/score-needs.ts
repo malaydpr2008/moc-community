@@ -5,7 +5,7 @@ import * as React from "react";
 
 import type { FinalRules } from "@/lib/final-score";
 
-/** "Needed: 21 points and 2 more than the other, in 2 sets." for Control and the score pages. */
+/** "Needed: 21 points and 2 more than the other, 2 times." for Control and the score pages. */
 export function useScoreNeeds(): (rules: Omit<FinalRules, "open_end">) => string {
   const t = useTranslations("finalScore");
   return React.useCallback(

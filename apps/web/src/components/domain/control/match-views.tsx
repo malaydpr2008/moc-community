@@ -6,11 +6,13 @@ import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
 import { CARD, H2, Head, MAIN, SOFT, useNames } from "@/components/domain/control/bits";
-import { BUTTON, DARK, INPUT, LINE, PROBLEM } from "@/components/domain/news/bits";
+import { BUTTON, DARK, LINE, PROBLEM } from "@/components/domain/news/bits";
+import { PlacesLine, PlacesList } from "@/components/domain/scoring/places-list";
 import { orOffline } from "@/lib/connection";
-import { openMatches, tapPlace } from "@/lib/control";
+import { openMatches } from "@/lib/control";
 import { callPlayer, fetchMatchPlayers } from "@/lib/events/control-api";
 import { pickField } from "@/lib/pick";
+import { hasFirst, tapRank, type PlaceRow } from "@/lib/places";
 import { cn } from "@/lib/utils";
 
 interface OneItem {
@@ -19,55 +21,31 @@ interface OneItem {
   onBack: () => void;
 }
 
-/** The places of a race: tap the names in the order they finished. */
-export function PlacesView({ item, place, onBack, onSave }: OneItem & { onSave: (order: string[]) => void }) {
+/** The places of a race: 1, 2 or 3 beside the names (spec 081). */
+export function PlacesView({ item, place, onBack, onSave }: OneItem & { onSave: (rows: PlaceRow[]) => void }) {
   const t = useTranslations("control");
+  const tPlaces = useTranslations("places");
   const names = useNames();
-  const [order, setOrder] = React.useState<string[]>([]);
-  const [text, setText] = React.useState("");
-  const wanted = text.trim().toLocaleLowerCase();
-  const shown = item.entries.filter((e) => !wanted || e.name.toLocaleLowerCase().includes(wanted) || order.includes(e.id));
+  const [rows, setRows] = React.useState<PlaceRow[]>([]);
   return (
     <div className="space-y-4">
       <Head title={names.place(place)} sub={t("tookPart", { count: item.entries.length })} onBack={onBack} />
-      <div>
-        <h2 className={H2}>{t("tapOrder")}</h2>
-        <p className="text-muted-foreground">{t("tapOrderHint")}</p>
-      </div>
-      {item.entries.length === 0 && <p className={SOFT}>{t("nobodyInRace")}</p>}
-      {item.entries.length > 12 && (
-        <input
-          type="search"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          aria-label={t("findName")}
-          placeholder={t("findName")}
-          className={cn(INPUT, "min-h-13")}
-        />
+      {item.entries.length === 0 ? (
+        <p className={SOFT}>{t("nobodyInRace")}</p>
+      ) : (
+        <>
+          <p>{tPlaces("hint")}</p>
+          <PlacesList names={item.entries} rows={rows} onTap={(id, rank) => setRows((old) => tapRank(old, id, rank))} />
+        </>
       )}
-      <ul className="grid gap-2">
-        {shown.map((e) => {
-          const at = order.indexOf(e.id) + 1;
-          return (
-            <li key={e.id}>
-              <button
-                type="button"
-                aria-pressed={at > 0}
-                onClick={() => setOrder((old) => tapPlace(old, e.id))}
-                className={cn(BUTTON, "min-h-14 w-full justify-between py-2 text-left", at ? "border border-foreground bg-foreground text-background" : LINE)}
-              >
-                <span className="min-w-0 break-words">{e.name}</span>
-                {at > 0 && <span className="shrink-0">{t("rank", { n: at })}</span>}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      {order.length > 0 && (
-        <button type="button" onClick={() => onSave(order)} className={cn(BUTTON, MAIN, "sticky bottom-3 min-h-15 w-full shadow-lg")}>
-          <Trophy className="h-5 w-5 shrink-0" aria-hidden="true" />
-          {t("postWinners")}
-        </button>
+      {rows.length > 0 && (
+        <div className="sticky bottom-20 z-10 space-y-1.5 rounded-xl border border-foreground bg-background p-2.5 shadow-lg lg:bottom-3">
+          <PlacesLine names={item.entries} rows={rows} />
+          <button type="button" disabled={!hasFirst(rows)} onClick={() => onSave(rows)} className={cn(BUTTON, MAIN, "w-full")}>
+            <Trophy className="h-5 w-5 shrink-0" aria-hidden="true" />
+            {tPlaces(hasFirst(rows) ? "show" : "needFirst")}
+          </button>
+        </div>
       )}
     </div>
   );

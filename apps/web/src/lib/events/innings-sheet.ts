@@ -10,11 +10,8 @@ export const BALL_BOXES = 9;
 export const SUPER_OVER = { overs: 1, wickets: 2, batters: 3, bowlers: 1 } as const;
 
 export interface InningsSheetSize {
-  overRows: number;
   battingRows: number;
   bowlingRows: number;
-  /** Over rows per printed page, so the grid never splits across a page break mid-over. */
-  overRowsPerPage: number;
 }
 
 function whole(value: unknown, fallback: number, low: number, high: number): number {
@@ -23,26 +20,48 @@ function whole(value: unknown, fallback: number, low: number, high: number): num
 }
 
 /**
- * One innings: an over row per over, a batting row per player of the side, and a bowling row
- * per bowler who could bowl (each may bowl a fifth of the overs, rounded up; at least five).
+ * One innings: a batting row per player of the side, and a bowling row per bowler who could bowl
+ * (each may bowl a fifth of the overs, rounded up; at least five).
  */
 export function inningsSheetSize(overs: unknown, playing: unknown): InningsSheetSize {
   const o = whole(overs, 10, 1, 50);
   const p = whole(playing, 11, 2, 15);
   const maxPerBowler = Math.max(1, Math.ceil(o / 5));
-  return {
-    overRows: o,
-    battingRows: p,
-    bowlingRows: Math.min(p, Math.max(5, Math.ceil(o / maxPerBowler))),
-    overRowsPerPage: o <= 12 ? o : 10,
-  };
+  return { battingRows: p, bowlingRows: Math.min(p, Math.max(5, Math.ceil(o / maxPerBowler))) };
 }
 
-/** Lines on a team sheet: every squad player, then blank lines up to the squad maximum. */
-export function teamSheetLines(squadSize: number, squadMax: unknown, playing: unknown): number {
-  const p = whole(playing, 11, 2, 15);
-  const max = whole(squadMax, p + 4, p, 30);
-  return Math.max(squadSize, max);
+/** The height of a page, and what an innings needs of it besides its lines, in CSS pixels. Measured with long names. */
+const ROOM = 1046;
+const REST = { one: 402, both: 500 };
+/** Extras, total and wickets stand below the bowlers, and take so much more than the head of the other table. */
+const BELOW_BOWLERS = 130;
+/** What the parts of the sheet give up when they stand closer together: all of them, and the box below the bowlers. */
+const CLOSER = { rest: 40, box: 10 };
+
+export interface InningsLines {
+  /** Heights of a line for an over, and of one for a player. */
+  over: 28 | 24 | 20 | 18;
+  player: 24 | 20;
+  close: boolean;
+}
+
+const LINES: readonly InningsLines[] = [
+  { over: 28, player: 24, close: false },
+  { over: 24, player: 24, close: false },
+  { over: 20, player: 24, close: false },
+  { over: 20, player: 20, close: true },
+  { over: 18, player: 20, close: true },
+];
+
+/** The highest lines with which an innings stays on one page. What needs two pages anyway gets high lines. */
+export function inningsLines(overs: number, { battingRows, bowlingRows }: InningsSheetSize, inBoth: boolean): InningsLines {
+  const fits = ({ over, player, close }: InningsLines) =>
+    (inBoth ? REST.both : REST.one) -
+      (close ? CLOSER.rest : 0) +
+      overs * over +
+      Math.max(battingRows * player, bowlingRows * player + BELOW_BOWLERS - (close ? CLOSER.box : 0)) <=
+    ROOM;
+  return LINES.find(fits) ?? LINES[0];
 }
 
 /** The game's overs per side and players per side, from its settings. */
@@ -56,37 +75,7 @@ export function inningsGameSettings(config: Record<string, unknown> | null | und
   };
 }
 
-interface PrintableMatch {
-  match_number: number;
-  is_bye?: boolean;
-}
-interface PrintableGroup<M extends PrintableMatch> {
-  id: string;
-  matches: M[];
-}
-
 /** A match's key on the print page: its number is only unique within its group. */
 export function printMatchKey(groupId: string, matchNumber: number): string {
   return `${groupId}:${matchNumber}`;
-}
-
-/** Every match that has sheets to print (a BYE has none), with its group. */
-export function printableMatches<M extends PrintableMatch, G extends PrintableGroup<M>>(
-  groups: Array<G & PrintableGroup<M>>,
-): Array<{ key: string; group: G; match: M }> {
-  return groups.flatMap((group) =>
-    group.matches
-      .filter((m) => !m.is_bye)
-      .map((match) => ({ key: printMatchKey(group.id, match.match_number), group, match })),
-  );
-}
-
-/** Only the chosen match, in its group; no groups when it isn't one of these. */
-export function onlyMatch<M extends PrintableMatch, G extends PrintableGroup<M>>(
-  groups: Array<G & PrintableGroup<M>>,
-  key: string,
-): G[] {
-  return groups
-    .map((g) => ({ ...g, matches: g.matches.filter((m) => !m.is_bye && printMatchKey(g.id, m.match_number) === key) }))
-    .filter((g) => g.matches.length > 0);
 }

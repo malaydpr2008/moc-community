@@ -1252,6 +1252,283 @@
      "match_over": true
     }
    }
+  },
+  {
+   "name": "the next batter is in when the other one goes off hurt, two bowlers share an over, the innings is ended early",
+   "setup": {
+    "first": "A",
+    "closed": [
+     1
+    ]
+   },
+   "over_limit": 2,
+   "all_out": {
+    "A": 3,
+    "B": 3
+   },
+   "balls": [
+    {
+     "id": "y1",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a1",
+     "non_striker": "a2",
+     "bowler": "b1",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "y2",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a1",
+     "non_striker": "a2",
+     "bowler": "b1",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "a1",
+     "how": "bowled",
+     "fielder": ""
+    },
+    {
+     "id": "y3",
+     "inn": 1,
+     "kind": "retire",
+     "striker": "a3",
+     "non_striker": "a2",
+     "bowler": "",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "a2",
+     "how": "retired_hurt",
+     "fielder": ""
+    },
+    {
+     "id": "y4",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a3",
+     "non_striker": "a4",
+     "bowler": "b2",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "y5",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a3",
+     "non_striker": "a4",
+     "bowler": "b2",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "y6",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a3",
+     "non_striker": "a4",
+     "bowler": "b2",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "y7",
+     "inn": 1,
+     "kind": "ball",
+     "striker": "a3",
+     "non_striker": "a4",
+     "bowler": "b2",
+     "runs": 0,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    },
+    {
+     "id": "y8",
+     "inn": 2,
+     "kind": "ball",
+     "striker": "b1",
+     "non_striker": "b2",
+     "bowler": "a1",
+     "runs": 1,
+     "extra": "",
+     "extra_runs": 0,
+     "out": "",
+     "how": "",
+     "fielder": ""
+    }
+   ],
+   "expect": {
+    "innings": [
+     {
+      "side": "A",
+      "runs": 0,
+      "wickets": 1,
+      "overs": "1.0",
+      "extras": {
+       "byes": 0,
+       "leg_byes": 0,
+       "wides": 0,
+       "no_balls": 0,
+       "penalties": 0
+      },
+      "batting": [
+       [
+        "a1",
+        0,
+        2,
+        0,
+        0,
+        "bowled",
+        "",
+        "b1"
+       ],
+       [
+        "a2",
+        0,
+        0,
+        0,
+        0,
+        "retired_hurt",
+        "",
+        ""
+       ],
+       [
+        "a3",
+        0,
+        4,
+        0,
+        0,
+        "not_out",
+        "",
+        ""
+       ],
+       [
+        "a4",
+        0,
+        0,
+        0,
+        0,
+        "not_out",
+        "",
+        ""
+       ]
+      ],
+      "bowling": [
+       [
+        "b1",
+        "0.2",
+        0,
+        0,
+        1,
+        0,
+        0
+       ],
+       [
+        "b2",
+        "0.4",
+        0,
+        0,
+        0,
+        0,
+        0
+       ]
+      ],
+      "falls": [
+       [
+        0,
+        "0.2",
+        "a1"
+       ]
+      ]
+     },
+     {
+      "side": "B",
+      "runs": 1,
+      "wickets": 0,
+      "overs": "0.1",
+      "extras": {
+       "byes": 0,
+       "leg_byes": 0,
+       "wides": 0,
+       "no_balls": 0,
+       "penalties": 0
+      },
+      "batting": [
+       [
+        "b1",
+        1,
+        1,
+        0,
+        0,
+        "not_out",
+        "",
+        ""
+       ],
+       [
+        "b2",
+        0,
+        0,
+        0,
+        0,
+        "not_out",
+        "",
+        ""
+       ]
+      ],
+      "bowling": [
+       [
+        "a1",
+        "0.1",
+        0,
+        1,
+        0,
+        0,
+        0
+       ]
+      ],
+      "falls": []
+     }
+    ],
+    "live": {
+     "innings": 2,
+     "batting_side": "B",
+     "striker": "b2",
+     "non_striker": "b1",
+     "bowler": "a1",
+     "this_over": [
+      "1"
+     ],
+     "legal_balls": 1,
+     "complete": true,
+     "target": 1,
+     "need_runs": 0,
+     "balls_left": 11,
+     "match_over": true
+    }
+   }
   }
  ]
 }

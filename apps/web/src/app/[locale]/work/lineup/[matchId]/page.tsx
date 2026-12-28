@@ -30,6 +30,7 @@ import {
   enqueueLineupMutation,
   generateUuidV4,
   localRegistration,
+  NEWEST_MS,
   pullBriefly,
 } from "@/lib/offline/sync-client";
 import { pickField } from "@/lib/pick";
@@ -70,58 +71,48 @@ export default function LineupPage() {
 
   const load = useCallback(async () => {
     let m = await localDb.matches.get(matchId);
-    if (!m && navigator.onLine) {
-      await pullBriefly();
-      m = await localDb.matches.get(matchId);
+    if (navigator.onLine) {
+      // Also when the match is known: somebody else may have picked these players a minute ago.
+      await pullBriefly(m ? NEWEST_MS : undefined);
+      m = (await localDb.matches.get(matchId)) ?? m;
       if (!m) {
         const res = await orOffline(fetchMatchDetail(matchId));
         if (res.ok && res.data) m = res.data as unknown as LocalMatchRecord;
       }
     }
-    setMatch(m ?? null);
-    if (m) {
-      const [a, b] = await Promise.all([
-        m.side_a_registration_id ? localRegistration(m.side_a_registration_id) : undefined,
-        m.side_b_registration_id ? localRegistration(m.side_b_registration_id) : undefined,
-      ]);
-      setRegs({ A: a, B: b });
-      const [group, game, event] = await Promise.all([
-        localDb.categories.get(m.category_id),
-        m.module_id ? localDb.modules.get(m.module_id) : undefined,
-        m.festival_id ? localDb.festivals.get(m.festival_id) : undefined,
-      ]);
-      setEntries({
-        groupOpen: group?.registration_open ?? true,
-        closesAt: game?.entries_close_at ?? event?.entries_close_at ?? null,
-      });
-      const rows = await localDb.lineups.where("match_id").equals(matchId).toArray();
-      setLineups({ A: rows.find((r) => r.side === "A"), B: rows.find((r) => r.side === "B") });
-      if (m.is_casual) {
-        setIsCasual(true);
-        setModuleLiveStatus("LIVE");
-      } else {
-        if (m.festival_id) {
-          const fest = await localDb.festivals.get(m.festival_id).catch(() => undefined);
-          if (fest?.is_casual_bucket) {
-            setIsCasual(true);
-            setModuleLiveStatus("LIVE");
-          }
-        }
-        if (m.module_id) {
-          const mod = await localDb.modules.get(m.module_id).catch(() => undefined);
-          if (mod?.live_status) setModuleLiveStatus(mod.live_status);
-        }
-        if ((typeof navigator === "undefined" || navigator.onLine) && m.festival_slug && m.module_id) {
-          const festRes = await fetchFestivalDetail(m.festival_slug).catch(() => null);
-          if (festRes?.ok && festRes.data) {
-            setIsCasual(Boolean(festRes.data.is_casual_bucket));
-            const found = (festRes.data.modules ?? []).find((x) => x.id === m.module_id);
-            if (found) setModuleLiveStatus(found.live_status ?? null);
-          }
-        }
-      }
+    if (!m) {
+      setMatch(null);
+      setLoaded(true);
+      return;
     }
+    const { festival_slug: slug, module_id: gameId } = m;
+    const [a, b, group, game, event, rows] = await Promise.all([
+      m.side_a_registration_id ? localRegistration(m.side_a_registration_id) : undefined,
+      m.side_b_registration_id ? localRegistration(m.side_b_registration_id) : undefined,
+      localDb.categories.get(m.category_id),
+      gameId ? localDb.modules.get(gameId) : undefined,
+      m.festival_id ? localDb.festivals.get(m.festival_id) : undefined,
+      localDb.lineups.where("match_id").equals(matchId).toArray(),
+    ]);
+    const casual = Boolean(m.is_casual || event?.is_casual_bucket);
+    // All in one step. A match without its players would load once more, and put the saved players
+    // back over what somebody has picked by then.
+    setRegs({ A: a, B: b });
+    setLineups({ A: rows.find((r) => r.side === "A"), B: rows.find((r) => r.side === "B") });
+    setEntries({
+      groupOpen: group?.registration_open ?? true,
+      closesAt: game?.entries_close_at ?? event?.entries_close_at ?? null,
+    });
+    setIsCasual(casual);
+    setModuleLiveStatus(casual ? "LIVE" : (game?.live_status ?? null));
+    setMatch(m);
     setLoaded(true);
+    if (m.is_casual || !navigator.onLine || !slug || !gameId) return;
+    const res = await fetchFestivalDetail(slug).catch(() => null);
+    if (!res?.ok || !res.data) return;
+    setIsCasual(Boolean(res.data.is_casual_bucket));
+    const found = (res.data.modules ?? []).find((x) => x.id === gameId);
+    if (found) setModuleLiveStatus(found.live_status ?? null);
   }, [matchId]);
 
   useEffect(() => {

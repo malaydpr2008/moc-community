@@ -4,16 +4,21 @@ import { useLocale, useTranslations } from "next-intl";
 
 import { bracketRounds } from "@/lib/bracket";
 import type { LocalMatchRecord } from "@/lib/offline/db";
-import { sideName } from "@/lib/draw";
+import { sideIn } from "@/lib/draw";
+import { Link } from "@/i18n/routing";
 
 interface BracketTreeDesktopProps {
   matches: LocalMatchRecord[];
+  /** The event: then a click on a match opens it. */
+  slug?: string;
 }
 
 export function BracketTreeDesktop({
   matches,
+  slug,
 }: BracketTreeDesktopProps) {
   const t = useTranslations("events");
+  const tLive = useTranslations("live");
 
   const locale = useLocale();
   const rounds = bracketRounds(matches, locale, (n) => t("roundN", { n }));
@@ -41,17 +46,15 @@ export function BracketTreeDesktop({
                 const aWon = match.winner_side === "A";
                 const bWon = match.winner_side === "B";
 
-                return (
-                  <div
-                    key={match.id}
-                    className={`rounded-xl border bg-card p-3 shadow-xs ${
-                      isBye
-                        ? "border-border/60 opacity-70"
-                        : match.status === "COMPLETED" || match.status === "WALKOVER"
-                          ? "border-emerald-300 dark:border-emerald-800"
-                          : "border-border"
-                    }`}
-                  >
+                const look = `block rounded-xl border bg-card p-3 shadow-xs ${
+                  isBye
+                    ? "border-border/60 opacity-70"
+                    : match.status === "COMPLETED" || match.status === "WALKOVER"
+                      ? "border-emerald-300 dark:border-emerald-800"
+                      : "border-border"
+                }`;
+                const card = (
+                  <>
                     <div className="mb-2 flex items-center justify-between text-[11px] text-muted-foreground">
                       <span>{match.court_or_table || `#${match.bracket_position ?? ""}`}</span>
                       <span className="rounded-full bg-muted px-2 py-0.5 font-semibold">
@@ -69,7 +72,7 @@ export function BracketTreeDesktop({
                       >
                         <span className="truncate">
                           {match.side_a_seed ? `#${match.side_a_seed} ` : ""}
-                          {sideName(match.side_a_name, locale)}
+                          {sideIn(locale, match, "a") || tLive("tbd")}
                         </span>
                       </div>
                       <div
@@ -83,7 +86,7 @@ export function BracketTreeDesktop({
                       >
                         <span className="truncate">
                           {match.side_b_seed ? `#${match.side_b_seed} ` : ""}
-                          {sideName(match.side_b_name, locale)}
+                          {sideIn(locale, match, "b") || tLive("tbd")}
                         </span>
                       </div>
                     </div>
@@ -93,6 +96,15 @@ export function BracketTreeDesktop({
                         {summary}
                       </div>
                     )}
+                  </>
+                );
+                return slug && !isBye ? (
+                  <Link key={match.id} href={`/events/${slug}/matches/${match.id}`} className={`${look} hover:border-primary`}>
+                    {card}
+                  </Link>
+                ) : (
+                  <div key={match.id} className={look}>
+                    {card}
                   </div>
                 );
               })}

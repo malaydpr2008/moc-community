@@ -5,6 +5,7 @@
 import type { LiveItem } from "@moc-community/api-client";
 
 import { scoreView } from "../score-view.ts";
+import { eventDay } from "./dates.ts";
 
 /** So many rows are open. The others come in place with a tap. */
 export const BOARD_ROWS = 7;
@@ -30,6 +31,17 @@ function byKey(items: readonly LiveItem[]): Map<string, LiveItem> {
 }
 
 const slotsOf = (items: readonly LiveItem[]): Slot[] => [...byKey(items)].map(([key, item]) => ({ key, item, over: 0 }));
+
+/** The same answer for the page of one game: what is on, what is just over, and what comes next in it today. */
+export function ofGame<F extends { live?: readonly LiveItem[]; just_finished?: readonly LiveItem[]; up_next?: readonly LiveItem[] }>(
+  feed: F,
+  game: string,
+  now: Date = new Date(),
+): F {
+  const here = (items: readonly LiveItem[] = []) => items.filter((i) => i.module_slug === game);
+  const today = (i: LiveItem) => Boolean(i.scheduled_at) && eventDay(new Date(i.scheduled_at ?? "")) === eventDay(now);
+  return { ...feed, live: here(feed.live), just_finished: here(feed.just_finished), up_next: here(feed.up_next).filter(today) };
+}
 
 /** Own and followed games, then those with a score, then the others, then the stage. */
 function weight(item: LiveItem, mine: Mine): number {

@@ -7,6 +7,7 @@ import { fetchCasualMatches, fetchLibrary } from "@/lib/events/api";
 import { type ActivityType, casualGames, readCasualList, saveCasualList } from "@/lib/library";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 import { putListedMatches } from "@/lib/offline/sync-client";
+import { sideIn } from "@/lib/draw";
 import { pickField } from "@/lib/pick";
 
 /** Recent friendly games, filtered by game (formerly the Casual page). */
@@ -116,11 +117,11 @@ export function RecentGamesClient() {
                 </p>
                 <div className="text-[17px] font-semibold">
                   <span className={m.winner_side === "A" ? "text-success dark:text-emerald-400" : ""}>
-                    {m.side_a_name}
+                    {sideIn(locale, m, "a")}
                   </span>{" "}
                   <span className="text-muted-foreground">vs</span>{" "}
                   <span className={m.winner_side === "B" ? "text-success dark:text-emerald-400" : ""}>
-                    {m.side_b_name}
+                    {sideIn(locale, m, "b")}
                   </span>
                 </div>
                 {summary && (

@@ -5,7 +5,7 @@ import type { LiveItem } from "@moc-community/api-client";
 
 import { ScoreBoard } from "@/components/domain/score-board";
 import { Link } from "@/i18n/routing";
-import { sideName } from "@/lib/draw";
+import { sideIn } from "@/lib/draw";
 import { chaseFrom } from "@/lib/events/live-score";
 import { pickField } from "@/lib/pick";
 import { scoreView } from "@/lib/score-view";
@@ -33,7 +33,7 @@ export function NowCard({ item, slug, className }: { item: LiveItem; slug: strin
   const href =
     item.kind === "match" ? `/events/${slug}/matches/${item.id}` : `/events/${slug}/activities/${item.module_slug}`;
 
-  const names = [sideName(item.side_a_name, locale) || t("tbd"), sideName(item.side_b_name, locale) || t("tbd")] as const;
+  const names = [sideIn(locale, item, "a") || t("tbd"), sideIn(locale, item, "b") || t("tbd")] as const;
 
   return (
     <Link
@@ -53,7 +53,7 @@ export function NowCard({ item, slug, className }: { item: LiveItem; slug: strin
       </span>
       {item.kind === "performance" ? item.performer_name && (
         <span className="block break-words text-lg font-bold">
-          {item.performer_name}
+          {pickField(locale, item, "performer_name")}
           {item.title_or_topic && (
             <span className="block text-base font-normal text-muted-foreground">{item.title_or_topic}</span>
           )}

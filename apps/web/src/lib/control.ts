@@ -72,12 +72,6 @@ export function hidesControlButton(pathname: string): boolean {
   return /\/(control|roles|digitize|schedule|monitor|front-photos)$|^\/work\/(score|scorecard|podium|lineup)\/|^\/work\/events\/[^/]+\/stage\//.test(pathname);
 }
 
-/** The order of taps gives the places; a second tap takes one back and the others move up. */
-export function tapPlace(order: readonly string[], id: string, most = 10): string[] {
-  if (order.includes(id)) return order.filter((x) => x !== id);
-  return order.length < most ? [...order, id] : [...order];
-}
-
 /** So many minutes before play the first page asks to call a match. */
 export const SOON_MINUTES = 15;
 

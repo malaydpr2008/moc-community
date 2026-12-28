@@ -28,7 +28,7 @@ site works across several features, or is hard to undo. One decision per file, o
 | [0021](0021-scoring-is-a-right-for-one-match.md) | Scoring is a right for one match, and only an admin gives it | Accepted 2026-12-24 |
 | [0022](0022-online-only.md) | The site works online only | Accepted 2026-12-24 |
 | [0023](0023-fewer-roles.md) | Site admins and event admins replace four older roles | Accepted 2026-12-24 |
-| [0024](0024-volunteers-score-admins-start.md) | Event admins start matches, volunteers score | Accepted 2026-12-24 |
+| [0024](0024-volunteers-score-admins-start.md) | Event admins start matches, volunteers score | Accepted 2026-12-24; stage programmes may have winners since 0034 |
 | [0025](0025-admin-overrides-any-result.md) | Winners go on at once, and a site admin can change any result | Accepted 2026-12-24 |
 | [0026](0026-photos-of-participants-are-public.md) | Photos of participants are public, and people add them freely | Accepted 2026-12-24 |
 | [0027](0027-chosen-photos-and-news-photos-are-public.md) | Photos that admins and journalists choose are public, news photos too | Accepted 2026-12-25 |
@@ -38,6 +38,7 @@ site works across several features, or is hard to undo. One decision per file, o
 | [0031](0031-one-group-for-everybody-and-the-volunteers.md) | One WhatsApp group may be for everybody and for the volunteers | Accepted 2026-12-27 |
 | [0032](0032-pictures-of-links-are-drawn-here.md) | The picture of a link is drawn on our server, with the score of the moment | Accepted 2026-12-27 |
 | [0033](0033-the-site-writes-the-news.md) | The site writes the news, and a person sends it | Accepted 2026-12-28 |
+| [0034](0034-simple-results.md) | A game that nobody counts ends with three taps | Accepted 2026-12-28 |
 
 ## Rules
 

@@ -165,6 +165,10 @@ function innings(
 
   for (const b of rows) {
     if (b.kind === "retire") {
+      // Somebody who came in and has not faced a ball yet stays there all the same.
+      striker = b.striker || striker;
+      nonStriker = b.non_striker || nonStriker;
+      for (const there of [striker, nonStriker]) if (there) batter(there);
       const row = batter(b.out);
       row.how_out = b.how;
       if (b.how === "retired_out") {
@@ -189,6 +193,7 @@ function innings(
     const overKey = Math.floor(legal / 6);
     if (!overs.has(overKey)) overs.set(overKey, { bowler: b.bowler, charged: 0, legal: 0 });
     const over = overs.get(overKey)!;
+    if (over.bowler !== b.bowler) over.bowler = ""; // Two bowlers shared this over: it is nobody's maiden.
     const { extra, runs: batRuns, extra_runs: more } = b;
     const isLegal = extra !== "wide" && extra !== "no_ball";
     let charged: number;
@@ -251,7 +256,7 @@ function innings(
       overDone = true;
     }
   }
-  for (const o of overs.values()) if (o.legal === 6 && o.charged === 0) bowl.get(o.bowler)!.maidens += 1;
+  for (const o of overs.values()) if (o.legal === 6 && o.charged === 0 && o.bowler) bowl.get(o.bowler)!.maidens += 1;
 
   const chased = opts.target !== null && runs >= opts.target;
   const complete = wickets >= opts.allOut || legal >= opts.overLimit * 6 || chased;
@@ -341,6 +346,38 @@ export function replay(
 export function nextBatters(xi: string[], card: Card | undefined, atCrease: string[]): string[] {
   const done = new Map((card?.batting ?? []).map((b) => [b.member_id, b.how_out]));
   return xi.filter((id) => !atCrease.includes(id) && (!done.has(id) || done.get(id) === "retired_hurt"));
+}
+
+const WAYS_OUT: BallHow[] = ["bowled", "caught", "lbw", "run_out", "stumped", "hit_wicket"];
+
+/** The ways out that the laws allow on such a ball. */
+export function waysOut(extra: Extra): BallHow[] {
+  if (extra === "wide") return ["stumped", "run_out", "hit_wicket"];
+  return extra === "" ? WAYS_OUT : ["run_out"];
+}
+
+export interface StepBack {
+  what: "super_over" | "innings" | "ball";
+  balls: Ball[];
+  setup: BallSetup;
+}
+
+/** The last thing the Scorer did, taken back: a super over that was begun, an innings that was ended, or a ball. */
+export function stepBack(rows: Ball[], setup: BallSetup): StepBack | null {
+  const inn = rows.at(-1)?.inn ?? 1;
+  const ended = Math.max(0, ...setup.closed);
+  if (setup.super_over && inn < 3 && ended < 3) {
+    return { what: "super_over", balls: rows, setup: { first: setup.first, closed: setup.closed } };
+  }
+  if (ended >= inn) return { what: "innings", balls: rows, setup: { ...setup, closed: setup.closed.filter((i) => i !== ended) } };
+  return rows.length > 0 ? { what: "ball", balls: rows.slice(0, -1), setup } : null;
+}
+
+/** After a run out nobody can tell from the ball who faces next: the two may have crossed. */
+export function asksWhoFaces(rows: Ball[], live: Pick<Live, "innings" | "complete">): string {
+  const last = rows.at(-1);
+  const asks = last?.kind === "ball" && last.how === "run_out" && last.inn === live.innings && !live.complete;
+  return asks ? last.id : "";
 }
 
 /** Random id for a ball, made on the phone. */

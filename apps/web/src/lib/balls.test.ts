@@ -2,7 +2,22 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { ballLabel, ballsLeftOut, firstAfterToss, nextBatters, replay, tossFrom, withLocalBalls, type Ball, type BallSetup, type Card, type Side } from "./balls.ts";
+import {
+  asksWhoFaces,
+  ballLabel,
+  ballsLeftOut,
+  firstAfterToss,
+  nextBatters,
+  replay,
+  stepBack,
+  tossFrom,
+  waysOut,
+  withLocalBalls,
+  type Ball,
+  type BallSetup,
+  type Card,
+  type Side,
+} from "./balls.ts";
 
 interface Script {
   name: string;
@@ -90,4 +105,47 @@ test("spec 031: the toss decides who bats first, and a half-recorded toss is not
   assert.equal(tossFrom({ toss_winner: "B", toss_decision: "" }), null);
   assert.equal(tossFrom({ toss_winner: "", toss_decision: "BAT" }), null);
   assert.equal(tossFrom(null), null);
+});
+
+const one = (id: string, inn: Ball["inn"], more: Partial<Ball> = {}): Ball => ({
+  id, inn, kind: "ball", striker: "a", non_striker: "b", bowler: "x", runs: 0, extra: "", extra_runs: 0, out: "", how: "", fielder: "", ...more,
+});
+
+test("a step back takes back the last thing that was done, whatever it was", () => {
+  const first = [one("1", 1), one("2", 1)];
+  assert.deepEqual(stepBack(first, { first: "A", closed: [] }), { what: "ball", balls: [first[0]], setup: { first: "A", closed: [] } });
+  // The innings was ended by hand after its last ball: it is open again, and no ball is lost.
+  assert.deepEqual(stepBack(first, { first: "A", closed: [1] }), { what: "innings", balls: first, setup: { first: "A", closed: [] } });
+  // With a ball of the next innings, that ball goes first.
+  const both = [...first, one("3", 2)];
+  assert.deepEqual(stepBack(both, { first: "A", closed: [1] }), { what: "ball", balls: first, setup: { first: "A", closed: [1] } });
+  // An innings may be ended before its first ball.
+  assert.equal(stepBack(first, { first: "A", closed: [1, 2] })?.what, "innings");
+  assert.deepEqual(stepBack(first, { first: "A", closed: [1, 2] })?.setup.closed, [1]);
+  assert.equal(stepBack([], { first: "B", closed: [] }), null);
+});
+
+test("a super over that was begun by mistake goes first, then the innings before it", () => {
+  const rows = [one("1", 1), one("2", 2)];
+  const begun: BallSetup = { first: "A", closed: [1, 2], super_over: true };
+  const back = stepBack(rows, begun);
+  assert.deepEqual(back, { what: "super_over", balls: rows, setup: { first: "A", closed: [1, 2] } });
+  assert.deepEqual(stepBack(back!.balls, back!.setup)?.setup.closed, [1]);
+  assert.equal(stepBack([...rows, one("3", 3)], begun)?.what, "ball");
+  assert.equal(stepBack(rows, { ...begun, closed: [1, 2, 3] })?.what, "innings");
+});
+
+test("only ways out that the laws allow on such a ball", () => {
+  assert.equal(waysOut("").length, 6);
+  assert.deepEqual(waysOut("wide"), ["stumped", "run_out", "hit_wicket"]);
+  for (const extra of ["no_ball", "bye", "leg_bye"] as const) assert.deepEqual(waysOut(extra), ["run_out"]);
+});
+
+test("after a run out the Scorer is asked who faces the next ball", () => {
+  const rows = [one("1", 1), one("2", 1, { out: "a", how: "run_out", runs: 1 })];
+  assert.equal(asksWhoFaces(rows, { innings: 1, complete: false }), "2");
+  assert.equal(asksWhoFaces(rows, { innings: 1, complete: true }), "");
+  assert.equal(asksWhoFaces(rows, { innings: 2, complete: false }), "");
+  assert.equal(asksWhoFaces([one("1", 1, { out: "a", how: "bowled" })], { innings: 1, complete: false }), "");
+  assert.equal(asksWhoFaces([], { innings: 1, complete: false }), "");
 });

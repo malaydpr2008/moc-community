@@ -1,11 +1,11 @@
 /** Spec 039: the addresses of the event page in the workspace, and the small rules of its pages. */
 
-export type DeskPage = "today" | "entries" | "games" | "game" | "files" | "schedule" | "settings" | "more";
+export type DeskPage = "today" | "entries" | "games" | "game" | "winners" | "files" | "schedule" | "settings" | "more";
 export type EntriesPart = "requests" | "people" | "lists";
 export type FilesPart = "in" | "out" | "past" | "remove";
 export type GamePart = "entries" | "draw" | "matches" | "winners" | "settings";
 
-const PAGES: readonly DeskPage[] = ["today", "entries", "games", "game", "files", "schedule", "settings", "more"];
+const PAGES: readonly DeskPage[] = ["today", "entries", "games", "game", "winners", "files", "schedule", "settings", "more"];
 const ENTRIES: readonly EntriesPart[] = ["requests", "people", "lists"];
 export const FILES_PARTS: readonly FilesPart[] = ["in", "out", "past", "remove"];
 const PARTS: readonly GamePart[] = ["entries", "draw", "matches", "winners", "settings"];
@@ -95,7 +95,7 @@ export function oldAddress(
   }
   if (tab === "details") return deskHref(slug, "settings");
   if (tab === "requests") return deskHref(slug, "entries");
-  if (tab === "lists" || tab === "brackets" || tab === "winners") return deskHref(slug, "games");
+  if (tab === "lists" || tab === "brackets") return deskHref(slug, "games");
   return null;
 }
 
@@ -112,6 +112,27 @@ export interface DrawnGroup {
   entries: number;
   needs_draw: boolean;
   drawn: boolean;
+}
+
+export interface PlacesGroup extends DrawnGroup {
+  /** One after the other on a stage. */
+  stage: boolean;
+  has_winners: boolean;
+}
+
+/** Nobody counts in this group: it ends with a first, second and third place (spec 081). */
+export const onlyPlaces = (g: DrawnGroup): boolean => !g.needs_draw && !g.drawn;
+
+/** These groups, by what is left to do. A stage programme gets places only if its organizers want them. */
+export function gamesWithPlaces<T extends PlacesGroup>(groups: readonly T[]): Record<"open" | "done" | "stage" | "empty", T[]> {
+  const found = groups.filter(onlyPlaces);
+  const open = found.filter((g) => !g.has_winners && g.entries > 0);
+  return {
+    open: open.filter((g) => !g.stage),
+    done: found.filter((g) => g.has_winners),
+    stage: open.filter((g) => g.stage),
+    empty: found.filter((g) => !g.has_winners && g.entries === 0),
+  };
 }
 
 /** What is missing in one game, by the groups of the event's overview. */

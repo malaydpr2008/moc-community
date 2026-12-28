@@ -34,6 +34,7 @@ from events.serializers_news import NewsPostSerializer
 from events.serializers_photos import LinkPhotoSerializer
 from events.services import eligibility, volunteers
 from events.services.loading import groups_with_numbers
+from events.services.names import entry_name
 from events.services.templates import normalize_template_config
 
 ONE_OF_TWO_MESSAGE = "Fill at least one: English or Hindi."
@@ -967,7 +968,9 @@ class MatchPublicSerializer(serializers.ModelSerializer):
     next_match_id = serializers.UUIDField(read_only=True, allow_null=True)
     recorded_by_id = serializers.SerializerMethodField()
     side_a_name = serializers.CharField(read_only=True)
+    side_a_name_hi = serializers.SerializerMethodField()
     side_b_name = serializers.CharField(read_only=True)
+    side_b_name_hi = serializers.SerializerMethodField()
     side_a_seed = serializers.SerializerMethodField()
     side_b_seed = serializers.SerializerMethodField()
 
@@ -1006,7 +1009,9 @@ class MatchPublicSerializer(serializers.ModelSerializer):
             "side_a_registration_id",
             "side_b_registration_id",
             "side_a_name",
+            "side_a_name_hi",
             "side_b_name",
+            "side_b_name_hi",
             "side_a_seed",
             "side_b_seed",
             "score_payload",
@@ -1024,6 +1029,12 @@ class MatchPublicSerializer(serializers.ModelSerializer):
         """Only for games between friends. In an event the event admins see who did what, and
         nobody else (spec 057 FR-014)."""
         return obj.recorded_by_id if obj.category.module.festival.is_casual_bucket else None
+
+    def get_side_a_name_hi(self, obj: Match) -> str:
+        return entry_name(obj.side_a_registration)[1]
+
+    def get_side_b_name_hi(self, obj: Match) -> str:
+        return entry_name(obj.side_b_registration)[1]
 
     def get_side_a_seed(self, obj: Match) -> int | None:
         return obj.side_a_registration.seed_number if obj.side_a_registration else None
@@ -1053,6 +1064,7 @@ class FixtureGenerateRequestSerializer(serializers.Serializer):
 class StandingsRowSerializer(serializers.Serializer):
     registration_id = serializers.UUIDField()
     display_name = serializers.CharField()
+    display_name_hi = serializers.CharField(allow_blank=True)
     age_group = serializers.CharField()
     played = serializers.IntegerField()
     won = serializers.IntegerField()
@@ -1068,19 +1080,31 @@ class StandingsRowSerializer(serializers.Serializer):
     )
     overs_faced = serializers.CharField(help_text="Spec 018: overs batted, all out = full overs.")
     overs_bowled = serializers.CharField()
-
-
-class GroupStandingsRowSerializer(StandingsRowSerializer):
     tie_break = serializers.CharField(
         help_text=(
-            "Why this row is above the next on equal points: score_diff, nrr, won, name or empty."
+            "Why this row is above the next on equal points: score_diff, set_points, nrr, won, "
+            "between (the match of these two), name or empty."
         )
     )
 
 
+class LevelEntrySerializer(serializers.Serializer):
+    registration_id = serializers.UUIDField()
+    display_name = serializers.CharField()
+
+
+class LevelSidesSerializer(serializers.Serializer):
+    """Sides of one group that are level on everything. Whoever the organizers name goes ahead."""
+
+    letter = serializers.CharField()
+    chosen = LevelEntrySerializer(many=True, help_text="Put ahead by the organizers, in order.")
+    open = LevelEntrySerializer(many=True)
+    asks = serializers.BooleanField(help_text="It still matters who of the open ones is next.")
+
+
 class GroupStandingsSerializer(serializers.Serializer):
     label = serializers.CharField(help_text="The group's letter: A, B, ...")
-    rows = GroupStandingsRowSerializer(many=True)
+    rows = StandingsRowSerializer(many=True)
 
 
 class PerformanceEntrySerializer(serializers.ModelSerializer):
@@ -1089,6 +1113,7 @@ class PerformanceEntrySerializer(serializers.ModelSerializer):
     category_id = serializers.UUIDField(read_only=True)
     registration_id = serializers.UUIDField(read_only=True)
     performer_name = serializers.CharField(read_only=True)
+    performer_name_hi = serializers.SerializerMethodField()
     performer_age_group = serializers.SerializerMethodField()
     performer_avatar_url = serializers.SerializerMethodField()
     is_group = serializers.SerializerMethodField()
@@ -1102,6 +1127,7 @@ class PerformanceEntrySerializer(serializers.ModelSerializer):
             "category_id",
             "registration_id",
             "performer_name",
+            "performer_name_hi",
             "performer_age_group",
             "performer_avatar_url",
             "is_group",
@@ -1121,6 +1147,9 @@ class PerformanceEntrySerializer(serializers.ModelSerializer):
             return False
         profile = getattr(request.user, "member_profile", None)
         return can_manage_festival(profile, obj.category.module.festival_id)
+
+    def get_performer_name_hi(self, obj: PerformanceEntry) -> str:
+        return entry_name(obj.registration)[1]
 
     def get_performer_age_group(self, obj: PerformanceEntry) -> str:
         return obj.registration.member.age_group if obj.registration.member else ""
@@ -1170,6 +1199,7 @@ class PodiumPlaceSerializer(serializers.Serializer):
     rank = serializers.IntegerField()
     registration_id = serializers.CharField()
     name = serializers.CharField()
+    name_hi = serializers.CharField(allow_blank=True)
     avatar_url = serializers.CharField(allow_null=True)
     result_note = serializers.CharField(required=False, allow_blank=True, default="")
 
@@ -1226,6 +1256,7 @@ class CategoryDetailSerializer(EventCategorySerializer):
         ).order_by("round_number", "bracket_position", "-updated_at")
         return MatchPublicSerializer(qs, many=True, context=self.context).data
 
+    @extend_schema_field(StandingsRowSerializer(many=True))
     def get_standings(self, obj: EventCategory) -> list[dict[str, Any]]:
         if obj.format != EventCategory.Format.ROUND_ROBIN:
             return []
@@ -2236,6 +2267,13 @@ class QuickPodiumWriteSerializer(serializers.Serializer):
     places = QuickPodiumPlaceInputSerializer(many=True, min_length=1, max_length=12)
     publish = serializers.BooleanField(default=True)
     override_not_live = serializers.BooleanField(required=False, default=False)
+    shown = QuickPodiumPlaceInputSerializer(
+        many=True,
+        required=False,
+        allow_null=True,
+        help_text="The places the person saw when they began. Refused with 409 `changed_meanwhile` "
+        "if they are others now.",
+    )
 
 
 class QuickPodiumResponseSerializer(serializers.Serializer):

@@ -136,6 +136,7 @@ export function WinnersGrid({
           <ol className="space-y-2">
             {w.places.map((p) => {
               const avatar = mediaPath(p.avatar_url);
+              const name = pickField(locale, p, "name");
               return (
                 <li key={`${p.rank}-${p.registration_id}`} className="flex items-center gap-3">
                   <Medal className={cn("h-5 w-5 shrink-0", MEDAL[p.rank])} aria-hidden="true" />
@@ -145,12 +146,10 @@ export function WinnersGrid({
                     <img src={avatar} alt="" loading="lazy" className="h-8 w-8 rounded-full object-cover" />
                   ) : (
                     <span className="flex h-8 w-8 items-center justify-center rounded-full bg-secondary text-base font-bold">
-                      {Array.from(p.name)[0]?.toUpperCase()}
+                      {Array.from(name)[0]?.toUpperCase()}
                     </span>
                   )}
-                  <span className={cn("text-base", p.rank === 1 ? "font-bold" : "")}>
-                    {p.name}
-                  </span>
+                  <span className={cn("text-base", p.rank === 1 ? "font-bold" : "")}>{name}</span>
                 </li>
               );
             })}

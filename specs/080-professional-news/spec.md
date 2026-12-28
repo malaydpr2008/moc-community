@@ -1,6 +1,6 @@
 # 080: News that looks professional, with less work for journalists
 
-**Status**: Built 2026-12-28, and the owner said yes to going live the same day. For whoever works on it: [plan](plan.md), [tasks](tasks.md).
+**Status**: Live since 2026-12-28 (pull request 120). For whoever works on it: [plan](plan.md), [tasks](tasks.md).
 **Decisions**: [0033](../../docs/adr/0033-the-site-writes-the-news.md), and the [decision log](../../docs/14-decision-log.md) of 2026-12-27, from 75.
 **Builds on**: [013](../013-news-feed-and-sharing/spec.md), stories 3, 4 and 7.
 

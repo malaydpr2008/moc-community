@@ -77,7 +77,7 @@ def test_a_helper_who_leaves_at_step_3_comes_back_to_a_draft_at_step_3():
     keys = [j["key"] for j in board["jobs"]]
     assert keys == ["entries", "draws", "schedule", "staff", "results", "winners"]
     singing_group = next(g for g in board["groups"] if g["module_slug"] == "singing")
-    assert singing_group["stage"] is True and singing_group["needs_draw"] is True
+    assert singing_group["stage"] is True and singing_group["needs_draw"] is False
 
 
 @pytest.mark.django_db

@@ -6,7 +6,6 @@ import {
 
 import {
   localDb,
-  type LocalCategoryPodiumPlaceRecord,
   type LocalCategoryPodiumRecord,
   type LocalCategoryRecord,
   type LocalDirectPodiumHeatRecord,
@@ -29,6 +28,7 @@ import { savedKeysToDrop } from "../saved-copies";
 import { NOT_REACHED, sendNow, type DirectResult } from "../direct-save";
 import { CHANGED_MEANWHILE, seenValues, withCurrent, type Shown } from "../seen";
 import { ENTRY_PLAYER, pushOrder, withWaitingPlayers } from "../entry-players";
+import { fetchMatchDetail } from "../events/api";
 
 let inFlightSync: Promise<SyncRunOutcome> | null = null;
 let inFlightPush: Promise<SyncRunOutcome> | null = null;
@@ -535,79 +535,6 @@ export async function enqueueControlAction(params: {
   return item;
 }
 
-/** Spec 030: queue an offline CategoryPodium save keyed by category_id. */
-export async function enqueueCategoryPodiumSave(params: {
-  categoryId: string;
-  /** What the page showed when the person began, or null for something new. */
-  shown: Shown;
-  baseVersion: number;
-  podiumPlaces: LocalCategoryPodiumPlaceRecord[];
-  winnersPublished: boolean;
-  summary: string;
-  /** An organizer was asked and saves although the game is not live. */
-  overrideNotLive?: boolean;
-}): Promise<LocalOutboxItem> {
-  const nowIso = new Date().toISOString();
-  const normalizedPayloadPlaces = params.podiumPlaces.map((p) => ({
-    rank: p.rank,
-    registration_id: p.registration_id,
-    result_note: (p.result_note ?? "").trim(),
-  }));
-  const payload: Record<string, unknown> = {
-    podium_places: normalizedPayloadPlaces,
-    winners_published: params.winnersPublished,
-    ...(params.overrideNotLive ? { override_not_live: true } : {}),
-  };
-  const fieldTimestamps: Record<string, string> = {
-    podium_places: nowIso,
-    winners_published: nowIso,
-  };
-
-  const item: LocalOutboxItem = {
-    mutation_id: generateUuidV4(),
-    entity_type: "CategoryPodium",
-    entity_id: params.categoryId,
-    operation: "UPSERT",
-    base_version: params.baseVersion,
-    payload,
-    field_timestamps: fieldTimestamps,
-    summary: params.summary,
-    created_at: nowIso,
-    retry_count: 0,
-    status: "QUEUED",
-    direct_at: Date.now(),
-    seen: seenValues(payload, params.shown, true),
-  };
-
-  const localRecord: LocalCategoryPodiumRecord = {
-    category_id: params.categoryId,
-    podium_places: params.podiumPlaces.map((p) => ({
-      ...p,
-      result_note: (p.result_note ?? "").trim(),
-    })),
-    winners_published: params.winnersPublished,
-    winners_published_at: params.winnersPublished ? nowIso : null,
-    version: params.baseVersion,
-    field_updated_at: fieldTimestamps,
-    updated_at: nowIso,
-  };
-
-  await localDb.transaction(
-    "rw",
-    localDb.category_podiums,
-    localDb.sync_outbox,
-    localDb.sync_meta,
-    async () => {
-      const existing = await localDb.category_podiums.get(params.categoryId);
-      await saveOutboxSnapshot(item.mutation_id, existing);
-      await localDb.category_podiums.put(localRecord);
-      await localDb.sync_outbox.put(item);
-    },
-  );
-
-  return item;
-}
-
 /** Spec 030: hydrate pulled/bundled heats and podiums while protecting pending local edits. */
 export async function hydratePodiumCacheSafely(params: {
   podiumHeats?: ReadonlyArray<Record<string, unknown>>;
@@ -796,6 +723,8 @@ const PULL_LIMIT_MS = 120_000;
 const PUSH_LIMIT_MS = 12_000;
 /** A tab in the background can be put to sleep while it holds the turn. Then go on without it. */
 const TURN_LIMIT_MS = 20_000;
+/** After a save, nobody waits longer than this for the download that follows. */
+const AFTER_SAVE_MS = 6_000;
 
 /**
  * One tab downloads at a time. The next one then only asks what is new, instead of downloading
@@ -823,6 +752,8 @@ export async function pullDeltaFromServer(options?: { fullPull?: boolean }): Pro
 
 /** True while a first download is on its way, before anything of it is written to the phone. */
 let firstDownload = false;
+/** How many downloads are on their way or being written. */
+let downloads = 0;
 /** What was sent meanwhile, with the version the server gave it: the download may hold an older one. */
 const sentMeanwhile = new Map<string, number>();
 
@@ -838,6 +769,9 @@ function dropOlderRows(data: SyncPullResponse): void {
   }
 }
 
+/** Long enough for the newest changes, on a phone that knows the rest already. */
+export const NEWEST_MS = 3000;
+
 /** For a page that needs something from the download: wait for it, but show the page after `ms`. */
 export async function pullBriefly(ms = 6000): Promise<void> {
   await Promise.race([
@@ -847,6 +781,16 @@ export async function pullBriefly(ms = 6000): Promise<void> {
 }
 
 async function pullNow(options?: { fullPull?: boolean }): Promise<PullOutcome> {
+  if (downloads === 0) sentMeanwhile.clear();
+  downloads += 1;
+  try {
+    return await download(options);
+  } finally {
+    downloads -= 1;
+  }
+}
+
+async function download(options?: { fullPull?: boolean }): Promise<PullOutcome> {
   const since = options?.fullPull
     ? null
     : await getMeta<string | null>("last_pull_cursor", null);
@@ -854,7 +798,6 @@ async function pullNow(options?: { fullPull?: boolean }): Promise<PullOutcome> {
     ? `/api/v1/sync/pull/?since=${encodeURIComponent(since)}`
     : "/api/v1/sync/pull/";
 
-  sentMeanwhile.clear();
   firstDownload = !since;
   let res = await apiFetch<SyncPullResponse>(url, { limitMs: PULL_LIMIT_MS });
   // Many phones load at once: come back in a moment.
@@ -877,9 +820,7 @@ async function pullNow(options?: { fullPull?: boolean }): Promise<PullOutcome> {
   }
 
   const data = res.data;
-  dropOlderRows(data);
   if (data.reset) await dropSavedCopies();
-  const unsyncedFields = await getUnsyncedFieldsByEntity();
   const selfProfile = data.self_profile as
     | { id?: string | null; roles?: AuthRoleLike[] }
     | null
@@ -896,26 +837,6 @@ async function pullNow(options?: { fullPull?: boolean }): Promise<PullOutcome> {
     await setMeta(AUTH_ROLE_SIG_KEY, incomingRoleSig);
     return pullNow({ fullPull: true });
   }
-  const unsyncedLineups = await getUnsyncedLineupFields();
-  const waitingPlayers = await localDb.sync_outbox
-    .where("status")
-    .anyOf("QUEUED", "RETRYING")
-    .filter((i) => i.entity_type === ENTRY_PLAYER)
-    .toArray();
-  const rejectedEntityErrors = await getRejectedEntityErrors();
-  const pendingTrackIds = new Set<string>();
-  const pendingBlockIds = new Set<string>();
-  const pendingBreakIds = new Set<string>();
-  for (const key of unsyncedFields.keys()) {
-    if (key.startsWith("ScheduleTrack:")) {
-      pendingTrackIds.add(key.slice("ScheduleTrack:".length));
-    } else if (key.startsWith("ScheduleBlock:")) {
-      pendingBlockIds.add(key.slice("ScheduleBlock:".length));
-    } else if (key.startsWith("ScheduleBreak:")) {
-      pendingBreakIds.add(key.slice("ScheduleBreak:".length));
-    }
-  }
-
   await localDb.transaction(
     "rw",
     [
@@ -935,8 +856,33 @@ async function pullNow(options?: { fullPull?: boolean }): Promise<PullOutcome> {
       localDb.podium_heats,
       localDb.category_podiums,
       localDb.sync_meta,
+      localDb.sync_outbox,
     ],
     async () => {
+      // What is not sent yet is read in one step with the writing. Before, a ball that was saved in
+      // this very moment could vanish under the older copy of the match in this download.
+      const unsyncedFields = await getUnsyncedFieldsByEntity();
+      dropOlderRows(data); // After the line above: a save that was answered in between is in one of them.
+      const unsyncedLineups = await getUnsyncedLineupFields();
+      const waitingPlayers = await localDb.sync_outbox
+        .where("status")
+        .anyOf("QUEUED", "RETRYING")
+        .filter((i) => i.entity_type === ENTRY_PLAYER)
+        .toArray();
+      const rejectedEntityErrors = await getRejectedEntityErrors();
+      const pendingTrackIds = new Set<string>();
+      const pendingBlockIds = new Set<string>();
+      const pendingBreakIds = new Set<string>();
+      for (const key of unsyncedFields.keys()) {
+        if (key.startsWith("ScheduleTrack:")) {
+          pendingTrackIds.add(key.slice("ScheduleTrack:".length));
+        } else if (key.startsWith("ScheduleBlock:")) {
+          pendingBlockIds.add(key.slice("ScheduleBlock:".length));
+        } else if (key.startsWith("ScheduleBreak:")) {
+          pendingBreakIds.add(key.slice("ScheduleBreak:".length));
+        }
+      }
+
       const upsertSafe = async (rec: Record<string, unknown>, scope: "self" | "directory" | "guest") => {
         const id = String(rec.id || "");
         if (!id) return;
@@ -1253,6 +1199,59 @@ async function pullNow(options?: { fullPull?: boolean }): Promise<PullOutcome> {
   };
 }
 
+let pullRuns: Promise<PullOutcome> | null = null;
+let pullFollows: Promise<PullOutcome> | null = null;
+let followsInFull = false;
+
+/** One download at a time after saves. The one on its way may have begun before this save, so one more
+ * follows it, for all who ask meanwhile: many points never start many downloads. */
+function pullOnceMore(options?: { fullPull?: boolean }): Promise<PullOutcome> {
+  if (!pullRuns) {
+    pullRuns = pullDeltaFromServer(options).finally(() => {
+      pullRuns = null;
+    });
+    return pullRuns;
+  }
+  followsInFull ||= Boolean(options?.fullPull);
+  pullFollows ??= pullRuns
+    .catch(() => null)
+    .then(() => {
+      const fullPull = followsInFull;
+      pullFollows = null;
+      followsInFull = false;
+      return pullOnceMore({ fullPull });
+    });
+  return pullFollows;
+}
+
+/** The download that follows a save. It goes on by itself; whoever saved waits for it only so long. */
+async function pullAfterSave(options?: { fullPull?: boolean }): Promise<PullOutcome> {
+  const running = pullOnceMore(options);
+  const inTime = await Promise.race([running, new Promise<null>((late) => setTimeout(() => late(null), AFTER_SAVE_MS))]);
+  if (inTime) return inTime;
+  if (firstDownload) return running; // Scores are sent beside a first download, see `runSyncNow`.
+  return {
+    ok: false,
+    authExpired: false,
+    openConflictsCount: await getMeta<number>("open_conflicts_count", 0),
+    lastSyncedAt: await getMeta<string | null>("last_synced_at", null),
+  };
+}
+
+/** Who waits for the answer to one save, by its id. */
+const waiting = new Map<string, () => void>();
+
+/** Comes back as soon as the server has answered this save, without the download that follows it. */
+export async function untilAnswered(mutationId: string, sync: () => Promise<unknown>): Promise<void> {
+  for (let turn = 0; turn < 3; turn += 1) {
+    const answered = new Promise<void>((done) => waiting.set(mutationId, done));
+    await Promise.race([answered, sync().catch(() => null)]);
+    waiting.delete(mutationId);
+    // The running sync was at its very end, and did not take this one with it.
+    if ((await localDb.sync_outbox.get(mutationId))?.status !== "QUEUED") return;
+  }
+}
+
 async function _executeSyncNow(onlySend = false): Promise<SyncRunOutcome> {
   const isOnline = () => typeof navigator === "undefined" || navigator.onLine;
   let pushed = 0;
@@ -1303,13 +1302,17 @@ async function _executeSyncNow(onlySend = false): Promise<SyncRunOutcome> {
         r.status === "ALREADY_APPLIED" ||
         r.status === "MERGED_WITH_CONFLICT"
       ) {
+        // First this, then out of the list: a download that is written now looks at both.
+        if (sent && downloads > 0 && r.server_version) sentMeanwhile.set(sent.entity_id, r.server_version);
         await localDb.sync_outbox.delete(r.mutation_id);
         await localDb.sync_meta.delete(outboxPrevKey(r.mutation_id));
-        if (sent && onlySend && r.server_version) sentMeanwhile.set(sent.entity_id, r.server_version);
         if (sent) {
           appliedEntityKeys.add(`${sent.entity_type}:${sent.entity_id}`);
           if (sent.coalesce_key?.startsWith("balls:") && r.server_version) {
             await rebaseWaitingMatchLists(sent, r.server_version);
+          } else if (sent.entity_type === "Match" && r.server_version) {
+            // The next save may come before the download that brings the match again.
+            await localDb.matches.update(sent.entity_id, { version: r.server_version });
           }
         }
         if (sent?.entity_type === "RegistrationRequest") {
@@ -1390,6 +1393,8 @@ async function _executeSyncNow(onlySend = false): Promise<SyncRunOutcome> {
       }
     }
 
+    for (const item of batch) waiting.get(item.mutation_id)?.();
+
     if (sentNow.signInAgain || sentNow.notReached) {
       // Without a copy to go back to, the next download brings everything again.
       if (needsFullPull) await localDb.sync_meta.delete("last_pull_cursor");
@@ -1417,7 +1422,14 @@ async function _executeSyncNow(onlySend = false): Promise<SyncRunOutcome> {
     };
   }
 
-  const pull = await pullDeltaFromServer(needsFullPull ? { fullPull: true } : undefined);
+  const options = needsFullPull ? { fullPull: true } : undefined;
+  let pull: PullOutcome;
+  allSent = true;
+  try {
+    pull = pushed > 0 ? await pullAfterSave(options) : await pullDeltaFromServer(options);
+  } finally {
+    allSent = false;
+  }
   return {
     authExpired: pull.authExpired,
     pushed,
@@ -1433,6 +1445,7 @@ async function _executeSyncNow(onlySend = false): Promise<SyncRunOutcome> {
 async function _syncUntilSent(onlySend = false): Promise<SyncRunOutcome> {
   let all = await _executeSyncNow(onlySend);
   for (let i = 0; i < 5; i += 1) {
+    if (!onlySend) await inFlightPush; // What is being sent beside this one must not go out twice.
     const missed = await localDb.sync_outbox.where("status").equals("QUEUED").count();
     if (missed === 0) break;
     const next = await _executeSyncNow(onlySend);
@@ -1441,12 +1454,16 @@ async function _syncUntilSent(onlySend = false): Promise<SyncRunOutcome> {
   return all;
 }
 
+/** The running sync has sent everything and waits for its download. */
+let allSent = false;
+
 /**
- * A score does not wait for a first download, which can take a minute on slow internet: it is sent
- * beside it. Every other sync joins the one that is running.
+ * A score does not wait for a download, which can take a minute on slow internet: it is sent beside it.
+ * Other saves wait for a short one, because their pages show what comes with it; nobody waits for a
+ * first download. Every other sync joins the one that is running.
  */
-export function runSyncNow(): Promise<SyncRunOutcome> {
-  if (inFlightSync && firstDownload) {
+export function runSyncNow(score = false): Promise<SyncRunOutcome> {
+  if (inFlightSync && (firstDownload || (score && allSent))) {
     inFlightPush ??= _syncUntilSent(true).finally(() => {
       inFlightPush = null;
     });
@@ -1470,6 +1487,33 @@ export async function saveAnswer(mutationId: string): Promise<string | null> {
   if (item.status !== "REJECTED") await rollbackRejectedEntity(item, NOT_REACHED, false);
   await dismissRejectedMutation(mutationId);
   return item.status === "REJECTED" ? (item.error_message ?? "").trim() || "generic" : NOT_REACHED;
+}
+
+/**
+ * The match as the server has it now, also put on this phone. A point that was tapped and saved while the
+ * answer was on its way is not in that answer: then the copy on this phone counts. Nothing comes back
+ * without an answer, or while a change of this phone still waits for its own.
+ */
+export async function newestMatch(matchId: string): Promise<LocalMatchRecord | undefined> {
+  const before = await localDb.matches.get(matchId);
+  const res = await fetchMatchDetail(matchId).catch(() => null);
+  if (!res?.ok || !res.data) return undefined;
+  const answer = res.data as unknown as LocalMatchRecord;
+  return localDb
+    .transaction("rw", localDb.matches, localDb.sync_outbox, async () => {
+      const waiting = await localDb.sync_outbox
+        .where("entity_id")
+        .equals(matchId)
+        .filter((i) => i.status !== "REJECTED")
+        .count();
+      if (waiting > 0) return undefined;
+      const here = await localDb.matches.get(matchId);
+      // Only what changed meanwhile: a server that was set back to an earlier day counts, too.
+      if (here && here.version !== before?.version && (here.version ?? 0) > (answer.version ?? 0)) return here;
+      await localDb.matches.put(answer);
+      return answer;
+    })
+    .catch(() => answer);
 }
 
 /** After a refusal: the match to show. Normally it is the one from before the save. */

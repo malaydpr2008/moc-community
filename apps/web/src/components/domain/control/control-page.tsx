@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Check, ChevronDown, ChevronRight, Clock, Images, ListChecks, Megaphone, Newspaper, Pencil, Play, UserCog, UsersRound } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, ChevronRight, Clock, Images, ListChecks, Megaphone, Newspaper, Pencil, Play, Trophy, UserCog, UsersRound } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
@@ -14,6 +14,7 @@ import { AlertsCard } from "@/components/domain/live/my-event";
 import { BUTTON, DARK, LINE, useSignedIn } from "@/components/domain/news/bits";
 import { Link } from "@/i18n/routing";
 import { daysUntil, findItem, needsFor, startsSoon, type NeedTab } from "@/lib/control";
+import { deskHref } from "@/lib/event-desk";
 import { todayIso } from "@/lib/events/dates";
 import { bigDate } from "@/lib/events/event-home";
 import { pickField } from "@/lib/pick";
@@ -224,6 +225,7 @@ export function ControlPage({ slug }: { slug: string }) {
       <nav aria-label={t("more")} className="grid grid-cols-2 gap-2">
         {rights.start && !before && leads && link("early", t("startEarly"), <Play className={icon} aria-hidden="true" />, true)}
         {rights.start && !before && leads && link("missing", t("playerMissing"), <UsersRound className={icon} aria-hidden="true" />, true)}
+        {rights.start && !before && leads && page_(deskHref(slug, "winners"), t("winners"), <Trophy className={icon} aria-hidden="true" />)}
         {rights.people &&
           board.scoring.waiting > 0 &&
           (board.practice

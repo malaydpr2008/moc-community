@@ -444,3 +444,4 @@ def places_of(festival: Festival) -> tuple[list[dict[str, Any]], dict[str, int]]
 def forget(festival_id: UUID) -> None:
     cache.delete(f"moc_community:control:{festival_id}")
     cache.delete(f"moc_community:live:{festival_id}")
+    cache.delete(f"moc_community:winners:{festival_id}")

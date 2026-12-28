@@ -14,7 +14,7 @@ from rest_framework.views import APIView
 
 from events.models import BracketTemplate, Draw, EventCategory, Match
 from events.permissions import can_manage_festival, can_run_event
-from events.serializers import EventRegistrationPublicSerializer
+from events.serializers import EventRegistrationPublicSerializer, LevelSidesSerializer
 from events.services import draws as svc
 
 # --- serializers -----------------------------------------------------------------------------
@@ -77,6 +77,7 @@ class DrawStateSerializer(serializers.Serializer):
     group_size = serializers.IntegerField(help_text="Places in each group (groups kind only).")
     groups_done = serializers.BooleanField(help_text="Every group match is finished.")
     knockout_filled = serializers.BooleanField(help_text="The knockout's first round has players.")
+    level = LevelSidesSerializer(many=True, help_text="Spec 081: a name must not decide.")
     unpaired_count = serializers.IntegerField(
         help_text="Spec 023: active Doubles entries needing a partner (excluded from draw)."
     )
@@ -98,6 +99,16 @@ class DrawFillRequestSerializer(serializers.Serializer):
 class DrawSwapSerializer(serializers.Serializer):
     a = serializers.IntegerField(min_value=0)
     b = serializers.IntegerField(min_value=0)
+
+
+class DrawAheadSerializer(serializers.Serializer):
+    letter = serializers.CharField(max_length=4)
+    registration_id = serializers.UUIDField(
+        allow_null=True, help_text="Who is ahead. Null: decide this group again."
+    )
+    shown = serializers.ListField(
+        child=serializers.UUIDField(), help_text="Who was ahead already on the person's screen."
+    )
 
 
 class DrawProblemSerializer(serializers.Serializer):
@@ -131,7 +142,15 @@ def _category(
 
 
 def _problem(exc: svc.DrawError) -> Response:
-    conflict = {"locked", "stale", "started", "not_locked", "swap_started", "groups_not_done"}
+    conflict = {
+        "locked",
+        "stale",
+        "started",
+        "not_locked",
+        "swap_started",
+        "groups_not_done",
+        "not_level",
+    }
     return Response(
         {"detail": exc.code, "code": exc.code, "value": exc.params.get("value")},
         status=status.HTTP_409_CONFLICT if exc.code in conflict else status.HTTP_400_BAD_REQUEST,
@@ -173,6 +192,7 @@ def _state(request: Request, category: EventCategory) -> Response:
             "group_size": svc.group_size(draw) if draw and draw.kind == "GROUPS_KNOCKOUT" else 0,
             "unpaired_count": svc.unpaired_count(category),
             **svc.groups_progress(draw),
+            "level": LevelSidesSerializer(svc.level_sides(draw), many=True).data,
         }
     )
 
@@ -294,7 +314,8 @@ def _action(name: str, summary: str, request_serializer: Any = None) -> type[API
         )
         def post(self, request: Request, category_id: str) -> Response:
             # ADR 0016: event admins make no draw, but let the winners of the groups go on.
-            category, denied = _category(request, category_id, event_admins=name == "advanceDraw")
+            goes_on = name in ("advanceDraw", "putAhead")
+            category, denied = _category(request, category_id, event_admins=goes_on)
             if denied:
                 return denied
             assert category is not None
@@ -320,6 +341,17 @@ def _action(name: str, summary: str, request_serializer: Any = None) -> type[API
                     svc.swap_locked(draw, body.validated_data["a"], body.validated_data["b"], actor)
                 elif name == "advanceDraw":
                     svc.advance_groups(draw, actor)
+                elif name == "putAhead":
+                    body = DrawAheadSerializer(data=request.data)
+                    body.is_valid(raise_exception=True)
+                    said = body.validated_data
+                    svc.put_ahead(
+                        draw,
+                        said["letter"],
+                        str(said["registration_id"]) if said["registration_id"] else None,
+                        [str(pk) for pk in said["shown"]],
+                        actor,
+                    )
             except svc.DrawError as exc:
                 return _problem(exc)
             return _state(request, category)
@@ -340,5 +372,10 @@ DrawSwapView = _action(
 )
 DrawAdvanceView = _action(
     "advanceDraw", "Groups are done: put the top of each group into the knockout"
+)
+DrawAheadView = _action(
+    "putAhead",
+    "Say who is ahead of those who are level on everything in a group",
+    DrawAheadSerializer,
 )
 DrawQuickView = _action("quickDraw", "Fill all by seeding and lock (the plain template)")

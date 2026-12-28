@@ -108,11 +108,13 @@ function BoardRow({
   slug,
   festivalId,
   mine,
+  inGame,
 }: {
   slot: Slot;
   slug: string;
   festivalId: string;
   mine: "own" | "followed" | null;
+  inGame: boolean;
 }) {
   const t = useTranslations("coverage");
   const tLive = useTranslations("live");
@@ -145,10 +147,12 @@ function BoardRow({
   // Another set is another column, so that its first point does not look like a change of the last one.
   const headKey = (head: Head | null, i: number) => (head ? `${head.word}${"n" in head ? head.n : ""}` : String(i));
 
-  const where = match ? item.place || group : performer ? t("onStage") : t("goingOn");
+  // On the page of the game its name stands above everything. There the group says which match this is.
+  const about = (inGame && group) || game;
+  const where = !match ? (performer ? t("onStage") : t("goingOn")) : item.place || (about === group ? "" : group);
   const what = (
     <span className="min-w-0 break-words leading-5">
-      <strong>{game}</strong> <span className="text-muted-foreground">{where}</span>
+      <strong>{about}</strong> <span className="inline-block text-muted-foreground">{where}</span>
       {mine && (
         <span className="ml-2 inline-block rounded-md bg-primary px-1.5 font-bold leading-5 text-primary-foreground">
           {t(mine === "followed" ? "follows" : match ? "yourMatch" : "yourTurn")}
@@ -221,11 +225,14 @@ export function Board({
   mine,
   slug,
   festivalId,
+  inGame = false,
 }: {
   slots: Slot[];
   mine: (item: LiveItem) => "own" | "followed" | null;
   slug: string;
   festivalId: string;
+  /** On the page of one game: the rows need not name it. */
+  inGame?: boolean;
 }) {
   const t = useTranslations("coverage");
   const [all, setAll] = React.useState(false);
@@ -235,7 +242,7 @@ export function Board({
     <>
       <ul>
         {(all ? slots : slots.slice(0, BOARD_ROWS)).map((slot) => (
-          <BoardRow key={slot.key} slot={slot} slug={slug} festivalId={festivalId} mine={mine(slot.item)} />
+          <BoardRow key={slot.key} slot={slot} slug={slug} festivalId={festivalId} mine={mine(slot.item)} inGame={inGame} />
         ))}
       </ul>
       {!all && more > 0 && (

@@ -71,8 +71,12 @@ class PaperworkPackMatchSerializer(serializers.Serializer):
     side_b_village = serializers.CharField(allow_blank=True)
     side_b_village_hi = serializers.CharField(allow_blank=True)
     side_b_seed = serializers.IntegerField(allow_null=True)
+    side_a_from = serializers.IntegerField(allow_null=True)
+    side_b_from = serializers.IntegerField(allow_null=True)
     is_bye = serializers.BooleanField()
     status = serializers.ChoiceField(choices=Match.Status.choices)
+    winner_side = serializers.CharField(allow_blank=True)
+    score = serializers.CharField(allow_blank=True)
     side_a_registration_id = serializers.UUIDField(allow_null=True)
     side_b_registration_id = serializers.UUIDField(allow_null=True)
     overs = serializers.IntegerField(allow_null=True)
@@ -158,6 +162,9 @@ class PaperworkPackScheduleRowSerializer(serializers.Serializer):
     side_a_hi = serializers.CharField(allow_blank=True)
     side_b = serializers.CharField(allow_blank=True)
     side_b_hi = serializers.CharField(allow_blank=True)
+    side_a_from = serializers.IntegerField(allow_null=True)
+    side_b_from = serializers.IntegerField(allow_null=True)
+    stage = serializers.CharField(allow_blank=True)
 
 
 class PaperworkPackResponseSerializer(serializers.Serializer):

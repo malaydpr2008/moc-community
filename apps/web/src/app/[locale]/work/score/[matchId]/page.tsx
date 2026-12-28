@@ -1,30 +1,35 @@
 "use client";
 
-import { ArrowLeft, Lock, ShieldAlert } from "lucide-react";
+import { ArrowLeft, Lock, Play, ShieldAlert } from "lucide-react";
 import { useParams } from "next/navigation";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { ScoredByMe } from "@/components/domain/scored-by-me";
 import { MatchScorerPanel, type SaveState } from "@/components/domain/MatchScorerPanel";
+import { ScoreHead } from "@/components/domain/scoring/score-head";
 import { useSync } from "@/components/domain/sync-provider";
 import { BackLink } from "@/components/domain/way-back";
 import { Link } from "@/i18n/routing";
-import { fetchFestivalDetail, fetchMatchDetail } from "@/lib/events/api";
+import { fetchFestivalDetail } from "@/lib/events/api";
 import { startWaits } from "@/lib/control";
+import { cannotEndLevel } from "@/lib/draw";
 import { gameHref } from "@/lib/event-desk";
 import { leadsEvent } from "@/lib/leads";
 import { NOT_REACHED } from "@/lib/direct-save";
 import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
 import {
   dismissRejectedMutation,
+  enqueueControlAction,
   enqueueMatchMutation,
+  generateUuidV4,
   matchAfterRefusal,
+  newestMatch,
 } from "@/lib/offline/sync-client";
-import { pickField } from "@/lib/pick";
 import { usesRally } from "@/lib/rally";
 import { CHANGED_MEANWHILE } from "@/lib/seen";
+import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
 
 type SavePayload = {
@@ -47,9 +52,9 @@ export default function MatchScorerPage() {
   const t = useTranslations("scorer");
   const tLive = useTranslations("live");
   const tReq = useTranslations("requests");
-  const locale = useLocale();
+  const tRefused = useTranslations("control.refused");
   const { session } = useAuth();
-  const { syncNow, refreshLocalState, outboxItems } = useSync();
+  const { sendSave, refreshLocalState, outboxItems } = useSync();
 
   const [match, showMatch] = useState<LocalMatchRecord | null>(null);
   // Changes go out one after the other, each from the match as the one before left it.
@@ -68,6 +73,8 @@ export default function MatchScorerPage() {
   const [saving, setSaving] = useState(false);
   const [finishedAt, setFinishedAt] = useState<string | null>(null);
   const [correcting, setCorrecting] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [overAlready, setOverAlready] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [lockNotice, setLockNotice] = useState<string | null>(null);
   const [pendingOverride, setPendingOverride] = useState<PendingOverride | null>(null);
@@ -146,20 +153,10 @@ export default function MatchScorerPage() {
       }
 
       if (typeof navigator === "undefined" || navigator.onLine) {
-        const res = await fetchMatchDetail(matchId);
-        if (active && res.ok && res.data) {
-          const rec = res.data as unknown as LocalMatchRecord;
-          // Preserve local unsynced edits if outbox has pending mutations for this match
-          const pending = await localDb.sync_outbox
-            .where("entity_id")
-            .equals(matchId)
-            .filter((i) => i.status !== "REJECTED")
-            .count();
-          if (pending === 0) {
-            if (!typed.current) fill(rec);
-            setMatch(rec);
-            await localDb.matches.put(rec).catch(() => {});
-          }
+        const rec = (await newestMatch(matchId)) ?? (cached ? undefined : await localDb.matches.get(matchId));
+        if (active && rec) {
+          if (!typed.current) fill(rec);
+          setMatch(rec);
           void resolveModuleState(rec);
         }
       }
@@ -213,8 +210,40 @@ export default function MatchScorerPage() {
   const counted = Boolean(match.score_payload?.rally_setup) || match.score_payload?.mode === "FULL";
   // Who won a game without points is said once, at the end.
   const savesItself = match.status === "IN_PROGRESS" && !nonLive && !counted && match.module_template_type !== "WIN_DRAW_LOSS";
+  // Points that are tapped before the start would reach nobody, so the page asks for the start first.
+  const notBegun = !isCasual && match.status === "SCHEDULED" && (!waits || starting);
+  const asksForStart = notBegun && !overAlready;
   const nonLiveMessage =
     moduleLiveStatus === "COMPLETED" ? tLive("activityEnded") : tLive("activityNotLive");
+
+  /** The same tap as "Start" in Control. Once it has gone out, `load` asks for the match again. */
+  const startMatch = async () => {
+    setStarting(true);
+    setLockNotice(null);
+    try {
+      const tap = await enqueueControlAction({
+        entityId: generateUuidV4(),
+        payload: { festival_id: match.festival_id, kind: "START", match_id: match.id, data: {}, made_at: new Date().toISOString() },
+        summary: `${match.side_a_name} vs ${match.side_b_name}`,
+      });
+      await refreshLocalState();
+      await sendSave(tap.mutation_id).catch(() => null);
+      const left = await localDb.sync_outbox.get(tap.mutation_id);
+      if (left) {
+        const code = left.status === "REJECTED" ? (left.error_message ?? "").trim() : NOT_REACHED;
+        await dismissRejectedMutation(tap.mutation_id).catch(() => {});
+        await refreshLocalState();
+        setLockNotice(/^[a-z_]+$/.test(code) && tRefused.has(code) ? tRefused(code) : rejectedText(code));
+      }
+      const now = await newestMatch(match.id);
+      if (!now) return;
+      fill(now);
+      setMatch(now);
+      if (!left) setModuleLiveStatus("LIVE");
+    } finally {
+      setStarting(false);
+    }
+  };
 
   const persistScore = async (
     result: SavePayload,
@@ -259,7 +288,7 @@ export default function MatchScorerPage() {
       // The form stays as it was typed until the server has the score.
       await refreshLocalState();
 
-      await syncNow().catch(() => null);
+      await sendSave(outboxItem.mutation_id).catch(() => null);
       const afterOutbox = await localDb.sync_outbox.get(outboxItem.mutation_id);
       if (afterOutbox) {
         const code = afterOutbox.status === "REJECTED" ? (afterOutbox.error_message ?? "").trim() : NOT_REACHED;
@@ -354,40 +383,42 @@ export default function MatchScorerPage() {
     await refreshLocalState();
   };
 
+  const showsForm = !asksForStart && !(finished && !isCasual && !(leads && correcting));
+  // Points are tapped here. The score and both plus buttons belong on the first screen of a small
+  // phone, so the names stand only on their buttons, and what else there is comes below.
+  const tapping = showsForm && ["SETS_POINTS", "GENERIC_SCORE"].includes(match.module_template_type || "SETS_POINTS");
+  // Spec 017: team games pick each side's playing players first.
+  const lineup = (
+    <LineupLink
+      matchId={match.id}
+      registrationIds={[match.side_a_registration_id, match.side_b_registration_id].filter(Boolean).join(",")}
+    />
+  );
+
   return (
-    <div className="mx-auto max-w-2xl space-y-5">
-      <div className="flex items-center justify-between gap-3">
-        <BackLink
-          href={
-            leads && match.festival_slug
-              ? `/work/events/${match.festival_slug}/control#matches`
-              : match.festival_slug && match.module_slug
-              ? `/events/${match.festival_slug}/activities/${match.module_slug}`
-              : "/work"
-          }
-          className="inline-flex min-h-12 items-center gap-1.5 text-base font-semibold text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          {t("back")}
-        </BackLink>
-        {match.court_or_table && (
-          <span className="rounded-full bg-muted px-3 py-1 text-xs font-bold">
-            {match.court_or_table}
-          </span>
-        )}
-      </div>
+    <div className={cn("mx-auto max-w-2xl", tapping ? "space-y-3 sm:space-y-5" : "space-y-5")}>
+      <ScoreHead
+        match={match}
+        names={`${match.side_a_name} vs ${match.side_b_name}`}
+        tapping={tapping}
+        back={
+          <BackLink
+            href={
+              leads && match.festival_slug
+                ? `/work/events/${match.festival_slug}/control#matches`
+                : match.festival_slug && match.module_slug
+                  ? `/events/${match.festival_slug}/activities/${match.module_slug}`
+                  : "/work"
+            }
+            className="inline-flex min-h-12 items-center gap-1.5 text-base font-semibold text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            {t("back")}
+          </BackLink>
+        }
+      />
 
-      <div>
-        <div className="text-xs font-semibold uppercase text-primary">
-          {pickField(locale, match, "module_name")} • {pickField(locale, match, "category_name")} •{" "}
-          {match.round_label}
-        </div>
-        <h1 className="mt-1 font-heading text-2xl font-extrabold text-foreground">
-          {match.side_a_name} vs {match.side_b_name}
-        </h1>
-      </div>
-
-      {(lockedForUser || lockNotice) && (
+      {((lockedForUser && !asksForStart) || lockNotice) && (
         <div
           role="alert"
           className="flex items-start gap-3 rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-base font-semibold text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
@@ -397,21 +428,17 @@ export default function MatchScorerPage() {
         </div>
       )}
 
-      {nonLive && canOverride && !lockNotice && (
+      {nonLive && canOverride && !lockNotice && !asksForStart && (
         <div className="flex items-start gap-3 rounded-xl border border-amber-300 bg-amber-50/70 p-4 text-base text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
           <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" />
           <div>
             <p className="font-bold">{tLive("overrideBadge")}</p>
-            <p className="text-sm">{nonLiveMessage}</p>
+            <p>{nonLiveMessage}</p>
           </div>
         </div>
       )}
 
-      {/* Spec 017: team games pick each side's playing players first. */}
-      <LineupLink
-        matchId={match.id}
-        registrationIds={[match.side_a_registration_id, match.side_b_registration_id].filter(Boolean).join(",")}
-      />
+      {!tapping && lineup}
 
       {/* Spec 018: innings games can fill a full scorecard. */}
       {match.module_template_type === "CRICKET_INNINGS" && <ScorecardLink matchId={match.id} counts={!finished} />}
@@ -427,8 +454,38 @@ export default function MatchScorerPage() {
         </div>
       )}
 
+      {asksForStart && (
+        <section className="space-y-3 rounded-xl border border-border bg-card p-4">
+          <h2 className="text-lg font-bold">{t("notBegun")}</h2>
+          {!usesRally(match) && (
+            <>
+              <button
+                type="button"
+                disabled={starting}
+                onClick={() => void startMatch()}
+                className={`flex min-h-14 w-full items-center justify-center gap-2 rounded-xl px-4 text-lg font-bold disabled:opacity-60 ${
+                  match.module_template_type === "CRICKET_INNINGS" ? "border-2 border-primary bg-card text-primary" : "bg-primary text-primary-foreground"
+                }`}
+              >
+                <Play className="h-5 w-5 shrink-0" aria-hidden="true" />
+                {t(starting ? "itself.saving" : "start")}
+              </button>
+              <p className="text-base text-muted-foreground">{t("startThen")}</p>
+            </>
+          )}
+          <button
+            type="button"
+            disabled={starting}
+            onClick={() => setOverAlready(true)}
+            className="min-h-12 w-full rounded-xl border border-border bg-card px-4 text-base font-semibold hover:bg-muted"
+          >
+            {t("overAlready")}
+          </button>
+        </section>
+      )}
+
       {/* A finished match is opened again by an event admin, not changed by its scorer (spec 057). */}
-      {finished && !isCasual && !(leads && correcting) ? (
+      {asksForStart ? null : !showsForm ? (
         <div className="space-y-3">
           <p className="break-words rounded-xl bg-muted p-4 text-lg font-bold">
             {t("finishedNow", { summary: String(match.score_payload?.summary ?? "") })}
@@ -478,21 +535,20 @@ export default function MatchScorerPage() {
           sideBName={match.side_b_name}
           initialPayload={(filledFrom ?? match).score_payload || {}}
           initialNotes={(filledFrom ?? match).notes || ""}
-          isKnockout={
-            match.category_format === "KNOCKOUT" ||
-            (match.category_format === "GROUPS_KNOCKOUT" && match.stage !== "GROUP")
-          }
+          isKnockout={cannotEndLevel(match)}
           saving={saving || lockedForUser}
           mustBeFinal={!isCasual}
           leads={leads}
           finished={finished}
           savesItself={savesItself}
+          begun={!notBegun}
           saveState={saveState}
           rulesHref={siteAdmin && match.festival_slug && match.module_slug ? gameHref(match.festival_slug, match.module_slug, "settings") : undefined}
           onSave={(result, byItself) => (byItself ? sendChange(result) : saveByButton(result))}
         />
       </div>
       )}
+      {tapping && lineup}
 
       {pendingOverride && (
         <div

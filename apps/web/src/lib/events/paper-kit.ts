@@ -9,12 +9,6 @@ function whole(value: unknown, fallback: number, low: number, high: number): num
   return Number.isFinite(n) && n >= low && n <= high ? n : fallback;
 }
 
-export function pages<T>(rows: readonly T[], perPage: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < rows.length; i += perPage) out.push(rows.slice(i, i + perPage));
-  return out;
-}
-
 export interface SetSheet {
   /** Points needed in each set, in order; the deciding set can be shorter. */
   sets: number[];

@@ -8,6 +8,7 @@ import * as React from "react";
 import { useNames } from "@/components/domain/control/bits";
 import { useScoreNeeds } from "@/components/domain/score-needs";
 import { BUTTON, DARK, INPUT, LINE, PROBLEM } from "@/components/domain/news/bits";
+import { Link } from "@/i18n/routing";
 import { setsProblem, setsToAsk, setsWinner, type SetScore } from "@/lib/final-score";
 import { cn } from "@/lib/utils";
 
@@ -70,7 +71,7 @@ export function FinishPanel({
 
   /** The score as the server takes it; null: nothing typed; a text: what is wrong with it. */
   const read = (winner: "A" | "B" | ""): Record<string, unknown> | null | string => {
-    if (!typed.length) return leads || style === "WIN_DRAW_LOSS" ? null : tScore("score_needed");
+    if (!typed.length) return leads || !rows.length ? null : tScore("score_needed");
     const full = typed.map(row);
     if (full.some((r) => r === null) || typed.some((n, i) => n !== i)) return tScore("score_needed");
     const sets = full as SetScore[];
@@ -109,6 +110,21 @@ export function FinishPanel({
     />
   );
   const inWords = !counted && !rows.length && leads && style !== "WIN_DRAW_LOSS";
+
+  // Two innings do not fit on this card, and without them only an event admin can finish the match.
+  if (style === "CRICKET_INNINGS" && !counted && !leads) {
+    return (
+      <div className="space-y-3 border-t border-border pt-3">
+        <p>{t("totalsFirst")}</p>
+        <Link href={`/work/score/${item.id}`} className={cn(BUTTON, DARK, "w-full")}>
+          {t("writeTotals")}
+        </Link>
+        <button type="button" onClick={onCancel} className={cn(BUTTON, LINE, "w-full")}>
+          {t("cancel")}
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-3 border-t border-border pt-3">

@@ -230,11 +230,11 @@ export function DeskView({
         item={item}
         place={place}
         onBack={back}
-        onSave={(order) =>
+        onSave={(rows) =>
           void tap(
             "PODIUM",
             { category_id: item.id },
-            { places: order.map((id, i) => ({ rank: i + 1, registration_id: id })) },
+            { places: rows.map((r) => ({ rank: r.rank, registration_id: r.id })) },
             names.place(place),
             t("said.PODIUM", { what: names.place(place) }),
           )

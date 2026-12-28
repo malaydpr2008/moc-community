@@ -87,6 +87,7 @@ def innings_problem(payload: dict[str, Any], config: dict[str, Any] | None, line
         second["runs"] >= (payload.get("target") or first["runs"] + 1)
         or second["wickets"] >= max(1, size - 1)
         or balls(second["overs"]) >= overs * 6
+        or bool(second.get("closed"))
     )
     return "" if over else NOT_FINAL
 

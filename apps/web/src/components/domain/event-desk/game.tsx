@@ -8,7 +8,7 @@ import {
   type EventCategory,
   type FestivalDetail,
 } from "@moc-community/api-client";
-import { CalendarCog, ChevronDown, Medal, Newspaper, Settings, Trash2 } from "lucide-react";
+import { CalendarCog, Printer, Settings, Trash2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
@@ -17,12 +17,12 @@ import { Do, Go, Nothing, PageHead, PART, Pick, SOFT, Tabs } from "@/components/
 import { DrawEditor } from "@/components/domain/event-desk/draw-editor";
 import { GameMatches } from "@/components/domain/event-desk/game-matches";
 import { GameQuestions } from "@/components/domain/event-desk/game-questions";
+import { GameWinners } from "@/components/domain/event-desk/game-winners";
 import { isStageGame, useEventDesk } from "@/components/domain/event-desk/use-event-desk";
 import { CategoryCombiner } from "@/components/domain/events/category-combiner";
 import { CategoryListPanel, type AlsoPlays } from "@/components/domain/events/category-list-panel";
 import { FinalListsNote, useListsFrozen } from "@/components/domain/events/final-lists";
 import { GameLists } from "@/components/domain/events/game-lists";
-import { QuickPodiumPanel } from "@/components/domain/events/quick-podium-panel";
 import { RallySettings } from "@/components/domain/events/rally-settings";
 import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { useRouter } from "@/i18n/routing";
@@ -30,6 +30,7 @@ import { orOffline } from "@/lib/connection";
 import type { EntryPerson } from "@/lib/entries";
 import { deskHref, gameHref, readDesk, type GamePart } from "@/lib/event-desk";
 import { deleteModule, fetchCategoryDetail, updateCategory } from "@/lib/events/api";
+import { papersHref } from "@/lib/events/papers";
 import { fetchPeople } from "@/lib/events/people-api";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
@@ -112,7 +113,7 @@ function GroupEntries({ game, group, onChanged }: { game: Game; group: EventCate
         also={also}
         importHref={may.manage ? deskHref(slug, "files", { game: game.slug }) : undefined}
         emptyHref={may.manage ? deskHref(slug, "files", { part: "remove", game: game.slug, group: group.id }) : undefined}
-        matchesHref={gameHref(slug, game.slug ?? "", "matches", group.id)}
+        matchesHref={gameHref(slug, game.slug ?? "", group.format === "DIRECT_PODIUM" ? "winners" : "matches", group.id)}
         peopleHref={deskHref(slug, "entries", { part: "people" })}
         onChanged={onChanged}
       />
@@ -231,6 +232,7 @@ function GameSettings({ game, group }: { game: Game; group: EventCategory | unde
 export function GamePage() {
   const t = useTranslations("desk.game");
   const tGames = useTranslations("desk.games");
+  const tMenu = useTranslations("desk.menu");
   const locale = useLocale();
   const router = useRouter();
   const search = useSearchParams();
@@ -278,8 +280,8 @@ export function GamePage() {
   const parts: { key: GamePart; text: string }[] = [
     { key: "entries", text: t("tab.entries", { count: group ? counted(group.id) || (group.registrations_count ?? 0) : 0 }) },
     ...(stage || podium || !may.manage ? [] : [{ key: "draw" as const, text: t("tab.draw") }]),
-    { key: "matches", text: stage ? t("tab.stage") : podium ? t("tab.places") : t("tab.matches", { count: matches }) },
-    ...(may.results && !stage ? [{ key: "winners" as const, text: t("tab.winners") }] : []),
+    ...(podium ? [] : [{ key: "matches" as const, text: stage ? t("tab.stage") : t("tab.matches", { count: matches }) }]),
+    ...(may.results ? [{ key: "winners" as const, text: t("tab.winners") }] : []),
   ];
   const settings = view.part === "settings" || (!group && may.manage);
   const on = parts.some((p) => p.key === view.part) ? view.part : "entries";
@@ -298,9 +300,14 @@ export function GamePage() {
           />
         )}
         {may.manage && !settings && (
-          <Go href={href("settings")} icon={Settings}>
-            {t("settings")}
-          </Go>
+          <>
+            <Go href={papersHref(slug, { game: game.slug, group: game.categories.length > 1 ? groupId : undefined })} icon={Printer}>
+              {tMenu("paperwork")}
+            </Go>
+            <Go href={href("settings")} icon={Settings}>
+              {t("settings")}
+            </Go>
+          </>
         )}
       </PageHead>
       {settings ? (
@@ -323,23 +330,7 @@ export function GamePage() {
             />
           )}
           {on === "matches" && <GameMatches key={group.id} game={game} group={group} detail={detail} onChanged={refresh} />}
-          {on === "winners" && (
-            <div className="space-y-4">
-              <p className="text-muted-foreground">{t(podium ? "winnersNote" : "winnersFromFinal")}</p>
-              <QuickPodiumPanel key={group.id} plain categoryId={group.id} listName={`${name}, ${pickField(locale, group, "name")}`} onChanged={reload} />
-              <div className="flex flex-wrap gap-2.5">
-                <Go href={`/work/events/${slug}/awards`} icon={Medal}>
-                  {t("awards")}
-                </Go>
-                <Go href={`/work/events/${slug}/news/new?group=${group.id}`} icon={Newspaper}>
-                  {t("write")}
-                </Go>
-                <Go href={`/events/${slug}/winners`} icon={ChevronDown} className="[&_svg]:-rotate-90">
-                  {t("publicWinners")}
-                </Go>
-              </div>
-            </div>
-          )}
+          {on === "winners" && <GameWinners key={group.id} game={game} group={group} detail={detail} onChanged={refresh} />}
         </>
       )}
     </div>

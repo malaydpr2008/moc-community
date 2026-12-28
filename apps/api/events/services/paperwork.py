@@ -25,7 +25,7 @@ from events.models import (
 )
 from events.permissions import can_print_paperwork
 from events.services.paper_schedule import paper_schedule
-from events.services.winners import category_podium
+from events.services.winners import podiums
 
 VALID_DOC_TYPES = (
     "all",
@@ -188,12 +188,37 @@ def _match_side_fields(
             "seed": None,
         }
     return {
-        "name": fallback_label or "TBD",
+        "name": fallback_label,
         "name_hi": "",
         "village": "",
         "village_hi": "",
         "seed": None,
     }
+
+
+def sides_from(matches: Sequence[Match]) -> dict[UUID, dict[str, int]]:
+    """For each match of one group, in the order of its numbers: the match that decides who comes to
+    side A or B. It is the winner of that match, and for the third place the loser."""
+    number = {match.pk: n for n, match in enumerate(matches, start=1)}
+    known = {match.pk: match for match in matches}
+    third = next((match for match in matches if match.stage == "THIRD"), None)
+    found: dict[UUID, dict[str, int]] = {}
+    for match in matches:
+        later = known.get(match.next_match_id) if match.next_match_id else None
+        if later is None or match.next_match_slot not in ("A", "B"):
+            continue
+        found.setdefault(later.pk, {})[match.next_match_slot] = number[match.pk]
+        if third is not None and later.next_match_id is None:
+            found.setdefault(third.pk, {})[match.next_match_slot] = number[match.pk]
+    return found
+
+
+def _result(match: Match) -> dict[str, str]:
+    """Who won and with which score, for a draw that is printed again during the event."""
+    if match.status not in (Match.Status.COMPLETED, Match.Status.WALKOVER):
+        return {"winner_side": "", "score": ""}
+    score = str((match.score_payload or {}).get("summary") or "").strip()
+    return {"winner_side": match.winner_side, "score": score}
 
 
 def _match_overs(module: ActivityModule, match: Match) -> int | None:
@@ -257,14 +282,12 @@ def _category_matches_doc_type(
 
 
 def _winner_rows(
-    category: EventCategory, regs: list[EventRegistration], *, may_have: bool
+    places: list[dict[str, Any]], regs: list[EventRegistration]
 ) -> list[dict[str, Any]]:
-    """Published places for the winners sheet; empty while there are none."""
-    if not may_have:
-        return []
+    """The places for the winners sheet, with the village beside the name."""
     known = {str(r.id): r for r in regs}
     rows = []
-    for place in category_podium(category):
+    for place in places:
         reg = known.get(place["registration_id"])
         ident = _reg_identity(reg) if reg is not None else {}
         rows.append(
@@ -272,7 +295,7 @@ def _winner_rows(
                 "rank": place["rank"],
                 "registration_id": place["registration_id"],
                 "display_name": ident.get("display_name") or place["name"],
-                "display_name_hi": ident.get("display_name_hi", ""),
+                "display_name_hi": ident.get("display_name_hi") or place["name_hi"],
                 "village_unit": ident.get("village_unit", ""),
                 "village_unit_hi": ident.get("village_unit_hi", ""),
                 "result_note": place["result_note"],
@@ -441,8 +464,14 @@ def build_festival_paperwork_pack(
     include_heats_and_podium = normalized_doc_type in ("all", "heats")
     include_performances = normalized_doc_type in ("all", "stage_queue")
 
+    modules = list(modules_qs)
+    # The database is asked for the winners of all groups together: an event has a hundred of them.
+    winners: dict[UUID, list[dict[str, Any]]] = {}
+    if normalized_doc_type in ("all", "winners"):
+        winners = podiums(c for module in modules for c in getattr(module, "paperwork_cats", []))
+
     modules_payload: list[dict[str, Any]] = []
-    for module in modules_qs:
+    for module in modules:
         cats_payload: list[dict[str, Any]] = []
         for cat in getattr(module, "paperwork_cats", []):
             regs = getattr(cat, "paperwork_registrations", [])
@@ -496,6 +525,7 @@ def build_festival_paperwork_pack(
 
             matches_payload = []
             if include_matches:
+                comes = sides_from(matches)
                 for match_number, match in enumerate(matches, start=1):
                     is_bye = bool((match.score_payload or {}).get("bye"))
                     side_a = _match_side_fields(
@@ -529,8 +559,11 @@ def build_festival_paperwork_pack(
                             "side_b_village": side_b["village"],
                             "side_b_village_hi": side_b["village_hi"],
                             "side_b_seed": side_b["seed"],
+                            "side_a_from": comes.get(match.pk, {}).get("A"),
+                            "side_b_from": comes.get(match.pk, {}).get("B"),
                             "is_bye": is_bye,
                             "status": match.status,
+                            **_result(match),
                             "side_a_registration_id": match.side_a_registration_id,
                             "side_b_registration_id": match.side_b_registration_id,
                             "overs": _match_overs(module, match),
@@ -571,15 +604,6 @@ def build_festival_paperwork_pack(
                         }
                     )
 
-            winners_payload = []
-            if normalized_doc_type in ("all", "winners"):
-                winners_payload = _winner_rows(
-                    cat,
-                    regs,
-                    may_have=cat.winners_published
-                    or any(m.winner_registration_id for m in matches),
-                )
-
             performances_payload = []
             if include_performances:
                 for perf in performances:
@@ -613,7 +637,7 @@ def build_festival_paperwork_pack(
                     "heats": heats_payload,
                     "podium": podium_payload,
                     "performances": performances_payload,
-                    "winners": winners_payload,
+                    "winners": _winner_rows(winners.get(cat.id, []), regs),
                 }
             )
 

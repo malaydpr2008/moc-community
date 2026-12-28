@@ -1045,6 +1045,53 @@ paths:
               schema:
                 $ref: '#/components/schemas/DrawProblem'
           description: ''
+  /api/v1/categories/{category_id}/draw/ahead/:
+    post:
+      operationId: putAhead
+      summary: Say who is ahead of those who are level on everything in a group
+      parameters:
+      - in: path
+        name: category_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Draws
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DrawAhead'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/DrawAhead'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/DrawAhead'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawState'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawProblem'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DrawProblem'
+          description: ''
   /api/v1/categories/{category_id}/draw/export.xlsx:
     get:
       operationId: exportCategoryBracket
@@ -10347,8 +10394,7 @@ components:
         standings:
           type: array
           items:
-            type: object
-            additionalProperties: {}
+            $ref: '#/components/schemas/StandingsRow'
           readOnly: true
         group_standings:
           type: array
@@ -11416,12 +11462,18 @@ components:
           items:
             $ref: '#/components/schemas/ControlResult'
           description: Two different results of one match, the one that counts first.
+        level:
+          type: array
+          items:
+            $ref: '#/components/schemas/LevelSides'
+          description: The groups are done, but some are level on everything.
       required:
       - area
       - count
       - item_id
       - key
       - kind
+      - level
       - module_id
       - place
       - results
@@ -12467,6 +12519,27 @@ components:
       - template_name_hi
       - third_place
       - version
+    DrawAhead:
+      type: object
+      properties:
+        letter:
+          type: string
+          maxLength: 4
+        registration_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: 'Who is ahead. Null: decide this group again.'
+        shown:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: Who was ahead already on the person's screen.
+      required:
+      - letter
+      - registration_id
+      - shown
     DrawFill:
       type: object
       properties:
@@ -12538,6 +12611,11 @@ components:
         knockout_filled:
           type: boolean
           description: The knockout's first round has players.
+        level:
+          type: array
+          items:
+            $ref: '#/components/schemas/LevelSides'
+          description: 'Spec 081: a name must not decide.'
         unpaired_count:
           type: integer
           description: 'Spec 023: active Doubles entries needing a partner (excluded
@@ -12549,6 +12627,7 @@ components:
       - groups_done
       - has_matches
       - knockout_filled
+      - level
       - started
       - unpaired_count
     DrawStateEnum:
@@ -15744,74 +15823,10 @@ components:
         rows:
           type: array
           items:
-            $ref: '#/components/schemas/GroupStandingsRow'
+            $ref: '#/components/schemas/StandingsRow'
       required:
       - label
       - rows
-    GroupStandingsRow:
-      type: object
-      properties:
-        registration_id:
-          type: string
-          format: uuid
-        display_name:
-          type: string
-        age_group:
-          type: string
-        played:
-          type: integer
-        won:
-          type: integer
-        drawn:
-          type: integer
-        lost:
-          type: integer
-        score_for:
-          type: number
-          format: double
-        score_against:
-          type: number
-          format: double
-        score_diff:
-          type: number
-          format: double
-        points:
-          type: number
-          format: double
-        no_result:
-          type: integer
-          description: 'Spec 018: innings games abandoned.'
-        nrr:
-          type: number
-          format: double
-          nullable: true
-          description: 'Spec 018: net run rate (innings games), else null.'
-        overs_faced:
-          type: string
-          description: 'Spec 018: overs batted, all out = full overs.'
-        overs_bowled:
-          type: string
-        tie_break:
-          type: string
-          description: 'Why this row is above the next on equal points: score_diff,
-            nrr, won, name or empty.'
-      required:
-      - age_group
-      - display_name
-      - drawn
-      - lost
-      - no_result
-      - nrr
-      - overs_bowled
-      - overs_faced
-      - played
-      - points
-      - registration_id
-      - score_against
-      - score_diff
-      - score_for
-      - tie_break
-      - won
     GuestCreate:
       type: object
       properties:
@@ -17520,6 +17535,17 @@ components:
       - member_id
       - name
       - value
+    LevelEntry:
+      type: object
+      properties:
+        registration_id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+      required:
+      - display_name
+      - registration_id
     LevelEnum:
       enum:
       - BLOCK
@@ -17528,6 +17554,30 @@ components:
       description: |-
         * `BLOCK` - Blocks opening
         * `WARN` - Warning
+    LevelSides:
+      type: object
+      description: Sides of one group that are level on everything. Whoever the organizers
+        name goes ahead.
+      properties:
+        letter:
+          type: string
+        chosen:
+          type: array
+          items:
+            $ref: '#/components/schemas/LevelEntry'
+          description: Put ahead by the organizers, in order.
+        open:
+          type: array
+          items:
+            $ref: '#/components/schemas/LevelEntry'
+        asks:
+          type: boolean
+          description: It still matters who of the open ones is next.
+      required:
+      - asks
+      - chosen
+      - letter
+      - open
     LibraryItem:
       oneOf:
       - $ref: '#/components/schemas/ActivityType'
@@ -18287,7 +18337,13 @@ components:
         side_a_name:
           type: string
           readOnly: true
+        side_a_name_hi:
+          type: string
+          readOnly: true
         side_b_name:
+          type: string
+          readOnly: true
+        side_b_name_hi:
           type: string
           readOnly: true
         side_a_seed:
@@ -18350,9 +18406,11 @@ components:
       - next_match_id
       - recorded_by_id
       - side_a_name
+      - side_a_name_hi
       - side_a_registration_id
       - side_a_seed
       - side_b_name
+      - side_b_name_hi
       - side_b_registration_id
       - side_b_seed
       - updated_at
@@ -20759,10 +20817,20 @@ components:
         side_b_seed:
           type: integer
           nullable: true
+        side_a_from:
+          type: integer
+          nullable: true
+        side_b_from:
+          type: integer
+          nullable: true
         is_bye:
           type: boolean
         status:
           $ref: '#/components/schemas/MatchStatusEnum'
+        winner_side:
+          type: string
+        score:
+          type: string
         side_a_registration_id:
           type: string
           format: uuid
@@ -20785,12 +20853,15 @@ components:
       - round_label_hi
       - round_number
       - scheduled_at
+      - score
+      - side_a_from
       - side_a_name
       - side_a_name_hi
       - side_a_registration_id
       - side_a_seed
       - side_a_village
       - side_a_village_hi
+      - side_b_from
       - side_b_name
       - side_b_name_hi
       - side_b_registration_id
@@ -20799,6 +20870,7 @@ components:
       - side_b_village_hi
       - stage
       - status
+      - winner_side
     PaperworkPackModule:
       type: object
       properties:
@@ -21005,6 +21077,14 @@ components:
           type: string
         side_b_hi:
           type: string
+        side_a_from:
+          type: integer
+          nullable: true
+        side_b_from:
+          type: integer
+          nullable: true
+        stage:
+          type: string
       required:
       - ends_at
       - group_name
@@ -21018,9 +21098,12 @@ components:
       - round_label
       - round_label_hi
       - side_a
+      - side_a_from
       - side_a_hi
       - side_b
+      - side_b_from
       - side_b_hi
+      - stage
       - starts_at
       - title
       - title_hi
@@ -22818,6 +22901,9 @@ components:
         performer_name:
           type: string
           readOnly: true
+        performer_name_hi:
+          type: string
+          readOnly: true
         performer_age_group:
           type: string
           readOnly: true
@@ -22863,6 +22949,7 @@ components:
       - performer_age_group
       - performer_avatar_url
       - performer_name
+      - performer_name_hi
       - registration_id
       - remarks
       - updated_at
@@ -23654,6 +23741,8 @@ components:
           type: string
         name:
           type: string
+        name_hi:
+          type: string
         avatar_url:
           type: string
           nullable: true
@@ -23663,6 +23752,7 @@ components:
       required:
       - avatar_url
       - name
+      - name_hi
       - rank
       - registration_id
     PracticeEvent:
@@ -24113,6 +24203,13 @@ components:
         override_not_live:
           type: boolean
           default: false
+        shown:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuickPodiumPlaceInput'
+          nullable: true
+          description: The places the person saw when they began. Refused with 409
+            `changed_meanwhile` if they are others now.
       required:
       - places
     RankingRow:
@@ -25977,6 +26074,8 @@ components:
           format: uuid
         display_name:
           type: string
+        display_name_hi:
+          type: string
         age_group:
           type: string
         played:
@@ -26012,9 +26111,14 @@ components:
           description: 'Spec 018: overs batted, all out = full overs.'
         overs_bowled:
           type: string
+        tie_break:
+          type: string
+          description: 'Why this row is above the next on equal points: score_diff,
+            set_points, nrr, won, between (the match of these two), name or empty.'
       required:
       - age_group
       - display_name
+      - display_name_hi
       - drawn
       - lost
       - no_result
@@ -26027,6 +26131,7 @@ components:
       - score_against
       - score_diff
       - score_for
+      - tie_break
       - won
     StarterResult:
       type: object

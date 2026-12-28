@@ -207,7 +207,9 @@ export interface LocalMatchRecord {
   side_a_registration_id?: string | null;
   side_b_registration_id?: string | null;
   side_a_name: string;
+  side_a_name_hi?: string;
   side_b_name: string;
+  side_b_name_hi?: string;
   side_a_seed?: number | null;
   side_b_seed?: number | null;
   score_payload: Record<string, unknown>;
@@ -270,6 +272,7 @@ export interface LocalPerformanceRecord {
   category_id: string;
   registration_id: string;
   performer_name: string;
+  performer_name_hi?: string;
   performer_age_group?: string;
   performer_avatar_url?: string | null;
   is_group?: boolean;
@@ -436,6 +439,7 @@ export interface LocalCategoryPodiumPlaceRecord {
   rank: 1 | 2 | 3;
   registration_id: string;
   name?: string;
+  name_hi?: string;
   avatar_url?: string | null;
   result_note?: string;
 }

@@ -79,6 +79,7 @@ export type MemberImportResult = components["schemas"]["MemberImportResult"];
 export type BulkEntryResult = components["schemas"]["BulkEntryResult"];
 export type ImportEntry = components["schemas"]["ImportEntry"];
 export type DrawState = components["schemas"]["DrawState"];
+export type LevelSides = components["schemas"]["LevelSides"];
 export type BracketTemplate = components["schemas"]["BracketTemplate"];
 export type TeamGame = components["schemas"]["TeamGame"];
 export type TeamRole = components["schemas"]["TeamRole"];

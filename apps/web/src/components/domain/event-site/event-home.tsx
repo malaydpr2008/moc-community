@@ -24,7 +24,7 @@ import { Hero, HERO_BUTTON, PlainList, PlainRow, TextLink, TEXT_LINK } from "@/c
 import { useSite } from "@/components/domain/site-provider";
 import { VolunteerBox } from "@/components/domain/volunteers/volunteer-box";
 import { Link } from "@/i18n/routing";
-import { sideName } from "@/lib/draw";
+import { sideIn } from "@/lib/draw";
 import { fetchFestivalDetail } from "@/lib/events/api";
 import { isFront, type CoverageChoice } from "@/lib/events/coverage-choice";
 import { eventDay, formatDateRange } from "@/lib/events/dates";
@@ -397,10 +397,14 @@ export function EventHome({
   /** "Team A won by 2 sets to 0", or the words of the server for a game without sets. */
   const resultOf = (item: (typeof finished)[number]) => {
     const sets = winnerFirst(item.score_payload, item.winner_side);
-    const side = sideName(item.winner_side === "B" ? item.side_b_name : item.side_a_name, locale);
+    const side = sideIn(locale, item, item.winner_side === "B" ? "b" : "a");
     return sets ? `${tRally("wonSets", { side, a: sets.a, b: sets.b })} (${sets.points})` : item.score_summary;
   };
-  const vs = (a: string, b: string) => [a, b].map((s) => sideName(s, locale)).filter(Boolean).join(" – ");
+  /** Who plays, or who is on stage. */
+  const who = (item: (typeof upNext)[number]) =>
+    item.kind === "performance"
+      ? pickField(locale, item, "performer_name")
+      : [sideIn(locale, item, "a"), sideIn(locale, item, "b")].filter(Boolean).join(" – ");
 
   const people = (
     <section className="space-y-3">
@@ -433,7 +437,7 @@ export function EventHome({
           >
             {w.places
               .slice(0, 3)
-              .map((p) => t("placeName", { rank: p.rank, name: p.name }))
+              .map((p) => t("placeName", { rank: p.rank, name: pickField(locale, p, "name") }))
               .join(", ")}
           </PlainRow>
         ))}
@@ -555,7 +559,7 @@ export function EventHome({
                     title={`${pickField(locale, item, "module_name")}, ${pickField(locale, item, "category_name")}`}
                   >
                     {[
-                      item.kind === "performance" ? item.performer_name : vs(item.side_a_name, item.side_b_name),
+                      who(item),
                       item.scheduled_at ? timeInWords(locale, item.scheduled_at) : "",
                       item.place,
                     ]
@@ -578,9 +582,7 @@ export function EventHome({
                     href={
                       item.kind === "match" ? `${base}/matches/${item.id}` : `${base}/activities/${item.module_slug}`
                     }
-                    title={
-                      item.kind === "performance" ? item.performer_name : vs(item.side_a_name, item.side_b_name)
-                    }
+                    title={who(item)}
                   >
                     {[pickField(locale, item, "module_name"), resultOf(item)].filter(Boolean).join(", ")}
                   </PlainRow>

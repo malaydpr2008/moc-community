@@ -5,13 +5,11 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
 import { useScoreNeeds } from "@/components/domain/score-needs";
+import { InningsTotals } from "@/components/domain/scoring/innings-totals";
 import { Link } from "@/i18n/routing";
 import { finalRules, inningsAreOver, setIsOver, setsProblem } from "@/lib/final-score";
-import {
-  computeClientScoreSummary,
-  type CricketInningsEntry,
-  type SetScore,
-} from "@/lib/events/templates";
+import { computeClientScoreSummary, type SetScore } from "@/lib/events/templates";
+import { deriveResult, inningsToSend, ownWords, typedScore, validOvers, type TypedScore } from "@/lib/innings";
 
 import { TouchScoreStepper } from "./TouchScoreStepper";
 
@@ -31,6 +29,8 @@ interface MatchScorerPanelProps {
   leads?: boolean;
   /** Correcting a result: the match stays finished, and only Control opens it again. */
   finished?: boolean;
+  /** Before the start there is no score to save, only a result (spec 081). */
+  begun?: boolean;
   saving?: boolean;
   /** The match is live: every change is sent at once, so that everybody sees the score (spec 073). */
   savesItself?: boolean;
@@ -63,6 +63,7 @@ export function MatchScorerPanel({
   mustBeFinal = false,
   leads = false,
   finished = false,
+  begun = true,
   saving = false,
   savesItself = false,
   saveState = "",
@@ -70,6 +71,8 @@ export function MatchScorerPanel({
   onSave,
 }: MatchScorerPanelProps) {
   const t = useTranslations("scorer");
+  const tBalls = useTranslations("balls");
+  const tResult = useTranslations("scorecard.result");
   const tFinal = useTranslations("finalScore");
   const needs = useScoreNeeds();
   const [askAgain, setAskAgain] = useState(false);
@@ -92,19 +95,12 @@ export function MatchScorerPanel({
 
   // CRICKET_INNINGS state. Spec 018: a full scorecard is changed on its own page, so keep it.
   const fullCard = String(initialPayload.mode ?? "") === "FULL";
-  const initInnings: CricketInningsEntry[] =
-    Array.isArray(initialPayload.innings) && initialPayload.innings.length === 2
-      ? (initialPayload.innings as CricketInningsEntry[])
-      : [
-          { side: "A", runs: 0, wickets: 0, overs: "0.0" },
-          { side: "B", runs: 0, wickets: 0, overs: "0.0" },
-        ];
-  const [innings, setInnings] = useState<CricketInningsEntry[]>(initInnings);
-  const [tossWinner, setTossWinner] = useState<string>(String(initialPayload.toss_winner ?? "A"));
-  const [tossDecision, setTossDecision] = useState<string>(
-    String(initialPayload.toss_decision ?? "BAT"),
-  );
-  const [resultText, setResultText] = useState<string>(String(initialPayload.result_text ?? ""));
+  const [typed, setTyped] = useState<TypedScore>(() => typedScore(initialPayload));
+  const innings = inningsToSend(typed);
+  const [tossWinner, setTossWinner] = useState<string>(String(initialPayload.toss_winner ?? ""));
+  // What the winner chose follows from who bats first.
+  const tossDecision = typed.first ? (typed.first === tossWinner ? "BAT" : "BOWL") : String(initialPayload.toss_decision ?? "");
+  const [resultText, setResultText] = useState<string>(ownWords(initialPayload.result_text));
   const [playerOfMatch, setPlayerOfMatch] = useState<string>(
     String(initialPayload.player_of_the_match_member_id ?? ""),
   );
@@ -145,7 +141,7 @@ export function MatchScorerPanel({
       return {
         ...(fullCard ? initialPayload : {}),
         toss_winner: tossWinner,
-        toss_decision: tossDecision,
+        toss_decision: tossWinner ? tossDecision : "",
         innings: fullCard ? initialPayload.innings : innings,
         result_text: resultText,
         player_of_the_match_member_id: playerOfMatch.trim() || null,
@@ -166,6 +162,17 @@ export function MatchScorerPanel({
   );
   // As everybody sees it now: the set that is being played belongs to nobody yet.
   const now = computeClientScoreSummary(templateType, templateConfig, buildPayload(!finished), sideAName, sideBName, !finished);
+  const badOvers = templateType === "CRICKET_INNINGS" && !fullCard && [typed.rows.A, typed.rows.B].some((i) => !validOvers(i.overs));
+  /** "X won by 12 runs" in the language of the reader; the server writes the same line. */
+  const inningsLine = () => {
+    const over = finished || inningsAreOver(innings, templateConfig);
+    const result = deriveResult(innings, { allOut: { A: maxWickets, B: maxWickets }, completed: over });
+    if (result.kind === "tie") return tResult("tie");
+    if (result.kind !== "runs" && result.kind !== "wickets") return "";
+    const side = result.winner === "A" ? sideAName : sideBName;
+    return tResult(result.kind === "runs" ? "byRuns" : "byWickets", { side, count: result.by });
+  };
+  const line = templateType === "CRICKET_INNINGS" && !fullCard ? inningsLine() : "";
 
   const handleSubmit = async (
     targetStatus: "IN_PROGRESS" | "COMPLETED" | "WALKOVER",
@@ -212,7 +219,7 @@ export function MatchScorerPanel({
   const words = JSON.stringify([buildPayload(true), notes]);
   const sent = useRef(words);
   const sendChange = () => {
-    if (!savesItself || sent.current === words) return;
+    if (!savesItself || badOvers || sent.current === words) return;
     sent.current = words;
     void handleSubmit("IN_PROGRESS", { byItself: true });
   };
@@ -220,7 +227,7 @@ export function MatchScorerPanel({
   useEffect(() => {
     send.current = sendChange;
   });
-  useEffect(() => send.current(), [sets, scoreA, scoreB]);
+  useEffect(() => send.current(), [sets, scoreA, scoreB, typed.first, typed.rows.A.closed, typed.rows.B.closed]);
 
   // A set that was only opened is not part of the score.
   const played = sets.filter((s) => s.a || s.b);
@@ -229,9 +236,11 @@ export function MatchScorerPanel({
     ? ""
     : templateType === "SETS_POINTS" && setsProblem(played, rules)
       ? `${tFinal("whenWon")} ${needs(rules)}`
-      : templateType === "CRICKET_INNINGS" && !fullCard && (leads ? innings.every((i) => !i.runs && !i.wickets && !Number(i.overs)) : !inningsAreOver(innings, templateConfig))
-        ? tFinal("inningsNeeds")
-        : "";
+      : badOvers
+        ? t("oversHelp")
+        : templateType === "CRICKET_INNINGS" && !fullCard && (leads ? innings.length < 2 : !inningsAreOver(innings, templateConfig))
+          ? tFinal("inningsNeeds")
+          : "";
   // An event admin may end typed sets early, or when a game was played to other points (spec 073).
   const mayEndEarly =
     Boolean(missing) && leads && templateType === "SETS_POINTS" && played.length > 0 && (!isKnockout || Boolean(liveOutcome.winnerSide));
@@ -254,23 +263,16 @@ export function MatchScorerPanel({
     setActiveSetIdx(Math.max(0, Math.min(activeSetIdx, sets.length - 2)));
   };
 
-  const updateInning = (idx: number, patch: Partial<CricketInningsEntry>) => {
-    setInnings((prev) => prev.map((inn, i) => (i === idx ? { ...inn, ...patch } : inn)));
-  };
-
   return (
-    <div className="space-y-5" onBlur={sendChange}>
-      {/* Live Summary Banner */}
-      <div className="rounded-xl border border-orange-200 bg-orange-50/60 p-4 dark:border-orange-900 dark:bg-orange-950/30">
-        <div className="text-base font-semibold tracking-wide text-orange-700 uppercase dark:text-orange-300">
-          {t("liveSummary")}
-        </div>
-        <div className="mt-1 font-heading text-lg font-bold text-foreground tabular-nums">
-          {now.summary || `${sideAName} vs ${sideBName}`}
-        </div>
+    <div className="space-y-3 sm:space-y-5" onBlur={sendChange}>
+      {/* The score as everybody sees it now. The two plus buttons stand right below it, on the first screen of a phone. */}
+      {(now.summary || line || savesItself) && (
+      <div className="rounded-xl border border-orange-200 bg-orange-50/60 px-4 py-2.5 dark:border-orange-900 dark:bg-orange-950/30">
+        {now.summary && <p className="break-words font-heading text-lg font-bold tabular-nums">{now.summary}</p>}
+        {line && <p className="text-base font-bold">{line}</p>}
         {/* Beside the score, so that nobody has to scroll to learn whether it is saved. */}
         {savesItself && (
-          <div className="mt-2 space-y-2">
+          <div className="space-y-2">
             <p role="status" className={`text-base ${saveState === "unsaved" ? "font-bold text-destructive" : "text-muted-foreground"}`}>
               {t(`itself.${saveState || "ready"}`)}
             </p>
@@ -288,10 +290,11 @@ export function MatchScorerPanel({
           </div>
         )}
       </div>
+      )}
 
       {/* Template-specific scoring controls */}
       {templateType === "SETS_POINTS" && (
-        <div className="space-y-4">
+        <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             {sets.map((s, idx) => (
               <button
@@ -326,32 +329,7 @@ export function MatchScorerPanel({
             )}
           </div>
 
-          {mustBeFinal && (
-            <p className="text-base">
-              {t(rules.win_by_two ? "playToTwo" : "playTo", { unit: unitLabel, n: activeSetIdx + 1, points: target })}
-              {rulesHref && (
-                <>
-                  {" "}
-                  <Link href={rulesHref} className="inline-flex min-h-12 items-center font-semibold text-primary underline underline-offset-4">
-                    {t("changeRules")}
-                  </Link>
-                </>
-              )}
-            </p>
-          )}
-
-          {sets.length > 1 && (
-            <button
-              type="button"
-              onClick={removeSet}
-              className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border bg-card px-4 text-base font-semibold hover:border-destructive hover:text-destructive"
-            >
-              <Trash2 className="h-5 w-5" aria-hidden="true" />
-              {t("removeUnit", { unit: unitLabel, n: activeSetIdx + 1 })}
-            </button>
-          )}
-
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-3">
             <TouchScoreStepper
               label={sideAName}
               value={currentSet.a}
@@ -365,6 +343,20 @@ export function MatchScorerPanel({
               onChange={(next) => updateCurrentSet({ b: next })}
             />
           </div>
+
+          {mustBeFinal && (
+            <p className="text-base">
+              {t(rules.win_by_two ? "playToTwo" : "playTo", { unit: unitLabel, n: activeSetIdx + 1, points: target })}
+              {rulesHref && (
+                <>
+                  {" "}
+                  <Link href={rulesHref} className="inline-flex min-h-12 items-center font-semibold text-primary underline underline-offset-4">
+                    {t("changeRules")}
+                  </Link>
+                </>
+              )}
+            </p>
+          )}
 
           {trackQueen && (
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-3">
@@ -393,11 +385,10 @@ export function MatchScorerPanel({
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-3">
             {[
-              { code: "1-0", label: `1 – 0 (${sideAName})` },
-              ...(templateConfig.allow_draw !== false
-                ? [{ code: "0.5-0.5", label: `½ – ½ (${t("draw")})` }]
-                : []),
-              { code: "0-1", label: `0 – 1 (${sideBName})` },
+              { code: "1-0", label: t("won", { name: sideAName }) },
+              // In a knockout somebody has to go on.
+              ...(templateConfig.allow_draw !== false && !isKnockout ? [{ code: "0.5-0.5", label: t("draw") }] : []),
+              { code: "0-1", label: t("won", { name: sideBName }) },
             ].map((opt) => (
               <button
                 key={opt.code}
@@ -414,11 +405,9 @@ export function MatchScorerPanel({
             ))}
           </div>
 
-          <div>
-            <div className="mb-2 text-base font-semibold text-muted-foreground uppercase">
-              {t("termination")}
-            </div>
-            <div className="flex flex-wrap gap-2">
+          <details className="rounded-xl border border-border bg-card px-4">
+            <summary className="min-h-12 cursor-pointer content-center text-base font-semibold">{t("termination")}</summary>
+            <div className="flex flex-wrap gap-2 pb-4">
               {CHESS_TERMINATIONS.map((term) => (
                 <button
                   key={term}
@@ -434,180 +423,132 @@ export function MatchScorerPanel({
                 </button>
               ))}
             </div>
-          </div>
+          </details>
         </div>
       )}
 
       {templateType === "CRICKET_INNINGS" && (
         <div className="space-y-4">
-          <div className="grid gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-2">
-            <div>
-              <label className="text-base font-semibold text-muted-foreground uppercase">
-                {t("tossWinner")}
-              </label>
-              <select
-                value={tossWinner}
-                onChange={(e) => setTossWinner(e.target.value)}
-                className="mt-1 min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base"
-              >
-                <option value="A">{sideAName}</option>
-                <option value="B">{sideBName}</option>
-              </select>
-            </div>
-            <div>
-              <label className="text-base font-semibold text-muted-foreground uppercase">
-                {t("tossDecision")}
-              </label>
-              <select
-                value={tossDecision}
-                onChange={(e) => setTossDecision(e.target.value)}
-                className="mt-1 min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base"
-              >
-                <option value="BAT">Bat</option>
-                <option value="BOWL">Bowl</option>
-              </select>
-            </div>
-          </div>
-
-          {fullCard && (
+          {fullCard ? (
             <p className="rounded-xl border border-border bg-card p-4 text-base">{t("fullCardNote")}</p>
-          )}
-          <div className={fullCard ? "hidden" : "grid gap-4 sm:grid-cols-2"}>
-            {innings.map((inn, idx) => (
-              <div key={inn.side} className="space-y-3 rounded-xl border border-border bg-card p-4">
-                <div className="font-heading text-base font-bold">
-                  {inn.side === "A" ? sideAName : sideBName}
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <div>
-                    <label className="text-base text-muted-foreground">{t("runs")}</label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={inn.runs}
-                      onChange={(e) =>
-                        updateInning(idx, { runs: Math.max(0, Number(e.target.value) || 0) })
-                      }
-                      className="mt-1 min-h-12 w-full rounded-lg border border-border bg-background px-2.5 text-base font-bold tabular-nums"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-base text-muted-foreground">{t("wickets")}</label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={maxWickets}
-                      value={inn.wickets}
-                      onChange={(e) =>
-                        updateInning(idx, {
-                          wickets: Math.min(maxWickets, Math.max(0, Number(e.target.value) || 0)),
-                        })
-                      }
-                      className="mt-1 min-h-12 w-full rounded-lg border border-border bg-background px-2.5 text-base font-bold tabular-nums"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-base text-muted-foreground">{t("overs")}</label>
-                    <input
-                      type="text"
-                      value={inn.overs}
-                      onChange={(e) => updateInning(idx, { overs: e.target.value })}
-                      placeholder="10.0"
-                      className="mt-1 min-h-12 w-full rounded-lg border border-border bg-background px-2.5 text-base font-bold tabular-nums"
-                    />
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div>
-            <label className="text-base font-semibold text-muted-foreground uppercase">
-              {t("resultTextOptional")}
-            </label>
-            <input
-              type="text"
-              value={resultText}
-              onChange={(e) => setResultText(e.target.value)}
-              placeholder={liveOutcome.summary}
-              className="mt-1 min-h-12 w-full rounded-lg border border-border bg-card px-3 text-base"
+          ) : (
+            <InningsTotals
+              score={typed}
+              names={{ A: sideAName, B: sideBName }}
+              maxWickets={maxWickets}
+              askOver={innings.length === 2 && !inningsAreOver(innings.map((i) => ({ ...i, closed: false })), templateConfig)}
+              onChange={setTyped}
             />
-          </div>
+          )}
 
-          <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+          <details className="space-y-4 rounded-xl border border-border bg-card p-4">
+            <summary className="min-h-12 cursor-pointer content-center text-base font-bold">{t("moreOnInnings")}</summary>
+            <div className="pt-3">
+              <div>
+                <label htmlFor="toss-winner" className="text-base font-semibold text-muted-foreground">
+                  {t("tossWinner")}
+                </label>
+                <select
+                  id="toss-winner"
+                  value={tossWinner}
+                  onChange={(e) => setTossWinner(e.target.value)}
+                  className="mt-1 min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base"
+                >
+                  <option value="">{tBalls("toss.unknown")}</option>
+                  <option value="A">{sideAName}</option>
+                  <option value="B">{sideBName}</option>
+                </select>
+              </div>
+            </div>
+
             <div>
               <label className="text-base font-semibold text-muted-foreground uppercase">
-                {t("playerOfTheMatch")}
+                {t("resultTextOptional")}
               </label>
               <input
                 type="text"
-                value={playerOfMatch}
-                onChange={(e) => setPlayerOfMatch(e.target.value)}
-                placeholder={t("playerOfTheMatchPlaceholder")}
-                className="mt-1 min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base"
+                value={resultText}
+                onChange={(e) => setResultText(e.target.value)}
+                placeholder={line}
+                className="mt-1 min-h-12 w-full rounded-lg border border-border bg-card px-3 text-base"
               />
             </div>
 
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-base font-semibold text-muted-foreground uppercase">
-                  {t("topPerformers")}
-                </span>
-                {topPerformers.length < 6 && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setTopPerformers((prev) => [...prev, { name: "", note: "" }])
-                    }
-                    className="inline-flex items-center gap-1 text-base font-semibold text-primary"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    {t("addTopPerformer")}
-                  </button>
-                )}
+            <div className="space-y-3">
+              <div>
+                <label className="text-base font-semibold text-muted-foreground uppercase">
+                  {t("playerOfTheMatch")}
+                </label>
+                <input
+                  type="text"
+                  value={playerOfMatch}
+                  onChange={(e) => setPlayerOfMatch(e.target.value)}
+                  placeholder={t("playerOfTheMatchPlaceholder")}
+                  className="mt-1 min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base"
+                />
               </div>
-              {topPerformers.map((tp, idx) => (
-                <div key={idx} className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    placeholder={t("performerNamePlaceholder")}
-                    value={tp.name}
-                    onChange={(e) =>
-                      setTopPerformers((prev) =>
-                        prev.map((row, i) => (i === idx ? { ...row, name: e.target.value } : row)),
-                      )
-                    }
-                    className="min-h-12 flex-1 rounded-lg border border-border bg-background px-2.5 text-base"
-                  />
-                  <input
-                    type="text"
-                    placeholder={t("performerStatsPlaceholder")}
-                    value={tp.note}
-                    onChange={(e) =>
-                      setTopPerformers((prev) =>
-                        prev.map((row, i) => (i === idx ? { ...row, note: e.target.value } : row)),
-                      )
-                    }
-                    className="min-h-12 flex-1 rounded-lg border border-border bg-background px-2.5 text-base"
-                  />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setTopPerformers((prev) => prev.filter((_, i) => i !== idx))
-                    }
-                    className="p-2 text-muted-foreground hover:text-rose-600"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-base font-semibold text-muted-foreground uppercase">
+                    {t("topPerformers")}
+                  </span>
+                  {topPerformers.length < 6 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setTopPerformers((prev) => [...prev, { name: "", note: "" }])
+                      }
+                      className="inline-flex items-center gap-1 text-base font-semibold text-primary"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      {t("addTopPerformer")}
+                    </button>
+                  )}
                 </div>
-              ))}
+                {topPerformers.map((tp, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      placeholder={t("performerNamePlaceholder")}
+                      value={tp.name}
+                      onChange={(e) =>
+                        setTopPerformers((prev) =>
+                          prev.map((row, i) => (i === idx ? { ...row, name: e.target.value } : row)),
+                        )
+                      }
+                      className="min-h-12 flex-1 rounded-lg border border-border bg-background px-2.5 text-base"
+                    />
+                    <input
+                      type="text"
+                      placeholder={t("performerStatsPlaceholder")}
+                      value={tp.note}
+                      onChange={(e) =>
+                        setTopPerformers((prev) =>
+                          prev.map((row, i) => (i === idx ? { ...row, note: e.target.value } : row)),
+                        )
+                      }
+                      className="min-h-12 flex-1 rounded-lg border border-border bg-background px-2.5 text-base"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setTopPerformers((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      className="p-2 text-muted-foreground hover:text-rose-600"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
+          </details>
         </div>
       )}
 
       {templateType === "GENERIC_SCORE" && (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-2 gap-3">
           <TouchScoreStepper
             label={`${sideAName} (${scoreUnit})`}
             value={scoreA}
@@ -623,17 +564,6 @@ export function MatchScorerPanel({
         </div>
       )}
 
-      {/* Notes */}
-      <div>
-        <label className="text-base font-semibold text-muted-foreground uppercase">{t("notes")}</label>
-        <textarea
-          rows={2}
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-          className="mt-1 w-full rounded-lg border border-border bg-card p-3 text-base"
-        />
-      </div>
-
       {error && (
         <div className="rounded-lg border border-rose-300 bg-rose-50 px-4 py-2.5 text-base font-medium text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300">
           {error}
@@ -641,7 +571,7 @@ export function MatchScorerPanel({
       )}
 
       {/* Finish first, large and with what is still missing */}
-      <div className="space-y-3 border-t border-border pt-4">
+      <div className="space-y-3">
         {askAgain ? (
           <div role="alert" className="space-y-3 rounded-xl border-2 border-primary/40 bg-primary/5 p-4">
             <p className="text-lg font-bold">
@@ -719,7 +649,7 @@ export function MatchScorerPanel({
             </button>
           ))}
         {missing && !leads && templateType === "SETS_POINTS" && <p className="text-base text-muted-foreground">{t("askAdmin")}</p>}
-        {!finished && !savesItself && <button
+        {!finished && !savesItself && begun && <button
           type="button"
           disabled={saving}
           onClick={() => handleSubmit("IN_PROGRESS")}
@@ -751,6 +681,29 @@ export function MatchScorerPanel({
             ))}
           </div>
         )}
+      </div>
+
+      {/* What is seldom needed */}
+      <div className="space-y-3 border-t border-border pt-3">
+        {templateType === "SETS_POINTS" && sets.length > 1 && (
+          <button
+            type="button"
+            onClick={removeSet}
+            className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-border bg-card px-4 text-base font-semibold hover:border-destructive hover:text-destructive"
+          >
+            <Trash2 className="h-5 w-5" aria-hidden="true" />
+            {t("removeUnit", { unit: unitLabel, n: activeSetIdx + 1 })}
+          </button>
+        )}
+        <label className="block text-base font-semibold text-muted-foreground">
+          {t("notes")}
+          <textarea
+            rows={2}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            className="mt-1 w-full rounded-lg border border-border bg-card p-3 font-normal text-foreground"
+          />
+        </label>
       </div>
     </div>
   );

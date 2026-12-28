@@ -195,7 +195,7 @@ export type PartnerChoice = { registration_b_id: string } | { member_b_id: strin
 
 export function combineCategoryPair(
   categoryId: string,
-  body: { registration_a_id: string; pair_name?: string; override_cap?: boolean } & PartnerChoice,
+  body: { registration_a_id: string; pair_name?: string; override_cap?: boolean; suggestion_id?: string } & PartnerChoice,
 ) {
   return apiFetch<EventRegistrationPublic>(
     `/api/v1/categories/${encodeURIComponent(categoryId)}/pairs/combine/`,

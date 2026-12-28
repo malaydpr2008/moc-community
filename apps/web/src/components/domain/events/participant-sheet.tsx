@@ -47,6 +47,7 @@ import {
   type ParticipantSheetResponse,
   type ParticipantSheetRow,
 } from "@/lib/events/sheet-api";
+import { othersWhoLook } from "@/lib/events/partner";
 import { setMeta } from "@/lib/offline/sync-client";
 import { pick, pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
@@ -348,20 +349,7 @@ export function ParticipantSheet({
   };
 
   const peerTargetRow = directEditingRow ?? editingRow;
-  const availablePartnerPeers = React.useMemo(() => {
-    if (!peerTargetRow || peerTargetRow.entry_type !== "DOUBLES") return [];
-    const rows = data?.rows ?? [];
-    return rows.filter(
-      (candidate) =>
-        candidate.registration_id !== peerTargetRow.registration_id &&
-        candidate.entry_type === "DOUBLES" &&
-        candidate.category_id === peerTargetRow.category_id &&
-        candidate.needs_partner &&
-        !candidate.is_locked_for_draw &&
-        (candidate.status === "REGISTERED" || candidate.status === "CHECKED_IN") &&
-        candidate.members.length === 1,
-    );
-  }, [data, peerTargetRow]);
+  const availablePartnerPeers = React.useMemo(() => othersWhoLook(data?.rows ?? [], peerTargetRow), [data, peerTargetRow]);
 
   const handleSuggestionSubmitted = () => {
     if (!editingRow) return;

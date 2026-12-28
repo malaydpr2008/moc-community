@@ -51,6 +51,7 @@ from events.services.caps import (
 )
 from events.services.final_lists import need_unlocked
 from events.services.pairing import carry_from_repeated, carry_into_pair
+from events.services.partner_requests import settle_partner_requests
 
 ACTIVE_STATUSES = (EventRegistration.Status.REGISTERED, EventRegistration.Status.CHECKED_IN)
 IDENTITY_MERGE_FIELDS = (
@@ -933,9 +934,11 @@ def evaluate_intake(
             )
             if partner_matches:
                 matched_partner = partner_matches[0]["member"]
+                # Whoever still looks for a partner here can be linked, with their own entry.
                 already_in = (
                     EventRegistration.objects.filter(category=category, status__in=ACTIVE_STATUSES)
                     .filter(Q(member=matched_partner) | Q(team__members__member=matched_partner))
+                    .exclude(member=matched_partner, needs_partner=True)
                     .exists()
                 )
                 if already_in:
@@ -1101,6 +1104,32 @@ def _create_registration_for_item(
         rules_accepted_at = timezone.now()
 
     if category.entry_type == EventCategory.EntryType.DOUBLES:
+        looking = (
+            EventRegistration.objects.filter(
+                category=category,
+                status__in=ACTIVE_STATUSES,
+                member=partner_member,
+                needs_partner=True,
+            ).first()
+            if partner_mode == "NAMED" and partner_member is not None
+            else None
+        )
+        if looking is not None and actor is not None:
+            own = EventRegistration.objects.create(
+                category=category,
+                member=member,
+                status=EventRegistration.Status.REGISTERED,
+                needs_partner=True,
+                performance_title=perf_title,
+                custom_intake_responses=custom_responses,
+                rules_declaration_accepted_at=rules_accepted_at,
+                registered_by=actor,
+                version=1,
+                field_updated_at={"status": now},
+            )
+            return combine_pair(
+                category, registration_a_id=own.pk, registration_b_id=looking.pk, actor=actor
+            )
         if partner_mode == "NAMED" and (partner_member is not None or partner_name):
             p_label = partner_member.full_name if partner_member is not None else partner_name
             team = Team.objects.create(
@@ -1646,19 +1675,19 @@ def approve_request(
         ).first()
         if partner_member is None:
             raise IntakeError("partner_not_found", http_status=400)
-        partner_already_entered = (
-            EventRegistration.objects.filter(category=cat, status__in=ACTIVE_STATUSES)
-            .filter(Q(member=partner_member) | Q(team__members__member=partner_member))
-            .exists()
-        )
-        if partner_already_entered:
+        entries_here = EventRegistration.objects.filter(
+            category=cat, status__in=ACTIVE_STATUSES
+        ).filter(Q(member=partner_member) | Q(team__members__member=partner_member))
+        # Whoever looks for a partner here becomes the pair with the entry they have.
+        looks_here = entries_here.filter(member=partner_member, needs_partner=True).exists()
+        if not looks_here and entries_here.exists():
             raise IntakeError(
                 "already_entered",
                 http_status=409,
                 category_id=cid,
                 partner_member_id=str(partner_member.pk),
             )
-        if not req.festival.is_casual_bucket:
+        if not looks_here and not req.festival.is_casual_bucket:
             partner_caps = evaluate_member_combined_caps(
                 req.festival, partner_member, [cat.module], exclude_request_id=req.pk
             )
@@ -2170,9 +2199,13 @@ def combine_pair(
     registration_a_id: uuid.UUID | str,
     registration_b_id: uuid.UUID | str,
     pair_name: str = "",
+    suggestion_id: uuid.UUID | str | None = None,
     actor: MemberProfile,
 ) -> EventRegistration:
-    """Combine two active needs_partner=True DOUBLES registrations into one Team pair."""
+    """Combine two active needs_partner=True DOUBLES registrations into one Team pair.
+
+    ``suggestion_id``: the request of a visitor that this pair answers.
+    """
     need_unlocked(actor, category.module.festival)
     if category.entry_type != EventCategory.EntryType.DOUBLES:
         raise IntakeError("not_doubles_category")
@@ -2236,6 +2269,7 @@ def combine_pair(
     combined.save()
     for single in (reg_a, reg_b):
         entry_photos.move_all(single, combined)
+    settle_partner_requests([reg_a, reg_b], combined, actor=actor, answered_id=suggestion_id)
     reg_a.delete()
     reg_b.delete()
     record(
@@ -2262,6 +2296,7 @@ def give_partner(
     name: str = "",
     pair_name: str = "",
     override_cap: bool = False,
+    suggestion_id: uuid.UUID | str | None = None,
     actor: MemberProfile,
 ) -> EventRegistration:
     """A pair with somebody who is not in the group yet: a person of the site, or a new name.
@@ -2334,6 +2369,7 @@ def give_partner(
         registration_a_id=single.pk,
         registration_b_id=entry.pk,
         pair_name=pair_name,
+        suggestion_id=suggestion_id,
         actor=actor,
     )
 

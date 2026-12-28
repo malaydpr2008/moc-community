@@ -9164,6 +9164,11 @@ export interface components {
             pair_name: string;
             /** @default false */
             override_cap: boolean;
+            /**
+             * Format: uuid
+             * @description The request of a visitor that this answers.
+             */
+            suggestion_id?: string | null;
         };
         PairDecision: {
             /** Format: uuid */
@@ -10171,6 +10176,8 @@ export interface components {
              * @description The entry here that still needs a partner, in a doubles group.
              */
             looking_entry: string | null;
+            /** @description The name that somebody wrote as the partner. For staff only. */
+            wished_partner: string;
         };
         PersonPhotos: {
             /** @description The number of the person today. */

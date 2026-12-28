@@ -964,7 +964,8 @@ def test_phase11_approve_partner_links_merge_prune_phone_guard_and_locked_409():
     existing_team.members.create(member=teammate)
     EventRegistration.objects.create(category=cat_doubles, team=existing_team)
 
-    # T095: approve with partner already in solo/needs_partner OR TeamMember -> 409 already_entered.
+    # T095: approve with a partner who is in a pair already -> 409 already_entered.
+    # Whoever still looks for a partner can be linked: test_partner_requests.py.
     r_wait = anon.post(
         f"/api/v1/festivals/{fest.slug}/intake/",
         {
@@ -988,17 +989,16 @@ def test_phase11_approve_partner_links_merge_prune_phone_guard_and_locked_409():
     wait_obj.save(update_fields=["status"])
     EventRegistration.objects.filter(category=cat_doubles, team__name__contains="Approve").delete()
 
-    for busy in (busy_solo_partner, busy_team_partner):
-        conflict_res = org.post(
-            f"/api/v1/requests/{wait_obj.id}/approve/",
-            {
-                "base_version": wait_obj.version,
-                "partner_links": {str(cat_doubles.id): str(busy.id)},
-            },
-            format="json",
-        )
-        assert conflict_res.status_code == 409
-        assert conflict_res.json()["code"] == "already_entered"
+    conflict_res = org.post(
+        f"/api/v1/requests/{wait_obj.id}/approve/",
+        {
+            "base_version": wait_obj.version,
+            "partner_links": {str(cat_doubles.id): str(busy_team_partner.id)},
+        },
+        format="json",
+    )
+    assert conflict_res.status_code == 409
+    assert conflict_res.json()["code"] == "already_entered"
     assert (
         not MemberProfile.objects.filter(full_name="Approve Candidate", deleted_at__isnull=True)
         .exclude(pk=wait_obj.matched_member_id)

@@ -522,6 +522,7 @@ class CategoryPairCombineView(APIView):
                     registration_a_id=d["registration_a_id"],
                     registration_b_id=d["registration_b_id"],
                     pair_name=d.get("pair_name", ""),
+                    suggestion_id=d.get("suggestion_id"),
                     actor=profile,
                 )
             else:
@@ -532,6 +533,7 @@ class CategoryPairCombineView(APIView):
                     name=d.get("guest_b_name", ""),
                     pair_name=d.get("pair_name", ""),
                     override_cap=d["override_cap"],
+                    suggestion_id=d.get("suggestion_id"),
                     actor=profile,
                 )
         except svc.IntakeError as exc:

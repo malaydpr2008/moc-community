@@ -20538,6 +20538,11 @@ components:
         override_cap:
           type: boolean
           default: false
+        suggestion_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: The request of a visitor that this answers.
       required:
       - registration_a_id
     PairDecision:
@@ -23144,6 +23149,9 @@ components:
           format: uuid
           nullable: true
           description: The entry here that still needs a partner, in a doubles group.
+        wished_partner:
+          type: string
+          description: The name that somebody wrote as the partner. For staff only.
       required:
       - group
       - group_hi
@@ -23151,6 +23159,7 @@ components:
       - looking_entry
       - name
       - name_hi
+      - wished_partner
     PersonPhotos:
       type: object
       properties:

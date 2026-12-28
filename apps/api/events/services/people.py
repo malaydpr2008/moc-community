@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from collections import Counter
 from itertools import combinations
 from typing import Any
 from uuid import UUID
@@ -12,7 +13,7 @@ from django.db.models import Q
 
 from accounts.models import MemberProfile
 from accounts.services.guests import merge_guest_into_profile
-from accounts.services.name_match import Lookalikes, card_of, surely_same
+from accounts.services.name_match import Card, Lookalikes, card_of, fold, surely_same
 from accounts.services.person_numbers import person_number
 from core.history import record
 from events.models import (
@@ -83,6 +84,7 @@ def _person(book: EntryBook, festival: Festival, member: MemberProfile) -> dict[
             if is_cultural_module(module)
             else "games"
         )
+        looks = reg.needs_partner and reg.category.entry_type == EventCategory.EntryType.DOUBLES
         games[kind].append(
             {
                 "name": module.name,
@@ -90,9 +92,8 @@ def _person(book: EntryBook, festival: Festival, member: MemberProfile) -> dict[
                 "group": reg.category.name,
                 "group_hi": reg.category.name_hi,
                 "group_id": reg.category_id,
-                "looking_entry": reg.pk
-                if reg.needs_partner and reg.category.entry_type == EventCategory.EntryType.DOUBLES
-                else None,
+                "looking_entry": reg.pk if looks else None,
+                "wished_partner": reg.requested_partner_name if looks else "",
             }
         )
     return {
@@ -139,45 +140,78 @@ def games_sharing_players(book: EntryBook) -> list[dict[str, Any]]:
     return rows
 
 
+FROM_OUTSIDE = 3
+
+
+def _same_full_name(a: Card, b: Card) -> bool:
+    """Not only "Suresh" and "Suresh Example": that would be half of the site."""
+    return any(
+        len(fold(x)) > 1 and sorted(fold(x)) == sorted(fold(y))
+        for x in (a.name, a.name_hi)
+        for y in (b.name, b.name_hi)
+    )
+
+
 def people_of(festival: Festival) -> dict[str, Any]:
-    """Everyone entered, the pairs to look at, and partners known only by a typed name."""
+    """Everyone entered, the pairs to look at, and partners known only by a typed name.
+
+    A pair has at least one person of this event. The other may be on the site only.
+    """
     book = EntryBook(festival)
     members = MemberProfile.objects.in_bulk(list(book.of_member))
     rows = {mid: _person(book, festival, m) for mid, m in members.items()}
     settled = {
         (d.one_id, d.two_id): d.seen
-        for d in DifferentPeople.objects.filter(one_id__in=members, two_id__in=members)
+        for d in DifferentPeople.objects.filter(Q(one_id__in=members) | Q(two_id__in=members))
     }
-    pairs: list[dict[str, Any]] = []
+    # Who is alike, and why: first among the people here, then with everybody else on the site.
+    alike: list[tuple[str, bool, MemberProfile, MemberProfile]] = []
     known = Lookalikes()
-    for mid in sorted(members, key=str):
-        card = card_of(members[mid])
+    elsewhere = MemberProfile.objects.filter(deleted_at__isnull=True).exclude(pk__in=members)
+    for member in [*sorted(members.values(), key=lambda m: str(m.pk)), *elsewhere.order_by("pk")]:
+        card, here = card_of(member), member.pk in members
         for other, why in known.find(card):
-            one, two = _in_order(members[mid], members[other.ref])  # type: ignore[index]
-            if settled.get((one.pk, two.pk)) == _fingerprint(one, two):
+            if not here and why == "name" and not _same_full_name(card, other):
                 continue
-            together = [*_modules_of(book, one.pk), *_modules_of(book, two.pk)]
-            pairs.append(
-                {
-                    "one": rows[one.pk],
-                    "two": rows[two.pk],
-                    "why": why,
-                    "sure": surely_same(card, other),
-                    "together_over_limit": bool(limit_problems(festival, together)),
-                }
-            )
-        known.add(card)
+            match = members[other.ref]  # type: ignore[index]
+            one, two = _in_order(member, match)
+            if settled.get((one.pk, two.pk)) != _fingerprint(one, two):
+                alike.append((why, surely_same(card, other), member, match))
+        if here:
+            known.add(card)
     order = {"phone": 0, "father": 1, "village": 2, "twins": 3, "name": 4}
+    alike.sort(key=lambda a: (not a[1], order.get(a[0], 9)))
+    pairs: list[dict[str, Any]] = []
+    asked: Counter[UUID] = Counter()
+    for why, sure, member, match in alike:
+        if member.pk not in members:
+            # A name that many people of the site have: a few at a time, the likeliest first.
+            asked[match.pk] += 1
+            if asked[match.pk] > FROM_OUTSIDE:
+                continue
+            rows[member.pk] = _person(book, festival, member)
+        one, two = _in_order(member, match)
+        together = [*_modules_of(book, one.pk), *_modules_of(book, two.pk)]
+        pairs.append(
+            {
+                "one": rows[one.pk],
+                "two": rows[two.pk],
+                "why": why,
+                "sure": sure,
+                "together_over_limit": bool(limit_problems(festival, together)),
+            }
+        )
     pairs.sort(
         key=lambda p: (
             not p["sure"],
             not p["together_over_limit"],
-            order[p["why"]],
-            p["one"]["name"],
+            order.get(p["why"], 9),
+            p["one"]["name"].casefold(),
         )
     )
     people = sorted(
-        rows.values(), key=lambda r: (r["name"].casefold(), r["village_unit"].casefold())
+        (rows[mid] for mid in members),
+        key=lambda r: (r["name"].casefold(), r["village_unit"].casefold()),
     )
     return {
         "people": people,
@@ -211,22 +245,23 @@ def open_questions(festival: Festival) -> dict[str, int]:
     return counts
 
 
-def _entered_here(festival: Festival, member_id: UUID) -> MemberProfile:
-    member = MemberProfile.objects.filter(pk=member_id, deleted_at__isnull=True).first()
-    if (
-        member is None
-        or not EventRegistration.objects.filter(category__module__festival=festival)
-        .filter(Q(member=member) | Q(team__members__member=member))
-        .exists()
-    ):
+def _two_people(festival: Festival, a: UUID, b: UUID) -> tuple[MemberProfile, MemberProfile]:
+    """At least one of them is in this event; the other may be on the site only."""
+    if a == b:
+        raise PeopleError("same_card", 400)
+    found = MemberProfile.objects.filter(deleted_at__isnull=True).in_bulk([a, b])
+    if len(found) != 2:
         raise PeopleError("person_not_found", 404)
-    return member
+    entered = EventRegistration.objects.filter(category__module__festival=festival).filter(
+        Q(member__in=found) | Q(team__members__member__in=found)
+    )
+    if not entered.exists():
+        raise PeopleError("person_not_found", 404)
+    return found[a], found[b]
 
 
 def say_different(festival: Festival, *, actor: MemberProfile, a: UUID, b: UUID) -> None:
-    if a == b:
-        raise PeopleError("same_card", 400)
-    one, two = _in_order(_entered_here(festival, a), _entered_here(festival, b))
+    one, two = _in_order(*_two_people(festival, a, b))
     DifferentPeople.objects.update_or_create(
         one=one, two=two, defaults={"seen": _fingerprint(one, two), "decided_by": actor}
     )
@@ -265,11 +300,9 @@ def refuse_clashes(keep: MemberProfile, other: MemberProfile) -> None:
 @transaction.atomic
 def join_people(festival: Festival, *, actor: MemberProfile, a: UUID, b: UUID) -> MemberProfile:
     """Two cards of one person become one. The card with an account stays, else the fuller one."""
-    if a == b:
-        raise PeopleError("same_card", 400)
     need_unlocked(actor, festival)
     Festival.objects.select_for_update().get(pk=festival.pk)
-    first, second = _entered_here(festival, a), _entered_here(festival, b)
+    first, second = _two_people(festival, a, b)
     if first.user_id is not None and second.user_id is not None:
         raise PeopleError("both_have_accounts")
 

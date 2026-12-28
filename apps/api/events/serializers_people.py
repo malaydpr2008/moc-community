@@ -100,6 +100,9 @@ class PersonGameSerializer(serializers.Serializer):
     looking_entry = serializers.UUIDField(
         allow_null=True, help_text="The entry here that still needs a partner, in a doubles group."
     )
+    wished_partner = serializers.CharField(
+        allow_blank=True, help_text="The name that somebody wrote as the partner. For staff only."
+    )
 
 
 class EventPersonSerializer(serializers.Serializer):

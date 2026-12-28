@@ -8,6 +8,8 @@ from datetime import UTC, date, datetime, time
 from typing import Any
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from accounts.models import MemberProfile, RoleAssignment
@@ -114,7 +116,7 @@ def test_the_schedule_has_every_match_once_with_its_place_and_time(fest: Festiva
     matches = [r for r in rows if r["kind"] == "MATCH"]
     assert [(r["place"], r["side_a"], r["side_b"]) for r in matches] == [
         ("Ground 2", "Red", "Blue"),
-        ("Main court", "Red", "TBD"),
+        ("Main court", "Red", ""),
     ]
     assert datetime.fromisoformat(matches[0]["starts_at"]) == at
     assert matches[1]["starts_at"] is not None
@@ -122,6 +124,75 @@ def test_the_schedule_has_every_match_once_with_its_place_and_time(fest: Festiva
     byes = {m["match_number"] for m in sheet if m["is_bye"]}
     assert {r["match_number"] for r in matches} == {1, 2, 3} - byes
     assert [r["title"] for r in rows if r["kind"] == "SESSION"] == ["Opening"]
+
+
+def test_an_open_side_names_the_match_that_decides_it(fest: Festival) -> None:
+    """A draw on paper has to say who goes where, also while nobody has played yet."""
+    staff, _ = _client("Desk Person", RoleAssignment.Role.ADMIN)
+    cat = _game(fest, "Net")[SOLO]
+    final = Match.objects.create(category=cat, round_label="Final", round_number=2)
+    third = Match.objects.create(
+        category=cat, round_label="Third place", round_number=2, stage="THIRD", bracket_position=9
+    )
+    for place, slot in ((1, "A"), (2, "B")):
+        _enter(cat, f"Player {place}")
+        Match.objects.create(
+            category=cat,
+            round_label="Semi-final",
+            round_number=1,
+            bracket_position=place,
+            side_a_registration=_side(cat, f"Player {place}"),
+            next_match=final,
+            next_match_slot=slot,
+        )
+
+    sheet = _groups(_pack(staff, fest, "brackets"))["Net SOLO"]["matches"]
+    from_of = {
+        m["round_label"]: (m["side_a_name"], m["side_a_from"], m["side_b_name"], m["side_b_from"])
+        for m in sheet
+        if m["round_number"] == 2
+    }
+    # Winners go to the final, and the losers play for the third place.
+    assert from_of == {"Final": ("", 1, "", 2), "Third place": ("", 1, "", 2)}
+    assert {m["stage"] for m in sheet} == {"", "THIRD"}
+    rows = _pack(staff, fest, "schedule")["schedule"]
+    assert [(r["side_a_from"], r["side_b_from"], r["stage"]) for r in rows if r["side_a_from"]] == [
+        (1, 2, third.stage if r["round_label"] == "Third place" else "")
+        for r in rows
+        if r["side_a_from"]
+    ]
+    assert len([r for r in rows if r["side_a_from"]]) == 2
+
+
+def test_a_draw_printed_during_the_event_shows_what_was_played(fest: Festival) -> None:
+    staff, _ = _client("Desk Person", RoleAssignment.Role.ADMIN)
+    cat = _game(fest, "Net")[SOLO]
+    state = Match.Status
+    for number, (status, payload, side) in enumerate(
+        (
+            (state.COMPLETED, {"summary": "2–0 (21-9, 21-15)"}, "A"),
+            (state.WALKOVER, {}, "B"),
+            # Still running: what stands there is not the end.
+            (state.IN_PROGRESS, {"summary": "1–0 (21-9, 3-2)"}, ""),
+            (state.SCHEDULED, {}, ""),
+        ),
+        start=1,
+    ):
+        Match.objects.create(
+            category=cat,
+            round_number=1,
+            bracket_position=number,
+            status=status,
+            score_payload=payload,
+            winner_side=side,
+        )
+    sheet = _groups(_pack(staff, fest, "brackets"))["Net SOLO"]["matches"]
+    assert [(m["winner_side"], m["score"]) for m in sheet] == [
+        ("A", "2–0 (21-9, 21-15)"),
+        ("B", ""),
+        ("", ""),
+        ("", ""),
+    ]
 
 
 def test_the_winners_sheet_fills_in_only_published_places(fest: Festival) -> None:
@@ -137,6 +208,50 @@ def test_the_winners_sheet_fills_in_only_published_places(fest: Festival) -> Non
     assert [(p["rank"], p["display_name"], p["village_unit"]) for p in places] == [
         (1, "Asha", "North")
     ]
+
+
+def _played(fest: Festival, name: str) -> None:
+    cat = _game(fest, name, template=SETS)[SOLO]
+    EventCategory.objects.filter(pk=cat.pk).update(format=EventCategory.Format.KNOCKOUT)
+    for who in ("one", "two"):
+        _enter(cat, f"{name} {who}")
+    one, two = EventRegistration.objects.filter(category=cat).order_by("created_at")
+    Match.objects.create(
+        category=cat,
+        side_a_registration=one,
+        side_b_registration=two,
+        status=Match.Status.COMPLETED,
+        winner_side="A",
+        winner_registration=one,
+    )
+
+
+@pytest.mark.parametrize("doc_type", VALID_DOC_TYPES)
+def test_more_groups_do_not_ask_the_database_more_often(fest: Festival, doc_type: str) -> None:
+    staff, _ = _client("Desk Person", RoleAssignment.Role.ADMIN)
+    _played(fest, "Net")
+    _pack(staff, fest, doc_type)
+
+    def questions() -> int:
+        with CaptureQueriesContext(connection) as seen:
+            _pack(staff, fest, doc_type)
+        return len(seen)
+
+    with_one = questions()
+    for n in range(4):
+        _played(fest, f"Game {n}")
+    assert questions() == with_one
+
+
+def test_the_winners_of_every_group_are_on_the_sheet(fest: Festival) -> None:
+    staff, _ = _client("Desk Person", RoleAssignment.Role.ADMIN)
+    _played(fest, "Net")
+    _played(fest, "Table")
+    sheet = _groups(_pack(staff, fest, "winners"))
+    assert {name: [p["display_name"] for p in g["winners"]] for name, g in sheet.items()} == {
+        "Net SOLO": ["Net one", "Net two"],
+        "Table SOLO": ["Table one", "Table two"],
+    }
 
 
 def test_hidden_groups_nobody_joined_are_not_printed(fest: Festival) -> None:

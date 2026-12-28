@@ -161,7 +161,7 @@ def act(
     if action == "REOPEN":
         _reopen(programme, member)
     elif action == "OVER":
-        _end(programme, member, now)
+        end(programme, member, now)
     else:
         if programme.stage_over_at is not None:
             raise StageError("programme_over")
@@ -265,7 +265,7 @@ def _set(row: PerformanceEntry, status: str, now: datetime) -> None:
         )
 
 
-def _end(programme: EventCategory, member: MemberProfile, now: datetime) -> None:
+def end(programme: EventCategory, member: MemberProfile, now: datetime) -> None:
     if programme.stage_over_at is not None:
         return
     for row in programme.performances.filter(status=Status.PERFORMING):

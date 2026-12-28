@@ -80,7 +80,7 @@ export function setsToAsk(typed: readonly (SetScore | null)[], rules: Pick<Final
 
 /** Two typed innings of which the second is over: the runs are there, all are out, or the overs are. */
 export function inningsAreOver(
-  innings: readonly { runs: number; wickets: number; overs: string }[],
+  innings: readonly { runs: number; wickets: number; overs: string; closed?: boolean }[],
   config: Dict | null | undefined,
 ): boolean {
   const [first, second] = innings;
@@ -88,5 +88,6 @@ export function inningsAreOver(
   const [overs = 0, balls = 0] = String(second.overs).split(".").map(Number);
   const size = Number(config?.players_per_team) || 11;
   const all = Number(config?.overs_per_side) || 10;
-  return second.runs > first.runs || second.wickets >= Math.max(1, size - 1) || overs * 6 + balls >= all * 6;
+  const played = second.wickets >= Math.max(1, size - 1) || overs * 6 + balls >= all * 6;
+  return second.runs > first.runs || played || Boolean(second.closed);
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import type { CategoryDetail, EventCategory, FestivalDetail } from "@moc-community/api-client";
-import { ChevronDown, ChevronUp, ListChecks, Play, Printer, SlidersHorizontal, Trophy } from "lucide-react";
+import { ChevronDown, ChevronUp, ListChecks, Play, SlidersHorizontal } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
@@ -13,7 +13,6 @@ import { useControl } from "@/components/domain/control/use-control";
 import { useItemDo } from "@/components/domain/control/use-item-do";
 import { Do, Go, Mark, Nothing, Pick, Waits, type Mood } from "@/components/domain/event-desk/bits";
 import { useEventDesk } from "@/components/domain/event-desk/use-event-desk";
-import { QuickResultSheet } from "@/components/domain/events/quick-result-sheet";
 import { useRouter } from "@/i18n/routing";
 import { inOrder, inTab, placeOf, type MatchTab, type ShownMatch } from "@/lib/control-matches";
 import { sideName } from "@/lib/draw";
@@ -32,33 +31,14 @@ const ROW = "grid gap-x-4 gap-y-1.5 py-3 lg:grid-cols-[5.5rem_minmax(0,1.7fr)_mi
 const playable = (detail: Detail) =>
   ((detail?.matches ?? []) as unknown as LocalMatchRecord[]).filter((m) => !m.score_payload?.bye);
 
-/** Win, lose or level for one match, saved on the phone first. */
-function ResultSheet({ detail, id, format, onClose, onSaved }: { detail: Detail; id: string | null; format: string; onClose: () => void; onSaved: () => void }) {
-  const all = playable(detail);
-  const match = all.find((m) => m.id === id) ?? null;
-  const next = match?.next_match_id ? all.find((m) => m.id === match.next_match_id) : undefined;
-  return (
-    <QuickResultSheet
-      match={match}
-      allowDraw={format === "ROUND_ROBIN" || format === "MANUAL" || match?.stage === "GROUP"}
-      // The winner already plays the next match: taking the result back would empty it.
-      canClear={!next || next.status === "SCHEDULED"}
-      onOpenChange={(open) => !open && onClose()}
-      onSaved={onSaved}
-    />
-  );
-}
-
 function OneMatch({
   match,
   act,
   innings,
-  onCorrect,
 }: {
   match: ShownMatch;
   act: ItemDo;
   innings: boolean;
-  onCorrect: (() => void) | null;
 }) {
   const t = useTranslations("desk.matches");
   const tControl = useTranslations("control");
@@ -84,7 +64,7 @@ function OneMatch({
     if (!match.sides_known) return <span className="py-2 text-muted-foreground">{t("waits")}</span>;
     if (live) {
       return match.may_count ? (
-        <Go look="dark" href={innings ? `/work/scorecard/${match.id}` : `/work/score/${match.id}`} label={`${t("score")}: ${about}`} className="w-full">
+        <Go look="dark" href={`/work/score/${match.id}`} label={`${t("score")}: ${about}`} className="w-full">
           {t("score")}
         </Go>
       ) : (
@@ -132,10 +112,10 @@ function OneMatch({
           {!over && <ReadyPart item={match} place={place} act={act} />}
           {!over && <AlsoPlaying item={match} />}
           <MatchButtons item={match} place={place} act={act} match={match} />
-          {over && !match.missing && onCorrect && !innings && !act.change && (
-            <Do className="w-full" onClick={onCorrect}>
+          {over && !match.missing && !innings && !act.change && (
+            <Go href={`/work/score/${match.id}`} className="w-full">
               {t("correct")}
-            </Do>
+            </Go>
           )}
           {innings && match.sides_known && (
             <div className="grid grid-cols-2 gap-2">
@@ -165,8 +145,8 @@ function ShowPick({ show, onChange, count }: { show: MatchTab; onChange: (v: Mat
   );
 }
 
-/** For whoever may write results but does not run the event: the matches of the group and one form for each. */
-function PlainMatches({ detail, innings, onResult }: { detail: Detail; innings: boolean; onResult: ((id: string) => void) | null }) {
+/** For whoever may write results but does not run the event: the matches of the group and the page of the score of each. */
+function PlainMatches({ detail, innings, writes }: { detail: Detail; innings: boolean; writes: boolean }) {
   const t = useTranslations("desk.matches");
   const locale = useLocale();
   if (!detail) return <Waits />;
@@ -187,7 +167,7 @@ function PlainMatches({ detail, innings, onResult }: { detail: Detail; innings: 
             </div>
             {!m.side_a_registration_id || !m.side_b_registration_id ? (
               <span className="text-muted-foreground">{t("waits")}</span>
-            ) : innings && onResult ? (
+            ) : innings && writes ? (
               <>
                 <Go href={`/work/lineup/${m.id}`}>{t("lineup")}</Go>
                 <Go href={`/work/scorecard/${m.id}`} look="dark">
@@ -195,10 +175,10 @@ function PlainMatches({ detail, innings, onResult }: { detail: Detail; innings: 
                 </Go>
               </>
             ) : (
-              onResult && (
-                <Do look={done ? "line" : "dark"} onClick={() => onResult(m.id)}>
+              writes && (
+                <Go href={`/work/score/${m.id}`} look={done ? "line" : "dark"}>
                   {t(done ? "change" : "enter")}
-                </Do>
+                </Go>
               )
             )}
           </li>
@@ -225,7 +205,6 @@ export function GameMatches({
   const router = useRouter();
   const [show, setShow] = React.useState<MatchTab>("all");
   const [count, setCount] = React.useState(FIRST);
-  const [correcting, setCorrecting] = React.useState<string | null>(null);
   const control = useControl(slug, true, true);
   const toControl = (view: string) => router.push(`/work/events/${slug}/control#${view}`);
   const { act: taps, last, waits, undoLast, trouble } = useItemDo(control, toControl, () => {});
@@ -235,7 +214,6 @@ export function GameMatches({
   // The draw and the winners follow from the matches.
   const over = mine.filter((m) => m.status === "DONE" && !m.waiting).length;
   const before = React.useRef(over);
-  const { reload } = control;
   React.useEffect(() => {
     if (before.current === over) return;
     before.current = over;
@@ -259,27 +237,7 @@ export function GameMatches({
       </div>
     );
   }
-  if (group.format === "DIRECT_PODIUM") {
-    return (
-      <div className="space-y-3">
-        <p className="text-muted-foreground">{t("podiumHint")}</p>
-        <div className="flex flex-wrap gap-2.5">
-          <Go href={gameHref(slug, game.slug ?? "", "winners", group.id)} look="dark" icon={Trophy}>
-            {t("podium")}
-          </Go>
-          <Go href={`/work/events/${slug}/paperwork?doc_type=heats&category_id=${group.id}`} icon={Printer}>
-            {t("podiumSheet")}
-          </Go>
-        </div>
-      </div>
-    );
-  }
 
-  const saved = () => {
-    void reload();
-    onChanged();
-  };
-  const sheet = <ResultSheet detail={detail} id={correcting} format={group.format ?? ""} onClose={() => setCorrecting(null)} onSaved={saved} />;
   const innings = game.template_type === "CRICKET_INNINGS";
   const none = (
     <div className="space-y-3">
@@ -298,8 +256,7 @@ export function GameMatches({
     return (
       <div className="space-y-3">
         {control.problem !== "denied" && <ControlNotes control={control} />}
-        <PlainMatches detail={detail} innings={innings} onResult={may.results ? setCorrecting : null} />
-        {sheet}
+        <PlainMatches detail={detail} innings={innings} writes={may.results} />
       </div>
     );
   }
@@ -333,13 +290,7 @@ export function GameMatches({
         </div>
         <ul className="divide-y divide-border border-b border-border">
           {shown.slice(0, count).map((m) => (
-            <OneMatch
-              key={m.id}
-              match={m}
-              act={act}
-              innings={innings}
-              onCorrect={playable(detail).some((x) => x.id === m.id) ? () => setCorrecting(m.id) : null}
-            />
+            <OneMatch key={m.id} match={m} act={act} innings={innings} />
           ))}
         </ul>
         {shown.length === 0 && <Nothing>{t("noneHere")}</Nothing>}
@@ -349,7 +300,6 @@ export function GameMatches({
           {t("showAll", { count: shown.length })}
         </Do>
       )}
-      {sheet}
     </div>
   );
 }

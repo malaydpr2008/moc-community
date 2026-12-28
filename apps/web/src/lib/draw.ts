@@ -1,4 +1,5 @@
 /** Spec 012: pure helpers for the draw editor (slots are entry ids, "BYE" or null). */
+import { pickField } from "./pick.ts";
 
 export const BYE = "BYE";
 export type Slot = string | null;
@@ -109,6 +110,11 @@ const PLACE_HI = ["पहला", "दूसरा", "तीसरा", "चौ�
  * A groups knockout keeps codes like "A1" (Group A, 1st place) for its first
  * round until the groups finish. Show them as words; any other name is kept.
  */
+/** A knockout match needs a winner; a match in a group may end level. As `needs_winner` on the server. */
+export function cannotEndLevel(match: { category_format?: string; stage?: string }): boolean {
+  return match.category_format === "KNOCKOUT" || (match.category_format === "GROUPS_KNOCKOUT" && match.stage !== "GROUP");
+}
+
 export function sideName(name: string | null | undefined, locale: string): string {
   const m = /^([A-P])([1-8])$/.exec(name ?? "");
   if (!m) return name ?? "";
@@ -116,4 +122,15 @@ export function sideName(name: string | null | undefined, locale: string): strin
   return locale === "hi"
     ? `समूह ${m[1]} · ${PLACE_HI[i]} स्थान`
     : `Group ${m[1]} · ${PLACE_EN[i]} place`;
+}
+
+interface Sides {
+  side_a_name?: string | null;
+  side_b_name?: string | null;
+}
+
+/** A side of a match in the language of the reader. Empty while nobody is known. */
+export function sideIn(locale: string, match: Sides, side: "a" | "b"): string {
+  const name = pickField(locale, match, `side_${side}_name`);
+  return name === "TBD" ? "" : sideName(name, locale);
 }

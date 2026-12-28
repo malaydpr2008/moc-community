@@ -7,19 +7,24 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { ScoredByMe } from "@/components/domain/scored-by-me";
+import { BallList } from "@/components/domain/scoring/ball-list";
+import { ScoreHead } from "@/components/domain/scoring/score-head";
 import { useSync } from "@/components/domain/sync-provider";
 import { useBackOnline } from "@/hooks/use-back-online";
+import { useUntilPicked } from "@/hooks/use-until-picked";
 import { Link } from "@/i18n/routing";
 import {
+  asksWhoFaces,
   ballId,
-  ballLabel,
   ballsLeftOut,
   ballsFrom,
   firstAfterToss,
   nextBatters,
   oversText,
   replay,
+  stepBack,
   tossFrom,
+  waysOut,
   type Ball,
   type BallHow,
   type BallSetup,
@@ -28,9 +33,9 @@ import {
   type Side,
   type Toss,
 } from "@/lib/balls";
-import { NOT_REACHED } from "@/lib/direct-save";
-import { sideName } from "@/lib/draw";
-import { fetchMatchDetail, releaseMatchScoring, takeMatchScoring } from "@/lib/events/api";
+import { NOT_REACHED, SIGN_IN_AGAIN } from "@/lib/direct-save";
+import { cannotEndLevel, sideName } from "@/lib/draw";
+import { releaseMatchScoring, takeMatchScoring } from "@/lib/events/api";
 import { decisionFrom, deriveResult, num } from "@/lib/innings";
 import {
   localDb,
@@ -38,27 +43,38 @@ import {
   type LocalMatchRecord,
   type LocalRegistrationRecord,
 } from "@/lib/offline/db";
-import { dismissRejectedMutation, enqueueMatchBallsMutation, localRegistration, pullBriefly } from "@/lib/offline/sync-client";
-import { pickField } from "@/lib/pick";
+import {
+  dismissRejectedMutation,
+  enqueueMatchBallsMutation,
+  localRegistration,
+  NEWEST_MS,
+  newestMatch,
+  pullBriefly,
+} from "@/lib/offline/sync-client";
 import { leadsEvent } from "@/lib/leads";
 import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
 
 const other = (s: Side): Side => (s === "A" ? "B" : "A");
-const WICKETS: BallHow[] = ["bowled", "caught", "lbw", "run_out", "stumped", "hit_wicket"];
 const RUNS = [0, 1, 2, 3, 4, 6, 5];
+/** The server frees a hold after 30 minutes without a ball, and a break can be longer. */
+const HOLD_AGAIN_MS = 10 * 60_000;
 type Hold = { state: "checking" | "mine" | "offline" | "notLive" } | { state: "other"; holder: string };
 type Crease = { striker?: string; non_striker?: string; bowler?: string };
 type WicketDraft = { how: BallHow; out: string; fielder: string; runs: number };
+type Change = { balls: Ball[]; setup: BallSetup; finish: boolean; override?: boolean };
 
 const big =
   "inline-flex min-h-14 items-center justify-center rounded-xl border-2 text-xl font-bold tabular-nums disabled:opacity-40";
 const pick =
   "flex min-h-12 w-full items-center justify-between gap-2 rounded-lg border border-border px-3 text-left text-base font-semibold hover:border-primary";
 const small =
-  "inline-flex min-h-12 items-center justify-center gap-1.5 rounded-lg border border-border px-3 text-sm font-semibold hover:border-primary disabled:opacity-40";
+  "inline-flex min-h-12 items-center justify-center gap-1.5 rounded-lg border border-border px-3 text-base font-semibold hover:border-primary disabled:opacity-40";
 
-/** Spec 031 Part B: score a "Cricket innings" match ball by ball, phone first; works offline. */
+/**
+ * Spec 031 Part B: score a "Cricket innings" match ball by ball, phone first. The score, who plays and
+ * the buttons for the runs fit on the first screen of a small phone; what is rarely needed comes below.
+ */
 export default function BallByBallPage() {
   const t = useTranslations("balls");
   const tLive = useTranslations("live");
@@ -68,7 +84,7 @@ export default function BallByBallPage() {
   const matchId = String(params?.matchId ?? "");
   const { session, isLoading } = useAuth();
   const [finishedAt, setFinishedAt] = useState<string | null>(null);
-  const { syncNow, refreshLocalState, lastSyncedAt } = useSync();
+  const { syncNow, sendSave, refreshLocalState, lastSyncedAt } = useSync();
 
   const [match, setMatch] = useState<LocalMatchRecord | null>(null);
   const [regs, setRegs] = useState<Record<Side, LocalRegistrationRecord | undefined>>({ A: undefined, B: undefined });
@@ -76,6 +92,8 @@ export default function BallByBallPage() {
   const [loaded, setLoaded] = useState(false);
   const [hold, setHold] = useState<Hold>({ state: "checking" });
   const [first, setFirst] = useState<Side | null>(null);
+  /** The toss is asked again, although a first ball was saved and taken back. */
+  const [newToss, setNewToss] = useState(false);
   // The toss, asked before the first ball: its winner, then what they chose; or it isn't known.
   const [tossWinner, setTossWinner] = useState<Side | null>(null);
   const [tossUnknown, setTossUnknown] = useState(false);
@@ -85,11 +103,13 @@ export default function BallByBallPage() {
   const [wicket, setWicket] = useState<WicketDraft | null>(null);
   const [retiring, setRetiring] = useState(false);
   const [confirm, setConfirm] = useState<"end" | "finish" | "superOver" | "override" | null>(null);
-  const [overridePayload, setOverridePayload] = useState<{ balls: Ball[]; setup: BallSetup; finish: boolean } | null>(null);
+  const [overridePayload, setOverridePayload] = useState<Change | null>(null);
   const [saving, setSaving] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [editing, setEditing] = useState<{ id: string; runs: number; extra: Extra } | null>(null);
+  // What did not reach the site stays here to be saved again, never by itself.
+  const [unsaved, setUnsaved] = useState<Change | null>(null);
+  /** The run out after which the Scorer has said who faces the next ball. */
+  const [faced, setFaced] = useState("");
 
   // What is on screen now, for a refresh that must not undo a ball saved while it was loading.
   const shown = useRef<LocalMatchRecord | null>(null);
@@ -98,45 +118,47 @@ export default function BallByBallPage() {
     shown.current = match;
   }, [match]);
 
-  const load = useCallback(async () => {
+  const readPlayers = useCallback(async (m: LocalMatchRecord) => {
+    const [a, b, rows] = await Promise.all([
+      m.side_a_registration_id ? localRegistration(m.side_a_registration_id) : undefined,
+      m.side_b_registration_id ? localRegistration(m.side_b_registration_id) : undefined,
+      localDb.lineups.where("match_id").equals(m.id).toArray(),
+    ]);
+    setRegs({ A: a, B: b });
+    setLineups({ A: rows.find((r) => r.side === "A"), B: rows.find((r) => r.side === "B") });
+  }, []);
+  // A substitute or a late player may come from another phone while the match goes on.
+  useEffect(() => {
+    if (lastSyncedAt && shown.current) void readPlayers(shown.current);
+  }, [lastSyncedAt, readPlayers]);
+
+  /** `players` false: only the match itself, at once. */
+  const load = useCallback(async (players = true) => {
     const before = shown.current;
     let m = await localDb.matches.get(matchId);
     if (navigator.onLine) {
-      if (!m) await pullBriefly();
-      const pending = await localDb.sync_outbox
-        .where("entity_id")
-        .equals(matchId)
-        .filter((i) => i.status !== "REJECTED")
-        .count();
-      if (pending === 0) {
-        const res = await fetchMatchDetail(matchId).catch(() => null);
-        if (res?.ok && res.data) m = res.data as unknown as LocalMatchRecord;
-      }
-      m = m ?? (await localDb.matches.get(matchId));
+      // Who plays is often picked or changed on another phone, so the newest state comes first.
+      if (players || !m) await pullBriefly(m ? NEWEST_MS : undefined);
+      m = (await newestMatch(matchId)) ?? (await localDb.matches.get(matchId));
     }
-    if (before && (busy.current || shown.current !== before || !m)) return;
+    const meanwhile = () => before !== null && (busy.current || shown.current !== before);
+    if (meanwhile() || (before && !m)) return;
+    // The players first: a match without them looks as if they were missing.
+    if (m) await readPlayers(m);
+    if (meanwhile()) return;
     setMatch(m ?? null);
-    if (m) {
-      const [a, b] = await Promise.all([
-        m.side_a_registration_id ? localRegistration(m.side_a_registration_id) : undefined,
-        m.side_b_registration_id ? localRegistration(m.side_b_registration_id) : undefined,
-      ]);
-      setRegs({ A: a, B: b });
-      const rows = await localDb.lineups.where("match_id").equals(matchId).toArray();
-      setLineups({ A: rows.find((r) => r.side === "A"), B: rows.find((r) => r.side === "B") });
-    }
     setLoaded(true);
-  }, [matchId]);
+  }, [matchId, readPlayers]);
 
   useEffect(() => {
     if (!isLoading && session.authenticated && matchId) void load();
   }, [isLoading, session.authenticated, matchId, load]);
 
-  // On a new phone the match can be here before its players. Fill them in once they arrive.
+  // On a new phone the match can be here before its players.
   const noPlayers = match !== null && !regs.A && !regs.B;
-  useEffect(() => {
-    if (noPlayers && lastSyncedAt) void load();
-  }, [noPlayers, lastSyncedAt, load]);
+  const noLineup = !lineups.A?.players.length || !lineups.B?.players.length;
+  useUntilPicked(noPlayers || (match !== null && match.status !== "COMPLETED" && noLineup), () => void load());
+  const playersOnTheWay = noPlayers && !lastSyncedAt && Boolean(match?.side_a_registration_id);
 
   // One Scorer at a time (spec 018 FR-006): hold the match while this screen is open.
   const take = useCallback(
@@ -149,14 +171,17 @@ export default function BallByBallPage() {
       }
       if (!res?.ok || !res.data) return setHold({ state: "offline" });
       setHold(res.data.ok ? { state: "mine" } : { state: "other", holder: res.data.holder_name });
+      if (takeOver && res.data.ok) await load(false); // The balls that the other Scorer saved.
     },
-    [matchId],
+    [matchId, load],
   );
   const haveMatch = match !== null;
   useEffect(() => {
     if (!haveMatch) return;
     void take(false);
+    const timer = window.setInterval(() => void take(false), HOLD_AGAIN_MS);
     return () => {
+      window.clearInterval(timer);
       if (navigator.onLine) void releaseMatchScoring(matchId).catch(() => null);
     };
   }, [haveMatch, matchId, take]);
@@ -167,7 +192,7 @@ export default function BallByBallPage() {
     if (!session.authenticated) return;
     await syncNow().catch(() => null);
     if (haveMatch) await take(false);
-    await load();
+    await load(false);
   });
 
   const names = useMemo(() => {
@@ -193,7 +218,9 @@ export default function BallByBallPage() {
     A: Math.max(1, (xi.A.length || players) - 1),
     B: Math.max(1, (xi.B.length || players) - 1),
   };
-  const setup: BallSetup = savedSetup ?? { first: first ?? "A", closed: [] };
+  // Before the first ball a wrong toss can still be put right, also after that ball was taken back.
+  const tossOpen = balls.length === 0 && (!savedSetup || newToss);
+  const setup: BallSetup = tossOpen ? { first: first ?? "A", closed: [] } : (savedSetup ?? { first: "A", closed: [] });
   const typedTarget = num(payload.target) || null;
   const out = replay(balls, setup, { overLimit, allOut, target: typedTarget });
   const live = out.live;
@@ -205,11 +232,10 @@ export default function BallByBallPage() {
   const decision = decisionFrom(payload);
   const started = balls.some((b) => b.inn === live.innings && b.kind === "ball");
   const sideLabel = (s: Side) => sideName(s === "A" ? match.side_a_name : match.side_b_name, locale);
-  const noLineup = xi.A.length === 0 || xi.B.length === 0;
   const finished = match.status === "COMPLETED";
-  const shownToss = toss ?? (savedSetup ? tossFrom(payload) : null);
-  /** Before the first ball a wrong toss can still be put right. */
+  const shownToss = toss ?? (savedSetup && !tossOpen ? tossFrom(payload) : null);
   const resetToss = () => {
+    setNewToss(true);
     setFirst(null);
     setToss(null);
     setTossWinner(null);
@@ -259,11 +285,13 @@ export default function BallByBallPage() {
     }
   };
 
-  const persist = async (nextBalls: Ball[], nextSetup: BallSetup, finish: boolean, overrideNotLive = false) => {
-    setSaving(true);
+  const persist = async (change: Change) => {
+    if (busy.current) return; // A second tap before the first one is saved.
     busy.current = true;
-    setToast(null);
+    setSaving(true);
     setProblem(null);
+    setUnsaved(null);
+    const { balls: nextBalls, setup: nextSetup, finish } = change;
     const prev = match;
     try {
       const after = replay(nextBalls, nextSetup, { overLimit, allOut, target: typedTarget });
@@ -292,38 +320,43 @@ export default function BallByBallPage() {
         // An old quick score may hold a toss nobody chose: the Scorer says it isn't known.
         ...(tossUnknown ? { toss_winner: "", toss_decision: "" } : {}),
       };
-      const change: Record<string, unknown> = {
+      const fields: Record<string, unknown> = {
         score_payload,
         status: finish ? "COMPLETED" : "IN_PROGRESS",
         winner_side: "winner" in res ? res.winner : "",
         is_draw: res.kind === "tie",
-        ...(overrideNotLive ? { override_not_live: true } : {}),
+        ...(change.override ? { override_not_live: true } : {}),
       };
-      const updated = { ...prev, ...change } as LocalMatchRecord;
+      const updated = { ...prev, ...fields } as LocalMatchRecord;
       const item = await enqueueMatchBallsMutation({
         entityId: prev.id,
         shown: prev,
-        payload: change,
+        payload: fields,
         localRecord: updated,
         summary: `${prev.module_name || "Match"}: ${prev.side_a_name} vs ${prev.side_b_name} (${t("title")})`,
       });
       setMatch(updated);
       setCrease({});
       setExtra("");
-      await refreshLocalState();
-      await syncNow().catch(() => null);
+      await sendSave(item.mutation_id).catch(() => null);
       const after2 = await localDb.sync_outbox.get(item.mutation_id);
       if (after2) {
         const code = after2.status === "REJECTED" ? (after2.error_message ?? "").trim() : NOT_REACHED;
         await dismissRejectedMutation(item.mutation_id).catch(() => {});
         const back = (await localDb.matches.get(prev.id)) ?? prev;
         setMatch(back);
+        setFinishedAt(null);
         await refreshLocalState();
         if (code === "activity_not_live_confirm_override") {
-          setOverridePayload({ balls: nextBalls, setup: nextSetup, finish });
+          setOverridePayload(change);
           setConfirm("override");
           return;
         }
+        if (code === NOT_REACHED || code === SIGN_IN_AGAIN) {
+          setUnsaved(change);
+          return;
+        }
+        if (code === "scoring_taken_over") void take(false);
         setProblem(
           code === "activity_not_live"
             ? tLive("activityNotLive")
@@ -341,13 +374,20 @@ export default function BallByBallPage() {
     }
   };
 
-  const ready = Boolean(striker && nonStriker && bowler) && striker !== nonStriker;
   const leftOut = ballsLeftOut(payload);
-  const blocked = saving || finished || live.complete || !ready || hold.state === "other" || leftOut;
+  /** Nothing can be saved now, whatever it is. */
+  const locked = saving || hold.state === "other" || leftOut || unsaved !== null;
+  const runOut = asksWhoFaces(balls, live);
+  const askFaces = Boolean(striker && nonStriker && runOut) && faced !== runOut;
+  const ready = Boolean(striker && nonStriker && bowler) && striker !== nonStriker && !askFaces;
+  const blocked = locked || finished || live.complete || !ready;
+  const back = stepBack(balls, setup);
+  const needsWinner = cannotEndLevel(match) && live.match_over && result.kind === "tie";
 
   const record = (runs: number, w?: WicketDraft) => {
     if (blocked) return;
-    const ext = extra;
+    // A run out without a run is no bye, whatever was tapped before.
+    const ext = runs === 0 && (extra === "bye" || extra === "leg_bye") ? "" : extra;
     const ball: Ball = {
       id: ballId(),
       inn: live.innings,
@@ -363,7 +403,7 @@ export default function BallByBallPage() {
       fielder: w?.fielder ?? "",
     };
     setWicket(null);
-    void persist([...balls, ball], setup, false);
+    void persist({ balls: [...balls, ball], setup, finish: false });
   };
 
   const retire = (who: string, how: "retired_hurt" | "retired_out") => {
@@ -382,66 +422,57 @@ export default function BallByBallPage() {
       how,
       fielder: "",
     };
-    void persist([...balls, ball], setup, false);
-  };
-
-  /** Spec 031: change the runs or extra of a ball already saved; who was at the crease stays. */
-  const saveChange = () => {
-    if (!editing) return;
-    const byeLike = editing.extra === "wide" || editing.extra === "bye" || editing.extra === "leg_bye";
-    const next = balls.map((b) =>
-      b.id === editing.id
-        ? {
-            ...b,
-            extra: editing.extra,
-            runs: byeLike ? 0 : editing.runs,
-            extra_runs: byeLike ? editing.runs : 0,
-          }
-        : b,
-    );
-    setEditing(null);
-    void persist(next, setup, finished);
+    void persist({ balls: [...balls, ball], setup, finish: false });
   };
 
   const undo = () => {
-    if (balls.length === 0 || saving || finished) return;
-    void persist(balls.slice(0, -1), setup, false);
+    if (!back || locked || finished) return;
+    setWicket(null);
+    setRetiring(false);
+    void persist({ balls: back.balls, setup: back.setup, finish: false });
   };
 
   const endInnings = () => {
     setConfirm(null);
-    void persist(balls, { ...setup, closed: [...new Set([...setup.closed, live.innings])] }, false);
+    void persist({ balls, setup: { ...setup, closed: [...new Set([...setup.closed, live.innings])] }, finish: false });
   };
 
   const finishMatch = () => {
     setConfirm(null);
     setFinishedAt(new Date().toISOString());
-    void persist(balls, setup, true);
+    void persist({ balls, setup, finish: true });
   };
 
   const startSuperOver = () => {
     setConfirm(null);
     setCrease({});
-    void persist(balls, { ...setup, super_over: true }, false);
+    void persist({ balls, setup: { ...setup, super_over: true }, finish: false });
   };
 
   const confirmOverride = () => {
     const p = overridePayload;
     setConfirm(null);
     setOverridePayload(null);
-    if (p) void persist(p.balls, p.setup, p.finish, true);
+    if (p) void persist({ ...p, override: true });
   };
 
   const playerPick = (title: string, ids: string[], onPick: (id: string) => void, disabled: string[] = []) => (
     <section className="space-y-2 rounded-xl border-2 border-primary/40 bg-card p-4">
       <h2 className="text-lg font-bold">{title}</h2>
-      {ids.length === 0 && <p className="text-base text-muted-foreground">{t("noOneLeft")}</p>}
+      {ids.length === 0 && (
+        <>
+          <p className="text-base">{t("noOneLeft")}</p>
+          <Link href={`/work/lineup/${match.id}`} className={small}>
+            {t("openLineups")}
+          </Link>
+        </>
+      )}
       <ul className="space-y-2">
         {ids.map((id) => (
           <li key={id}>
             <button type="button" className={pick} disabled={disabled.includes(id)} onClick={() => onPick(id)}>
               <span className="truncate">{nameOf(id)}</span>
-              {disabled.includes(id) && <span className="text-sm text-muted-foreground">{t("bowledLastOver")}</span>}
+              {disabled.includes(id) && <span className="text-base font-normal text-muted-foreground">{t("bowledLastOver")}</span>}
             </button>
           </li>
         ))}
@@ -452,7 +483,7 @@ export default function BallByBallPage() {
   // What the Scorer must choose before the next ball.
   let picker: ReactNode = null;
   if (!finished && !live.complete && !noLineup && hold.state !== "other") {
-    if (!savedSetup && balls.length === 0 && first === null) {
+    if (tossOpen && first === null) {
       const sides = (onPick: (s: Side) => void) => (
         <div className="grid grid-cols-2 gap-2">
           {(["A", "B"] as Side[]).map((s) => (
@@ -520,6 +551,11 @@ export default function BallByBallPage() {
           setCrease((c) => ({ ...c, striker, non_striker: id })),
         )
       );
+    } else if (askFaces) {
+      picker = playerPick(t("whoFaces"), [striker, nonStriker], (id) => {
+        setFaced(runOut);
+        setCrease((c) => ({ ...c, striker: id, non_striker: id === striker ? nonStriker : striker }));
+      });
     } else if (!bowler) {
       picker = (
         playerPick(
@@ -541,23 +577,38 @@ export default function BallByBallPage() {
     return b ? `${b.overs}-${b.maidens}-${b.runs}-${b.wickets}` : "0.0-0-0-0";
   };
 
+  // Until the first ball it can still be put right, so it stands above the score; then below everything.
+  const tossLine = (shownToss || (first !== null && tossOpen)) && (
+    <div className="flex flex-wrap items-center gap-2">
+      <p className="min-w-0 flex-1 text-base text-muted-foreground">
+        {shownToss
+          ? t(`toss.line.${shownToss.decision}`, { side: sideLabel(shownToss.winner) })
+          : first && t("toss.batsFirst", { side: sideLabel(first) })}
+      </p>
+      {balls.length === 0 && !finished && !locked && (
+        <button type="button" className={small} onClick={resetToss}>
+          {t("toss.change")}
+        </button>
+      )}
+    </div>
+  );
+
   return (
-    <div className="mx-auto max-w-xl space-y-4 pb-10">
-      <Link
-        href={`/work/scorecard/${match.id}`}
-        className="inline-flex min-h-12 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        {t("back")}
-      </Link>
-      <div>
-        <p className="text-sm font-semibold text-primary">
-          {pickField(locale, match, "module_name")} · {pickField(locale, match, "round_label")}
-        </p>
-        <h1 className="font-heading text-2xl font-bold">
-          {sideLabel("A")} vs {sideLabel("B")}
-        </h1>
-      </div>
+    <div className={cn("mx-auto max-w-xl pb-10", finished ? "space-y-4" : "space-y-2")}>
+      <ScoreHead
+        match={match}
+        names={`${sideLabel("A")} vs ${sideLabel("B")}`}
+        tapping={!finished}
+        back={
+          <Link
+            href={`/work/scorecard/${match.id}`}
+            className="inline-flex min-h-12 items-center gap-1.5 text-base font-semibold text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            {t("back")}
+          </Link>
+        }
+      />
 
       {ballsLeftOut(payload) && (
         <p className="rounded-xl border border-amber-300 bg-amber-50/70 p-4 text-base font-semibold text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
@@ -582,12 +633,17 @@ export default function BallByBallPage() {
         </p>
       )}
       {hold.state === "offline" && (
-        <p className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm">
-          <CloudOff className="h-4 w-4" />
+        <p className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-base">
+          <CloudOff className="h-4 w-4 shrink-0" />
           {t("offlineHold")}
         </p>
       )}
-      {noLineup && (
+      {noLineup && playersOnTheWay && (
+        <p role="status" className="rounded-lg bg-muted px-3 py-2 text-base">
+          {t("playersComing")}
+        </p>
+      )}
+      {noLineup && !playersOnTheWay && (
         <div className="space-y-2 rounded-xl border-2 border-amber-400 bg-amber-50 p-4 text-base dark:bg-amber-950/40">
           <p className="font-semibold">{t("needLineups")}</p>
           <Link href={`/work/lineup/${match.id}`} className={small}>
@@ -595,63 +651,52 @@ export default function BallByBallPage() {
           </Link>
         </div>
       )}
-      {problem && (
-        <p role="alert" className="flex items-start gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-base font-semibold text-destructive">
-          <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" />
-          {problem}
-        </p>
-      )}
-
-      {(shownToss || (first !== null && balls.length === 0 && !savedSetup)) && (
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="min-w-0 flex-1 text-base text-muted-foreground">
-            {shownToss
-              ? t(`toss.line.${shownToss.decision}`, { side: sideLabel(shownToss.winner) })
-              : first && t("toss.batsFirst", { side: sideLabel(first) })}
-          </p>
-          {balls.length === 0 && !savedSetup && !saving && (
-            <button type="button" className={small} onClick={resetToss}>
-              {t("toss.change")}
-            </button>
-          )}
-        </div>
-      )}
+      {balls.length === 0 && tossLine}
 
       {/* The score */}
       {(balls.length > 0 || first !== null || savedSetup) && (
-        <section className="rounded-xl border border-border bg-card p-4" aria-live="polite">
+        <section className="rounded-xl border border-border bg-card px-4 py-2" aria-live="polite">
           {inSuperOver ? (
             <>
               {out.innings.map((c) => (
-                <p key={c.side} className="text-sm text-muted-foreground">
+                <p key={c.side} className="text-base text-muted-foreground">
                   {sideLabel(c.side)} {c.runs}/{c.wickets} ({c.overs})
                 </p>
               ))}
               <p className="mt-1 text-base font-bold uppercase text-primary">{t("superOver")}</p>
               {live.innings === 4 && out.super_over[0] ? (
-                <p className="text-sm text-muted-foreground">
+                <p className="text-base text-muted-foreground">
                   {sideLabel(out.super_over[0].side)} {out.super_over[0].runs}/{out.super_over[0].wickets}
                 </p>
               ) : null}
             </>
           ) : out.innings.length > 1 || live.innings === 2 ? (
-            <p className="text-sm text-muted-foreground">
-              {sideLabel(out.innings[0].side)} {out.innings[0].runs}/{out.innings[0].wickets} ({out.innings[0].overs})
+            <p className="flex gap-1.5 text-base text-muted-foreground">
+              <span className="truncate">{sideLabel(out.innings[0].side)}</span>
+              <span className="shrink-0 tabular-nums">
+                {out.innings[0].runs}/{out.innings[0].wickets} ({out.innings[0].overs})
+              </span>
             </p>
           ) : null}
-          <p className="text-3xl font-bold tabular-nums">
-            {sideLabel(batting)} {card?.runs ?? 0}/{card?.wickets ?? 0}
-          </p>
-          <p className="text-base tabular-nums text-muted-foreground">
-            {t("oversOf", { overs: oversText(live.legal_balls), limit: inSuperOver ? 1 : overLimit })}
-          </p>
+          {/* A long name takes a line of its own; one line is enough for it, the scorer knows who bats. */}
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <p className="max-w-full truncate text-lg font-bold">{sideLabel(batting)}</p>
+            <p className="flex flex-1 items-baseline justify-between gap-2 whitespace-nowrap tabular-nums">
+              <span className="text-3xl font-bold">
+                {card?.runs ?? 0}/{card?.wickets ?? 0}
+              </span>
+              <span className="text-base text-muted-foreground">
+                {t("oversOf", { overs: oversText(live.legal_balls), limit: inSuperOver ? 1 : overLimit })}
+              </span>
+            </p>
+          </div>
           {xi[batting].length > 0 && xi[batting].length < players && !live.complete && (
             <p className="text-base font-semibold text-amber-800 dark:text-amber-300">
               {t("playersLeft", { count: canBatNext.length })}
             </p>
           )}
           {(live.innings === 2 || live.innings === 4) && live.target != null && !live.match_over && (
-            <p className="mt-1 text-lg font-semibold">
+            <p className="text-base font-semibold">
               {t("need", { runs: live.need_runs ?? 0, balls: live.balls_left ?? 0, target: live.target })}
             </p>
           )}
@@ -659,12 +704,12 @@ export default function BallByBallPage() {
             <p className="mt-1 text-lg font-bold text-primary">{resultText()}</p>
           )}
           {live.this_over.length > 0 && (
-            <div className="mt-3 flex flex-wrap gap-1.5" aria-label={t("thisOver")}>
+            <div className="mt-2 flex flex-wrap gap-x-0.5 gap-y-1" aria-label={t("thisOver")}>
               {live.this_over.map((label, i) => (
                 <span
                   key={i}
                   className={cn(
-                    "inline-flex min-h-9 min-w-9 items-center justify-center rounded-full border px-2 text-sm font-bold tabular-nums",
+                    "inline-flex min-h-7 min-w-7 items-center justify-center rounded-full border px-1 text-sm font-bold tabular-nums",
                     label.endsWith("W") && "border-destructive bg-destructive/10 text-destructive",
                     (label === "4" || label === "6") && "border-primary bg-primary/10 text-primary",
                   )}
@@ -679,7 +724,7 @@ export default function BallByBallPage() {
 
       {/* At the crease */}
       {ready && !live.complete && !finished && (
-        <section className="space-y-2 rounded-xl border border-border bg-card p-4">
+        <section className="space-y-0.5 rounded-xl border border-border bg-card px-4 py-1.5">
           <div className="flex items-center justify-between gap-2 text-base">
             <span className="min-w-0 truncate font-bold">★ {nameOf(striker)}</span>
             <span className="tabular-nums">{fig(striker)}</span>
@@ -688,37 +733,44 @@ export default function BallByBallPage() {
             <span className="min-w-0 truncate">{nameOf(nonStriker)}</span>
             <span className="tabular-nums">{fig(nonStriker)}</span>
           </div>
-          <div className="flex items-center justify-between gap-2 border-t border-border pt-2 text-base">
+          <div className="flex items-center justify-between gap-2 border-t border-border pt-1 text-base">
             <span className="min-w-0 truncate">
               {t("bowling")}: {nameOf(bowler)}
             </span>
             <span className="tabular-nums">{bowlFig(bowler)}</span>
           </div>
-          <div className="flex flex-wrap gap-2 pt-1">
-            <button
-              type="button"
-              className={small}
-              onClick={() => setCrease((c) => ({ ...c, striker: nonStriker, non_striker: striker, bowler }))}
-            >
-              <ArrowLeftRight className="h-4 w-4" />
-              {t("swapStrike")}
-            </button>
-            <button
-              type="button"
-              className={small}
-              onClick={() => setCrease((c) => ({ ...c, striker, non_striker: nonStriker, bowler: "" }))}
-            >
-              {t("changeBowler")}
-            </button>
-          </div>
         </section>
       )}
 
-      {picker}
+      {/* Beside the buttons that were just tapped: at the top of the page nobody would see it. */}
+      {problem && (
+        <p role="alert" className="flex items-start gap-2 rounded-lg bg-destructive/10 px-3 py-2 text-base font-semibold text-destructive">
+          <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" />
+          {problem}
+        </p>
+      )}
+
+      {unsaved && (
+        <div role="alert" className="space-y-3 rounded-xl border-2 border-destructive bg-card p-4 text-base">
+          <p className="font-semibold">{t("unsaved")}</p>
+          <button
+            type="button"
+            className="inline-flex min-h-14 w-full items-center justify-center rounded-xl bg-primary px-4 text-lg font-bold text-primary-foreground"
+            onClick={() => void persist(unsaved)}
+          >
+            {t("saveAgain")}
+          </button>
+          <button type="button" className={cn(small, "w-full")} onClick={() => setUnsaved(null)}>
+            {t("leaveOut")}
+          </button>
+        </div>
+      )}
+
+      {!unsaved && picker}
 
       {/* The ball */}
-      {ready && !live.complete && !finished && !wicket && !retiring && (
-        <section className="space-y-3">
+      {ready && !unsaved && !live.complete && !finished && !wicket && !retiring && (
+        <section className="space-y-2">
           <div className="grid grid-cols-4 gap-2" role="group" aria-label={t("extras")}>
             {(["wide", "no_ball", "bye", "leg_bye"] as Extra[]).map((e) => (
               <button
@@ -732,7 +784,6 @@ export default function BallByBallPage() {
               </button>
             ))}
           </div>
-          {extra && <p className="text-sm text-muted-foreground">{t(`extraHint.${extra}`)}</p>}
           <div className="grid grid-cols-4 gap-2">
             {RUNS.map((r) => (
               <button
@@ -749,112 +800,25 @@ export default function BallByBallPage() {
               type="button"
               disabled={blocked}
               className={cn(big, "border-destructive text-destructive")}
-              onClick={() => setWicket({ how: "bowled", out: striker, fielder: "", runs: 0 })}
+              onClick={() => setWicket({ how: waysOut(extra)[0], out: striker, fielder: "", runs: 0 })}
             >
               {t("out")}
             </button>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={small} disabled={saving || balls.length === 0} onClick={undo}>
-              <RotateCcw className="h-4 w-4" />
-              {t("undo")}
-            </button>
-            <button type="button" className={small} disabled={blocked} onClick={() => setRetiring(true)}>
-              {t("retire")}
-            </button>
-            <button type="button" className={small} disabled={saving || !started} onClick={() => setConfirm("end")}>
-              {t("endInnings")}
-            </button>
-          </div>
-          {(() => {
-            const listInn = started ? live.innings : Math.max(1, live.innings - 1);
-            const innBalls = balls.filter((b) => b.inn === listInn && b.kind === "ball");
-            if (innBalls.length === 0) return null;
-            return (
-              <details className="rounded-xl border border-border bg-card p-3">
-                <summary className="min-h-12 cursor-pointer content-center text-base font-semibold">
-                  {t("allBalls", { count: innBalls.length })}
-                </summary>
-                <p className="py-2 text-sm text-muted-foreground">{t("changeHint")}</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {innBalls.map((b, i) => (
-                    <button
-                      key={b.id}
-                      type="button"
-                      disabled={saving || hold.state === "other" || leftOut}
-                      aria-pressed={editing?.id === b.id}
-                      aria-label={t("ballNumber", { n: i + 1, label: ballLabel(b) })}
-                      className={cn(
-                        "inline-flex min-h-12 min-w-12 items-center justify-center rounded-full border px-2 text-sm font-bold tabular-nums",
-                        editing?.id === b.id && "border-primary bg-primary/10 text-primary",
-                      )}
-                      onClick={() =>
-                        setEditing({
-                          id: b.id,
-                          extra: b.extra,
-                          runs: b.extra === "wide" || b.extra === "bye" || b.extra === "leg_bye" ? b.extra_runs : b.runs,
-                        })
-                      }
-                    >
-                      {ballLabel(b)}
-                    </button>
-                  ))}
-                </div>
-                {editing && (
-                  <div className="mt-3 space-y-2 border-t border-border pt-3">
-                    <div className="flex flex-wrap gap-1.5">
-                      {(["", "wide", "no_ball", "bye", "leg_bye"] as Extra[]).map((x) => (
-                        <button
-                          key={x || "none"}
-                          type="button"
-                          aria-pressed={editing.extra === x}
-                          className={cn(small, editing.extra === x && "border-primary bg-primary/10 text-primary")}
-                          onClick={() => setEditing({ ...editing, extra: x })}
-                        >
-                          {x ? t(`extra.${x}`) : t("noExtra")}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {RUNS.map((r) => (
-                        <button
-                          key={r}
-                          type="button"
-                          aria-pressed={editing.runs === r}
-                          className={cn(small, editing.runs === r && "border-primary bg-primary/10 text-primary")}
-                          onClick={() => setEditing({ ...editing, runs: r })}
-                        >
-                          {r}
-                        </button>
-                      ))}
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        className="inline-flex min-h-12 items-center rounded-lg bg-primary px-4 text-base font-bold text-primary-foreground"
-                        disabled={saving}
-                        onClick={saveChange}
-                      >
-                        {t("saveChange")}
-                      </button>
-                      <button type="button" className={small} onClick={() => setEditing(null)}>
-                        {t("cancelChange")}
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </details>
-            );
-          })()}
+          {/* Below the runs: a line above them would move the buttons away under the finger. */}
+          {extra && <p className="text-base text-muted-foreground">{t(`extraHint.${extra}`)}</p>}
         </section>
       )}
 
       {/* Wicket */}
       {wicket && (
         <section className="space-y-3 rounded-xl border-2 border-destructive/50 bg-card p-4">
-          <h2 className="text-lg font-bold">{t("howOut")}</h2>
+          <h2 className="text-lg font-bold">
+            {t("howOut")}
+            {extra && <span className="font-normal text-muted-foreground"> ({t(`extra.${extra}`)})</span>}
+          </h2>
           <div className="grid grid-cols-2 gap-2">
-            {WICKETS.map((h) => (
+            {waysOut(extra).map((h) => (
               <button
                 key={h}
                 type="button"
@@ -954,6 +918,56 @@ export default function BallByBallPage() {
         </section>
       )}
 
+      {/* Always at hand while the match goes on, also while a batter or a bowler has to be picked. */}
+      {!finished && !wicket && !retiring && (back || started || ready) && (
+        <div className="flex flex-wrap gap-2 pt-1">
+          {back && (
+            <button type="button" className={small} disabled={locked} onClick={undo}>
+              <RotateCcw className="h-4 w-4" />
+              {t({ ball: "undo", innings: "undoInnings", super_over: "undoSuperOver" }[back.what])}
+            </button>
+          )}
+          {ready && !live.complete && (
+            <>
+              <button
+                type="button"
+                className={small}
+                disabled={blocked}
+                onClick={() => setCrease((c) => ({ ...c, striker: nonStriker, non_striker: striker, bowler }))}
+              >
+                <ArrowLeftRight className="h-4 w-4" />
+                {t("swapStrike")}
+              </button>
+              <button
+                type="button"
+                className={small}
+                disabled={blocked}
+                onClick={() => setCrease((c) => ({ ...c, striker, non_striker: nonStriker, bowler: "" }))}
+              >
+                {t("changeBowler")}
+              </button>
+              <button type="button" className={small} disabled={blocked} onClick={() => setRetiring(true)}>
+                {t("retire")}
+              </button>
+            </>
+          )}
+          {started && !live.complete && (
+            <button type="button" className={small} disabled={locked} onClick={() => setConfirm("end")}>
+              {t("endInnings")}
+            </button>
+          )}
+        </div>
+      )}
+      {!finished && (
+        <BallList
+          balls={balls}
+          first={setup.first}
+          sideLabel={sideLabel}
+          disabled={locked}
+          onSave={(next) => void persist({ balls: next, setup, finish: false })}
+        />
+      )}
+
       {/* Innings break and the end */}
       {(live.innings === 2 || live.innings === 4) && !started && balls.length > 0 && !finished && (
         <p className="rounded-xl border-2 border-primary/40 bg-primary/5 p-4 text-lg font-semibold">{t("inningsOver")}</p>
@@ -963,23 +977,24 @@ export default function BallByBallPage() {
           {t("superOverStart", { side: sideLabel(batting) })}
         </p>
       )}
+      {needsWinner && !finished && <p className="rounded-xl bg-secondary p-3 text-base font-semibold">{t("needsWinner")}</p>}
       {!finished && (live.match_over || started || balls.length > 0) && (
         <div className="flex flex-wrap gap-2">
           {live.match_over && result.kind === "tie" && !setup.super_over && (
             <button
               type="button"
               className="inline-flex min-h-12 items-center rounded-lg border-2 border-primary px-4 text-base font-bold text-primary"
-              disabled={saving}
+              disabled={locked}
               onClick={() => setConfirm("superOver")}
             >
               {t("startSuperOver")}
             </button>
           )}
-          {live.match_over && (
+          {live.match_over && !needsWinner && (
             <button
               type="button"
-              className="inline-flex min-h-12 items-center rounded-lg bg-primary px-4 text-base font-bold text-primary-foreground"
-              disabled={saving}
+              className="inline-flex min-h-12 items-center rounded-lg bg-primary px-4 text-base font-bold text-primary-foreground disabled:opacity-40"
+              disabled={locked}
               onClick={() => setConfirm("finish")}
             >
               {t("finish")}
@@ -987,14 +1002,8 @@ export default function BallByBallPage() {
           )}
           {/* Before somebody has won, only those who run the event end a match (spec 057). */}
           {!live.match_over && balls.length > 0 && leadsEvent(session, match.festival_id) && (
-            <button type="button" className={small} disabled={saving} onClick={() => setConfirm("finish")}>
+            <button type="button" className={small} disabled={locked} onClick={() => setConfirm("finish")}>
               {t("finishEarly")}
-            </button>
-          )}
-          {live.complete && balls.length > 0 && (
-            <button type="button" className={small} disabled={saving} onClick={undo}>
-              <RotateCcw className="h-4 w-4" />
-              {t("undo")}
             </button>
           )}
         </div>
@@ -1008,12 +1017,7 @@ export default function BallByBallPage() {
           <ScoredByMe at={finishedAt} match={match} />
         </>
       )}
-
-      {toast && (
-        <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">
-          {toast}
-        </p>
-      )}
+      {balls.length > 0 && tossLine}
 
       {confirm && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center" role="dialog" aria-modal="true">

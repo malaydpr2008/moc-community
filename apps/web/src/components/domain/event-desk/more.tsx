@@ -44,7 +44,7 @@ export function MorePage() {
   const desk = useEventDesk();
   const { slug, may } = desk;
   const event: Line[] = [
-    ...deskLinks(desk).filter((l) => l.part !== "main" || l.key === "paperwork" || l.key === "files"),
+    ...deskLinks(desk).filter((l) => l.part !== "main" || ["winners", "paperwork", "files"].includes(l.key)),
     { key: "screen", href: `/events/${slug}/monitor`, icon: Monitor },
   ];
   // The settings are asked for most often, so they stand on top here.

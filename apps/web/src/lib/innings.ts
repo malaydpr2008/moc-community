@@ -329,34 +329,68 @@ export function inningsPayload(inn: Innings): Record<string, unknown> {
   };
 }
 
-/** Spec 018 Part B: (runs, balls faced) of each side for net run rate, or null when the match does
- * not count (no result, or not both innings). A side bowled out counts the full overs. */
-export function runRateParts(
-  payload: Record<string, unknown> | undefined,
-  config: Record<string, unknown>,
-  lineupSizes: Partial<Record<Side, number>> = {},
-): Record<Side, [number, number]> | null {
-  if (!payload || payload.bye || payload.no_result) return null;
-  const innings = Array.isArray(payload.innings) ? (payload.innings as Record<string, unknown>[]) : [];
-  const bySide = new Map(innings.map((i) => [String(i.side ?? "").toUpperCase(), i]));
-  if (!bySide.has("A") || !bySide.has("B") || bySide.size !== 2) return null;
-  const players = num(config.players_per_team) || 11;
-  const limit = num(payload.reduced_overs) || num(config.overs_per_side) || 10;
-  const out = {} as Record<Side, [number, number]>;
-  for (const side of ["A", "B"] as Side[]) {
-    const inn = bySide.get(side)!;
-    const overs = String(inn.overs ?? "0");
-    if (!validOvers(overs)) return null;
-    const allOut = Math.max(1, (lineupSizes[side] || players) - 1);
-    const faced = num(inn.wickets) >= allOut ? limit * 6 : balls(overs);
-    out[side] = [num(inn.runs), faced];
-  }
-  return out;
+/** One innings of a score that is typed by hand, as the form shows it. */
+export interface TypedInnings {
+  runs: string;
+  wickets: string;
+  overs: string;
+  /** The Scorer says that this innings is over: all are out, or no over is left. */
+  closed: boolean;
+}
+export interface TypedScore {
+  /** Who bats first. null: nobody has said it yet. */
+  first: Side | null;
+  rows: Record<Side, TypedInnings>;
+}
+export interface InningsEntry {
+  side: Side;
+  runs: number;
+  wickets: number;
+  overs: string;
+  closed?: true;
 }
 
-export function netRunRate(runsFor: number, ballsFaced: number, runsAgainst: number, ballsBowled: number): number | null {
-  if (!ballsFaced || !ballsBowled) return null;
-  return Math.round((runsFor * 6 / ballsFaced - runsAgainst * 6 / ballsBowled) * 1000) / 1000;
+export const otherSide = (side: Side): Side => (side === "A" ? "B" : "A");
+const hasBegun = (inn: { runs?: unknown; wickets?: unknown; overs?: unknown }) =>
+  num(inn.runs) > 0 || num(inn.wickets) > 0 || balls(String(inn.overs ?? "")) > 0;
+
+/** The typed innings of a saved score, for the form. An older save has the first side first, whoever batted. */
+export function typedScore(payload: Record<string, unknown> | null | undefined): TypedScore {
+  const saved = (Array.isArray(payload?.innings) ? (payload.innings as unknown[]) : []).filter(
+    (i): i is Record<string, unknown> => Boolean(i) && ["A", "B"].includes(String((i as Record<string, unknown>).side)),
+  );
+  const row = (side: Side): TypedInnings => {
+    const inn = saved.find((i) => i.side === side);
+    if (!inn || !hasBegun(inn)) return { runs: "", wickets: "", overs: "", closed: Boolean(inn?.closed) };
+    return { runs: String(num(inn.runs)), wickets: String(num(inn.wickets)), overs: String(inn.overs ?? ""), closed: Boolean(inn.closed) };
+  };
+  const first = saved.find(hasBegun)?.side as Side | undefined;
+  return { first: first ?? null, rows: { A: row("A"), B: row("B") } };
+}
+
+/** What is sent of a typed score: in the order of batting, and without an innings that has not begun. */
+export function inningsToSend({ first, rows }: TypedScore): InningsEntry[] {
+  if (!first) return [];
+  const entry = (side: Side): InningsEntry => ({
+    side,
+    runs: num(rows[side].runs),
+    wickets: num(rows[side].wickets),
+    overs: oversText(balls(rows[side].overs)),
+  });
+  const one = entry(first);
+  const two = entry(otherSide(first));
+  const closed = rows[two.side].closed;
+  if (hasBegun(two) || closed) return [one, closed ? { ...two, closed } : two];
+  return hasBegun(one) ? [one] : [];
+}
+
+const OWN_LINE =
+  /^(.+ won by \d+ (runs?|wickets?)|(Match tied|No result)\b.*|.+ won the (bowl-out|toss)\b.*|.+ go through \(Organizer's decision.*)$/is;
+
+/** Words of a person about the result. A line that the site wrote itself is worked out again each time. */
+export function ownWords(text: unknown): string {
+  const said = String(text ?? "").trim();
+  return OWN_LINE.test(said) ? "" : said;
 }
 
 /** "+0.300", "-1.853", "–" for none. */

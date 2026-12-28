@@ -10,6 +10,9 @@
 > sheets for every team game, volleyball score sheet, schedule and winners sheet, each with the organizing samaj's name.
 > The invoice, cash sheet and filled sign-up forms hold private details, so FR-006 does not apply to them: they are for
 > authorized staff (and an invoice for its own person) only.
+>
+> **Replaced on 2026-12-28 by [spec 081](../081-solid-scoring-and-clear-papers/spec.md)**: the page of the papers and every sheet, and how a race gets its winners.
+> Heats are no longer entered on the site.
 
 
 **Input**: User decision: because the home server may experience power outages during the event, provide complete ready-to-use printable offline paperwork for all games and cultural/literary events (brackets, fixtures, template-driven match scorecards, judge rubric sheets, stage calling sheets, and mass-start heat/podium sheets), plus mass-start / multi-heat direct podium scoring for race and floor-elimination games and a locked stage calling queue for scheduled cultural/literary programs.

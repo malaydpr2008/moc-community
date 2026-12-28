@@ -1,6 +1,13 @@
 "use client";
 
-import { apiFetch, type DirectoryMember, type GroupStandings, type PodiumPlace, type PublicCoordinatorOption } from "@moc-community/api-client";
+import {
+  apiFetch,
+  type DirectoryMember,
+  type GroupStandings,
+  type PodiumPlace,
+  type PublicCoordinatorOption,
+  type StandingsRow,
+} from "@moc-community/api-client";
 import { MessageCircle, Phone, Plus, Printer, Trash2, Users } from "lucide-react";
 import { useParams, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -10,6 +17,7 @@ import { useAuth } from "@/components/domain/auth-provider";
 import { BracketTabsMobile } from "@/components/domain/BracketTabsMobile";
 import { BracketTreeDesktop } from "@/components/domain/BracketTreeDesktop";
 import { CulturalLineupView, wasOnStage } from "@/components/domain/CulturalLineupView";
+import { GameNow } from "@/components/domain/event-site/game-now";
 import { GamePeople } from "@/components/domain/event-site/game-people";
 import { EventFeedbackSection } from "@/components/domain/events/event-feedback-section";
 import { IntakeExtrasFields } from "@/components/domain/events/intake-extras-fields";
@@ -28,6 +36,7 @@ import {
   type ActivityTabKey,
 } from "@/lib/events/activity-tabs";
 import { orOffline, plainError } from "@/lib/connection";
+import { sideIn } from "@/lib/draw";
 import {
   createCategoryRegistration,
   fetchCategoryDetail,
@@ -42,7 +51,6 @@ import {
   intakeExtrasProblem,
   type IntakeAnswers,
 } from "@/lib/events/intake";
-import { computeLocalStandings, localLineupSizes, type StandingsRowView } from "@/lib/events/standings";
 import {
   localDb,
   type LocalCategoryRecord,
@@ -52,6 +60,7 @@ import {
   type LocalRegistrationRecord,
 } from "@/lib/offline/db";
 import { putListedMatches } from "@/lib/offline/sync-client";
+import { groupOfCode } from "@/lib/events/papers";
 import { pickField } from "@/lib/pick";
 import { LoadingBox } from "@/components/ui/loading-box";
 
@@ -99,6 +108,8 @@ function ModuleDetailInner() {
   const moduleSlug = String(params?.moduleSlug ?? "");
   const { viewed } = useSite();
   const requestedTab = searchParams.get("tab");
+  /** The group of a printed code (spec 081). */
+  const codeOfGroup = useRef(searchParams.get("group"));
   const t = useTranslations("events");
   const tBracket = useTranslations("bracketPage");
   const tsc = useTranslations("scorecardPublic");
@@ -118,13 +129,15 @@ function ModuleDetailInner() {
   }>({});
   const [coordinators, setCoordinators] = useState<PublicCoordinatorOption[]>([]);
   const tRally = useTranslations("rally");
+  const tLive = useTranslations("live");
   const [moduleData, setModuleData] = useState<LocalModuleRecord | null>(null);
   const [categories, setCategories] = useState<LocalCategoryRecord[]>([]);
   const [selectedCatId, setSelectedCatId] = useState<string>("");
   const [registrations, setRegistrations] = useState<LocalRegistrationRecord[]>([]);
   const [matches, setMatches] = useState<LocalMatchRecord[]>([]);
   const [performances, setPerformances] = useState<LocalPerformanceRecord[]>([]);
-  const [standings, setStandings] = useState<StandingsRowView[]>([]);
+  /** null while the table is on its way. Only the server works it out. */
+  const [standings, setStandings] = useState<StandingsRow[] | null>(null);
   const [groupStandings, setGroupStandings] = useState<GroupStandings[]>([]);
   const [podiumPlaces, setPodiumPlaces] = useState<PodiumPlace[]>([]);
   const [drawLocked, setDrawLocked] = useState(false);
@@ -174,6 +187,7 @@ function ModuleDetailInner() {
             rank: p.rank,
             registration_id: p.registration_id,
             name: p.name ?? "",
+            name_hi: p.name_hi ?? "",
             avatar_url: p.avatar_url ?? null,
             result_note: p.result_note ?? "",
           })),
@@ -186,17 +200,6 @@ function ModuleDetailInner() {
         setRegistrations(cachedRegs);
         setMatches(cachedMatches);
         setPerformances(cachedPerfs);
-        if (cat.format === "ROUND_ROBIN") {
-          setStandings(
-            computeLocalStandings(
-              cachedRegs,
-              cachedMatches,
-              mod.template_type,
-              mod.template_config,
-              await localLineupSizes(cachedMatches.map((m) => m.id)),
-            ),
-          );
-        }
         if (opts?.applyDefaultTab && !userPickedTabRef.current) {
           setActiveTab(
             resolveModuleDefaultTab({
@@ -235,14 +238,7 @@ function ModuleDetailInner() {
             ? res.data.podium
             : [],
         );
-        if (cat.format === "ROUND_ROBIN") {
-          setStandings(
-            (res.data.standings as unknown as StandingsRowView[]) ??
-              computeLocalStandings(regs, ms, mod.template_type, mod.template_config),
-          );
-        } else {
-          setStandings([]);
-        }
+        setStandings(cat.format === "ROUND_ROBIN" ? (res.data.standings ?? []) : []);
         if (opts?.applyDefaultTab && !userPickedTabRef.current) {
           setActiveTab(
             resolveModuleDefaultTab({
@@ -295,7 +291,7 @@ function ModuleDetailInner() {
             .equals(localMod.id)
             .toArray();
           setCategories(localCats);
-          const first = firstGroup(localCats);
+          const first = groupOfCode(localCats, codeOfGroup.current) ?? firstGroup(localCats);
           if (first) {
             setSelectedCatId(first.id);
             await loadCategoryData(first, localMod, {
@@ -323,7 +319,7 @@ function ModuleDetailInner() {
         setCoordinators(res.data.coordinators ?? []);
         await localDb.modules.put(modRec).catch(() => {});
         if (catRecs.length) await localDb.categories.bulkPut(catRecs).catch(() => {});
-        const first = firstGroup(catRecs);
+        const first = groupOfCode(catRecs, codeOfGroup.current) ?? firstGroup(catRecs);
         if (first && !userPickedCatRef.current) {
           setSelectedCatId(first.id);
           await loadCategoryData(first, modRec, {
@@ -451,6 +447,7 @@ function ModuleDetailInner() {
     <div className="space-y-6">
       <header className="space-y-3">
         <h1 className={PAGE_TITLE}>{pickField(locale, moduleData, "name")}</h1>
+        <GameNow slug={slug} moduleSlug={moduleSlug} festivalId={moduleData.festival_id} />
         {pickField(locale, moduleData, "rules_summary") && (
           <p className="max-w-3xl whitespace-pre-line break-words">
             {pickField(locale, moduleData, "rules_summary")}
@@ -586,7 +583,7 @@ function ModuleDetailInner() {
                           {winnersForRank.map((w) => (
                             <li key={`${rankNum}-${w.registration_id}`} className="min-w-0">
                               <p className="break-words text-[17px] font-semibold">
-                                {w.name}
+                                {pickField(locale, w, "name")}
                               </p>
                               {w.result_note ? (
                                 <p className="text-base text-muted-foreground tabular-nums">
@@ -843,8 +840,22 @@ function ModuleDetailInner() {
 
           {!isCulturalModule && shownTab === "bracket" && (
             <div className="space-y-3">
+              <GroupTables
+                groups={groupStandings}
+                advance={goingThrough(matches, groupStandings.length)}
+                innings={moduleData?.template_type === "CRICKET_INNINGS"}
+              />
+              <BracketTreeDesktop
+                matches={treeMatches}
+                slug={slug}
+              />
+              <BracketTabsMobile
+                matches={treeMatches}
+                slug={slug}
+              />
+              {/* After the matches: whoever opens the page came for these. */}
               {activeCategory && matches.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 pt-1">
                   <Link
                     href={`/events/${slug}/bracket/${activeCategory.id}`}
                     className={LINE_LINK}
@@ -867,22 +878,15 @@ function ModuleDetailInner() {
                   </Link>
                 </div>
               )}
-              <GroupTables
-                groups={groupStandings}
-                advance={goingThrough(matches, groupStandings.length)}
-                innings={moduleData?.template_type === "CRICKET_INNINGS"}
-              />
-              <BracketTreeDesktop
-                matches={treeMatches}
-              />
-              <BracketTabsMobile
-                matches={treeMatches}
-              />
             </div>
           )}
 
           {!isCulturalModule && shownTab === "standings" && (
-            <StandingsTable rows={standings} innings={moduleData?.template_type === "CRICKET_INNINGS"} />
+            standings ? (
+              <StandingsTable rows={standings} innings={moduleData?.template_type === "CRICKET_INNINGS"} />
+            ) : (
+              <LoadingBox className="h-40 rounded-xl border border-border bg-card" />
+            )
           )}
 
           {!isCulturalModule && shownTab === "matches" && (
@@ -905,11 +909,11 @@ function ModuleDetailInner() {
                         </div>
                         <Link href={`/events/${slug}/matches/${m.id}`} className="block py-1 text-[17px] font-semibold hover:text-primary">
                           <span className={m.winner_side === "A" ? "text-success dark:text-emerald-400" : ""}>
-                            {m.side_a_name}
+                            {sideIn(locale, m, "a") || tLive("tbd")}
                           </span>{" "}
                           <span className="text-muted-foreground">vs</span>{" "}
                           <span className={m.winner_side === "B" ? "text-success dark:text-emerald-400" : ""}>
-                            {m.side_b_name}
+                            {sideIn(locale, m, "b") || tLive("tbd")}
                           </span>
                         </Link>
                         {summary && (

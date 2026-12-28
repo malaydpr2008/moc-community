@@ -207,7 +207,7 @@ change, and every change is in the history.
   need, balls left, batters, bowler, this over); a tied knockout goes to a super over (innings 3 and 4), and only an
   Organizer can decide what is still undecided (`decided_by`: bowl-out, toss or Organizer). Match lists leave the
   balls out (`balls_omitted`); the public `GET /matches/<id>/live/?v=` gives the live score every 12 s. Innings
-  game sheets are in the 030 paperwork pack.
+  game sheets are on the page "Papers" (081).
   Match-day steps: `docs/runbooks/cricket-scoring.md`.
 - **Player records and rankings (016)**: every player's record per game (played, won, drawn, lost, medals, ranking,
   and the result style's own numbers; cricket figures from 018), rankings with points rules per activity, friendly

@@ -476,6 +476,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/categories/{category_id}/draw/ahead/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Say who is ahead of those who are level on everything in a group */
+        post: operations["putAhead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories/{category_id}/draw/export.xlsx": {
         parameters: {
             query?: never;
@@ -4936,9 +4953,7 @@ export interface components {
             readonly matches: {
                 [key: string]: unknown;
             }[];
-            readonly standings: {
-                [key: string]: unknown;
-            }[];
+            readonly standings: components["schemas"]["StandingsRow"][];
             readonly group_standings: components["schemas"]["GroupStandings"][];
             readonly performances: {
                 [key: string]: unknown;
@@ -5397,6 +5412,8 @@ export interface components {
             count: number;
             /** @description Two different results of one match, the one that counts first. */
             results: components["schemas"]["ControlResult"][];
+            /** @description The groups are done, but some are level on everything. */
+            level: components["schemas"]["LevelSides"][];
         };
         /**
          * @description * `VOLUNTEERS` - VOLUNTEERS
@@ -5839,6 +5856,16 @@ export interface components {
             locked_at: string | null;
             version: number;
         };
+        DrawAhead: {
+            letter: string;
+            /**
+             * Format: uuid
+             * @description Who is ahead. Null: decide this group again.
+             */
+            registration_id: string | null;
+            /** @description Who was ahead already on the person's screen. */
+            shown: string[];
+        };
         DrawFill: {
             how: string;
             by: string;
@@ -5869,6 +5896,8 @@ export interface components {
             groups_done: boolean;
             /** @description The knockout's first round has players. */
             knockout_filled: boolean;
+            /** @description Spec 081: a name must not decide. */
+            level: components["schemas"]["LevelSides"][];
             /** @description Spec 023: active Doubles entries needing a partner (excluded from draw). */
             unpaired_count: number;
         };
@@ -7134,37 +7163,7 @@ export interface components {
         GroupStandings: {
             /** @description The group's letter: A, B, ... */
             label: string;
-            rows: components["schemas"]["GroupStandingsRow"][];
-        };
-        GroupStandingsRow: {
-            /** Format: uuid */
-            registration_id: string;
-            display_name: string;
-            age_group: string;
-            played: number;
-            won: number;
-            drawn: number;
-            lost: number;
-            /** Format: double */
-            score_for: number;
-            /** Format: double */
-            score_against: number;
-            /** Format: double */
-            score_diff: number;
-            /** Format: double */
-            points: number;
-            /** @description Spec 018: innings games abandoned. */
-            no_result: number;
-            /**
-             * Format: double
-             * @description Spec 018: net run rate (innings games), else null.
-             */
-            nrr: number | null;
-            /** @description Spec 018: overs batted, all out = full overs. */
-            overs_faced: string;
-            overs_bowled: string;
-            /** @description Why this row is above the next on equal points: score_diff, nrr, won, name or empty. */
-            tie_break: string;
+            rows: components["schemas"]["StandingsRow"][];
         };
         GuestCreate: {
             full_name: string;
@@ -7895,12 +7894,26 @@ export interface components {
             name: string;
             value: string;
         };
+        LevelEntry: {
+            /** Format: uuid */
+            registration_id: string;
+            display_name: string;
+        };
         /**
          * @description * `BLOCK` - Blocks opening
          *     * `WARN` - Warning
          * @enum {string}
          */
         LevelEnum: "BLOCK" | "WARN";
+        /** @description Sides of one group that are level on everything. Whoever the organizers name goes ahead. */
+        LevelSides: {
+            letter: string;
+            /** @description Put ahead by the organizers, in order. */
+            chosen: components["schemas"]["LevelEntry"][];
+            open: components["schemas"]["LevelEntry"][];
+            /** @description It still matters who of the open ones is next. */
+            asks: boolean;
+        };
         LibraryItem: components["schemas"]["ActivityType"] | components["schemas"]["Division"] | components["schemas"]["EventType"] | components["schemas"]["CategoryModule"];
         LibraryProblem: {
             /** @description A code: forbidden, name_needed, same_name, bad_colour, bad_ages, bad_rules, in_use. */
@@ -8212,7 +8225,9 @@ export interface components {
             /** Format: uuid */
             readonly side_b_registration_id: string | null;
             readonly side_a_name: string;
+            readonly side_a_name_hi: string;
             readonly side_b_name: string;
+            readonly side_b_name_hi: string;
             readonly side_a_seed: number | null;
             readonly side_b_seed: number | null;
             score_payload?: unknown;
@@ -9260,8 +9275,12 @@ export interface components {
             side_b_village: string;
             side_b_village_hi: string;
             side_b_seed: number | null;
+            side_a_from: number | null;
+            side_b_from: number | null;
             is_bye: boolean;
             status: components["schemas"]["MatchStatusEnum"];
+            winner_side: string;
+            score: string;
             /** Format: uuid */
             side_a_registration_id: string | null;
             /** Format: uuid */
@@ -9349,6 +9368,9 @@ export interface components {
             side_a_hi: string;
             side_b: string;
             side_b_hi: string;
+            side_a_from: number | null;
+            side_b_from: number | null;
+            stage: string;
         };
         /** @description Spec 031: one squad player on a team sheet: names, village and team role only. */
         PaperworkPackTeamPlayer: {
@@ -10053,6 +10075,7 @@ export interface components {
             /** Format: uuid */
             readonly registration_id: string;
             readonly performer_name: string;
+            readonly performer_name_hi: string;
             readonly performer_age_group: string;
             readonly performer_avatar_url: string | null;
             readonly is_group: boolean;
@@ -10402,6 +10425,7 @@ export interface components {
             rank: number;
             registration_id: string;
             name: string;
+            name_hi: string;
             avatar_url: string | null;
             /** @default  */
             result_note: string;
@@ -10574,6 +10598,8 @@ export interface components {
             publish: boolean;
             /** @default false */
             override_not_live: boolean;
+            /** @description The places the person saw when they began. Refused with 409 `changed_meanwhile` if they are others now. */
+            shown?: components["schemas"]["QuickPodiumPlaceInput"][] | null;
         };
         RankingRow: {
             position: number;
@@ -11346,6 +11372,7 @@ export interface components {
             /** Format: uuid */
             registration_id: string;
             display_name: string;
+            display_name_hi: string;
             age_group: string;
             played: number;
             won: number;
@@ -11369,6 +11396,8 @@ export interface components {
             /** @description Spec 018: overs batted, all out = full overs. */
             overs_faced: string;
             overs_bowled: string;
+            /** @description Why this row is above the next on equal points: score_diff, set_points, nrr, won, between (the match of these two), name or empty. */
+            tie_break: string;
         };
         StarterResult: {
             activities: number;
@@ -13003,6 +13032,49 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawState"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawProblem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DrawProblem"];
+                };
+            };
+        };
+    };
+    putAhead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DrawAhead"];
+                "application/x-www-form-urlencoded": components["schemas"]["DrawAhead"];
+                "multipart/form-data": components["schemas"]["DrawAhead"];
+            };
+        };
         responses: {
             200: {
                 headers: {

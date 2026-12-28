@@ -8,10 +8,6 @@ import {
   type BulkEntryResult,
   type CategoryFormatEnum,
   type CombineCategoriesResult,
-  type DirectPodiumHeat,
-  type DirectPodiumHeatAdvance,
-  type DirectPodiumHeatCreateOrGenerate,
-  type DirectPodiumHeatListResponse,
   type JoinCheck,
   type MyEntry,
   type MemberMedals,
@@ -45,7 +41,6 @@ import {
   type PairEntryResult,
   type PaperworkDocTypeEnum,
   type PaperworkPackResponse,
-  type PatchedDirectPodiumHeatUpdate,
   type PushKey,
   type QuickPodiumPlaceInput,
   type QuickPodiumResponse,
@@ -62,6 +57,7 @@ import {
   type WorkAssignmentsResponse,
 } from "@moc-community/api-client";
 import type { CategoryModuleDimension, CategoryModuleItem, LibraryItem } from "@/lib/library";
+import type { PlaceRow } from "@/lib/places";
 
 // --- Spec 011 / 022: the library (activities, category modules, event types) ----------------
 
@@ -334,97 +330,23 @@ export async function deleteRegistration(registrationId: string) {
   });
 }
 
-/** Spec 022 FR-006 / Spec 030 US2: read, save, or clear explicit 1st/2nd/3rd quick podium winners. */
+/** Who came first, second and third in a group (spec 081). */
 export async function fetchCategoryPodium(categoryId: string) {
   return apiFetch<QuickPodiumResponse>(`/api/v1/categories/${categoryId}/podium/`);
 }
 
-export async function saveCategoryPodium(
-  categoryId: string,
-  places: Array<{ rank: 1 | 2 | 3; registration_id: string; result_note?: string }>,
-  publish = true,
-  overrideNotLive = false,
-) {
-  const normalized: QuickPodiumPlaceInput[] = places.map((p) => ({
-    rank: p.rank,
-    registration_id: p.registration_id,
-    result_note: (p.result_note ?? "").trim(),
-  }));
+/** Everybody sees them at once. `shown`: the places the person saw when they began. */
+export async function saveCategoryPodium(categoryId: string, places: readonly PlaceRow[], shown: readonly PlaceRow[]) {
+  const sent = (rows: readonly PlaceRow[]): QuickPodiumPlaceInput[] =>
+    rows.map((p) => ({ rank: p.rank, registration_id: p.id, result_note: p.note ?? "" }));
   return apiFetch<QuickPodiumResponse>(`/api/v1/categories/${categoryId}/podium/`, {
     method: "PUT",
-    body: JSON.stringify({
-      places: normalized,
-      publish,
-      override_not_live: overrideNotLive,
-    }),
+    body: JSON.stringify({ places: sent(places), shown: sent(shown), publish: true, override_not_live: true }),
   });
 }
 
-export async function clearCategoryPodium(
-  categoryId: string,
-  opts?: { overrideNotLive?: boolean },
-) {
-  const qs = opts?.overrideNotLive ? "?override_not_live=true" : "";
-  return apiFetch<null>(`/api/v1/categories/${categoryId}/podium/${qs}`, { method: "DELETE" });
-}
-
-// --- Spec 030 US2: Mass-Start / Multi-Heat Direct Podium Scoring -----------------------------
-
-export async function listCategoryPodiumHeats(categoryId: string) {
-  return apiFetch<DirectPodiumHeatListResponse>(
-    `/api/v1/categories/${categoryId}/heats/`,
-  );
-}
-
-export type DirectPodiumHeatCreateOrGeneratePayload =
-  Partial<DirectPodiumHeatCreateOrGenerate> & {
-    action: DirectPodiumHeatCreateOrGenerate["action"];
-  };
-
-export async function createOrGenerateCategoryPodiumHeats(
-  categoryId: string,
-  payload: DirectPodiumHeatCreateOrGeneratePayload,
-) {
-  return apiFetch<DirectPodiumHeatListResponse>(
-    `/api/v1/categories/${categoryId}/heats/`,
-    {
-      method: "POST",
-      body: JSON.stringify(payload),
-    },
-  );
-}
-
-export async function updateDirectPodiumHeat(
-  heatId: string,
-  payload: Partial<PatchedDirectPodiumHeatUpdate>,
-) {
-  return apiFetch<DirectPodiumHeat>(`/api/v1/podium-heats/${heatId}/`, {
-    method: "PATCH",
-    body: JSON.stringify(payload),
-  });
-}
-
-export async function deleteDirectPodiumHeat(
-  heatId: string,
-  opts?: { overrideNotLive?: boolean },
-) {
-  const qs = opts?.overrideNotLive ? "?override_not_live=true" : "";
-  return apiFetch<null>(`/api/v1/podium-heats/${heatId}/${qs}`, {
-    method: "DELETE",
-  });
-}
-
-export async function advanceCategoryPodiumHeats(
-  categoryId: string,
-  payload: Partial<DirectPodiumHeatAdvance> & { from_round_number: number },
-) {
-  return apiFetch<DirectPodiumHeatListResponse>(
-    `/api/v1/categories/${categoryId}/heats/advance/`,
-    {
-      method: "POST",
-      body: JSON.stringify(payload),
-    },
-  );
+export async function clearCategoryPodium(categoryId: string) {
+  return apiFetch<null>(`/api/v1/categories/${categoryId}/podium/?override_not_live=true`, { method: "DELETE" });
 }
 
 /** Spec 011 Part D: the event's jobs in order. */
@@ -750,7 +672,7 @@ export async function saveDraw(categoryId: string, slots: Array<string | null>, 
 
 export async function drawAction(
   categoryId: string,
-  action: "fill" | "lock" | "unlock" | "swap" | "quick" | "advance",
+  action: "fill" | "lock" | "unlock" | "swap" | "quick" | "advance" | "ahead",
   body?: Record<string, unknown>,
 ) {
   return apiFetch<DrawState>(drawUrl(categoryId, action), {

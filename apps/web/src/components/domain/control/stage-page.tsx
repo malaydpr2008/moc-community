@@ -1,7 +1,7 @@
 "use client";
 
 import type { StageEntry, StageProgramme } from "@moc-community/api-client";
-import { Check, Play, RotateCcw } from "lucide-react";
+import { Check, Play, RotateCcw, Trophy } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
@@ -12,9 +12,11 @@ import { SearchBox } from "@/components/domain/search-box";
 import { LoadingBox } from "@/components/ui/loading-box";
 import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
+import { deskHref } from "@/lib/event-desk";
 import { fetchStage, tapStage } from "@/lib/events/control-api";
 import { stageHref, stageLists, stageProblem, type StageAction } from "@/lib/events/stage";
 import { pickField } from "@/lib/pick";
+import { onlyScoresMatches } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
 const AGAIN_MS = 10_000;
@@ -26,7 +28,7 @@ export function StagePage({ slug, categoryId }: { slug: string; categoryId: stri
   const t = useTranslations("stagePage");
   const locale = useLocale();
   const ready = useSignedIn(stageHref(slug, categoryId));
-  const { refreshSession } = useAuth();
+  const { session, refreshSession } = useAuth();
   const [data, setData] = React.useState<StageProgramme | null>(null);
   const [problem, setProblem] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -202,6 +204,12 @@ export function StagePage({ slug, categoryId }: { slug: string; categoryId: stri
             button(t("end"), () => setEnding(true), cn(LINE, "w-full"))
           )}
         </section>
+      )}
+      {over && !onlyScoresMatches(session.profile?.roles) && (
+        <Link href={deskHref(slug, "winners")} className={cn(BUTTON, LINE, "w-full")}>
+          <Trophy className="h-5 w-5 shrink-0" aria-hidden="true" />
+          {t("places")}
+        </Link>
       )}
       {over && (
         <Link href={`/events/${slug}/schedule`} className={cn(BUTTON, LINE, "w-full")}>

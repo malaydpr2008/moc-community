@@ -15,7 +15,7 @@ import { useAuth } from "@/components/domain/auth-provider";
 import { useWorksHere } from "@/components/domain/control/staff-bar";
 import { useSync } from "@/components/domain/sync-provider";
 import { orOffline } from "@/lib/connection";
-import type { DrawnGroup } from "@/lib/event-desk";
+import type { PlacesGroup } from "@/lib/event-desk";
 import { fetchEventDashboard, fetchFestivalDetail } from "@/lib/events/api";
 import { fetchFestivalRequests, fetchVerificationSummary } from "@/lib/events/intake-api";
 import { fetchNewsDesk } from "@/lib/events/news-api";
@@ -65,7 +65,7 @@ export interface EventDesk {
   setFind: (text: string) => void;
 }
 
-export type DeskGroupRow = DrawnGroup & {
+export type DeskGroupRow = PlacesGroup & {
   name: string;
   name_hi: string;
   module_name: string;
@@ -92,6 +92,8 @@ function groupsOf(festival: FestivalDetail): DeskGroupRow[] {
         entries: c.registrations_count ?? 0,
         needs_draw: !c.stage_state && DRAWN.has(c.format ?? ""),
         drawn: (c.matches_count ?? 0) > 0,
+        stage: Boolean(c.stage_state),
+        has_winners: Boolean(c.winners_published),
       };
     }),
   );

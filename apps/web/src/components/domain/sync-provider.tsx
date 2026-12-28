@@ -13,6 +13,7 @@ import {
   retryRejectedMutation,
   runSyncNow,
   savesWithoutAnswer,
+  untilAnswered,
 } from "@/lib/offline/sync-client";
 
 interface SyncContextValue {
@@ -29,6 +30,8 @@ interface SyncContextValue {
   lastSyncedAt: string | null;
   cachedMemberCount: number;
   syncNow: () => Promise<void>;
+  /** For scores, where the next one comes soon: back as soon as the server has answered this save. */
+  sendSave: (mutationId: string) => Promise<void>;
   refreshOfflineCache: () => Promise<void>;
   clearLocalCache: () => Promise<{ cleared: boolean; reason?: string }>;
   dismissRejected: (mutationId: string) => Promise<void>;
@@ -52,6 +55,7 @@ const SyncContext = React.createContext<SyncContextValue>({
   lastSyncedAt: null,
   cachedMemberCount: 0,
   syncNow: async () => {},
+  sendSave: async () => {},
   refreshOfflineCache: async () => {},
   clearLocalCache: async () => ({ cleared: true }),
   dismissRejected: async () => {},
@@ -99,12 +103,12 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     await refreshLocalState();
   }, [profileId, refreshLocalState]);
 
-  const syncNow = React.useCallback(async () => {
+  const sync = React.useCallback(async (score: boolean) => {
     // Signed out meanwhile: a save must still get its answer.
     if (!session.authenticated && !(await savesWithoutAnswer().catch(() => 0))) return;
     setIsSyncing(true);
     try {
-      const outcome = await runSyncNow();
+      const outcome = await runSyncNow(score);
       setAuthExpired(outcome.authExpired);
       setOpenConflictsCount(outcome.openConflictsCount);
       if (outcome.lastSyncedAt) setLastSyncedAt(outcome.lastSyncedAt);
@@ -117,6 +121,15 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       setIsSyncing(false);
     }
   }, [session.authenticated, refreshLocalState, refreshSession, sendNewsNow]);
+  const syncNow = React.useCallback(() => sync(false), [sync]);
+
+  const sendSave = React.useCallback(
+    async (mutationId: string) => {
+      await untilAnswered(mutationId, () => sync(true));
+      await refreshLocalState();
+    },
+    [sync, refreshLocalState],
+  );
 
   const refreshOfflineCache = React.useCallback(async () => {
     if (!session.authenticated) return;
@@ -243,6 +256,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
         lastSyncedAt,
         cachedMemberCount,
         syncNow,
+        sendSave,
         refreshOfflineCache,
         clearLocalCache,
         dismissRejected,

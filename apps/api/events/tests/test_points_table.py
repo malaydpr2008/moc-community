@@ -6,7 +6,6 @@ import pytest
 
 from accounts.models import MemberProfile
 from events.models import ActivityModule, EventCategory, EventRegistration, Festival, Match
-from events.services.draws import _tie_reason
 from events.services.standings import compute_category_standings
 
 
@@ -72,7 +71,7 @@ def test_four_teams_six_matches_match_the_hand_calculation():
     r = rows[3]
     assert (r["overs_faced"], r["overs_bowled"]) == ("29.0", "26.0")
     # Group tables say why S is above Q.
-    assert _tie_reason(rows[0], rows[1], ("nrr", "won")) == "nrr"
+    assert [r["tie_break"] for r in rows] == ["nrr", "", "nrr", ""]
 
 
 @pytest.mark.django_db

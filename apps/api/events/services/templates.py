@@ -4,6 +4,7 @@ The games themselves are library data (spec 011), not code."""
 
 from __future__ import annotations
 
+import logging
 import re
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -11,8 +12,10 @@ from typing import Any
 from django.core.exceptions import ValidationError
 
 from events.models import ActivityModule
-from events.services.rally import is_rally
+from events.services.rally import SERVE_RULES, is_rally
 from events.services.rally import normalize as rally_normalize
+
+logger = logging.getLogger(__name__)
 
 GAME_TEMPLATE_TYPES = {
     ActivityModule.TemplateType.SETS_POINTS,
@@ -111,6 +114,8 @@ def normalize_template_config(
             if cap < 0 or cap > 400:
                 raise ValidationError("points_cap must be between 0 and 400.")
             merged["points_cap"] = cap
+        if merged.get("serve_rule") not in SERVE_RULES:
+            merged.pop("serve_rule", None)  # The usual rule for games of this length.
     elif template_type == ActivityModule.TemplateType.WIN_DRAW_LOSS:
         merged["allow_draw"] = bool(merged.get("allow_draw", True))
         merged["points_win"] = float(merged.get("points_win", 1.0))
@@ -191,7 +196,44 @@ def _to_decimal(value: Any, field_name: str) -> Decimal:
     return dec
 
 
-def validate_and_normalize_score_payload(
+def _points(value: Any) -> int:
+    """The points of one side in a set. A field that was left empty counts as none."""
+    try:
+        number = int(value or 0)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValidationError("Set scores must be whole numbers.") from exc
+    if number < 0:
+        raise ValidationError("Set scores cannot be negative.")
+    if number > 999:
+        raise ValidationError("Set scores must be below 1000.")
+    return number
+
+
+def validate_and_normalize_score_payload(**score: Any) -> tuple[dict[str, Any], str, bool]:
+    """The one gate for every score that is saved: (score as it is kept, winner side, level).
+    Whatever is broken in it is a refusal with a reason, never an error of the server."""
+    try:
+        return _checked_score(**score)
+    except (TypeError, ValueError, KeyError, AttributeError, OverflowError) as exc:
+        logger.warning("A score of the wrong shape was refused: %s", type(exc).__name__)
+        raise ValidationError("broken_score") from exc
+
+
+def _played_so_far(**score: Any) -> dict[str, Any]:
+    """What stood on the card when one side stopped. Whatever is broken in it is left out."""
+    try:
+        kept, _, _ = _checked_score(**score)
+    except (ValidationError, TypeError, ValueError, KeyError, AttributeError, OverflowError):
+        return {}
+    return {k: v for k, v in kept.items() if k not in ("summary", "result_text", "quick")}
+
+
+def _words_only(payload: dict[str, Any]) -> dict[str, Any]:
+    said = payload.get("summary")
+    return {"summary": said.strip()[:120]} if isinstance(said, str) and said.strip() else {}
+
+
+def _checked_score(
     *,
     template_type: str,
     template_config: dict[str, Any] | None,
@@ -227,6 +269,15 @@ def validate_and_normalize_score_payload(
             # The points played before the walkover stay on the card.
             payload, _, _ = rally_normalize(payload, config, status)
             note = ""
+        else:
+            payload = _played_so_far(
+                template_type=template_type,
+                template_config=template_config,
+                score_payload=payload,
+                side_a_name=side_a_name,
+                side_b_name=side_b_name,
+                lineups=lineups,
+            )
         payload["summary"] = note or f"Walkover — {winner_name}"
         return payload, explicit_winner_side, False
 
@@ -251,7 +302,8 @@ def validate_and_normalize_score_payload(
             raise ValidationError("Choose a winner or Draw to complete this match.")
         return ({"quick": True, "summary": note} if note else {"quick": True}), "", False
 
-    winner_side = explicit_winner_side
+    # Whoever is ahead has not won. A match that goes on has a winner only when its rules say so.
+    winner_side = explicit_winner_side if status == "COMPLETED" else ""
     is_draw = False
 
     if rally:
@@ -269,10 +321,7 @@ def validate_and_normalize_score_payload(
         for idx, s in enumerate(raw_sets):
             if not isinstance(s, dict):
                 raise ValidationError(f"Set {idx + 1} must be an object.")
-            a = int(s.get("a", 0))
-            b = int(s.get("b", 0))
-            if a < 0 or b < 0:
-                raise ValidationError("Set scores cannot be negative.")
+            a, b = _points(s.get("a")), _points(s.get("b"))
             entry: dict[str, Any] = {"a": a, "b": b}
             if config.get("track_queen") and s.get("queen") in ("A", "B", "", None):
                 if s.get("queen"):
@@ -300,20 +349,19 @@ def validate_and_normalize_score_payload(
             "sets_won_b": sets_won_b,
             "summary": summary,
         }
-        if sets_won_a > sets_won_b:
-            winner_side = "A"
-        elif sets_won_b > sets_won_a:
-            winner_side = "B"
-        elif cleaned_sets and status == "COMPLETED":
-            is_draw = True
+        if cleaned_sets:
+            ahead = "" if sets_won_a == sets_won_b else "A" if sets_won_a > sets_won_b else "B"
+            over = status == "COMPLETED" or not sets_problem(cleaned_sets, rules_of(config))
+            winner_side = ahead if over else ""
+            is_draw = status == "COMPLETED" and not ahead
 
     elif template_type == ActivityModule.TemplateType.WIN_DRAW_LOSS:
         result = str(payload.get("result") or "").strip()
         if status == "COMPLETED" and result not in ("1-0", "0-1", "0.5-0.5"):
             raise ValidationError("Result must be '1-0', '0-1', or '0.5-0.5'.")
         if result == "0.5-0.5" and not config.get("allow_draw", True):
-            raise ValidationError("Draws are not allowed for this module.")
-        white_side = payload.get("white_side") or "A"
+            raise ValidationError("draw_not_allowed")
+        white_side = "B" if payload.get("white_side") == "B" else "A"
         termination = str(payload.get("termination") or "").strip()[:48]
         time_control = str(
             payload.get("time_control") or config.get("default_time_control", "")
@@ -356,21 +404,21 @@ def validate_and_normalize_score_payload(
         score_a = payload.get("score_a")
         score_b = payload.get("score_b")
         if score_a is not None and score_b is not None:
-            num_a = float(score_a)
-            num_b = float(score_b)
+            num_a = float(_to_decimal(score_a, "score_a"))
+            num_b = float(_to_decimal(score_b, "score_b"))
             if num_a < 0 or num_b < 0:
                 raise ValidationError("Scores cannot be negative.")
+            if max(num_a, num_b) > 1_000_000:
+                raise ValidationError("Scores must be below a million.")
             higher = bool(config.get("higher_is_better", True))
             if num_a == num_b:
                 if status == "COMPLETED" and not config.get("allow_draw", True):
-                    raise ValidationError("Draws are not allowed for this module.")
+                    raise ValidationError("draw_not_allowed")
                 if status == "COMPLETED":
                     is_draw = True
                     winner_side = ""
-            elif (num_a > num_b and higher) or (num_a < num_b and not higher):
-                winner_side = "A"
-            else:
-                winner_side = "B"
+            elif status == "COMPLETED":
+                winner_side = "A" if (num_a > num_b) == higher else "B"
 
             unit = config.get("score_unit", "Points")
             fmt_a = int(num_a) if num_a.is_integer() else num_a
@@ -380,9 +428,14 @@ def validate_and_normalize_score_payload(
                 "score_b": fmt_b,
                 "summary": f"{fmt_a} – {fmt_b} {unit}".strip(),
             }
+        else:
+            payload = _words_only(payload)
+
+    else:
+        payload = _words_only(payload)  # These have places, and no points in a match.
 
     if is_knockout and status == "COMPLETED":
         if is_draw or winner_side not in ("A", "B"):
-            raise ValidationError("Knockout matches cannot end in a draw; a winner is required.")
+            raise ValidationError("draw_not_allowed")
 
     return payload, winner_side, is_draw

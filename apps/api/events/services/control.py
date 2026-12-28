@@ -39,7 +39,7 @@ from events.permissions import (
     event_admin_phase,
     scores_item,
 )
-from events.services import match_steps, other_results, push, scoring_jobs, volunteer_work
+from events.services import match_steps, other_results, places, push, scoring_jobs, volunteer_work
 from events.services.brackets import (
     advance_knockout_winner,
     clear_knockout_advance,
@@ -580,10 +580,12 @@ class _Run:
         if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
             raise ControlError("bad_action")
         self.go_live(category.module)
+        self.watch.add(category.module, "live_status", "live_started_at", "live_ended_at")
         try:
             save_quick_podium(category, rows, publish=True, actor=self.actor)
         except PodiumError as exc:
             raise ControlError(exc.code) from exc
+        places.settle(category.module, self.actor)
         self.watch.extra.append(
             {
                 "model": "Podium",

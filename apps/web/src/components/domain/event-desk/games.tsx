@@ -7,7 +7,7 @@ import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
 import { Do, Go, Mark, Nothing, PageHead, PART, Pick, SOFT, type Mood } from "@/components/domain/event-desk/bits";
-import { isStageGame, useEventDesk, type DeskGroupRow } from "@/components/domain/event-desk/use-event-desk";
+import { useEventDesk, type DeskGroupRow } from "@/components/domain/event-desk/use-event-desk";
 import { Link, useRouter } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
 import { deskHref, gameHref, gameState, type GameState } from "@/lib/event-desk";
@@ -20,8 +20,8 @@ const FIRST = 10;
 const SHOW = ["all", "noDraw", "live", "finished"] as const;
 type Show = (typeof SHOW)[number];
 
-/** What still has to happen in a game, as one small tag. */
-export function GameTag({ state, missing, stage, groups }: { state: GameState; missing: number; stage: boolean; groups: number }) {
+/** What still has to happen in a game, as one small tag. `drawn`: it has a draw, so it is no race and no stage. */
+export function GameTag({ state, missing, stage, drawn, groups }: { state: GameState; missing: number; stage: boolean; drawn: boolean; groups: number }) {
   const t = useTranslations("desk.games.tag");
   const mood: Record<GameState, Mood> = { empty: "calm", noDraw: "warn", ready: "ok", live: "live", finished: "calm" };
   const text =
@@ -30,7 +30,7 @@ export function GameTag({ state, missing, stage, groups }: { state: GameState; m
         ? t("drawsMissing", { count: missing })
         : t("drawMissing")
       : state === "ready"
-        ? t(stage ? "stageReady" : "drawReady")
+        ? t(stage ? "stageReady" : drawn ? "drawReady" : "raceReady")
         : t(state);
   return <Mark mood={mood[state]}>{text}</Mark>;
 }
@@ -192,7 +192,7 @@ export function GamesPage() {
                     <span className="hidden text-right tabular-nums lg:block">{entries}</span>
                     <span className="hidden text-muted-foreground lg:block">{last}</span>
                     <span className="max-w-[45%] text-right lg:max-w-none lg:text-left">
-                      <GameTag state={state} missing={missing} stage={isStageGame(game)} groups={own.length} />
+                      <GameTag state={state} missing={missing} stage={own.some((g) => g.stage)} drawn={own.some((g) => g.drawn)} groups={own.length} />
                     </span>
                     <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
                   </Link>

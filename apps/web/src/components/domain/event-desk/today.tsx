@@ -8,10 +8,11 @@ import * as React from "react";
 import { Go, Many, Mark, Nothing, OpenRow, PageHead, PART, Rows } from "@/components/domain/event-desk/bits";
 import { useEventDesk } from "@/components/domain/event-desk/use-event-desk";
 import { orOffline } from "@/lib/connection";
-import { dayInWords, deskHref, gameHref, gamesWithoutDraw } from "@/lib/event-desk";
+import { dayInWords, deskHref, gameHref, gamesWithoutDraw, gamesWithPlaces } from "@/lib/event-desk";
 import { fetchControl } from "@/lib/events/control-api";
 import { COMMUNITY_TIME_ZONE, eventState, formatDate, todayIso } from "@/lib/events/dates";
 import { timeInWords } from "@/lib/events/event-home";
+import { papersHref } from "@/lib/events/papers";
 import { fetchReadiness } from "@/lib/events/people-api";
 import { sideName } from "@/lib/draw";
 import { pickField } from "@/lib/pick";
@@ -152,6 +153,8 @@ export function TodayPage() {
 
   const names = (list: readonly string[]) => list.slice(0, 5).join(", ") + (list.length > 5 ? " …" : "");
   const undrawn = gamesWithoutDraw(groups);
+  // From the first event day on: before it, nobody can have won.
+  const unwon = may.results && (onNow || state.kind === "finished") ? gamesWithPlaces(groups).open : [];
   const gameNames = (found: typeof undrawn) => names(found.map((x) => pickField(locale, x.groups[0], "module_name")));
   const gamePage = (found: typeof undrawn) =>
     found.length === 1 ? gameHref(slug, found[0]!.slug, "draw", found[0]!.groups[0]?.id) : deskHref(slug, "games", { show: "noDraw" });
@@ -186,6 +189,17 @@ export function TodayPage() {
       : []),
     ...(undrawn.length
       ? [{ key: "draws", href: gamePage(undrawn), n: undrawn.length, title: t("noDraw", { count: undrawn.length }), sub: gameNames(undrawn) }]
+      : []),
+    ...(unwon.length
+      ? [
+          {
+            key: "winners",
+            href: deskHref(slug, "winners"),
+            n: unwon.length,
+            title: t("noWinners", { count: unwon.length }),
+            sub: names([...new Set(unwon.map((g) => pickField(locale, g, "module_name")))]),
+          },
+        ]
       : []),
     ...(board?.no_time
       ? [{ key: "times", href: `/work/events/${slug}/plan`, n: board.no_time, title: t("noTime", { count: board.no_time }), sub: t("noTimeSub") }]
@@ -277,9 +291,11 @@ export function TodayPage() {
                   </Go>
                 </>
               )}
-              <Go href={`/work/events/${slug}/paperwork`} icon={Printer}>
-                {t("print")}
-              </Go>
+              {may.manage && (
+                <Go href={papersHref(slug)} icon={Printer}>
+                  {t("print")}
+                </Go>
+              )}
               {desk.news !== null && (
                 <Go href={`/work/events/${slug}/news/new`} icon={Newspaper}>
                   {t("write")}

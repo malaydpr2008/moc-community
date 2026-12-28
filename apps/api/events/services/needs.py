@@ -76,6 +76,7 @@ def _need(kind: str, key: Any, since: datetime, **more: Any) -> dict[str, Any]:
         "what_hi": "",
         "count": 1,
         "results": [],
+        "level": [],
         **more,
     }
 
@@ -144,7 +145,7 @@ def _first_seen(key: str, now: datetime) -> datetime:
 
 
 def _groups_done(festival: Festival, now: datetime) -> list[dict[str, Any]]:
-    from events.services.draws import groups_progress
+    from events.services.draws import groups_progress, level_sides
 
     out = []
     for draw in Draw.objects.filter(
@@ -170,6 +171,7 @@ def _groups_done(festival: Festival, now: datetime) -> list[dict[str, Any]]:
                     for n in (module.name_hi or module.name, category.name_hi or category.name)
                     if n
                 ),
+                level=level_sides(draw),
             )
         )
     return out

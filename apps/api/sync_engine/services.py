@@ -58,6 +58,8 @@ _SYNC_ERROR_CODES = {
     # The end of a match and the way back (spec 057).
     "already_open",
     "ask_event_admin",
+    "broken_score",
+    "draw_not_allowed",
     "rally_not_finished",
     "say_why",
     "score_needed",

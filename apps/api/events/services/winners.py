@@ -18,6 +18,7 @@ from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from core.history import diff, record
+from core.kept import kept
 from events.models import (
     ActivityModule,
     CategoryPodium,
@@ -27,6 +28,7 @@ from events.models import (
     Match,
     PerformanceEntry,
 )
+from events.services.names import entry_name
 from events.services.standings import compute_category_standings
 
 DONE = [Match.Status.COMPLETED, Match.Status.WALKOVER]
@@ -44,6 +46,7 @@ OF_MATCH = ("category", "stage", "round_number", "next_match", "status")
 OF_MATCH += ("winner_registration", "side_a_registration", "side_b_registration")
 MAX_TIED_PER_RANK = 4
 MAX_PODIUM_TOTAL = 12
+KEPT_SECONDS = 5
 
 
 class PodiumError(ValueError):
@@ -76,6 +79,7 @@ def _place(
         "rank": rank,
         "registration_id": str(reg.id),
         "name": reg.display_name,
+        "name_hi": entry_name(reg)[1],
         "avatar_url": avatar,
         "result_note": result_note or "",
     }
@@ -132,8 +136,18 @@ def _knockout_spots(matches: list[Match]) -> list[Spot]:
 def _league_spots(category: EventCategory, matches: list[Match]) -> list[Spot]:
     if any(m.status not in DONE or m.later for m in matches):  # type: ignore[attr-defined]
         return []
-    rows = compute_category_standings(category)[:3]
-    return [(rank, UUID(str(r["registration_id"])), "") for rank, r in enumerate(rows, start=1)]
+    spots: list[Spot] = []
+    rank, above = 1, ""
+    for place, row in enumerate(compute_category_standings(category), start=1):
+        # Level on everything: they share the place, for a name must not decide who has won. The
+        # organizers can enter the winners themselves, by lot or after one more match.
+        if above != "name":
+            rank = place
+        if rank > 3:
+            break
+        spots.append((rank, UUID(str(row["registration_id"])), ""))
+        above = row["tie_break"]
+    return spots
 
 
 def podiums(
@@ -391,6 +405,13 @@ def festival_winners(festival: Festival, request: Any = None) -> list[dict[str, 
                 }
             )
     return result
+
+
+def kept_winners(festival: Festival) -> list[dict[str, Any]]:
+    """The same for a crowd: each open page of the winners asks for them twice a minute. `forget` of
+    the control board throws it away, so whoever saved the names sees them at once."""
+    key = f"moc_community:winners:{festival.pk}"
+    return kept(key, KEPT_SECONDS, lambda: festival_winners(festival))
 
 
 def festival_has_winners(festival: Festival) -> bool:

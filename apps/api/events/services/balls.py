@@ -98,9 +98,9 @@ def clean_balls(raw: Any) -> list[dict[str, Any]]:
 def clean_setup(raw: Any) -> dict[str, Any]:
     raw = raw if isinstance(raw, dict) else {}
     first = str(raw.get("first") or "A").upper()
-    closed = [i for i in (raw.get("closed") or []) if i in (1, 2, 3, 4)]
+    ended = raw.get("closed") if isinstance(raw.get("closed"), list) else []
     out: dict[str, Any] = {"first": first if first in ("A", "B") else "A"}
-    out["closed"] = sorted(set(closed))
+    out["closed"] = [i for i in (1, 2, 3, 4) if i in ended]
     if raw.get("super_over"):
         out["super_over"] = True  # Spec 031: the Scorer started a super over after a tie.
     return out
@@ -159,6 +159,10 @@ def _innings(
 
     for b in balls:
         if b["kind"] == "retire":
+            # Somebody who came in and has not faced a ball yet stays there all the same.
+            striker, non_striker = b["striker"] or striker, b["non_striker"] or non_striker
+            for there in filter(None, (striker, non_striker)):
+                batter(there)
             row = batter(b["out"])
             row["how_out"] = b["how"]
             if b["how"] == "retired_out":
@@ -185,6 +189,8 @@ def _innings(
             bowl_order.append(b["bowler"])
         w_row = bowl[b["bowler"]]
         over = overs.setdefault(legal // 6, {"bowler": b["bowler"], "charged": 0, "legal": 0})
+        if over["bowler"] != b["bowler"]:
+            over["bowler"] = ""  # Two bowlers shared this over: it is nobody's maiden.
         extra, bat_runs, more = b["extra"], b["runs"], b["extra_runs"]
         is_legal = extra not in ("wide", "no_ball")
         if extra == "wide":
@@ -240,7 +246,7 @@ def _innings(
             over_done = True
 
     for over in overs.values():
-        if over["legal"] == 6 and over["charged"] == 0:
+        if over["legal"] == 6 and over["charged"] == 0 and over["bowler"]:
             bowl[over["bowler"]]["maidens"] += 1
 
     chased = target is not None and runs >= target

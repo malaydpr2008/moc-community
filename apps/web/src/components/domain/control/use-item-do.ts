@@ -103,6 +103,7 @@ export function useItemDo(control: Control, open: (view: string) => void, close:
         if (res.ok) setLast({ id: null, text: t("said.GROUPS"), what: "" });
         void control.reload();
       }),
+    reload: control.reload,
   };
 
   const undoLast = async () => {

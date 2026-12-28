@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Award,
   Bell,
   CalendarDays,
   ChevronLeft,
@@ -54,9 +55,10 @@ export function deskLinks(desk: EventDesk): DeskLink[] {
     { key: "today", href: deskHref(slug), icon: House, part: "main" },
     { key: "entries", href: deskHref(slug, "entries"), icon: Users, count: desk.waiting.all, part: "main", show: may.manage },
     { key: "games", href: deskHref(slug, "games"), icon: Trophy, part: "main" },
+    { key: "winners", href: deskHref(slug, "winners"), icon: Award, part: "main", show: may.results },
     { key: "files", href: deskHref(slug, "files"), icon: FileSpreadsheet, part: "main", show: may.manage },
     { key: "schedule", href: deskHref(slug, "schedule"), icon: CalendarDays, part: "main" },
-    { key: "paperwork", href: page("paperwork"), icon: Printer, part: "main" },
+    { key: "paperwork", href: page("paperwork"), icon: Printer, part: "main", show: may.manage },
     { key: "volunteers", href: page("volunteers"), icon: HandHeart, count: desk.volunteers ?? 0, part: "team", show: may.manage },
     { key: "admins", href: page("admins"), icon: UserCog, part: "team", show: may.own },
     { key: "news", href: page("news"), icon: Newspaper, count: desk.news ?? 0, part: "team", show: desk.news !== null },

@@ -8,6 +8,7 @@ import {
   deskSlug,
   gameHref,
   gamesWithoutDraw,
+  gamesWithPlaces,
   gameState,
   oldAddress,
   readDesk,
@@ -50,9 +51,12 @@ test("addresses from before keep working", () => {
   const modules = [{ slug: "board", categories: [{ id: "g1" }] }];
   assert.equal(oldAddress("meet", q("tab=details"), "", modules), "/work/events/meet?tab=settings");
   assert.equal(oldAddress("meet", q("tab=requests"), "", modules), "/work/events/meet?tab=entries");
-  for (const tab of ["lists", "brackets", "winners"]) {
+  for (const tab of ["lists", "brackets"]) {
     assert.equal(oldAddress("meet", q(`tab=${tab}`), "", modules), "/work/events/meet?tab=games");
   }
+  // The page of the winners is back (spec 081), so its old address is right again.
+  assert.equal(oldAddress("meet", q("tab=winners"), "", modules), null);
+  assert.equal(readDesk(q("tab=winners")).page, "winners");
   assert.equal(oldAddress("meet", q("excel=1"), "", null), "/work/events/meet?tab=files");
   assert.equal(oldAddress("meet", q("tab=lists"), "#category-g1", modules), "/work/events/meet?tab=game&game=board&group=g1");
   assert.equal(oldAddress("meet", q("tab=lists"), "#category-g1", null), null);
@@ -74,6 +78,23 @@ test("games without a draw, the fullest first", () => {
   const g = (module_slug: string, entries: number, drawn = false) => ({ id: module_slug + entries, module_slug, entries, drawn, needs_draw: true });
   const found = gamesWithoutDraw([g("a", 3), g("b", 9), g("a", 4), g("c", 5, true), g("d", 0)]);
   assert.deepEqual(found.map((x) => [x.slug, x.groups.length]), [["b", 1], ["a", 2]]);
+});
+
+test("the games that nobody counts, by what is left to do", () => {
+  const g = (id: string, entries: number, more: object = {}) => ({ id, entries, needs_draw: false, drawn: false, stage: false, has_winners: false, ...more });
+  const found = gamesWithPlaces([
+    g("race", 9),
+    g("ropes", 4, { has_winners: true }),
+    g("songs", 6, { stage: true }),
+    g("poems", 5, { stage: true, has_winners: true }),
+    g("nobody", 0),
+    g("net", 8, { needs_draw: true }),
+    g("board", 8, { needs_draw: true, drawn: true, has_winners: true }),
+    // Without a fixed plan, but with matches: those decide.
+    g("friends", 2, { drawn: true }),
+  ]);
+  const ids = Object.fromEntries(Object.entries(found).map(([k, list]) => [k, list.map((x) => x.id)]));
+  assert.deepEqual(ids, { open: ["race"], done: ["ropes", "poems"], stage: ["songs"], empty: ["nobody"] });
 });
 
 test("a day in words", () => {

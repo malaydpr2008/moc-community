@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import type { LiveItem } from "@moc-community/api-client";
 
-import { firstBoard, mineFirst, nextBoard, scoreRow, withoutOver, type Slot } from "./board.ts";
+import { firstBoard, mineFirst, nextBoard, ofGame, scoreRow, withoutOver, type Slot } from "./board.ts";
 
 const item = (id: string, more: Partial<LiveItem> = {}): LiveItem =>
   ({ kind: "match", id, category_id: `c-${id}`, module_name: "Game", place: "", score_payload: {}, ...more }) as LiveItem;
@@ -24,6 +24,29 @@ test("own games first, then those with a score, then the others, then the stage"
   assert.deepEqual(keys(firstBoard(live, (i) => i.id === "own")), ["own", "court-2", "court-10", "plain", "stage-s1"]);
   // Known a moment later, own games go up and nothing else moves.
   assert.deepEqual(keys(mineFirst(firstBoard(live, nobody), (i) => i.id === "own")), ["own", "court-2", "court-10", "plain", "stage-s1"]);
+});
+
+test("the page of a game has only its own matches, and what comes next today", () => {
+  const now = new Date("2027-01-02T05:00:00Z");
+  const at = (scheduled_at: string | null) => ({ module_slug: "net", scheduled_at });
+  const feed = {
+    version: "v1",
+    live: [item("a", { module_slug: "net" }), item("b", { module_slug: "board" })],
+    just_finished: [item("c", { module_slug: "board" }), item("d", { module_slug: "net" })],
+    up_next: [
+      item("no-time", at(null)),
+      item("late", at("2027-01-02T04:30:00Z")),
+      item("tonight", at("2027-01-02T20:00:00Z")),
+      item("tomorrow", at("2027-01-03T05:00:00Z")),
+      item("other", { module_slug: "board", scheduled_at: "2027-01-02T06:00:00Z" }),
+    ],
+  };
+  const here = ofGame(feed, "net", now);
+  const ids = (items: readonly LiveItem[]) => items.map((i) => i.id);
+  assert.deepEqual([ids(here.live), ids(here.just_finished), here.version], [["a"], ["d"], "v1"]);
+  // Half past one at night still belongs to this day. A match without a time is not "next".
+  assert.deepEqual(ids(here.up_next), ["late", "tonight"]);
+  assert.deepEqual(ofGame({ up_next: undefined }, "net", now), { live: [], just_finished: [], up_next: [] });
 });
 
 test("the order stays when a score begins, and the stage keeps its row for the next performer", () => {

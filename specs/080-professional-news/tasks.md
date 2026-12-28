@@ -14,4 +14,4 @@
 - [x] T012 The ways from match, winners and photo (FR-007)
 - [x] T013 Tried on a test copy: journalist, admin, visitor, English and Hindi, 360 px and computer. Also a result that changes, photos that do not arrive, and an
       event of the real size
-- [ ] T014 It goes live, after the owner's yes
+- [x] T014 It goes live, after the owner's yes (2026-12-28, pull request 120)

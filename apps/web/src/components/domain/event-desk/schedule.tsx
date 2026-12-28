@@ -16,6 +16,7 @@ import { deskHref, readDesk } from "@/lib/event-desk";
 import { fetchControl } from "@/lib/events/control-api";
 import { eventDay, eventState, formatDate } from "@/lib/events/dates";
 import { timeInWords } from "@/lib/events/event-home";
+import { papersHref } from "@/lib/events/papers";
 import { dateOfDay, dayItems, firstDay, isOver, type DayItem } from "@/lib/events/schedule-day";
 import type { ProjectedScheduleTrack } from "@/lib/events/schedule";
 import { pick } from "@/lib/pick";
@@ -143,9 +144,11 @@ export function SchedulePage() {
             {t("plan")}
           </Go>
         )}
-        <Go href={`/work/events/${slug}/paperwork?doc_type=schedule`} icon={Printer}>
-          {t("print")}
-        </Go>
+        {may.manage && (
+          <Go href={papersHref(slug, { paper: "schedule" })} icon={Printer}>
+            {t("print")}
+          </Go>
+        )}
         <Go href={`/events/${slug}/monitor`} icon={Monitor}>
           {t("screen")}
         </Go>

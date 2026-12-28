@@ -10,7 +10,6 @@ import {
   needsFor,
   nowAndNext,
   startsSoon,
-  tapPlace,
   withWaiting,
   startWaits,
   type WaitingTap,
@@ -188,6 +187,7 @@ test("a need goes away once somebody acted, and mine are those of my area", () =
     what_hi: "",
     count: 1,
     results: [],
+    level: [],
   });
   const b = board([place("Court 1", [item("one")])], {
     needs: [need("NEWS", "STAGE", null, 5), need("RESULTS", "GAMES", "one", 1)],
@@ -207,11 +207,6 @@ test("only free places can start something", () => {
     place("stage", [item("f", { kind: "PROGRAMME", planned_at: iso(10) })]),
   ];
   assert.deepEqual(canStartNow(places).map((x) => x.item.id), ["d", "c"]);
-});
-
-test("the order of taps gives the places", () => {
-  assert.deepEqual(tapPlace(tapPlace(tapPlace([], "x"), "y"), "x"), ["y"]);
-  assert.deepEqual(tapPlace(["a", "b"], "c", 2), ["a", "b"]);
 });
 
 test("days until the event", () => {

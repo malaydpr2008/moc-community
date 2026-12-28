@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { formGames, pages, pointBoxes, scheduleDays, setSheet, teamLines } from "./paper-kit.ts";
+import { formGames, pointBoxes, scheduleDays, setSheet, teamLines } from "./paper-kit.ts";
 
 test("the set sheet follows the game's settings, with a shorter deciding set", () => {
   assert.deepEqual(setSheet({ best_of: 3, points_to_win: 25 }), { sets: [25, 25, 15], players: 6, unit: "Set" });
@@ -53,9 +53,4 @@ test("the paper form leaves out closed groups and games without a group", () => 
     { name: "b", categories: [{ id: 3, registration_open: false }] },
   ]);
   assert.deepEqual(games.map((g) => [g.game.name, g.groups.map((c) => c.id)]), [["a", [1]]]);
-});
-
-test("pages keep every row", () => {
-  assert.deepEqual(pages([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
-  assert.deepEqual(pages([], 2), []);
 });

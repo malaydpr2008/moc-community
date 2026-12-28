@@ -25,6 +25,7 @@ import { BracketTreeDesktop } from "@/components/domain/BracketTreeDesktop";
 import { Do, Go, Mark, SMALL } from "@/components/domain/event-desk/bits";
 import { BUTTON, DARK, LINE } from "@/components/domain/news/bits";
 import { BracketExcelDialog } from "@/components/domain/events/bracket-excel-dialog";
+import { LevelSides } from "@/components/domain/scoring/level-sides";
 import {
   Sheet,
   SheetContent,
@@ -555,6 +556,14 @@ export function DrawEditor({
               <p className="font-semibold">
                 {state?.knockout_filled ? t("knockoutReady") : state?.groups_done ? t("groupsDone") : t("groupsPlaying")}
               </p>
+              <LevelSides
+                categoryId={categoryId}
+                level={state?.level ?? []}
+                onSaved={async () => {
+                  await load();
+                  onChanged?.();
+                }}
+              />
               {state?.groups_done && !state?.knockout_filled && (
                 <Do look="dark" disabled={busy} onClick={() => setConfirm({ kind: "advance" })} className="w-full">
                   {t("advance")}
@@ -816,7 +825,7 @@ export function DrawEditor({
               {confirm.kind === "continueUnpaired"
                 ? t("confirmContinueUnpaired", { count: unpairedCount })
                 : confirm.kind === "advance"
-                  ? t("confirmAdvance")
+                  ? [t("confirmAdvance"), state?.level?.some((part) => part.asks) && t("confirmUndecided")].filter(Boolean).join(" ")
                   : confirm.kind === "lock"
                     ? t("confirmLock", { matches: state?.has_matches ? 1 : 0 })
                     : confirm.kind === "unlock"

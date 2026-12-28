@@ -18,7 +18,6 @@ from events.models import (
     Match,
     PerformanceEntry,
 )
-from events.services.caps import is_fun_module
 from events.services.event_history import last_changes
 from events.services.library import module_values
 from events.services.winners import podiums
@@ -28,10 +27,6 @@ DRAWN_FORMATS = (
     EventCategory.Format.KNOCKOUT,
     EventCategory.Format.ROUND_ROBIN,
     EventCategory.Format.GROUPS_KNOCKOUT,
-)
-STAGE_STYLES = (
-    ActivityModule.TemplateType.JUDGE_RUBRIC,
-    ActivityModule.TemplateType.PARTICIPATION,
 )
 
 
@@ -77,10 +72,6 @@ def set_activities(festival: Festival, activity_ids: list[Any]) -> dict[str, Any
     return {"added": added, "removed": removed, "kept": kept}
 
 
-def _is_stage(module: ActivityModule) -> bool:
-    return module.template_type in STAGE_STYLES and not is_fun_module(module)
-
-
 def dashboard(festival: Festival) -> dict[str, Any]:
     """The event's jobs in order, each with how far it has got."""
     categories = list(
@@ -91,7 +82,6 @@ def dashboard(festival: Festival) -> dict[str, Any]:
                 "registrations", filter=Q(registrations__status__in=ACTIVE), distinct=True
             ),
             match_count=Count("matches", distinct=True),
-            performance_count=Count("performances", distinct=True),
         )
         .order_by("module__display_order", "module__name", "created_at")
     )
@@ -109,7 +99,6 @@ def dashboard(festival: Festival) -> dict[str, Any]:
     winners = podiums(categories)
     groups = []
     for c in categories:
-        stage = _is_stage(c.module)
         groups.append(
             {
                 "id": c.pk,
@@ -119,9 +108,10 @@ def dashboard(festival: Festival) -> dict[str, Any]:
                 "module_name_hi": c.module.name_hi,
                 "module_slug": c.module.slug,
                 "entries": c.entries,
-                "stage": stage,
-                "needs_draw": stage or c.format in DRAWN_FORMATS,
-                "drawn": (c.performance_count > 0) if stage else c.match_count > 0,
+                "stage": c.is_stage,
+                # Nobody keeps an order for the stage any more, and a race has only places.
+                "needs_draw": c.format in DRAWN_FORMATS and not c.is_stage,
+                "drawn": c.match_count > 0,
                 "has_winners": c.pk in winners,
             }
         )

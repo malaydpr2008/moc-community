@@ -15,6 +15,14 @@ export interface RallyPoint {
   side: Side;
 }
 
+/**
+ * Who serves after a point, and who begins the next set. RALLY: whoever won the point; the sides take turns
+ * to begin. RALLY_WINNER: the same, but the winner of a set also begins the next one. TWO_EACH: two serves for
+ * each side in turn, and one each once both are a point away from the end of the set.
+ */
+export const SERVE_RULES = ["RALLY", "RALLY_WINNER", "TWO_EACH"] as const;
+export type ServeRule = (typeof SERVE_RULES)[number];
+
 export interface RallyRules {
   best_of: number;
   points: number;
@@ -23,6 +31,8 @@ export interface RallyRules {
   win_by_two: boolean;
   /** Whoever reaches so many points wins the set with one point more. 0: it goes on. */
   cap?: number;
+  /** Missing in a match that began before there were such rules: it goes on as it began. */
+  serve_rule?: ServeRule;
 }
 
 export interface RallySetup extends RallyRules {
@@ -66,6 +76,12 @@ export const defaultLastPoints = (points: number): number => (points === 25 ? 15
 export const defaultCap = (config: Dict | null | undefined, points: number): number =>
   points === 21 && config?.allow_doubles !== false ? 30 : 0;
 
+const isServeRule = (value: unknown): value is ServeRule => SERVE_RULES.includes(value as ServeRule);
+
+/** The usual rule for games of this length, until the settings of the game say otherwise. */
+export const defaultServe = (config: Dict | null | undefined, points: number): ServeRule =>
+  points === 11 ? "TWO_EACH" : points === 21 && config?.allow_doubles !== false ? "RALLY_WINNER" : "RALLY";
+
 /** The rules a new match starts with, from the game's settings. */
 export function rulesFrom(config: Dict | null | undefined): RallyRules {
   const points = whole(config?.points_to_win, 25, 200);
@@ -75,6 +91,7 @@ export function rulesFrom(config: Dict | null | undefined): RallyRules {
     last_points: whole(config?.last_set_points, defaultLastPoints(points), 200),
     win_by_two: config?.win_by_two !== false,
     cap: capFrom(config, points),
+    serve_rule: isServeRule(config?.serve_rule) ? config.serve_rule : defaultServe(config, points),
   };
 }
 
@@ -97,6 +114,7 @@ export function rallyFrom(payload: Dict | null | undefined): { points: RallyPoin
       win_by_two: s.win_by_two !== false,
       // A match that began before there was such an end has none.
       cap: whole(s.cap, 0, 400),
+      serve_rule: isServeRule(s.serve_rule) ? s.serve_rule : "RALLY",
       serves: Array.isArray(s.serves) ? s.serves : [],
     },
   };
@@ -111,15 +129,26 @@ export function usesRally(
   return Boolean(config.rally_scoring) || Boolean((match.score_payload as Dict | null | undefined)?.rally_setup);
 }
 
-/** The side chosen for this set, or else the sides take turns. */
-function firstServer(serves: MaybeSide[], index: number): Side {
+/** The side chosen for this set. Or else the sides take turns, or the winner of the last one. */
+function firstServer(serves: MaybeSide[], index: number, winners: Side[], rule: ServeRule): Side {
   let side: Side = "A";
-  for (let i = 0; i <= index; i += 1) side = serves[i] || (i === 0 ? side : other(side));
+  for (let i = 0; i <= index; i += 1) {
+    side = serves[i] || (i === 0 ? side : rule === "RALLY_WINNER" ? winners[i - 1] : other(side));
+  }
   return side;
+}
+
+/** Two serves for each side in turn, and one each once both are a point away from the end. */
+function nextServer(first: Side, score: Record<Side, number>, target: number): Side {
+  const played = score.A + score.B;
+  const both = 2 * (target - 1);
+  const turns = Math.min(score.A, score.B) < target - 1 ? Math.floor(played / 2) : both / 2 + played - both;
+  return turns % 2 === 0 ? first : other(first);
 }
 
 export function replayRally(points: RallyPoint[], setup: RallySetup): RallyResult {
   const need = Math.floor(setup.best_of / 2) + 1;
+  const rule = setup.serve_rule ?? "RALLY";
   const target = (i: number) => (setup.best_of > 1 && i === setup.best_of - 1 ? setup.last_points : setup.points);
   const won = (mine: number, theirs: number, i: number) => {
     if (mine < target(i)) return false;
@@ -130,16 +159,19 @@ export function replayRally(points: RallyPoint[], setup: RallySetup): RallyResul
 
   const sets: { a: number; b: number }[] = [];
   const setsWon = { A: 0, B: 0 };
+  const winners: Side[] = [];
   let index = 0;
   let score = { A: 0, B: 0 };
-  let serving: MaybeSide = firstServer(setup.serves, 0);
+  let began = firstServer(setup.serves, 0, winners, rule);
+  let serving: MaybeSide = began;
   let over = false;
   for (const { side } of points) {
     if (over) break;
     score[side] += 1;
-    serving = side;
+    serving = rule === "TWO_EACH" ? nextServer(began, score, target(index)) : side;
     if (!won(score[side], score[other(side)], index)) continue;
     setsWon[side] += 1;
+    winners.push(side);
     sets.push({ a: score.A, b: score.B });
     if (setsWon[side] === need || sets.length === setup.best_of) {
       over = true;
@@ -147,7 +179,8 @@ export function replayRally(points: RallyPoint[], setup: RallySetup): RallyResul
     } else {
       index += 1;
       score = { A: 0, B: 0 };
-      serving = firstServer(setup.serves, index);
+      began = firstServer(setup.serves, index, winners, rule);
+      serving = began;
     }
   }
   if (!over && (score.A || score.B)) sets.push({ a: score.A, b: score.B });

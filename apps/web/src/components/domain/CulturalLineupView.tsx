@@ -1,9 +1,10 @@
 "use client";
 
 import { Check } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 import type { LocalPerformanceRecord } from "@/lib/offline/db";
+import { pickField } from "@/lib/pick";
 
 const ON_STAGE = "PERFORMING";
 const DONE = "COMPLETED";
@@ -19,6 +20,7 @@ interface Props {
 /** Who is on stage now, and who was. */
 export function CulturalLineupView({ performances, villageByRegId = {} }: Props) {
   const t = useTranslations("cultural");
+  const locale = useLocale();
   const now = performances.filter((p) => p.status === ON_STAGE);
   const done = performances
     .filter((p) => p.status === DONE)
@@ -27,7 +29,7 @@ export function CulturalLineupView({ performances, villageByRegId = {} }: Props)
 
   const about = (p: LocalPerformanceRecord) => (
     <span className="min-w-0 flex-1 break-words">
-      <strong className="block text-[17px] leading-6">{p.performer_name}</strong>
+      <strong className="block text-[17px] leading-6">{pickField(locale, p, "performer_name")}</strong>
       {(p.title_or_topic || villageByRegId[p.registration_id]) && (
         <span className="block text-muted-foreground">
           {[p.title_or_topic, villageByRegId[p.registration_id]].filter(Boolean).join(" · ")}

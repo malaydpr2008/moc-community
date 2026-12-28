@@ -14,6 +14,7 @@ import { SchedulePage } from "@/components/domain/event-desk/schedule";
 import { SettingsPage } from "@/components/domain/event-desk/settings";
 import { TodayPage } from "@/components/domain/event-desk/today";
 import { useEventDesk } from "@/components/domain/event-desk/use-event-desk";
+import { WinnersPage } from "@/components/domain/event-desk/winners";
 import { useRouter } from "@/i18n/routing";
 import { oldAddress, readDesk, type DeskPage } from "@/lib/event-desk";
 
@@ -22,6 +23,7 @@ const PAGES: Record<DeskPage, React.ComponentType> = {
   entries: EntriesPage,
   games: GamesPage,
   game: GamePage,
+  winners: WinnersPage,
   files: FilesPage,
   schedule: SchedulePage,
   settings: SettingsPage,

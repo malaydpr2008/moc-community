@@ -343,6 +343,19 @@ def _main_result(
     return first["side"], False, f"{names[first['side']]} won by {margin} {word}"
 
 
+# The lines that this module writes itself. They come back with the next save of a typed score, and
+# then they are worked out again: after a correction the old one would be wrong.
+OWN_LINE = re.compile(
+    r"^(.+ won by \d+ (runs?|wickets?)|(Match tied|No result)\b.*|.+ won the (bowl-out|toss)\b.*"
+    r"|.+ go through \(Organizer's decision.*)$",
+    re.I | re.S,
+)
+
+
+def not_begun(inn: dict[str, Any]) -> bool:
+    return not inn["runs"] and not inn["wickets"] and not balls(inn["overs"])
+
+
 def _one_of(value: Any, allowed: tuple[str, ...]) -> str:
     text = str(value or "").upper()
     return text if text in allowed else ""
@@ -425,12 +438,15 @@ def normalize(
         if runs < 0:
             raise ValidationError("Runs cannot be negative.")
         cleaned["runs"] = runs
+        if not full and inn.get("closed") is True:
+            cleaned["closed"] = True  # The scorer says so: all are out, or no over is left.
         if full and has_card(cleaned):
             other = "B" if side == "A" else "A"
             problems.extend(
                 check_innings(
                     cleaned,
-                    over_limit=limit,
+                    # Shortened after the first innings: that one was played to its full overs.
+                    over_limit=over_limit if not innings else limit,
                     batting_side=lineups.get(side),
                     fielding_side=lineups.get(other),
                 )
@@ -438,6 +454,9 @@ def normalize(
         innings.append(cleaned)
     if problems:
         raise ScorecardError(problems)
+    typed_pair = len(innings) == 2 and not ball_rows
+    if typed_pair and not_begun(innings[0]) and not not_begun(innings[1]):
+        innings.reverse()  # Whoever has runs already bats first.
 
     names = {"A": side_a_name, "B": side_b_name}
     winner, tie, line = derive_result(
@@ -450,7 +469,10 @@ def normalize(
         super_over=super_over,
         decision=decision,
     )
-    result_text = str(payload.get("result_text") or "").strip()[:200] or line
+    said = str(payload.get("result_text") or "").strip()[:200]
+    if len(innings) == 2 and OWN_LINE.match(said):
+        said = ""
+    result_text = said or line
     summary_parts = [
         f"{names[i['side']]} {i['runs']}/{i['wickets']} ({i['overs']})" for i in innings
     ]
@@ -464,7 +486,9 @@ def normalize(
         "no_result": no_result,
         "result_text": result_text,
         "player_of_the_match_member_id": payload.get("player_of_the_match_member_id"),
-        "top_performers": list(payload.get("top_performers") or [])[:6],
+        "top_performers": [
+            row for row in payload.get("top_performers") or [] if isinstance(row, dict)
+        ][:6],
         "summary": result_text or " vs ".join(summary_parts),
     }
     if super_over:

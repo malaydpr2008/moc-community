@@ -10,9 +10,10 @@ import {
   emptyExtras,
   inningsFrom,
   inningsPayload,
-  netRunRate,
+  inningsToSend,
+  ownWords,
+  typedScore,
   nrrText,
-  runRateParts,
   strikeRate,
   superOverWinner,
   economy,
@@ -100,20 +101,7 @@ test("payload leaves out batters who did not bat, and a saved card loads back in
   assert.equal(back.runs, "45");
 });
 
-test("run rate: a side bowled out counts the full overs; no result does not count", () => {
-  const payload = {
-    innings: [
-      { side: "A", runs: 80, wickets: 10, overs: "8.0" },
-      { side: "B", runs: 81, wickets: 2, overs: "6.0" },
-    ],
-  };
-  assert.deepEqual(runRateParts(payload, { overs_per_side: 10, players_per_team: 11 }), { A: [80, 60], B: [81, 36] });
-  // A 7-player lineup is all out at 6 wickets.
-  const small = { innings: [{ side: "A", runs: 50, wickets: 6, overs: "5.0" }, { side: "B", runs: 51, wickets: 1, overs: "4.0" }] };
-  assert.deepEqual(runRateParts(small, { overs_per_side: 8 }, { A: 7 })?.A, [50, 48]);
-  assert.equal(runRateParts({ ...payload, no_result: true }, {}), null);
-  // S in the server's hand-checked table: 322 in 144 balls, 330 in 180.
-  assert.equal(netRunRate(322, 144, 330, 180), 2.417);
+test("the net run rate has a sign and three digits", () => {
   assert.equal(nrrText(0.3), "+0.300");
   assert.equal(nrrText(null), "–");
 });
@@ -162,4 +150,42 @@ test("spec 031: a tie goes to the super over, then to an Organizer's decision", 
     deriveResult([tie[0]], { allOut, completed: true, decision: { by: "ORGANIZER", winner: "A" } }),
     { kind: "decided", winner: "A", by: "ORGANIZER" },
   );
+});
+
+test("a typed score is sent in the order of batting, and only what has begun", () => {
+  const empty = typedScore({});
+  assert.equal(empty.first, null);
+  assert.deepEqual(inningsToSend(empty), []);
+  const row = (runs: string, wickets = "", overs = "", closed = false) => ({ runs, wickets, overs, closed });
+  const blues = { first: "B" as const, rows: { A: row(""), B: row("45", "2", "5.3") } };
+  assert.deepEqual(inningsToSend(blues), [{ side: "B", runs: 45, wickets: 2, overs: "5.3" }]);
+  assert.deepEqual(inningsToSend({ ...blues, rows: { ...blues.rows, A: row("7", "", "1") } }), [
+    { side: "B", runs: 45, wickets: 2, overs: "5.3" },
+    { side: "A", runs: 7, wickets: 0, overs: "1.0" },
+  ]);
+  // Nobody came in to bat: the innings is over without a run.
+  assert.deepEqual(inningsToSend({ ...blues, rows: { ...blues.rows, A: row("", "", "", true) } })[1], {
+    side: "A", runs: 0, wickets: 0, overs: "0.0", closed: true,
+  });
+});
+
+test("the form shows a saved score again, also with one innings", () => {
+  const one = typedScore({ innings: [{ side: "B", runs: 45, wickets: 0, overs: "5.3" }] });
+  assert.equal(one.first, "B");
+  assert.deepEqual(one.rows.B, { runs: "45", wickets: "0", overs: "5.3", closed: false });
+  assert.deepEqual(one.rows.A, { runs: "", wickets: "", overs: "", closed: false });
+  // Older saves put side A first, although only side B had runs.
+  const old = [{ side: "A", runs: 0, wickets: 0, overs: "0.0" }, { side: "B", runs: 12, wickets: 1, overs: "2.0" }];
+  assert.equal(typedScore({ innings: old }).first, "B");
+  assert.equal(typedScore({ innings: [old[0], { ...old[1], runs: 0, wickets: 0, overs: "0.0" }] }).first, null);
+  const saved = [{ side: "B", runs: 45, wickets: 2, overs: "10.0" }, { side: "A", runs: 40, wickets: 8, overs: "9.2", closed: true }];
+  assert.deepEqual(inningsToSend(typedScore({ innings: saved })), saved);
+});
+
+test("only words of a person are kept as the result", () => {
+  for (const line of ["Reds won by 5 runs", "Blues won by 1 wicket", "Match tied", "Match tied; Reds won the super over", "No result", "Reds won the bowl-out", "Blues go through (Organizer's decision: rain)"]) {
+    assert.equal(ownWords(line), "", line);
+  }
+  assert.equal(ownWords(" Rain stopped play "), "Rain stopped play");
+  assert.equal(ownWords(undefined), "");
 });

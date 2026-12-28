@@ -17,11 +17,10 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Trash2,
-  Trophy,
   Upload,
   Users,
 } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { ControlLinks } from "@/components/domain/control/control-links";
@@ -35,15 +34,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Link, useRouter } from "@/i18n/routing";
 import { fetchWorkAssignments } from "@/lib/events/api";
 import { papersHref } from "@/lib/events/papers";
-import { sideName } from "@/lib/draw";
-import { localDb, type LocalMatchRecord } from "@/lib/offline/db";
+import type { LocalMatchRecord } from "@/lib/offline/db";
 import { putListedMatches } from "@/lib/offline/sync-client";
-import { pickField } from "@/lib/pick";
-import { usesRally } from "@/lib/rally";
 import { worksInControl } from "@/lib/roles";
-
-/** Finished matches are corrected in the event; here only what still has to be played. */
-const waits = (m: LocalMatchRecord) => m.status === "SCHEDULED" || m.status === "IN_PROGRESS";
 
 /** Spec 022 US5 / FR-011: focused 3-area Workspace for a 1–2 person organizing team. */
 export default function WorkspacePage() {
@@ -53,19 +46,15 @@ export default function WorkspacePage() {
   const tRecord = useTranslations("volunteerRecord");
   const tPractice = useTranslations("practice");
   const tFront = useTranslations("frontPage");
-  const locale = useLocale();
-  const tStatus = useTranslations("events.matchStatus");
   const tp = useTranslations("people");
   const router = useRouter();
   const { session, isLoading } = useAuth();
   const { current } = useSite();
   const { openConflictsCount } = useSync();
-  const [matches, setMatches] = React.useState<LocalMatchRecord[]>([]);
   const [assignedFestivals, setAssignedFestivals] = React.useState<
     Array<{ slug: string; title: string; title_hi: string }>
   >([]);
   const [practiceSlug, setPracticeSlug] = React.useState<string | null>(null);
-  const tRally = useTranslations("rally");
 
   React.useEffect(() => {
     if (!isLoading && !session.authenticated) {
@@ -76,18 +65,9 @@ export default function WorkspacePage() {
   const seesAll = Boolean(session.is_global_admin);
 
   const loadAssignments = React.useCallback(async () => {
-    // Whoever sees every event has a separate way to the made-up matches of the practice event.
-    const practice = seesAll ? await localDb.festivals.filter((f) => Boolean(f.is_practice)).first().catch(() => undefined) : undefined;
-    const cached = await localDb.matches
-      .filter((m) => !m.is_casual && !m.score_payload?.bye && (!practice || m.festival_id !== practice.id))
-      .toArray();
-    if (cached.length > 0) {
-      setMatches(cached.filter(waits).slice(0, 20));
-    }
     const res = await fetchWorkAssignments();
     if (res.ok && res.data) {
       const list = (res.data.matches ?? []) as unknown as LocalMatchRecord[];
-      setMatches(list.filter(waits));
       const festMap = new Map<string, { slug: string; title: string; title_hi: string }>();
       setPracticeSlug(res.data.festivals?.find((f) => f.is_practice)?.slug ?? null);
       for (const f of res.data.festivals ?? []) {
@@ -103,7 +83,7 @@ export default function WorkspacePage() {
       setAssignedFestivals(Array.from(festMap.values()));
       if (list.length) await putListedMatches(list).catch(() => {});
     }
-  }, [seesAll]);
+  }, []);
 
   React.useEffect(() => {
     if (session.authenticated && session.has_workspace_access) {
@@ -267,44 +247,6 @@ export default function WorkspacePage() {
       {practiceSlug && !session.is_global_admin && worksInControl(session.profile?.roles, false, null) && (
         <WorkRow href={`/work/events/${practiceSlug}/control`} icon={<SlidersHorizontal className="h-4 w-4" />} label={tPractice("title")} />
       )}
-
-      {/* The marks of the judges, for event admins (spec 061). A site admin finds the same inside the event and in Control. */}
-      {/* Assigned Matches Quick-Result / Scoreboard List */}
-      {!seesAll && matches.length > 0 && (
-        <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <Trophy className="h-5 w-5 text-primary" />
-            <h2 className="font-heading text-lg font-bold">{t("assignedMatchesTitle")}</h2>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {matches.map((m) => (
-              <div
-                key={m.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 shadow-xs"
-              >
-                <div className="min-w-0">
-                  <div className="truncate text-xs font-semibold text-muted-foreground">
-                    {pickField(locale, m, "module_name")} · {pickField(locale, m, "category_name")} ·{" "}
-                    {m.round_label}
-                  </div>
-                  <div className="mt-1 truncate text-base font-bold text-foreground">
-                    {sideName(m.side_a_name, locale)} vs {sideName(m.side_b_name, locale)}
-                  </div>
-                  <div className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-                    {m.score_payload?.summary ? String(m.score_payload.summary) : tStatus(m.status)}
-                  </div>
-                </div>
-                {/* The page of the score starts the match, counts it, or takes only its result. */}
-                <Button asChild size="sm" className="min-h-12">
-                  <Link href={usesRally(m) ? `/work/score/${m.id}/points` : `/work/score/${m.id}`}>{tRally("score")}</Link>
-                </Button>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
     </div>
   );
 }

@@ -735,6 +735,15 @@ export function CategoryListPanel({
                 <span className="hidden min-w-0 break-words text-muted-foreground lg:block">{village}</span>
                 <span className="hidden min-w-0 break-words text-muted-foreground lg:block">{about?.also}</span>
                 <div className="col-span-2 flex flex-wrap gap-1.5 pl-9 empty:hidden lg:col-span-1 lg:pl-0 lg:empty:block">
+                  {!frozen && entryType === "TEAM" && !reg.member_id && (
+                    <Go
+                      href={`/work/teams/enter/${category.id}?entry=${reg.id}`}
+                      icon={UserPlus}
+                      label={t("addPlayersTo", { name: reg.display_name })}
+                    >
+                      {t("addPlayers")}
+                    </Go>
+                  )}
                   {reg.needs_partner && <Mark mood="warn">{t(isTeamType(entryType) ? "lookingForTeam" : "lookingForPartner")}</Mark>}
                   {about?.check && (
                     <Link href={peopleHref} className="inline-flex min-h-12 items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">

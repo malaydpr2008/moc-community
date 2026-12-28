@@ -2,7 +2,7 @@
 
 import type { EntryTeam, TeamEntryState, TeamGame } from "@moc-community/api-client";
 import { AlertTriangle, ArrowLeft, ChevronDown, Link2, Plus, Search, UserPlus } from "lucide-react";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 
@@ -10,6 +10,7 @@ import { useAuth } from "@/components/domain/auth-provider";
 import { IntakeExtrasFields } from "@/components/domain/events/intake-extras-fields";
 import { RegistrationClosed } from "@/components/domain/events/registration-closed";
 import { Face, PersonPicker } from "@/components/domain/teams/person-picker";
+import { LoadingBox } from "@/components/ui/loading-box";
 import { btn, input, primary, TeamBadge } from "@/components/domain/teams/team-bits";
 import { Link, useRouter } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
@@ -36,6 +37,8 @@ export default function TeamEntryPage() {
   const te = useTranslations("teams.entry");
   const params = useParams<{ categoryId: string }>();
   const categoryId = String(params?.categoryId ?? "");
+  /** One team, opened from its own line in the list. */
+  const entry = useSearchParams().get("entry") ?? "";
   const router = useRouter();
   const locale = useLocale();
   const { session, isLoading } = useAuth();
@@ -96,6 +99,7 @@ export default function TeamEntryPage() {
       <TeamCard
         key={team.id}
         team={team}
+        startOpen={team.registration_id === entry}
         categoryId={categoryId}
         canAct={state.entries_open || state.runs_event}
         activity={state}
@@ -110,6 +114,8 @@ export default function TeamEntryPage() {
         }}
       />
     );
+  const one = entry ? state?.teams.find((x) => x.registration_id === entry) : undefined;
+  const here = `/work/teams/enter/${categoryId}`;
   const enteredTeams = (state?.teams ?? []).filter((x) => x.registration_id);
   const otherTeams = (state?.teams ?? []).filter((x) => !x.registration_id);
   const withoutPlayers = enteredTeams.filter((x) => !x.players.some((p) => p.in_entry)).length;
@@ -130,6 +136,8 @@ export default function TeamEntryPage() {
   };
 
   if (isLoading || !session.authenticated) return null;
+  // Nothing of the whole group shows first and then jumps away.
+  if (entry && !state && !error) return <LoadingBox className="h-40 rounded-xl bg-muted" />;
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 pb-8">
@@ -142,8 +150,8 @@ export default function TeamEntryPage() {
         {t("back")}
       </button>
       <div>
-        <h1 className="font-heading text-2xl font-bold">{te("title")}</h1>
-        <p className="text-base text-muted-foreground">{te("hint")}</p>
+        <h1 className="font-heading text-2xl font-bold">{te(one ? "oneTitle" : "title")}</h1>
+        <p className="text-base text-muted-foreground">{te(one ? "oneHint" : "hint")}</p>
       </div>
       {state && !state.entries_open && (
         <p className="rounded-lg bg-amber-100 px-3 py-2 text-base font-semibold text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
@@ -165,7 +173,16 @@ export default function TeamEntryPage() {
         </p>
       )}
 
-      {state?.runs_event && (
+      {one && (
+        <>
+          {teamCard(one)}
+          <Link href={here} onClick={() => setNotice(null)} className={cn(btn, "w-full")}>
+            {te("allTeams")}
+          </Link>
+        </>
+      )}
+
+      {!one && state?.runs_event && (
         <AddByName
           categoryId={categoryId}
           askPlaying={state.needs_playing}
@@ -177,7 +194,7 @@ export default function TeamEntryPage() {
         />
       )}
 
-      {state?.runs_event && (
+      {!one && state?.runs_event && (
         <details className="group rounded-xl border border-border bg-card">
           <summary className="flex min-h-14 cursor-pointer items-center justify-between gap-2 px-4 text-lg font-bold">
             {te("limitsTitle")}
@@ -208,7 +225,7 @@ export default function TeamEntryPage() {
         </details>
       )}
 
-      {unlinked > 0 && (
+      {!one && unlinked > 0 && (
         <section className="space-y-3 rounded-xl border-2 border-amber-400 bg-amber-50 p-4 dark:bg-amber-950/40">
           <h2 className="text-lg font-bold">{te("unlinkedTitle", { count: unlinked })}</h2>
           <p className="text-base">{te("unlinkedHint")}</p>
@@ -244,7 +261,7 @@ export default function TeamEntryPage() {
           </Link>
         </section>
       )}
-      {enteredTeams.length > 0 && (
+      {!one && enteredTeams.length > 0 && (
         <section className="space-y-2">
           <h2 className="text-lg font-bold">{te("enteredTitle", { count: enteredTeams.length })}</h2>
           {withoutPlayers > 0 && (
@@ -253,7 +270,7 @@ export default function TeamEntryPage() {
           {enteredTeams.map(teamCard)}
         </section>
       )}
-      {otherTeams.length > 0 &&
+      {!one && otherTeams.length > 0 &&
         (state?.runs_event ? (
           <details className="group rounded-xl border border-border bg-card">
             <summary className="flex min-h-14 cursor-pointer items-center justify-between gap-2 px-4 text-lg font-bold">
@@ -362,6 +379,7 @@ function AddByName({
 
 function TeamCard({
   team,
+  startOpen,
   categoryId,
   canAct,
   activity,
@@ -369,6 +387,7 @@ function TeamCard({
   onError,
 }: {
   team: EntryTeam;
+  startOpen: boolean;
   categoryId: string;
   canAct: boolean;
   /** Spec 028: the activity's own questions and rules, asked when a team is entered. */
@@ -392,7 +411,7 @@ function TeamCard({
   const [finding, setFinding] = useState(false);
   const inEntry = team.players.filter((p) => p.in_entry);
   // An entered team is one line until it is opened.
-  const [open, setOpen] = useState(!team.registration_id);
+  const [open, setOpen] = useState(!team.registration_id || startOpen);
   // Organizers may enter a team without the answers, so nothing is marked as required for them.
   const prompts = asIntakePrompts(activity.intake_prompts).map((p) =>
     activity.runs_event ? { ...p, required: false } : p,
@@ -488,6 +507,52 @@ function TeamCard({
     else onError(problem(res.error));
   };
 
+  /** Opened from the line of one team, the names are what somebody came for: they stand first. */
+  const addBox = canAct && entered && (
+    <div className={cn("space-y-3", !startOpen && "border-t border-border pt-3")}>
+      <form
+        className="space-y-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          addNames(typed, () => setNewName(""));
+        }}
+      >
+        <label className="block space-y-1">
+          <span className="block pb-1 text-base font-semibold">{te("addPlayersLabel")}</span>
+          <textarea
+            className={cn(input, "py-2")}
+            rows={3}
+            value={newName}
+            placeholder={te("addPlayersPlaceholder")}
+            onChange={(e) => setNewName(e.target.value)}
+          />
+        </label>
+        <button type="submit" className={cn(startOpen ? primary : btn, "w-full")} disabled={adding || typed.length === 0}>
+          <UserPlus className="h-5 w-5" />
+          {typed.length > 1 ? te("addPlayers", { count: typed.length }) : te("addPlayer")}
+        </button>
+      </form>
+      <button type="button" className={cn(btn, "w-full")} aria-expanded={finding} onClick={() => setFinding((v) => !v)}>
+        <Search className="h-5 w-5" />
+        {te("findOnSite")}
+      </button>
+      {finding && (
+        <PersonPicker
+          teamId={team.id}
+          busy={adding}
+          actionLabel={t("add")}
+          hideInSquad
+          onPick={(p) =>
+            void add(
+              addEntryPlayer(team.registration_id as string, { member_id: p.id }),
+              te("playerAdded", { name: p.full_name }),
+            )
+          }
+        />
+      )}
+    </div>
+  );
+
   const captainRole = team.roles.find((r) => r.one && r.code);
   const captain = captainRole?.code ? holderOf(inEntry, captainRole.code) : undefined;
 
@@ -522,7 +587,7 @@ function TeamCard({
             {locale === "hi" && team.game_name_hi ? team.game_name_hi : team.game_name}
           </p>
         </div>
-        {entered && (
+        {entered && !startOpen && (
           <button type="button" aria-expanded className={cn(btn, "w-12 shrink-0 px-0")} aria-label={t("close")} onClick={() => setOpen(false)}>
             <ChevronDown aria-hidden className="h-5 w-5 rotate-180" />
           </button>
@@ -533,6 +598,7 @@ function TeamCard({
         {team.limits.playing ? ` · ${te("playingN", { n: team.limits.playing })}` : ""}
         {forming && min && picked.size < min ? ` · ${te("problem.squad_too_small", { n: min })}` : ""}
       </p>
+      {startOpen && addBox}
       <ul className="space-y-2">
         {team.players.map((p) => {
           const blocked = Boolean(p.other_team);
@@ -605,50 +671,7 @@ function TeamCard({
             ))}
         </div>
       )}
-      {canAct && entered && (
-        <div className="space-y-3 border-t border-border pt-3">
-          <form
-            className="space-y-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              addNames(typed, () => setNewName(""));
-            }}
-          >
-            <label className="block space-y-1">
-              <span className="block pb-1 text-base font-semibold">{te("addPlayersLabel")}</span>
-              <textarea
-                className={cn(input, "py-2")}
-                rows={3}
-                value={newName}
-                placeholder={te("addPlayersPlaceholder")}
-                onChange={(e) => setNewName(e.target.value)}
-              />
-            </label>
-            <button type="submit" className={cn(btn, "w-full")} disabled={adding || typed.length === 0}>
-              <UserPlus className="h-5 w-5" />
-              {typed.length > 1 ? te("addPlayers", { count: typed.length }) : te("addPlayer")}
-            </button>
-          </form>
-          <button type="button" className={cn(btn, "w-full")} aria-expanded={finding} onClick={() => setFinding((v) => !v)}>
-            <Search className="h-5 w-5" />
-            {te("findOnSite")}
-          </button>
-          {finding && (
-            <PersonPicker
-              teamId={team.id}
-              busy={adding}
-              actionLabel={t("add")}
-              hideInSquad
-              onPick={(p) =>
-                void add(
-                  addEntryPlayer(team.registration_id as string, { member_id: p.id }),
-                  te("playerAdded", { name: p.full_name }),
-                )
-              }
-            />
-          )}
-        </div>
-      )}
+      {!startOpen && addBox}
       {team.matches.length > 0 && (
         <div className="space-y-2 border-t border-border pt-3">
           <p className="text-sm font-bold">{tl("matchesTitle")}</p>

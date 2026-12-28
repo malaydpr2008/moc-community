@@ -8,3 +8,4 @@
 - [x] T006 Public page of the game lists teams by name
 - [x] T007 A look at 360 px in English and Hindi
 - [ ] T008 The owner enters the real teams on the live site
+- [x] T009 "Add players" on the line of each team in the list of a game, straight to that team (2026-12-28)

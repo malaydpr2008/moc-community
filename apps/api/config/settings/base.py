@@ -233,7 +233,7 @@ REST_FRAMEWORK = {
         "push": "240/min",  # Phones tell which alerts they want, also without signing in.
         "files": "300/hour",  # Per person: each answer to a question reads the file again.
     },
-    # Host proxy + Caddy (infra/docker/Caddyfile.prod); override with DJANGO_NUM_PROXIES in prod.
+    # Host proxy + Caddy (infra/docker/caddy-prod/Caddyfile); override with DJANGO_NUM_PROXIES.
     "NUM_PROXIES": int(os.environ.get("DJANGO_NUM_PROXIES", "1")),
 }
 

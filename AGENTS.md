@@ -193,9 +193,7 @@ Features follow Spec Kit: `/speckit-specify` → `/speckit-clarify` → `/specki
 - Never commit `.env` files, secrets or real member data. Use made-up people in tests.
 - Production recipes (`*-prod`, `rollback`, `setup-site`) run only on the home server. CI uses GitHub-hosted runners
   only, and its job names must stay the same because the server checks them.
-- A deploy does not reload `infra/docker/Caddyfile.prod`: `just up-prod` leaves the running Caddy on its old settings.
-  After a deploy that changed that file, the owner must run this in the `apps` VM on the home server:
-  `docker restart moc-community-prod-caddy-1` (the site is down for a few seconds; `docker ps` shows the name if it
-  differs). Say so in the pull request and in the final report. As of 2026-12-21, the owner's Windows PC has no
-  connection to that server, so agents there cannot run it.
+- Caddy's settings in production are `infra/docker/caddy-prod/Caddyfile`. A deploy by the home server (`hc-apps`) reloads
+  them, so nobody has to restart Caddy; `just up-prod` alone does not. `compose.prod.yml` must share the folder with the
+  container, never the single file: the container would keep the old one.
 - Before saying work is done, run `just ci`, or the parts that cover your change, and report what ran and what didn't.

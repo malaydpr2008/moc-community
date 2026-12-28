@@ -1353,6 +1353,9 @@
       "forbidden": "Only Admins can change team games."
     },
     "entry": {
+      "oneTitle": "Players of one team",
+      "oneHint": "Write the names below, one on each line. You can come back and add more at any time.",
+      "allTeams": "All teams of this group",
       "title": "Team entries",
       "hint": "Enter a team into this group. Its squad is copied; tick who plays in this event. Later changes to the team don't change this entry.",
       "closed": "Entries are closed for this group. Ask an Organizer if something must change.",
@@ -2157,6 +2160,8 @@
     "requestedPartnerHint": "Leave blank if unknown"
   },
   "eventLists": {
+    "addPlayers": "Add players",
+    "addPlayersTo": "Add players to {name}",
     "pickPeople": "Pick people",
     "addPair": "Add pair",
     "enterTeam": "Enter team",

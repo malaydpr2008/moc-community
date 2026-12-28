@@ -6126,6 +6126,17 @@
       "fromFile": "Games from a file"
     },
     "game": {
+      "rename": {
+        "open": "Change the name",
+        "label": "Name of this group",
+        "hint": "Entries, matches and results stay as they are.",
+        "taken": "Another group of this game has this name too. That is easy to mix up.",
+        "needed": "Write a name in at least one language.",
+        "notSaved": "The name is not saved. Please try again.",
+        "saved": "The name of the group is saved.",
+        "save": "Save",
+        "cancel": "Cancel"
+      },
       "add": "Add an entry",
       "addClose": "Close",
       "import": "Import a list",

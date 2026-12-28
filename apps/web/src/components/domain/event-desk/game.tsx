@@ -18,6 +18,7 @@ import { DrawEditor } from "@/components/domain/event-desk/draw-editor";
 import { GameMatches } from "@/components/domain/event-desk/game-matches";
 import { GameQuestions } from "@/components/domain/event-desk/game-questions";
 import { GameWinners } from "@/components/domain/event-desk/game-winners";
+import { GroupName } from "@/components/domain/event-desk/group-name";
 import { isStageGame, useEventDesk } from "@/components/domain/event-desk/use-event-desk";
 import { CategoryCombiner } from "@/components/domain/events/category-combiner";
 import { CategoryListPanel, type AlsoPlays } from "@/components/domain/events/category-list-panel";
@@ -316,7 +317,7 @@ export function GamePage() {
         <Nothing>{t("noGroups")}</Nothing>
       ) : (
         <>
-          {game.categories.length === 1 && <p className="font-semibold">{pickField(locale, group, "name")}</p>}
+          {(game.categories.length === 1 || may.manage) && <GroupName key={group.id} group={group} others={game.categories} />}
           <Tabs label={name} on={on} tabs={parts.map((p) => ({ ...p, href: href(p.key) }))} />
           {on === "entries" && <GroupEntries game={game} group={group} onChanged={async () => refresh()} />}
           {on === "draw" && (

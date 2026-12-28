@@ -19,7 +19,9 @@
         X-Frame-Options "DENY"
         Referrer-Policy "strict-origin-when-cross-origin"
         Permissions-Policy "camera=(), microphone=(), geolocation=()"
-        Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; form-action 'self' https://malayonlineclasses.in; frame-ancestors 'none'; base-uri 'self';"
+        # "?" gives this policy only to answers that have none of their own. This block takes a header away, so Caddy
+        # applies it last: without "?" it would overwrite the stricter policy of the uploaded files below.
+        ?Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; form-action 'self' https://malayonlineclasses.in; frame-ancestors 'none'; base-uri 'self';"
         -Server
     }
 
@@ -52,6 +54,8 @@
     handle_path /media/* {
         root * /srv/media
         header Cache-Control "public, max-age=86400"
+        # An uploaded file is there to be looked at. Nothing in it may run or load anything else.
+        header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; sandbox"
         file_server
     }
 

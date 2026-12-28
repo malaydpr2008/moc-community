@@ -40,3 +40,4 @@ WEBPUSH_VAPID_PUBLIC_KEY = "test-public-key"
 WEBPUSH_VAPID_PRIVATE_KEY = "test-private-key"
 WEBPUSH_VAPID_SUBJECT = "https://example.test"
 WEBPUSH_INLINE = True
+WEBPUSH_SERVICES = (*WEBPUSH_SERVICES, "push.test", ".example.test")  # noqa: F405

@@ -99,6 +99,10 @@ appear in public pages, public API responses, public printouts or public offline
 - Private uploads (nomination proofs) go under `private/` in media. Strip photo metadata, serve them only
   through a permission-checked view, and send `Cache-Control: private, no-store`. Only public photos, those of participants
   (`docs/adr/0026`) and of news for everybody (`docs/adr/0027`), may stay in a browser, for at most a minute.
+- Every picture that comes in is drawn anew with `core/private_images.py` (`drawn_anew` in a serializer), under a name of ours. Never store
+  the file or the file name that somebody sent.
+- What the app keeps on a phone about people goes at sign-out: `forgetThePerson` in
+  `apps/web/src/components/domain/auth-provider.tsx`.
 - Add new private field names to `PRIVATE_FIELDS` in `apps/api/core/history.py`, so history never stores their values.
 
 **Permissions.** They come only from `RoleAssignment`, with optional event, activity or team scope. Roles can begin and end by time

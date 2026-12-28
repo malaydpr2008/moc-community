@@ -3436,7 +3436,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Upload profile avatar image (JPEG/PNG/WebP, max 2 MB) */
+        /** Upload profile avatar image (JPEG/PNG/WebP, max 5 MB) */
         post: operations["uploadMyAvatar"];
         delete?: never;
         options?: never;
@@ -4413,7 +4413,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Upload a team's logo (JPEG/PNG/WebP, max 2 MB) */
+        /** Upload a team's logo (JPEG/PNG/WebP, max 5 MB) */
         post: operations["uploadTeamLogo"];
         delete?: never;
         options?: never;
@@ -4447,7 +4447,7 @@ export interface paths {
         };
         /**
          * Find people to add to a squad (names and photos only)
-         * @description Names to add to a squad: members and cards, names and photos only.
+         * @description Names to add to a squad: names and photos only, and only of people whom they may find.
          */
         get: operations["searchTeamPeople"];
         put?: never;
@@ -8020,6 +8020,10 @@ export interface components {
             live_started_at: string | null;
             /** Format: date-time */
             live_ended_at: string | null;
+        };
+        LogoutRequest: {
+            /** @description Where this phone gets its alerts. From now on they are for no member. */
+            endpoint?: string;
         };
         LogoutResponse: {
             /** @description The main site's sign-out page; the browser goes there next. */
@@ -12523,7 +12527,13 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["LogoutRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["LogoutRequest"];
+                "multipart/form-data": components["schemas"]["LogoutRequest"];
+            };
+        };
         responses: {
             200: {
                 headers: {

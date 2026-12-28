@@ -587,11 +587,13 @@ export default function MatchScorerPage() {
 
 function LineupLink({ matchId, registrationIds }: { matchId: string; registrationIds: string }) {
   const tl = useTranslations("teams.lineup");
+  const { lastSyncedAt } = useSync();
   const [isTeam, setIsTeam] = useState(false);
+  // On a new phone the match can be here before its players.
   useEffect(() => {
     const ids = registrationIds.split(",").filter(Boolean);
     void localDb.registrations.bulkGet(ids).then((rows) => setIsTeam(rows.some((r) => (r?.team_members?.length ?? 0) > 0)));
-  }, [registrationIds]);
+  }, [registrationIds, lastSyncedAt]);
   if (!isTeam) return null;
   return (
     <Link

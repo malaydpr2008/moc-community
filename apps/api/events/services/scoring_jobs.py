@@ -22,7 +22,6 @@ from django.dispatch import receiver
 from django.utils import timezone
 
 from accounts.models import MemberProfile, RoleAssignment
-from accounts.role_time import acting_time
 from core.history import record
 from events.models import (
     ControlAction,
@@ -117,7 +116,8 @@ def had_any(member: MemberProfile, festival: Festival) -> bool:
 
 
 def just_done(member: MemberProfile, item_id: UUID | None) -> bool:
-    """Whoever confirmed the result may still undo it for a moment, though the job is over."""
+    """Whoever confirmed the result may still undo it for a moment, though the job is over. The
+    moment is counted here, never by the clock of a phone."""
     return (
         item_id is not None
         and RoleAssignment.everything.filter(
@@ -125,7 +125,8 @@ def just_done(member: MemberProfile, item_id: UUID | None) -> bool:
             member=member,
             scope_item_id=item_id,
             done=True,
-            ends_at__gte=acting_time() - UNDO_FOR,
+            paused_at__isnull=True,
+            ends_at__gte=timezone.now() - UNDO_FOR,
         ).exists()
     )
 
@@ -498,16 +499,18 @@ def _create(
 
 
 def _close(festival: Festival, item_id: str, member_id: UUID) -> RoleAssignment:
-    """End the job of the person the admin saw. When it is not theirs any more, nothing happens."""
+    """End the job of the person the admin saw. When it is not theirs any more, nothing happens. It
+    ends at once (`paused_at`), also for what an older app on their phone sends later."""
     rows = _open().filter(scope_item_id=item_id)
     row = rows.filter(member_id=member_id).first()
+    now = timezone.now()
     ended = (
         RoleAssignment.everything.filter(
             role=Role.MATCH_SCORER,
             scope_item_id=item_id,
             member_id=member_id,
             ends_at__isnull=True,
-        ).update(ends_at=timezone.now())
+        ).update(ends_at=now, paused_at=now)
         if row
         else 0
     )
@@ -554,12 +557,12 @@ def drop_all(festival: Festival, member_id: UUID) -> None:
     _let_go(list(rows.values_list("scope_item_id", flat=True)), member_id)
     requests = ScoringRequest.objects.filter(festival=festival, member_id=member_id)
     left = list(requests.values_list("item_id", flat=True))
-    RoleAssignment.everything.filter(
-        role=Role.MATCH_SCORER,
-        member_id=member_id,
-        scope_festival_id=festival.pk,
-        ends_at__isnull=True,
-    ).update(ends_at=timezone.now())
+    now = timezone.now()
+    jobs = RoleAssignment.everything.filter(
+        role=Role.MATCH_SCORER, member_id=member_id, scope_festival_id=festival.pk
+    )
+    jobs.filter(ends_at__isnull=True).update(ends_at=now)
+    jobs.update(paused_at=now)  # At once, as in `_close`, also for a match that is over.
     requests.delete()
     volunteers.request_left(festival, member_id, left)
     forget(festival.pk)
@@ -908,7 +911,9 @@ def _reopen(item_id: UUID) -> None:
         return
     try:
         with transaction.atomic():
-            RoleAssignment.everything.filter(pk=row.pk).update(ends_at=None, done=False)
+            RoleAssignment.everything.filter(pk=row.pk).update(
+                ends_at=None, paused_at=None, done=False
+            )
     except IntegrityError:
         RoleAssignment.everything.filter(pk=row.pk).update(done=False)
 

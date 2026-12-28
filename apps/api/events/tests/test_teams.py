@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import pytest
+from django.utils import timezone
 from rest_framework.test import APIClient
 
-from accounts.models import MemberProfile, RoleAssignment
+from accounts.models import GuardianLink, MemberProfile, RoleAssignment
 from accounts.tests.test_member_register import _person
 from core.models import HistoryEntry
 from events.models import LastingTeam, LastingTeamPlayer, TeamGame
@@ -116,6 +117,46 @@ def test_squad_roles_walk_ins_removal_and_undo():
     res = org.post(f"{url}players/{ids['Player 2']}/back/")
     assert "Player 2" in [p["full_name"] for p in res.json()["players"]]
     assert HistoryEntry.objects.filter(action="team.player_remove").exists()
+
+
+@pytest.mark.django_db
+def test_whom_somebody_who_runs_a_team_finds_and_may_add():
+    """Members can choose not to be seen by the others. Then only staff find them, and nobody
+    learns from the search that they are here."""
+    ravi, ravi_p = _person("ravi@samaj.test", "Ravi Test")
+    team = _new_team(ravi)
+    url = f"{TEAMS}{team['id']}/"
+
+    def person(name: str, **more: object) -> MemberProfile:
+        return MemberProfile.objects.create(full_name=f"{name} Test", **more)
+
+    shown = person("Shown", directory_opt_in=True)
+    child = person("Child", is_guest_profile=True)
+    GuardianLink.objects.create(guardian=ravi_p, child=child)
+    hidden = person("Hidden")
+    card = person("Card", is_guest_profile=True, directory_opt_in=True)
+    gone = person("Gone", directory_opt_in=True, deleted_at=timezone.now())
+
+    def found(client: APIClient) -> set[str]:
+        return {p["full_name"].split()[0] for p in client.get(f"{url}people/?q=test").json()}
+
+    def add(client: APIClient, who: MemberProfile) -> int:
+        body = {"member_id": str(who.pk)}
+        return client.post(f"{url}players/", body, format="json").status_code
+
+    assert found(ravi) == {"Ravi", "Shown", "Child"}
+    assert [add(ravi, p) for p in (hidden, card, gone)] == [404] * 3
+    assert [add(ravi, p) for p in (ravi_p, shown, child)] == [200] * 3
+
+    staff, _ = _person("org@samaj.test", "Org", RoleAssignment.Role.ADMIN)
+    assert found(staff) == {"Ravi", "Shown", "Child", "Hidden", "Card"}
+    assert [add(staff, hidden), add(staff, gone)] == [200, 404]
+    # Whoever is or was in the team is known to the one who runs it.
+    assert "Hidden" in found(ravi)
+    squad = ravi.get(url).json()["players"]
+    row = next(p["id"] for p in squad if p["full_name"] == "Hidden Test")
+    assert ravi.delete(f"{url}players/{row}/").status_code == 200
+    assert "Hidden" in found(ravi) and add(ravi, hidden) == 200
 
 
 @pytest.mark.django_db

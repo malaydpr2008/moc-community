@@ -101,7 +101,7 @@ function writeStore(key: string, value: string | null) {
 /**
  * The public registration in steps (spec 038, stories 3 and 4): Participant, Events, Review, Done.
  * Visitors are first asked to sign up and can say no; members first say whom they register. Unsent
- * answers stay on the phone, also over a sign-in.
+ * answers stay on the phone, also over a sign-in, until somebody signs out.
  */
 export function SignupForm({ slug }: { slug: string }) {
   const search = useSearchParams();

@@ -6,11 +6,13 @@ from collections.abc import Iterable
 from typing import Any
 
 from django.db import transaction
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 
-from accounts.models import MemberProfile, RoleAssignment
+from accounts.models import GuardianLink, MemberProfile, RoleAssignment
 from accounts.services.guests import create_guest_profile
 from core.history import record
+from core.private_images import delete_files
 from events.models import EventRegistration, LastingTeam, LastingTeamPlayer, TeamGame
 from events.permissions import can_manage_festival
 from events.services.eligibility import ACTIVE
@@ -41,6 +43,20 @@ def manages_team(member: MemberProfile | None, team: LastingTeam) -> bool:
 
 def can_manage_team(member: MemberProfile | None, team: LastingTeam) -> bool:
     return is_team_staff(member) or manages_team(member, team)
+
+
+def people_for(actor: MemberProfile, team: LastingTeam | None) -> QuerySet[MemberProfile]:
+    """Whom this person may find and add to the team. Staff: everybody. Somebody who only runs the
+    team: members who let themself be seen, whoever is or was in it, and their own family. Others
+    are added by their name."""
+    people = MemberProfile.objects.filter(deleted_at__isnull=True)
+    if is_team_staff(actor):
+        return people
+    seen = Q(directory_opt_in=True, is_guest_profile=False) | Q(pk=actor.pk)
+    seen |= Q(pk__in=GuardianLink.objects.filter(guardian=actor).values("child_id"))
+    if team is not None:
+        seen |= Q(pk__in=team.players.values("member_id"))
+    return people.filter(seen)
 
 
 def managed_team_ids(member: MemberProfile | None) -> list[Any]:
@@ -154,9 +170,11 @@ def delete_team(actor: MemberProfile, team: LastingTeam) -> None:
 
 def set_logo(actor: MemberProfile, team: LastingTeam, upload: Any) -> LastingTeam:
     _need(actor, team)
+    before = team.logo
     team.logo = upload
     team.version += 1
     team.save(update_fields=["logo", "version", "updated_at"])
+    delete_files([before])
     record(actor, "team.logo", "team", team.pk, team.name)
     return team
 

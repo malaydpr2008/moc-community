@@ -268,6 +268,29 @@ def test_a_change_from_an_older_app_keeps_the_old_rule() -> None:
 
 
 @pytest.mark.django_db
+def test_an_older_app_is_never_ahead_of_the_server() -> None:
+    """Neither with its clock nor with a version that the server does not have."""
+    match = _match()
+    one, two = _two(match.category.module.festival)
+    _save(one, "Match", match.pk, _score((5, 3)), _shown(match))
+    ahead = _save(two, "Match", match.pk, _score((2, 9)), None, 99, FAST_CLOCK)
+    assert ahead["status"] == "MERGED_WITH_CONFLICT"
+    match.refresh_from_db()
+    assert (
+        match.field_updated_at["score_payload"] < (timezone.now() + timedelta(days=1)).isoformat()
+    )
+    # So the next one counts again, and a result is not replaced by somebody who did not see it.
+    won = {"status": "COMPLETED", "winner_side": "A"}
+    first = _save(one, "Match", match.pk, _score((21, 3), (21, 9), **won), _shown(match))
+    assert first["status"] == "APPLIED", first
+    other = _score((3, 21), (9, 21), **{**won, "winner_side": "B"})
+    late = _save(two, "Match", match.pk, other, None, 99, FAST_CLOCK)
+    assert late["error_code"] == "other_result", late
+    match.refresh_from_db()
+    assert match.winner_side == "A"
+
+
+@pytest.mark.django_db
 def test_two_people_edit_one_card() -> None:
     admin, admin_card = _person("card-admin@samaj.test", "Card Admin")
     RoleAssignment.objects.create(member=admin_card, role=RoleAssignment.Role.ADMIN)

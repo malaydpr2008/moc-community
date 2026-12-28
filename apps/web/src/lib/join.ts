@@ -12,7 +12,14 @@ export type JoinField = "name" | "phone";
 
 /** A path on this site, or the first page: a link must never lead away from here. */
 export function safePath(raw: string | null | undefined, fallback = "/"): string {
-  return raw && raw.startsWith("/") && !raw.startsWith("//") && !raw.includes("\\") ? raw : fallback;
+  if (!raw?.startsWith("/")) return fallback;
+  const here = "https://here.test";
+  try {
+    // Read the way a browser reads it: it leaves out tabs and line breaks, and takes "\" for "/".
+    return new URL(raw, here).origin === here ? raw : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 /** The API address that starts the sign-in; "google" opens Google at once. */

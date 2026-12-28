@@ -7,7 +7,6 @@ with slice 01's privacy defaults, and only its empty fields are filled from the 
 
 from __future__ import annotations
 
-import io
 import logging
 from typing import Any, NoReturn
 from urllib.parse import urlparse
@@ -25,11 +24,9 @@ from django.http import HttpRequest, HttpResponseRedirect
 
 from accounts import oidc
 from accounts.models import MemberProfile, User
+from core.private_images import MAX_IMAGE_BYTES, PrivateImageError, portrait
 
 log = logging.getLogger(__name__)
-
-MAX_PHOTO_BYTES = 2 * 1024 * 1024
-PHOTO_FORMATS = {"JPEG": "jpg", "PNG": "png", "WEBP": "webp"}
 
 
 def ensure_member_profile_for_user(user: User, display_name: str = "") -> MemberProfile:
@@ -84,22 +81,13 @@ def _photo(url: str) -> ContentFile | None:
     try:
         response = requests.get(url, timeout=5, stream=True)
         response.raise_for_status()
-        content = response.raw.read(MAX_PHOTO_BYTES + 1, decode_content=True)
+        content = response.raw.read(MAX_IMAGE_BYTES + 1, decode_content=True)
     except (requests.RequestException, OSError, ValueError):
         return None
-    if not content or len(content) > MAX_PHOTO_BYTES:
-        return None
     try:
-        from PIL import Image
-
-        with Image.open(io.BytesIO(content)) as image:
-            image.verify()
-            extension = PHOTO_FORMATS.get(str(image.format))
-    except Exception:  # noqa: BLE001 - anything Pillow can't read is not a photo
+        return portrait(ContentFile(content))
+    except PrivateImageError:
         return None
-    if not extension:
-        return None
-    return ContentFile(content, name=f"shared.{extension}")
 
 
 def fill_profile(user: User, claims: dict[str, Any]) -> MemberProfile:
@@ -113,7 +101,7 @@ def fill_profile(user: User, claims: dict[str, Any]) -> MemberProfile:
     if not profile.avatar and claims.get("picture"):
         photo = _photo(str(claims["picture"]))
         if photo is not None:
-            profile.avatar.save(f"{profile.pk}-{photo.name}", photo, save=False)
+            profile.avatar.save(photo.name, photo, save=False)
             changed.append("avatar")
     if changed:
         profile.save(update_fields=[*changed, "updated_at"])

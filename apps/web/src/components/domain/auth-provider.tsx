@@ -6,13 +6,16 @@ import { apiFetch, type AuthSession } from "@moc-community/api-client";
 
 import {
   buildAuthRoleSignature,
-  clearOfflineCacheOnLogout,
+  forgetWhatARoleRead,
+  forgetWhatWasRead,
   getMeta,
   hasAuthRoleDowngradeOrUserChange,
-  resetCursorAndStripRegistrationNotes,
+  hasOlderCopies,
   setMeta,
 } from "@/lib/offline/sync-client";
+import { eventsWithAlerts, phoneAddress } from "@/lib/alerts";
 import { setConnectionWords } from "@/lib/connection";
+import { forgetDrafts } from "@/lib/events/signup";
 import { forgetAnswers } from "@/lib/offline-copies";
 
 interface AuthContextValue {
@@ -32,9 +35,8 @@ const EMPTY_SESSION: AuthSession = {
 
 const SESSION_META_KEY = "cached_auth_session";
 
-function didSessionDowngradeOrSwitch(prev: AuthSession, next: AuthSession): boolean {
-  if (!prev.authenticated) return false;
-  if (!next.authenticated) return true;
+/** For the same person. */
+function lostARole(prev: AuthSession, next: AuthSession): boolean {
   if (prev.has_workspace_access && !next.has_workspace_access) return true;
   if (prev.is_global_admin && !next.is_global_admin) return true;
   const prevSig = buildAuthRoleSignature(prev.profile?.id, prev.profile?.roles);
@@ -46,6 +48,32 @@ function didSessionDowngradeOrSwitch(prev: AuthSession, next: AuthSession): bool
 /** Who is signed in, for noticing that another person now uses this phone. */
 function personOf(session: AuthSession): string {
   return session.authenticated ? (session.profile?.id ?? "unknown") : "";
+}
+
+/** Nothing of the person who leaves stays for the next one who opens the site on this phone. */
+async function forgetThePerson(): Promise<void> {
+  await forgetWhatWasRead();
+  try {
+    forgetDrafts(window.localStorage);
+  } catch {
+    // A browser without storage has nothing to forget.
+  }
+}
+
+function alertsHere(): string[] {
+  try {
+    return eventsWithAlerts(window.localStorage);
+  } catch {
+    return [];
+  }
+}
+
+/** Alerts meant for one person ring where that person is signed in: say who uses this phone now. */
+async function tellWhosePhone(): Promise<void> {
+  const events = alertsHere();
+  if (!events.length) return;
+  const { refreshAlerts } = await import("@/components/domain/live/use-follows");
+  for (const slug of events) await refreshAlerts(slug);
 }
 
 const AuthContext = React.createContext<AuthContextValue>({
@@ -70,14 +98,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (res.ok && res.data) {
         const prevCached = await getMeta<AuthSession | null>(SESSION_META_KEY, null);
         const prev = prevCached?.authenticated ? prevCached : prevSessionRef.current;
-        if (didSessionDowngradeOrSwitch(prev, res.data)) {
-          if (!res.data.authenticated) {
-            await clearOfflineCacheOnLogout();
-          } else {
-            await resetCursorAndStripRegistrationNotes();
-          }
+        const other = personOf(prev) !== personOf(res.data);
+        if (other && prev.authenticated) await forgetThePerson();
+        else if (await hasOlderCopies()) await forgetWhatWasRead();
+        else if (prev.authenticated && lostARole(prev, res.data)) await forgetWhatARoleRead();
+        if (other) {
+          await forgetAnswers();
+          void tellWhosePhone().catch(() => {});
         }
-        if (personOf(prev) !== personOf(res.data)) await forgetAnswers();
         prevSessionRef.current = res.data;
         setSession(res.data);
         // The offline copy is written in the background; the page need not wait for it.
@@ -110,12 +138,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = React.useCallback(async () => {
     let redirect: string | null = null;
     try {
-      const res = await apiFetch<{ redirect: string }>("/api/v1/auth/logout/", { method: "POST" });
+      const endpoint = alertsHere().length ? await phoneAddress() : null;
+      const res = await apiFetch<{ redirect: string }>("/api/v1/auth/logout/", {
+        method: "POST",
+        body: JSON.stringify(endpoint ? { endpoint } : {}),
+      });
       redirect = res.ok ? (res.data?.redirect ?? null) : null;
     } catch {
       // Clear local session even if offline
     }
-    await clearOfflineCacheOnLogout();
+    await forgetThePerson();
     await forgetAnswers();
     await setMeta(SESSION_META_KEY, null);
     prevSessionRef.current = EMPTY_SESSION;

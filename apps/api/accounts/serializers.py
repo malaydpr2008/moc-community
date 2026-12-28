@@ -5,14 +5,12 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from PIL import Image, UnidentifiedImageError
 from rest_framework import serializers
 
 from accounts.models import MemberProfile, RoleAssignment, derive_age_group, validate_e164_phone
 from accounts.services.person_numbers import person_number
-
-MAX_AVATAR_BYTES = 2 * 1024 * 1024  # 2 MB
-ALLOWED_AVATAR_FORMATS = {"JPEG", "PNG", "WEBP"}
+from core.private_images import portrait
+from core.serializers import drawn_anew
 
 
 class RoleAssignmentSerializer(serializers.ModelSerializer):
@@ -244,18 +242,7 @@ class AvatarUploadSerializer(serializers.Serializer):
     avatar = serializers.FileField()
 
     def validate_avatar(self, value: Any) -> Any:
-        if value.size > MAX_AVATAR_BYTES:
-            raise serializers.ValidationError("Avatar image must be 2 MB or smaller.")
-        try:
-            img = Image.open(value)
-            img.verify()
-            if img.format not in ALLOWED_AVATAR_FORMATS:
-                raise serializers.ValidationError("Avatar must be a JPEG, PNG, or WebP image.")
-        except (UnidentifiedImageError, OSError) as exc:
-            raise serializers.ValidationError("Invalid image file.") from exc
-        finally:
-            value.seek(0)
-        return value
+        return drawn_anew(value, portrait)
 
 
 class AuthSessionSerializer(serializers.Serializer):
@@ -263,6 +250,15 @@ class AuthSessionSerializer(serializers.Serializer):
     has_workspace_access = serializers.BooleanField()
     is_global_admin = serializers.BooleanField()
     profile = SelfMemberProfileSerializer(allow_null=True)
+
+
+class LogoutRequestSerializer(serializers.Serializer):
+    endpoint = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=1000,
+        help_text="Where this phone gets its alerts. From now on they are for no member.",
+    )
 
 
 class LogoutResponseSerializer(serializers.Serializer):

@@ -17,13 +17,13 @@ from events.tests.test_live_hub import _event_with_matches
 from events.tests.test_site_layout import _client, _member
 
 
-def _subscribe(slug: str, endpoint: str, follows=(), language="en", user=None):  # noqa: ANN001, ANN202
+def _subscribe(slug: str, endpoint: str, follows=(), language="en", user=None, key="key"):  # noqa: ANN001, ANN202
     return _client(user).post(
         "/api/v1/push/subscribe/",
         {
             "festival": slug,
             "endpoint": endpoint,
-            "keys": {"p256dh": "key", "auth": "secret"},
+            "keys": {"p256dh": key, "auth": "secret"},
             "language": language,
             "follows": [str(f) for f in follows],
         },
@@ -63,6 +63,114 @@ def test_key_and_subscribe_and_unsubscribe():
     with override_settings(WEBPUSH_VAPID_PRIVATE_KEY=""):
         assert _client().get("/api/v1/push/key/").data["enabled"] is False
         assert _subscribe(fest.slug, "https://push.test/a").status_code == 503
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "https://fcm.googleapis.com/fcm/send/abc:APA91b-_x",
+        "https://updates.push.services.mozilla.com/wpush/v2/gAAAAA",
+        "https://wns2-par02p.notify.windows.com/w/?token=BQYAAA%3d%3d",
+        "https://web.push.apple.com/QGuQyavXutnMH",
+        "https://FCM.googleapis.com:443/wp/x",
+    ],
+)
+def test_the_services_of_the_browsers_get_the_alerts(address: str) -> None:
+    assert push.is_push_service(address)
+
+
+ELSEWHERE = [
+    "http://fcm.googleapis.com/x",
+    "https://fcm.googleapis.com:8443/x",
+    "https://fcm.googleapis.com.example.org/x",
+    "https://example.org/fcm.googleapis.com/x",
+    "https://example.org/?https://web.push.apple.com/",
+    "https://examplepush.apple.com/x",
+    "https://fcm.googleapis.com@example.org/x",
+    "https://me@fcm.googleapis.com/x",
+    "https://example.org\\.push.apple.com/x",
+    "https://example.org#.push.apple.com/x",
+    "https://example.org\t.push.apple.com/x",
+    "https://web.push.apple.com/x\r\nHost: example.org",
+    "https://web.push.apple.com/x\n",
+    "https://127.0.0.1/x",
+    "https://[::1]/x",
+    "https://localhost/x",
+    "https:///x",
+    "",
+]
+
+
+@pytest.mark.parametrize("address", ELSEWHERE)
+def test_nothing_else_gets_a_message_from_this_server(address: str) -> None:
+    assert not push.is_push_service(address)
+
+
+@pytest.mark.django_db
+def test_an_address_elsewhere_is_not_kept_and_older_ones_leave(
+    django_capture_on_commit_callbacks,  # noqa: ANN001
+):
+    _, fest, _, m = _event_with_matches()
+    for address in ("https://example.org/x", "http://push.test/x", "https://push.test:22/x"):
+        assert _subscribe(fest.slug, address).status_code == 400
+    assert not PushSubscription.objects.exists()
+    match = m["later"]
+    follows = [str(match.side_a_registration_id)]
+    for address in ("https://example.org/x", "https://push.test/fan"):
+        PushSubscription.objects.create(
+            festival=fest, endpoint=address, p256dh="key", auth="secret", follows=follows
+        )
+    with (
+        mock.patch("pywebpush.webpush") as sender,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        match.status = Match.Status.IN_PROGRESS
+        match.save()
+    assert [address for address, _ in _sent_to(sender)] == ["https://push.test/fan"]
+    assert PushSubscription.objects.get().endpoint == "https://push.test/fan"
+
+
+@pytest.mark.django_db
+def test_a_phone_belongs_to_whoever_is_signed_in_on_it():
+    """What is meant for one person must not ring in the hands of the next one."""
+    _, fest, _, m = _event_with_matches()
+    fan_user, fan = _member("fan@samaj.test", "Fan")
+    next_user, next_one = _member("next@samaj.test", "Next")
+    reg = m["live"].side_a_registration_id
+    for phone in ("https://push.test/family", "https://push.test/own"):
+        assert _subscribe(fest.slug, phone, follows=[reg], user=fan_user).status_code == 200
+
+    def whose(phone: str = "family"):  # noqa: ANN202
+        return PushSubscription.objects.get(endpoint=f"https://push.test/{phone}").member
+
+    # Knowing the address is not enough to take the phone over.
+    assert _subscribe(fest.slug, "https://push.test/family", key="wrong").status_code == 403
+    assert (whose(), PushSubscription.objects.filter(p256dh="key").count()) == (fan, 2)
+
+    # Signing out frees this phone, and only this one. What it follows stays, as for a visitor.
+    leave = {"endpoint": "https://push.test/family"}
+    url = "/api/v1/auth/logout/"
+    assert _client(next_user).post(url, leave, format="json").status_code == 200
+    assert whose() == fan  # Somebody else's phone is not theirs to free.
+    assert _client(fan_user).post(url, leave, format="json").status_code == 200
+    assert (whose(), whose("own")) == (None, fan)
+    assert PushSubscription.objects.filter(follows=[str(reg)]).count() == 2
+
+    # The next person signs in, and later the session ends by itself.
+    _subscribe(fest.slug, "https://push.test/family", user=next_user)
+    assert whose() == next_one
+    _subscribe(fest.slug, "https://push.test/family")
+    assert whose() is None
+
+
+@pytest.mark.django_db
+def test_signing_out_always_works():
+    user, _ = _member("fan@samaj.test", "Fan")
+    for address in ("", None, "x" * 5000, 7, ["x"]):
+        for who in (user, None):
+            res = _client(who).post("/api/v1/auth/logout/", {"endpoint": address}, format="json")
+            assert res.status_code == 200, address
+    assert _client(user).post("/api/v1/auth/logout/").status_code == 200
 
 
 @pytest.mark.django_db

@@ -462,6 +462,17 @@ paths:
       summary: End current authenticated session
       tags:
       - Auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
       security:
       - cookieAuth: []
       - {}
@@ -7032,7 +7043,7 @@ paths:
   /api/v1/me/avatar/:
     post:
       operationId: uploadMyAvatar
-      summary: Upload profile avatar image (JPEG/PNG/WebP, max 2 MB)
+      summary: Upload profile avatar image (JPEG/PNG/WebP, max 5 MB)
       tags:
       - Profile
       requestBody:
@@ -9097,7 +9108,7 @@ paths:
   /api/v1/teams/{team_id}/logo/:
     post:
       operationId: uploadTeamLogo
-      summary: Upload a team's logo (JPEG/PNG/WebP, max 2 MB)
+      summary: Upload a team's logo (JPEG/PNG/WebP, max 5 MB)
       parameters:
       - in: path
         name: team_id
@@ -9176,7 +9187,8 @@ paths:
   /api/v1/teams/{team_id}/people/:
     get:
       operationId: searchTeamPeople
-      description: 'Names to add to a squad: members and cards, names and photos only.'
+      description: 'Names to add to a squad: names and photos only, and only of people
+        whom they may find.'
       summary: Find people to add to a squad (names and photos only)
       parameters:
       - in: query
@@ -17854,6 +17866,14 @@ components:
       - name_hi
       - slug
       - template_type
+    LogoutRequest:
+      type: object
+      properties:
+        endpoint:
+          type: string
+          description: Where this phone gets its alerts. From now on they are for
+            no member.
+          maxLength: 1000
     LogoutResponse:
       type: object
       properties:

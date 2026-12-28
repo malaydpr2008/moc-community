@@ -122,6 +122,16 @@ WEBPUSH_VAPID_PUBLIC_KEY = os.environ.get("WEBPUSH_VAPID_PUBLIC_KEY", "").strip(
 WEBPUSH_VAPID_PRIVATE_KEY = os.environ.get("WEBPUSH_VAPID_PRIVATE_KEY", "").strip()
 WEBPUSH_VAPID_SUBJECT = os.environ.get("WEBPUSH_VAPID_SUBJECT", "").strip()
 WEBPUSH_INLINE = False
+# Where the browsers let their alerts be sent. Nothing else gets a message from this server. From
+# github.com/pushpad/known-push-services; a dot in front stands for all names below it.
+WEBPUSH_SERVICES = (
+    "fcm.googleapis.com",
+    "android.googleapis.com",
+    "jmt17.google.com",
+    "updates.push.services.mozilla.com",
+    ".notify.windows.com",
+    ".push.apple.com",
+)
 USE_I18N = True
 USE_TZ = True
 
@@ -215,9 +225,12 @@ REST_FRAMEWORK = {
         "news_photo": "300/hour",  # Per person: at most five for each story.
         "photo_add": "200/hour",  # Per person: at most 10 for each entry anyway.
         "photo_report": "30/hour",  # Also without signing in; each hides a photo.
+        "picture": "60/hour",  # Per person: their own photo, or the logos of many teams.
         "control_people": "120/min",  # Per person: search as you type on match day.
+        "team_people": "60/min",  # Per person: search as you type for one's own team.
         "control_call": "60/hour",  # Per person: each call shows one phone number to one phone.
         "volunteer": "60/hour",  # Per person: each tap on a task is one call.
+        "push": "240/min",  # Phones tell which alerts they want, also without signing in.
         "files": "300/hour",  # Per person: each answer to a question reads the file again.
     },
     # Host proxy + Caddy (infra/docker/Caddyfile.prod); override with DJANGO_NUM_PROXIES in prod.

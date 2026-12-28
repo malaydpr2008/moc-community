@@ -20,6 +20,7 @@ from django.utils import timezone
 from accounts.models import MemberProfile, RoleAssignment, VolunteerWork
 from core.history import record
 from core.models import HistoryEntry
+from core.private_images import delete_files
 from events.models import (
     ActivityModule,
     CategoryPodium,
@@ -202,33 +203,27 @@ def _check(festival: Festival, preview: dict[str, Any], confirm: str, seen: str)
         raise CleanUpError("changed", 409)
 
 
-def _delete_files(files: Iterable[Any]) -> None:
-    """Photos and proofs leave the disk only after the records are really gone."""
-    for file in [f for f in files if f]:
-        transaction.on_commit(lambda f=file: f.storage.delete(f.name), robust=True)
-
-
 def _delete_people(people: QuerySet[MemberProfile]) -> None:
     # The record of volunteers outlives everything, and so does the card it belongs to (ADR 0019).
     worked = VolunteerWork.objects.values("member_id")
     people = MemberProfile.objects.filter(pk__in=list(people.values_list("pk", flat=True)))
     people = people.exclude(pk__in=worked)
-    _delete_files(p.avatar for p in people.exclude(avatar="").exclude(avatar__isnull=True))
+    delete_files(p.avatar for p in people.exclude(avatar="").exclude(avatar__isnull=True))
     people.delete()
 
 
 def _delete_teams(teams: QuerySet[LastingTeam]) -> None:
-    _delete_files(t.logo for t in teams.exclude(logo="").exclude(logo__isnull=True))
+    delete_files(t.logo for t in teams.exclude(logo="").exclude(logo__isnull=True))
     teams.delete()
 
 
 def _delete_news_photos(posts: QuerySet[NewsPost]) -> None:
-    _delete_files(f for p in posts for f in (p.photo, p.photo_small))
+    delete_files(f for p in posts for f in (p.photo, p.photo_small))
 
 
 def _delete_events(festivals: QuerySet[Festival]) -> None:
-    _delete_files(file for f in festivals for file in (f.cover, f.organizer_logo))
-    _delete_files(n.proof_image for n in TalentNomination.objects.filter(festival__in=festivals))
+    delete_files(file for f in festivals for file in (f.cover, f.organizer_logo))
+    delete_files(n.proof_image for n in TalentNomination.objects.filter(festival__in=festivals))
     _delete_news_photos(NewsPost.objects.filter(festival__in=festivals))
     festivals.delete()
 
@@ -302,7 +297,7 @@ def empty_event(festival: Festival, *, keep: tuple[type[Model], ...] = ()) -> No
     people = _ids(_people_only_in(festival))
     teams = _ids(_lasting_teams_only_in(festival))
     gone = _all_in(festival, people, teams)
-    _delete_files(n.proof_image for n in TalentNomination.objects.filter(festival=festival))
+    delete_files(n.proof_image for n in TalentNomination.objects.filter(festival=festival))
     _delete_news_photos(NewsPost.objects.filter(festival=festival))
     for model, path in ADDED_TO_EVENT:
         if model not in keep:
@@ -388,7 +383,7 @@ def fresh_start(
     people_ids = _ids(_people_to_go(keep, actor, games=games))
 
     _delete_events(Festival.objects.exclude(pk=keep.pk))
-    _delete_files(n.proof_image for n in TalentNomination.objects.filter(festival=keep))
+    delete_files(n.proof_image for n in TalentNomination.objects.filter(festival=keep))
     _delete_news_photos(NewsPost.objects.filter(festival=keep))
     for model, path in ADDED_TO_EVENT:
         model.objects.filter(**{path: keep}).delete()

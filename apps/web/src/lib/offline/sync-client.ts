@@ -24,7 +24,7 @@ import {
   type LocalScheduleTrackRecord,
 } from "./db";
 import { withLocalBalls } from "../balls";
-import { savedKeysToDrop } from "../saved-copies";
+import { savedKeysToDrop, staysWhenLeaving } from "../saved-copies";
 import { NOT_REACHED, sendNow, type DirectResult } from "../direct-save";
 import { CHANGED_MEANWHILE, seenValues, withCurrent, type Shown } from "../seen";
 import { ENTRY_PLAYER, pushOrder, withWaitingPlayers } from "../entry-players";
@@ -686,29 +686,53 @@ async function getUnsyncedLineupFields(): Promise<Map<string, Set<string>>> {
   return map;
 }
 
+/** Only staff read these. Entries and people are for everybody, but staff read more of them. */
+const STAFF_COPIES = [
+  localDb.registration_requests,
+  localDb.judge_scores,
+  localDb.podium_heats,
+  localDb.category_podiums,
+];
+/** Everything that was downloaded. What was typed here and is not sent yet lies in two other tables. */
+const SAVED_COPIES = [
+  ...STAFF_COPIES,
+  localDb.members,
+  localDb.registrations,
+  localDb.festivals,
+  localDb.modules,
+  localDb.categories,
+  localDb.matches,
+  localDb.performances,
+  localDb.lineups,
+  localDb.schedule_tracks,
+  localDb.schedule_blocks,
+  localDb.schedule_breaks,
+];
+
+/** Ids with a change that still waits here to be sent. Their copies stay. */
+async function idsThatWait(): Promise<Set<string>> {
+  return new Set((await localDb.sync_outbox.toArray()).map((i) => i.entity_id));
+}
+
 /** An event was deleted on the server (ADR 0011): its copies go, changes still waiting here stay. */
-async function dropSavedCopies(): Promise<void> {
-  const waiting = new Set((await localDb.sync_outbox.toArray()).map((i) => i.entity_id));
-  for (const table of [
-    localDb.members,
-    localDb.festivals,
-    localDb.modules,
-    localDb.categories,
-    localDb.registrations,
-    localDb.matches,
-    localDb.performances,
-    localDb.judge_scores,
-    localDb.lineups,
-    localDb.registration_requests,
-    localDb.schedule_tracks,
-    localDb.schedule_blocks,
-    localDb.schedule_breaks,
-    localDb.podium_heats,
-    localDb.category_podiums,
-  ]) {
+async function dropSavedCopies(tables: readonly (typeof SAVED_COPIES)[number][] = SAVED_COPIES): Promise<void> {
+  const waiting = await idsThatWait();
+  for (const table of tables) {
     const keys = (await table.toCollection().primaryKeys()) as string[];
     await table.bulkDelete(savedKeysToDrop(keys, waiting));
   }
+}
+
+/** In a transaction: what only a role let this person read. The entries stay, a scorer needs them. */
+async function dropStaffCopies(): Promise<void> {
+  await dropSavedCopies(STAFF_COPIES);
+  const waiting = await idsThatWait();
+  await localDb.members.filter((m) => m.scope === "guest" && !waiting.has(m.id)).delete();
+  await localDb.registrations
+    .filter((r) => r.notes !== undefined && !waiting.has(r.id))
+    .modify((r) => {
+      delete r.notes;
+    });
 }
 
 interface PullOutcome {
@@ -791,6 +815,7 @@ async function pullNow(options?: { fullPull?: boolean }): Promise<PullOutcome> {
 }
 
 async function download(options?: { fullPull?: boolean }): Promise<PullOutcome> {
+  const lastLeft = await getMeta<string>(LAST_LEFT_KEY, "");
   const since = options?.fullPull
     ? null
     : await getMeta<string | null>("last_pull_cursor", null);
@@ -833,10 +858,11 @@ async function download(options?: { fullPull?: boolean }): Promise<PullOutcome> 
     hasAuthRoleDowngradeOrUserChange(prevRoleSig, incomingRoleSig);
 
   if (roleDowngradedOrUserChanged && since !== null) {
-    await resetCursorAndStripRegistrationNotes();
+    await forgetWhatARoleRead();
     await setMeta(AUTH_ROLE_SIG_KEY, incomingRoleSig);
     return pullNow({ fullPull: true });
   }
+  let left = false;
   await localDb.transaction(
     "rw",
     [
@@ -859,6 +885,10 @@ async function download(options?: { fullPull?: boolean }): Promise<PullOutcome> 
       localDb.sync_outbox,
     ],
     async () => {
+      // Somebody signed out, here or in another tab, while this was on its way: it is not kept.
+      left = ((await localDb.sync_meta.get(LAST_LEFT_KEY))?.value ?? "") !== lastLeft;
+      if (left) return;
+      if (roleDowngradedOrUserChanged) await dropStaffCopies();
       // What is not sent yet is read in one step with the writing. Before, a ball that was saved in
       // this very moment could vanish under the older copy of the match in this download.
       const unsyncedFields = await getUnsyncedFieldsByEntity();
@@ -971,9 +1001,6 @@ async function download(options?: { fullPull?: boolean }): Promise<PullOutcome> 
           merged.calling_slot_duration_minutes = existing.calling_slot_duration_minutes;
         }
         await localDb.categories.put(merged);
-      }
-      if (roleDowngradedOrUserChanged) {
-        await stripRegistrationNotesInTx(unsyncedFields);
       }
       for (const r of data.registrations || []) {
         const id = String(r.id || "");
@@ -1190,6 +1217,7 @@ async function download(options?: { fullPull?: boolean }): Promise<PullOutcome> 
       });
     },
   );
+  if (left) return pullNow({ fullPull: true }); // For whoever is signed in now.
 
   return {
     ok: true,
@@ -1599,42 +1627,47 @@ export function hasAuthRoleDowngradeOrUserChange(
   }
 }
 
-async function stripRegistrationNotesInTx(
-  unsyncedFields: Map<string, Set<string>>,
-): Promise<void> {
-  const allRegs = await localDb.registrations.toArray();
-  const updated: LocalRegistrationRecord[] = [];
-  for (const reg of allRegs) {
-    if (reg.notes === undefined && !Object.prototype.hasOwnProperty.call(reg, "notes")) {
-      continue;
-    }
-    const protectedFields = unsyncedFields.get(`EventRegistration:${reg.id}`);
-    if (protectedFields?.has("notes")) continue;
-    const copy = { ...reg };
-    delete copy.notes;
-    updated.push(copy);
-  }
-  if (updated.length > 0) {
-    await localDb.registrations.bulkPut(updated);
+/** Changes whenever somebody leaves this phone. Empty until an app that cleans up did so once. */
+const LAST_LEFT_KEY = "last_left";
+
+/**
+ * Somebody signs out, or another person signs in: what was read here goes, also while changes wait to
+ * be sent. The changes themselves stay (ADR 0022).
+ */
+export async function forgetWhatWasRead(): Promise<void> {
+  try {
+    await localDb.transaction("rw", [...SAVED_COPIES, localDb.sync_meta], async () => {
+      for (const table of SAVED_COPIES) await table.clear();
+      await localDb.sync_meta.filter((row) => !staysWhenLeaving(row.key)).delete();
+      await localDb.sync_meta.put({ key: LAST_LEFT_KEY, value: generateUuidV4() });
+    });
+  } catch {
+    // Signing in or out must never fail because of storage.
   }
 }
 
-export async function resetCursorAndStripRegistrationNotes(): Promise<void> {
+/** Older apps left names and phone numbers here when somebody signed out. */
+export async function hasOlderCopies(): Promise<boolean> {
+  return !(await getMeta<string>(LAST_LEFT_KEY, ""));
+}
+
+/** The same person lost a role, as a scorer does after every match: only what it let them read goes. */
+export async function forgetWhatARoleRead(): Promise<void> {
   try {
-    const unsyncedFields = await getUnsyncedFieldsByEntity();
     await localDb.transaction(
       "rw",
-      [localDb.registrations, localDb.sync_meta],
+      [...STAFF_COPIES, localDb.members, localDb.registrations, localDb.sync_outbox, localDb.sync_meta],
       async () => {
-        await stripRegistrationNotesInTx(unsyncedFields);
+        await dropStaffCopies();
         await localDb.sync_meta.delete("last_pull_cursor");
       },
     );
   } catch {
-    // Never fail auth flows due to IndexedDB errors in restricted contexts
+    // As above.
   }
 }
 
+/** Only when the person asks for it. */
 export async function clearOfflineCacheSafely(): Promise<{ cleared: boolean; reason?: string }> {
   const pendingCount = await localDb.sync_outbox
     .where("status")
@@ -1643,29 +1676,8 @@ export async function clearOfflineCacheSafely(): Promise<{ cleared: boolean; rea
   if (pendingCount > 0) {
     return { cleared: false, reason: "PENDING_EDITS_EXIST" };
   }
-  await localDb.members.clear();
-  await localDb.registrations.clear();
-  await localDb.sync_meta.delete("last_pull_cursor");
-  await localDb.sync_meta.delete(AUTH_ROLE_SIG_KEY);
+  await forgetWhatWasRead();
   return { cleared: true };
-}
-
-export async function clearOfflineCacheOnLogout(): Promise<void> {
-  try {
-    const result = await clearOfflineCacheSafely();
-    if (!result.cleared) {
-      // Preserve pending/retrying sync_outbox edits, but still clear pull cursor
-      // and strip private notes from registrations without a pending notes edit.
-      await resetCursorAndStripRegistrationNotes();
-    }
-    await localDb.sync_meta.delete(AUTH_ROLE_SIG_KEY);
-    // What the news page keeps for writing without internet. News that waits to be sent stays.
-    await localDb.sync_meta.where("key").startsWith("news_write:").delete();
-    // The last Control board (spec 046). Its taps that wait to be sent stay.
-    await localDb.sync_meta.where("key").startsWith("control:").delete();
-  } catch {
-    // Never block logout on IndexedDB errors in restricted contexts
-  }
 }
 
 /**

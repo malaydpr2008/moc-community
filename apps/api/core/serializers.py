@@ -1,8 +1,12 @@
 """Serializers for core system endpoints."""
 
+from collections.abc import Callable
+from typing import Any
+
 from rest_framework import serializers
 
 from core.models import SiteSettings
+from core.private_images import PrivateImageError, cover, small_logo
 from core.whatsapp import LinkError, channel_link, group_link
 
 
@@ -19,7 +23,14 @@ class HealthStatusSerializer(serializers.Serializer):
     checks = HealthChecksSerializer()
 
 
-MAX_SITE_IMAGE_BYTES = 5 * 1024 * 1024
+def drawn_anew(picture: Any, draw: Callable[[Any], Any]) -> Any:
+    """For the check of a picture that somebody sends: only a clean copy is ever stored."""
+    if picture is None:
+        return None
+    try:
+        return draw(picture)
+    except PrivateImageError as exc:
+        raise serializers.ValidationError("Choose a JPG or PNG picture up to 5 MB.") from exc
 
 
 def _absolute(request, field) -> str | None:  # noqa: ANN001
@@ -73,16 +84,11 @@ class SiteSettingsSerializer(serializers.ModelSerializer):
     def get_cover_url(self, obj) -> str | None:  # noqa: ANN001
         return _absolute(self.context.get("request"), obj.cover)
 
-    def _check_image(self, value):  # noqa: ANN001, ANN202
-        if value is not None and value.size > MAX_SITE_IMAGE_BYTES:
-            raise serializers.ValidationError("The picture must be 5 MB or smaller.")
-        return value
-
     def validate_logo(self, value):  # noqa: ANN001, ANN201
-        return self._check_image(value)
+        return drawn_anew(value, small_logo)
 
     def validate_cover(self, value):  # noqa: ANN001, ANN201
-        return self._check_image(value)
+        return drawn_anew(value, cover)
 
     def validate_name_en(self, value: str) -> str:
         return value.strip()

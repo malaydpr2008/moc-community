@@ -189,8 +189,9 @@ Owner, 2026-12-23: "our admins should also be able to take job in case someone t
   entered".
 - Two different results for one match, one of them later from a phone without internet: the first confirmed one stays public. The admins see both side
   by side and choose. Nothing is lost, and nothing is replaced silently.
-- The match was moved to Sita while Ravi's phone was offline: points Ravi counted before the move are taken over. A result Ravi confirms after it is
-  not counted, and Ravi is told so.
+- The match was moved to Sita: Ravi's right ends in that moment. Every save goes to the server at once
+  ([0022](../../docs/adr/0022-online-only.md)), so nothing is on its way. What an older version of the app on Ravi's phone still sends is not
+  counted, and Ravi is told so. A result in it is kept beside for the admins. (Until 2026-12-28 points from before the move were taken over.)
 - An admin undoes a confirmed result: the match is open again and goes back to the same person, if nobody else has it.
 - An admin loses the connection while giving a match: the page asks the server who has it before it says "given".
 - Two people with the same scoring task from before this feature: these tasks for a half day end when it goes live, and matches are given anew. Nobody has

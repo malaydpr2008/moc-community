@@ -5,7 +5,9 @@ import {
   addKeptEntry,
   askedDetails,
   draftHasAnswers,
+  draftKey,
   fittingGames,
+  forgetDrafts,
   keepKnownChoices,
   missingDetails,
   newChoice,
@@ -98,4 +100,20 @@ test("only fitting groups are offered; the others come with their reason", () =>
 test("a member is asked only for what the card lacks and a group needs", () => {
   assert.deepEqual(askedDetails(["phone", "age", "gender"], [{ gender_filter: "MALE" }]), ["phone", "gender"]);
   assert.deepEqual(askedDetails([], [{ age_max: 14 }]), []);
+});
+
+test("somebody who leaves takes the unsent answers of every event along, and nothing else", () => {
+  const kept = new Map([
+    [draftKey("cup"), "{}"],
+    ["moc:follows:cup", "[]"],
+    [draftKey("fair"), "{}"],
+  ]);
+  forgetDrafts({
+    get length() {
+      return kept.size;
+    },
+    key: (i) => [...kept.keys()][i] ?? null,
+    removeItem: (key) => void kept.delete(key),
+  });
+  assert.deepEqual([...kept.keys()], ["moc:follows:cup"]);
 });

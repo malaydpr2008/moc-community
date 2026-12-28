@@ -25,6 +25,7 @@ from events.tests.control_client import (
     make_event,
     make_game,
     make_knockout,
+    push_one,
     undo,
     won,
 )
@@ -118,12 +119,52 @@ def test_an_admin_takes_over_a_silent_match(event, games, boss) -> None:  # noqa
     assert games["one"].status == "COMPLETED" and before < timezone.now()
 
 
-def test_what_was_counted_before_the_takeover_still_arrives(event, games, boss) -> None:  # noqa: ANN001
+def test_after_the_takeover_a_late_result_only_reaches_the_admins(event, games, boss) -> None:  # noqa: ANN001
     phone, ravi = volunteer(event, "Ravi")
     give(boss[0], games["one"], ravi)
     made = timezone.now()
     give(boss[0], games["one"], instead_of=str(ravi.pk))
-    assert code_of(act(phone, "START", games["one"], at=made)) == "APPLIED"
+    # An older app says by the clock of its phone when it was made. That opens nothing (ADR 0022).
+    assert code_of(act(phone, "START", games["one"], at=made)) == "not_your_match"
+    assert code_of(act(phone, "RESULT", games["one"], at=made, **WIN)) == "not_your_match"
+    assert m.OtherResult.objects.get(match=games["one"]).member_id == ravi.pk
+    games["one"].refresh_from_db()
+    assert games["one"].status == "SCHEDULED"
+
+
+def test_who_was_told_no_changes_nothing_any_more(event, games, boss) -> None:  # noqa: ANN001
+    phone, ravi = volunteer(event, "Ravi")
+    give(boss[0], games["one"], ravi)
+    act(phone, "START", games["one"])
+    done = act(phone, "RESULT", games["one"], **WIN)
+    made = timezone.now()
+    give(boss[0], games["two"], ravi)
+    row = m.VolunteerRequest.objects.get(member=ravi)
+    volunteers.decide(event, [row.pk], "DECLINE", boss[1])
+    assert code_of(undo(phone, done)) == "not_your_match"
+    for match in games["one"], games["two"]:
+        assert code_of(act(phone, "RESULT", match, at=made, **won("B"))) == "not_your_match"
+    assert [g.winner_side for g in m.Match.objects.filter(status="COMPLETED")] == ["A"]
+    # Back in the team, the match comes back with the result, and can be scored.
+    volunteers.decide(event, [row.pk], "UNDO", boss[1])
+    assert code_of(undo(boss[0], done)) == "APPLIED"
+    assert [r.member_id for r in open_jobs(games["one"])] == [ravi.pk]
+    assert code_of(act(phone, "RESULT", games["one"], **won("B"))) == "APPLIED"
+
+
+def test_the_moment_for_undo_is_counted_here(event, games, boss) -> None:  # noqa: ANN001
+    phone, ravi = volunteer(event, "Ravi")
+    give(boss[0], games["one"], ravi)
+    act(phone, "START", games["one"])
+    done = act(phone, "RESULT", games["one"], **WIN)
+    late = timedelta(minutes=10)
+    then = timezone.now() - late
+    m.ControlAction.objects.filter(pk=done["entity_id"]).update(created_at=then, made_at=then)
+    RoleAssignment.everything.filter(member=ravi).update(ends_at=then)
+    # Its phone says that the undo was made a second after the result.
+    answer = push_one(phone, done["entity_id"], {"undone": True}, then + timedelta(seconds=1))
+    assert code_of(answer) == "ask_event_admin"
+    assert code_of(undo(boss[0], done)) == "APPLIED"
 
 
 def test_the_result_ends_the_job_and_undo_brings_it_back(event, games, boss) -> None:  # noqa: ANN001

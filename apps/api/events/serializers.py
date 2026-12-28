@@ -13,7 +13,8 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from accounts.models import MemberProfile, community_day_end
-from core.private_images import PrivateImageError, small_logo
+from core.private_images import cover, small_logo
+from core.serializers import drawn_anew
 from events.models import (
     ActivityModule,
     DirectPodiumHeat,
@@ -32,7 +33,7 @@ from events.permissions import can_manage_festival
 from events.serializers_intake import PublicCoordinatorOptionSerializer
 from events.serializers_news import NewsPostSerializer
 from events.serializers_photos import LinkPhotoSerializer
-from events.services import eligibility, volunteers
+from events.services import eligibility, push, volunteers
 from events.services.loading import groups_with_numbers
 from events.services.names import entry_name
 from events.services.templates import normalize_template_config
@@ -607,15 +608,10 @@ class FestivalListSerializer(serializers.ModelSerializer):
         return phase_of(obj)
 
     def validate_cover(self, value: Any) -> Any:
-        if value is not None and value.size > 5 * 1024 * 1024:
-            raise serializers.ValidationError("The picture must be 5 MB or smaller.")
-        return value
+        return drawn_anew(value, cover)
 
     def validate_organizer_logo(self, value: Any) -> Any:
-        try:
-            return small_logo(value) if value is not None else None
-        except PrivateImageError as exc:
-            raise serializers.ValidationError("Choose a JPG or PNG picture up to 5 MB.") from exc
+        return drawn_anew(value, small_logo)
 
     def validate_nomination_categories(self, value: Any) -> list[dict[str, str]]:
         import re
@@ -1767,6 +1763,11 @@ class PushSubscribeSerializer(serializers.Serializer):
         default=list,
         help_text="Matches this device waits for; members keep theirs with the follows.",
     )
+
+    def validate_endpoint(self, value: str) -> str:
+        if not push.is_push_service(value):
+            raise serializers.ValidationError("This is not the push service of a browser.")
+        return value
 
 
 class PushUnsubscribeSerializer(serializers.Serializer):

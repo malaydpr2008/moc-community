@@ -1,5 +1,6 @@
 "use client";
 
+import type { EventPerson } from "@moc-community/api-client";
 import {
   AlertTriangle,
   ArrowRight,
@@ -8,12 +9,14 @@ import {
   Lock,
   Shield,
   UserCheck,
+  UserPlus,
   Users,
   X,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 
+import { PartnerSheet } from "@/components/domain/events/partner-sheet";
 import { useReplyError } from "@/components/domain/events/use-reply-error";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,7 +28,9 @@ import {
   type EditSuggestionStaffItem,
 } from "@/lib/events/sheet-api";
 import { orOffline } from "@/lib/connection";
-import { pick } from "@/lib/pick";
+import { fetchPeople } from "@/lib/events/people-api";
+import { groupFromPeople, partnerAsked } from "@/lib/events/partner";
+import { pick, pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
 
@@ -118,6 +123,10 @@ export function EditSuggestionsPanel({
   const [overrideCaps, setOverrideCaps] = React.useState<Record<string, boolean>>({});
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [cardErrors, setCardErrors] = React.useState<Record<string, string>>({});
+
+  /** The request whose pair is being made, with everybody of the event. */
+  const [pairing, setPairing] = React.useState<{ item: EditSuggestionStaffItem; people: readonly EventPerson[] } | null>(null);
+  const [saved, setSaved] = React.useState("");
 
   const loadSuggestions = React.useCallback(async () => {
     setLoading(true);
@@ -237,6 +246,19 @@ export function EditSuggestionsPanel({
     }
   };
 
+  const choosePartner = async (item: EditSuggestionStaffItem) => {
+    if (busyId) return;
+    setBusyId(item.id);
+    setSaved("");
+    setCardErrors((prev) => ({ ...prev, [item.id]: "" }));
+    const res = await orOffline(fetchPeople(festivalSlug));
+    setBusyId(null);
+    if (res.ok && res.data) setPairing({ item, people: res.data.people });
+    else setCardErrors((prev) => ({ ...prev, [item.id]: replyError(res, t("loadError")) }));
+  };
+  const pairingFor = pairing && partnerAsked(pairing.item);
+  const pairingGroup = pairing && groupFromPeople(pairing.people, pairing.item.category_id, pairing.item.target_member_id ?? "");
+
   const onShownRef = React.useRef(onShown);
   React.useEffect(() => {
     onShownRef.current = onShown;
@@ -246,10 +268,40 @@ export function EditSuggestionsPanel({
   }, [loading, items.length]);
 
 
-  if (quiet && !error && items.length === 0) return null;
+  if (quiet && !error && !saved && items.length === 0) return null;
 
   return (
     <div className="space-y-4">
+      {saved && (
+        <p role="status" className="break-words rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-base text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100">
+          {saved}
+        </p>
+      )}
+      {pairing && pairingFor && pairingGroup && (
+        <PartnerSheet
+          key={pairing.item.id}
+          groupId={pairing.item.category_id}
+          groupName={[pick(locale, pairing.item.activity_name, pairing.item.activity_name_hi), pick(locale, pairing.item.category_name, pairing.item.category_name_hi)].filter(Boolean).join(" · ")}
+          entryId={pairingFor.entry}
+          name={pick(locale, pairing.item.player_name, pairing.item.player_name_hi)}
+          looking={pairingGroup.looking
+            .filter((l) => l.entry !== pairingFor.entry)
+            .map((l) => ({ entry: l.entry, person: l.person, name: pickField(locale, l, "name"), otherName: locale === "hi" ? l.name : l.name_hi, village: l.village_unit }))}
+          inGroup={pairingGroup.inGroup}
+          wish={pairingFor.wish}
+          suggestionId={pairing.item.id}
+          onClose={() => {
+            setPairing(null);
+            // Somebody else may have paired them meanwhile.
+            void loadSuggestions();
+          }}
+          onSaved={(pair) => {
+            setPairing(null);
+            setSaved(t("pairSaved", { pair }));
+            void loadSuggestions();
+          }}
+        />
+      )}
       {error ? (
         <div
           role="alert"
@@ -326,6 +378,7 @@ export function EditSuggestionsPanel({
               t("anonymousSubmitterLabel");
             const isBusy = busyId === item.id;
             const cardError = cardErrors[item.id];
+            const partner = partnerAsked(item);
 
             return (
               <article
@@ -542,7 +595,7 @@ export function EditSuggestionsPanel({
                       className="min-h-12 text-base"
                     />
 
-                    {canOverrideCap ? (
+                    {canOverrideCap && !partner?.only ? (
                       <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-border bg-secondary/30 px-4 py-2 text-base text-foreground">
                         <input
                           type="checkbox"
@@ -575,8 +628,20 @@ export function EditSuggestionsPanel({
                       </div>
                     ) : null}
 
+                    {partner && <p className="text-base text-muted-foreground">{t(partner.only ? "partnerHint" : "partnerHintMore")}</p>}
                     <div className="flex flex-col gap-3 sm:flex-row">
-                      <Button
+                      {partner && (
+                        <Button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void choosePartner(item)}
+                          className="h-auto min-h-12 flex-1 whitespace-normal bg-foreground text-base font-bold text-background hover:bg-foreground hover:opacity-90"
+                        >
+                          <UserPlus className="h-5 w-5 shrink-0" aria-hidden="true" />
+                          {t("choosePartner")}
+                        </Button>
+                      )}
+                      {!partner?.only && <Button
                         type="button"
                         disabled={isBusy || item.is_locked_for_draw}
                         onClick={() => void handleDecision(item, "approve")}
@@ -584,7 +649,7 @@ export function EditSuggestionsPanel({
                       >
                         <Check className="h-5 w-5" aria-hidden="true" />
                         {t("approveButton")}
-                      </Button>
+                      </Button>}
                       <Button
                         type="button"
                         variant="outline"

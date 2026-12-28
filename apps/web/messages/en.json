@@ -2160,6 +2160,7 @@
     "requestedPartnerHint": "Leave blank if unknown"
   },
   "partner": {
+    "wish": "Somebody wrote as the partner: {name}",
     "loading": "Looking for people on the site …",
     "noList": "We could not look up who is already on the site. If this person is there already, a new person would make them twice.",
     "here": "Already in this group: {names}",
@@ -2536,6 +2537,8 @@
     "statusOnList": "Once approved, the name is in the event’s list."
   },
   "requests": {
+    "partnerSimilar": "People with this name",
+    "partnerEverybody": "Everybody",
     "status": {
       "WAITING": "Waiting",
       "AUTO_ADDED": "Auto-added",
@@ -3047,6 +3050,10 @@
     "submitError": "Could not send your suggestion right now. Please try again."
   },
   "editSuggestionsInbox": {
+    "choosePartner": "Make the pair",
+    "partnerHint": "You see who has this name already, and then you save the pair. That answers this request.",
+    "partnerHintMore": "Make the pair first. The other changes stay here for you to approve.",
+    "pairSaved": "Saved: {pair} are a pair.",
     "toggleLabel": "Request type",
     "togglePreRegistrations": "New entries",
     "toggleEditSuggestions": "Sheet Edit Suggestions",
@@ -4068,6 +4075,7 @@
     "leaveOut": "Leave them out"
   },
   "eventPeople": {
+    "noGame": "In no game of this event",
     "looking": "Looking for a partner",
     "pairSaved": "Saved: {pair} are a pair.",
     "title": "People and limits",
@@ -6178,7 +6186,7 @@
       },
       "alsoPlays": "Also: {what}",
       "check": {
-        "same": "Entered twice?",
+        "same": "Maybe there twice",
         "limit": "Too many games"
       },
       "showAll": "Show all {count}",

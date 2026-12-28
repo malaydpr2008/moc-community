@@ -656,6 +656,9 @@ class PairCombineSerializer(serializers.Serializer):
     )
     pair_name = serializers.CharField(required=False, allow_blank=True, default="", max_length=120)
     override_cap = serializers.BooleanField(required=False, default=False)
+    suggestion_id = serializers.UUIDField(
+        required=False, allow_null=True, help_text="The request of a visitor that this answers."
+    )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         given = [attrs.get(k) for k in ("registration_b_id", "member_b_id", "guest_b_name")]

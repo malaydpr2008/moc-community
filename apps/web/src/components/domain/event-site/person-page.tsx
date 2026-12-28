@@ -17,6 +17,7 @@ import { ChannelLine } from "@/components/domain/site/whatsapp";
 import { Button } from "@/components/ui/button";
 import { timeInWords } from "@/lib/events/event-home";
 import { gameNames, type PersonEntry } from "@/lib/events/participant-people";
+import { othersWhoLook } from "@/lib/events/partner";
 import { dayItems, isOver, itemsOfEntries, type DayItem } from "@/lib/events/schedule-day";
 import type { ParticipantSheetRow } from "@/lib/events/sheet-api";
 import { dayLabel, dayOf } from "@/lib/live";
@@ -208,6 +209,7 @@ export function PersonPage({ slug, number }: { slug: string; number: string }) {
         row={editing}
         activities={data?.filters.activities ?? []}
         categories={data?.filters.categories ?? []}
+        availablePartnerPeers={othersWhoLook(data?.rows ?? [], editing)}
         isSignedIn={session.authenticated}
       />
     </div>

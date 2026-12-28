@@ -37,10 +37,13 @@ import {
   type IntakeStaffRequest,
   type PlayerLinks,
 } from "@/lib/events/intake-api";
+import { partnerFound } from "@/lib/events/partner";
 import { localDb, type LocalRegistrationRequestRecord } from "@/lib/offline/db";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 import { LoadingBox } from "@/components/ui/loading-box";
+
+const NOBODY: ReadonlySet<string> = new Set();
 
 type StatusFilter = "WAITING" | "AUTO_ADDED" | "APPROVED" | "MERGED" | "REJECTED" | "UNDONE";
 type TypeFilter = "ALL" | "NEW" | "ADD_EVENTS" | "CORRECTION";
@@ -1602,13 +1605,22 @@ export function IntakeRequestsTab({
                                     className="min-h-12 w-full rounded-lg border border-border bg-background px-3 text-base"
                                   >
                                     <option value="">{t("partnerKeepAsName")}</option>
-                                    {partnerChoices.map((p) => (
-                                      <option key={p.id} value={p.id}>
-                                        {[p.full_name, p.village_unit, p.father_or_spouse_name]
-                                          .filter(Boolean)
-                                          .join(" · ")}
-                                      </option>
-                                    ))}
+                                    {[
+                                      { label: t("partnerSimilar"), list: partnerFound(partnerChoices, item.partner_name ?? "", NOBODY).free },
+                                      { label: t("partnerEverybody"), list: partnerChoices },
+                                    ]
+                                      .filter((part) => part.list.length > 0)
+                                      .map((part) => (
+                                        <optgroup key={part.label} label={part.label}>
+                                          {part.list.map((p) => (
+                                            <option key={p.id} value={p.id}>
+                                              {[p.full_name, p.village_unit, p.father_or_spouse_name]
+                                                .filter(Boolean)
+                                                .join(" · ")}
+                                            </option>
+                                          ))}
+                                        </optgroup>
+                                      ))}
                                   </select>
                                 </label>
                               )}

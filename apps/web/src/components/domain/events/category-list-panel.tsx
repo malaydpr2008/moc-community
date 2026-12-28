@@ -49,6 +49,8 @@ export interface AlsoPlays {
   also: string;
   /** Maybe entered twice, or in too many games. */
   check: "" | "same" | "limit";
+  /** The partner's name that somebody wrote, by the entry that looks. */
+  wished: Readonly<Record<string, string>>;
 }
 const ROW =
   "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1.1fr)_minmax(0,1.8fr)_minmax(0,1.2fr)_6.75rem]";
@@ -105,6 +107,7 @@ export function CategoryListPanel({
 }) {
   const t = useTranslations("eventLists");
   const tGame = useTranslations("desk.game");
+  const tPartner = useTranslations("partner");
   const tManager = useTranslations("eventManager");
   const tListBuilder = useTranslations("listBuilder");
   const tRegExcel = useTranslations("registrationExcel");
@@ -760,6 +763,9 @@ export function CategoryListPanel({
                     ) : (
                       <Mark mood="warn">{t(isTeamType(entryType) ? "lookingForTeam" : "lookingForPartner")}</Mark>
                     ))}
+                  {reg.needs_partner && about?.wished[reg.id] && (
+                    <p className="w-full break-words text-base">{tPartner("wish", { name: about.wished[reg.id] })}</p>
+                  )}
                   {about?.check && (
                     <Link href={peopleHref} className="inline-flex min-h-12 items-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                       <Mark mood="warn">{tGame(`check.${about.check}`)}</Mark>
@@ -830,8 +836,9 @@ export function CategoryListPanel({
           name={partnerFor.display_name}
           looking={unpaired
             .filter((r) => r.id !== partnerFor.id)
-            .map((r) => ({ entry: r.id, name: r.display_name, village: r.village_unit }))}
+            .map((r) => ({ entry: r.id, person: r.member_id, name: r.display_name, village: r.village_unit }))}
           inGroup={enteredIds}
+          wish={(partnerFor.member_id && also?.get(partnerFor.member_id)?.wished[partnerFor.id]) || ""}
           onClose={() => {
             setPartnerFor(null);
             // Somebody else may have paired them meanwhile.

@@ -10,7 +10,7 @@ import { BUTTON, DARK, INPUT, LINE, PROBLEM } from "@/components/domain/news/bit
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { orOffline } from "@/lib/connection";
 import { combineCategoryPair, type PartnerChoice } from "@/lib/events/intake-api";
-import { newPartnerName, partnerFound } from "@/lib/events/partner";
+import { byWords, newPartnerName, partnerFound } from "@/lib/events/partner";
 import { cn } from "@/lib/utils";
 
 type Chosen = PartnerChoice & { name: string };
@@ -23,6 +23,8 @@ export function PartnerSheet({
   name,
   looking,
   inGroup,
+  wish = "",
+  suggestionId,
   onClose,
   onSaved,
 }: {
@@ -31,24 +33,29 @@ export function PartnerSheet({
   entryId: string;
   name: string;
   /** The others of this group who look for a partner. */
-  looking: readonly { entry: string; name: string; village?: string }[];
+  looking: readonly { entry: string; person?: string | null; name: string; otherName?: string; village?: string }[];
   /** Everybody who is in the group already, by the id of the person. */
   inGroup: ReadonlySet<string>;
+  /** The name that somebody wrote as the partner: the search begins with it. */
+  wish?: string;
+  /** The request of a visitor that this pair answers. */
+  suggestionId?: string;
   onClose: () => void;
   onSaved: (pair: string, data: unknown) => void;
 }) {
   const t = useTranslations("partner");
   const replyError = useReplyError();
   const { people, state } = useSitePeople(true);
-  const [typed, setTyped] = React.useState("");
+  const [typed, setTyped] = React.useState(wish);
   const [chosen, setChosen] = React.useState<Chosen | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [problem, setProblem] = React.useState<string | null>(null);
   const [overLimit, setOverLimit] = React.useState(false);
 
-  const words = typed.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const others = looking.filter((l) => words.every((w) => `${l.name} ${l.village ?? ""}`.toLowerCase().includes(w)));
+  const others = byWords(looking, typed, (l) => [l.name, l.otherName, l.village].filter(Boolean).join(" "));
   const found = partnerFound(people, typed, inGroup);
+  const alsoLook = new Set(looking.map((l) => l.person));
+  const here = found.here.filter((p) => !alsoLook.has(p.id));
   const fresh = newPartnerName(typed);
 
   const choose = (next: Chosen | null) => {
@@ -63,7 +70,7 @@ export function PartnerSheet({
     setBusy(true);
     setProblem(null);
     setOverLimit(false);
-    const res = await orOffline(combineCategoryPair(groupId, { registration_a_id: entryId, ...who, ...(anyway ? { override_cap: true } : {}) }));
+    const res = await orOffline(combineCategoryPair(groupId, { registration_a_id: entryId, ...who, ...(suggestionId ? { suggestion_id: suggestionId } : {}), ...(anyway ? { override_cap: true } : {}) }));
     setBusy(false);
     if (res.ok) return onSaved(`${name} & ${partner}`, res.data);
     const code = String(res.errorBody?.code ?? "");
@@ -135,8 +142,17 @@ export function PartnerSheet({
                 {t("noList")}
               </p>
             )}
-            {fresh && found.here.length > 0 && (
-              <p className="break-words rounded-lg bg-secondary p-3 text-base">{t("here", { names: found.here.map((p) => p.full_name).join(", ") })}</p>
+            {wish && <p className="break-words text-base text-muted-foreground">{t("wish", { name: wish })}</p>}
+            {(others.length > 0 || !fresh) && (
+              <section className="space-y-2">
+                <h3 className="text-base font-bold">{t("looking", { count: others.length })}</h3>
+                {others.length > 0 && (
+                  <ul className="space-y-2">{others.map((l) => row(l.entry, l.name, l.village, { registration_b_id: l.entry, name: l.name }))}</ul>
+                )}
+              </section>
+            )}
+            {fresh && here.length > 0 && (
+              <p className="break-words rounded-lg bg-secondary p-3 text-base">{t("here", { names: here.map((p) => p.full_name).join(", ") })}</p>
             )}
             {fresh && state !== "loading" && (
               <ul className="space-y-2">
@@ -144,12 +160,6 @@ export function PartnerSheet({
                 {row("new", t("fresh", { name: fresh }), null, { guest_b_name: fresh, name: fresh }, <UserPlus className="h-5 w-5 shrink-0" aria-hidden="true" />)}
               </ul>
             )}
-            <section className="space-y-2">
-              <h3 className="text-base font-bold">{t("looking", { count: others.length })}</h3>
-              {others.length > 0 && (
-                <ul className="space-y-2">{others.map((l) => row(l.entry, l.name, l.village, { registration_b_id: l.entry, name: l.name }))}</ul>
-              )}
-            </section>
           </div>
         )}
       </SheetContent>

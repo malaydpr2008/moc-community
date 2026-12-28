@@ -30,6 +30,7 @@ import { orOffline } from "@/lib/connection";
 import { deskHref, gameHref, readDesk, type GamePart } from "@/lib/event-desk";
 import { deleteModule, fetchCategoryDetail, updateCategory } from "@/lib/events/api";
 import { papersHref } from "@/lib/events/papers";
+import { allGames } from "@/lib/events/partner";
 import { fetchPeople } from "@/lib/events/people-api";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
@@ -51,9 +52,10 @@ function useAlsoPlays(slug: string, wanted: boolean, game: Game, again: unknown)
       setData(
         new Map(
           res.data.people.map((p) => {
-            const others = [...p.games, ...p.cultural, ...p.fun].filter((g) => g.name !== name || g.name_hi !== name_hi);
+            const others = allGames(p).filter((g) => g.name !== name || g.name_hi !== name_hi);
             const also = [...new Set(others.map((g) => pickField(locale, g, "name")))].join(", ");
-            return [p.member_id, { also, check: twice.has(p.member_id) ? "same" : p.over_limit ? "limit" : "" }];
+            const wished = Object.fromEntries(allGames(p).flatMap((g) => (g.looking_entry && g.wished_partner ? [[g.looking_entry, g.wished_partner]] : [])));
+            return [p.member_id, { also, check: twice.has(p.member_id) ? "same" : p.over_limit ? "limit" : "", wished }];
           }),
         ),
       );

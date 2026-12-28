@@ -22,6 +22,7 @@ from rest_framework.views import APIView
 
 from accounts.models import MemberProfile, RoleAssignment
 from accounts.permissions import IsAuthenticatedMember
+from accounts.services.guests import create_guest_profile
 from core.history import diff, record
 from events.models import (
     ActivityModule,
@@ -1137,6 +1138,11 @@ class CategoryRegistrationListCreateView(APIView):
                             tm_member, tm_guest_name = card_for_team_name(
                                 category, tm_member, tm_guest_name
                             )
+                        elif tm_member is None:
+                            # As in the public form: a person, so that the list of people who may
+                            # be there twice has them too.
+                            tm_member = create_guest_profile(full_name=tm_guest_name[:120])
+                            tm_guest_name = ""
                         TeamMember.objects.create(
                             team=team,
                             member=tm_member,
@@ -1624,8 +1630,9 @@ class CategoryPairCreateView(APIView):
                 status=status.HTTP_201_CREATED,
             )
 
-        name_a = mem_a.full_name if mem_a is not None else data["guest_a_name"]
-        name_b = mem_b.full_name if mem_b is not None else data["guest_b_name"]
+        guest_a, guest_b = data["guest_a_name"].strip(), data["guest_b_name"].strip()
+        name_a = mem_a.full_name if mem_a is not None else guest_a
+        name_b = mem_b.full_name if mem_b is not None else guest_b
         pair_name = data["pair_name"] or f"{name_a} & {name_b}"
         now_iso = datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
@@ -1635,18 +1642,11 @@ class CategoryPairCreateView(APIView):
                 name=pair_name[:120],
                 captain_member=mem_a,
             )
-            if mem_a is not None or data["guest_a_name"]:
-                TeamMember.objects.create(
-                    team=team,
-                    member=mem_a,
-                    guest_name="" if mem_a is not None else data["guest_a_name"],
-                )
-            if mem_b is not None or data["guest_b_name"]:
-                TeamMember.objects.create(
-                    team=team,
-                    member=mem_b,
-                    guest_name="" if mem_b is not None else data["guest_b_name"],
-                )
+            for member, guest in ((mem_a, guest_a), (mem_b, guest_b)):
+                if member is not None or guest:
+                    TeamMember.objects.create(
+                        team=team, member=member or create_guest_profile(full_name=guest[:120])
+                    )
             if not team.members.exists():
                 TeamMember.objects.create(team=team, guest_name=pair_name[:120])
 

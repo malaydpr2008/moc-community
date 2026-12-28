@@ -29,6 +29,7 @@ const MAIN_BUTTON =
 function Games({ person }: { person: EventPerson }) {
   const t = useTranslations("eventPeople");
   const locale = useLocale();
+  if (allGames(person).length === 0) return <p className="text-base text-muted-foreground">{t("noGame")}</p>;
   return (
     <dl className="space-y-1 text-base">
       {(["games", "cultural", "fun"] as const).map((kind) =>
@@ -186,6 +187,7 @@ export function EventPeoplePage({
   find?: string;
 }) {
   const t = useTranslations("eventPeople");
+  const tPartner = useTranslations("partner");
   const locale = useLocale();
   const [data, setData] = useState<EventPeople | null>(null);
   const [problem, setProblem] = useState<"denied" | "failed" | null>(null);
@@ -439,6 +441,7 @@ export function EventPeoplePage({
                                 {t("looking")}: {gameName(g)}
                               </span>
                             </button>
+                            {g.wished_partner && <p className="break-words pt-1 text-base">{tPartner("wish", { name: g.wished_partner })}</p>}
                           </div>
                         ))}
                     </li>
@@ -461,7 +464,8 @@ export function EventPeoplePage({
           groupName={gameName(partnerFor.game)}
           entryId={partnerFor.game.looking_entry}
           name={pickField(locale, partnerFor.person, "name")}
-          looking={partnerGroup.looking.map((l) => ({ entry: l.entry, name: pickField(locale, l, "name"), village: l.village_unit }))}
+          looking={partnerGroup.looking.map((l) => ({ entry: l.entry, person: l.person, name: pickField(locale, l, "name"), otherName: locale === "hi" ? l.name : l.name_hi, village: l.village_unit }))}
+          wish={partnerFor.game.wished_partner}
           inGroup={partnerGroup.inGroup}
           onClose={() => {
             setPartnerFor(null);

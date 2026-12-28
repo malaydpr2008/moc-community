@@ -18,7 +18,8 @@
 ## From 4 January 2027
 
 - [ ] T013 Print papers: choose one, see it, print it
-- [ ] T014 Small repairs: Workspace home, Events, Games and dates, People and limits, People and roles
+- [x] T014a The list of events as in the approved picture: main event first, dates in words, "Open" and "Delete" in each card (2026-12-28)
+- [ ] T014 Small repairs: Workspace home, Games and dates, People and limits, People and roles
 - [ ] T015 The change history gets a page
 - [ ] T016 A scorer starts with their own matches (story 3)
 - [ ] T017 A page for each person with entries and history (FR-008)

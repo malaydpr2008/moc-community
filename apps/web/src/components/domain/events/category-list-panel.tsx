@@ -5,13 +5,13 @@ import type {
   EventCategory,
   EventRegistrationPublic,
 } from "@moc-community/api-client";
-import { ChevronUp, Download, Lock, Pencil, Plus, Printer, Trash2, Upload, UserPlus, Users } from "lucide-react";
+import { ChevronUp, Download, Lock, Pencil, Plus, Printer, Search, Trash2, Upload, UserPlus, Users } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { Do, Go, Mark, SMALL } from "@/components/domain/event-desk/bits";
-import { BUTTON, DARK, LINE } from "@/components/domain/news/bits";
+import { BUTTON, DARK, INPUT, LINE } from "@/components/domain/news/bits";
 import { EntryDetailsSheet } from "@/components/domain/events/entry-details-sheet";
 import { EnterManySheet } from "@/components/domain/events/enter-many-sheet";
 import { PairEntrySheet } from "@/components/domain/events/pair-entry-sheet";
@@ -22,6 +22,7 @@ import { useSync } from "@/components/domain/sync-provider";
 import { useSaveProblem } from "@/components/domain/use-save-problem";
 import { Link } from "@/i18n/routing";
 import type { EntryGroup, EntryPerson } from "@/lib/entries";
+import { findEntries } from "@/lib/entry-find";
 import {
   createCategoryRegistration,
   deleteRegistration,
@@ -51,6 +52,8 @@ export interface AlsoPlays {
   check: "" | "same" | "limit";
   /** The partner's name that somebody wrote, by the entry that looks. */
   wished: Readonly<Record<string, string>>;
+  /** What the search looks through: the name in both scripts, village, phone and number. */
+  find: string;
 }
 const ROW =
   "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1.1fr)_minmax(0,1.8fr)_minmax(0,1.2fr)_6.75rem]";
@@ -126,6 +129,7 @@ export function CategoryListPanel({
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
   const [all, setAll] = useState(false);
+  const [search, setSearch] = useState("");
   const [enterManyOpen, setEnterManyOpen] = useState(false);
   const [pairOpen, setPairOpen] = useState(false);
   const [selectedUnpaired, setSelectedUnpaired] = useState<string[]>([]);
@@ -246,6 +250,9 @@ export function CategoryListPanel({
       (r) => r.status === "REGISTERED" || r.status === "CHECKED_IN",
     );
   }, [detail, localRegs, canManageNotes]);
+
+  const searching = search.trim() !== "";
+  const found = useMemo(() => findEntries(registrations, search, (id) => also?.get(id)?.find), [registrations, search, also]);
 
   const unpaired = useMemo(
     () => registrations.filter((r) => r.needs_partner),
@@ -672,6 +679,26 @@ export function CategoryListPanel({
         </p>
       ) : (
         <>
+        {registrations.length > 1 && (
+          <div className="space-y-1.5">
+            <div className="relative sm:max-w-md">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                aria-label={tGame("search.label", { group: listName })}
+                placeholder={tGame("search.hint")}
+                autoComplete="off"
+                className={cn(INPUT, "min-h-12 pl-11")}
+              />
+            </div>
+            <p role="status" className="text-muted-foreground empty:hidden">
+              {searching && (found.length ? tGame("search.found", { count: found.length, total: registrations.length }) : tGame("search.none"))}
+            </p>
+          </div>
+        )}
+        {found.length > 0 && <>
         {/* The names of the columns, on a computer. */}
         <div aria-hidden="true" className={cn(ROW, "hidden border-b border-border pb-1 font-semibold text-muted-foreground lg:grid")}>
           <span className="pl-9">{tGame("col.name")}</span>
@@ -681,7 +708,7 @@ export function CategoryListPanel({
           <span />
         </div>
         <ul className="!mt-0 divide-y divide-border border-b border-border">
-          {registrations.slice(0, all ? undefined : FIRST).map((reg, index) => {
+          {found.slice(0, all || searching ? undefined : FIRST).map(({ entry: reg, number, players }) => {
             const about = reg.member_id ? also?.get(reg.member_id) : undefined;
             const village =
               reg.village_unit ||
@@ -697,7 +724,7 @@ export function CategoryListPanel({
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <span className="w-6 shrink-0 text-right text-base font-bold text-muted-foreground tabular-nums">
-                    {index + 1}.
+                    {number}.
                   </span>
                   {avatar ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -727,7 +754,12 @@ export function CategoryListPanel({
                     {about?.also && <p className="break-words text-muted-foreground lg:hidden">{tGame("alsoPlays", { what: about.also })}</p>}
                     {reg.team_members && reg.team_members.length > 0 && (
                       <p className="break-words text-muted-foreground">
-                        {reg.team_members.map((tm) => tm.display_name).join(" · ")}
+                        {reg.team_members.map((tm, i) => (
+                          <span key={i}>
+                            {i > 0 && " · "}
+                            {players.has(i) ? <mark className="rounded bg-accent px-1 font-bold text-accent-foreground">{tm.display_name}</mark> : tm.display_name}
+                          </span>
+                        ))}
                       </p>
                     )}
                     {canManageNotes && reg.notes && (
@@ -798,7 +830,8 @@ export function CategoryListPanel({
             );
           })}
         </ul>
-        {!all && registrations.length > FIRST && (
+        </>}
+        {!all && !searching && registrations.length > FIRST && (
           <Do onClick={() => setAll(true)} className="w-full">
             {tGame("showAll", { count: registrations.length })}
           </Do>

@@ -7,13 +7,19 @@ A decision that changes several features or is hard to undo also gets a [decisio
 States: **Decided** by the owner, **Our choice** (made while building, the owner can change it), **Open** (waits for the owner),
 **Replaced** (with a link to the newer one).
 
+## 2026-12-30
+
+| No. | Decision | Why | State | Where |
+|---|---|---|---|---|
+| 1 | On the page of all participants, "Not on the list? Digitize entry" and "List by game" are buttons. They stand under the search box and again below the list | Owner: "properly exposed as buttons, both on top and bottom of page so people find easy and quick to find". They were two links after sixty names | Decided; built 2026-12-30, not live yet | [participants-page.tsx](../apps/web/src/components/domain/event-site/participants-page.tsx) |
+
 ## 2026-12-29
 
 | No. | Decision | Why | State | Where |
 |---|---|---|---|---|
 | 1 | Caddy gets the folder with its settings, not the single file. New settings hold after a deploy, and nobody has to restart Caddy | A container keeps the one file it started with, and git puts a new file in its place. So the rule for uploaded files (2026-12-28, row 47) stayed off after its deploy, without a warning. The main site shares its folder too | Decided; built 2026-12-29 | [compose.prod.yml](../infra/docker/compose.prod.yml) |
 | 2 | The Workspace home has no list "Matches Ready to Score" any more. Whoever scores finds their matches in Control | The server gives this page no matches for them, so the browser only showed old ones for a moment, also made-up ones of the practice event. Owner: "this screen only blinks before main screen" | Our choice, built 2026-12-29, not live yet | [page.tsx](../apps/web/src/app/[locale]/work/page.tsx) |
-| 3 | The list of a group has its own search: a player, a team or a village. A team stays with all its players, and the one who was meant is marked. Admins also find somebody by the name in the other script and by phone | Owner: "otherwise i have to read through every single name of a group and normal header search show overall results" | Decided; built 2026-12-29, not live yet | [entry-find.ts](../apps/web/src/lib/entry-find.ts) |
+| 3 | The list of a group has its own search: a player, a team or a village. A team stays with all its players, and the one who was meant is marked. Admins also find somebody by the name in the other script and by phone | Owner: "otherwise i have to read through every single name of a group and normal header search show overall results" | Decided; live since 2026-12-29 (pull request 132) | [entry-find.ts](../apps/web/src/lib/entry-find.ts) |
 
 ## 2026-12-28
 

@@ -6164,6 +6164,12 @@
       "fromFile": "Games from a file"
     },
     "game": {
+      "search": {
+        "label": "Search in {group}",
+        "hint": "Name, team or village",
+        "found": "{count} of {total}",
+        "none": "Nobody found in this list."
+      },
       "rename": {
         "open": "Change the name",
         "label": "Name of this group",

@@ -32,6 +32,7 @@ import { deleteModule, fetchCategoryDetail, updateCategory } from "@/lib/events/
 import { papersHref } from "@/lib/events/papers";
 import { allGames } from "@/lib/events/partner";
 import { fetchPeople } from "@/lib/events/people-api";
+import { searchText } from "@/lib/find-words";
 import { pickField } from "@/lib/pick";
 import { cn } from "@/lib/utils";
 
@@ -55,7 +56,8 @@ function useAlsoPlays(slug: string, wanted: boolean, game: Game, again: unknown)
             const others = allGames(p).filter((g) => g.name !== name || g.name_hi !== name_hi);
             const also = [...new Set(others.map((g) => pickField(locale, g, "name")))].join(", ");
             const wished = Object.fromEntries(allGames(p).flatMap((g) => (g.looking_entry && g.wished_partner ? [[g.looking_entry, g.wished_partner]] : [])));
-            return [p.member_id, { also, check: twice.has(p.member_id) ? "same" : p.over_limit ? "limit" : "", wished }];
+            const find = searchText([p.name, p.name_hi, p.village_unit, p.village_unit_hi, p.phone, p.person_number]);
+            return [p.member_id, { also, check: twice.has(p.member_id) ? "same" : p.over_limit ? "limit" : "", wished, find }];
           }),
         ),
       );

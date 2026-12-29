@@ -1,14 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { Printer, Search, SlidersHorizontal, WifiOff, X } from "lucide-react";
+import { ListOrdered, Printer, Search, SlidersHorizontal, UserPlus, Users, WifiOff, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 
 import { useParticipantList } from "@/components/domain/event-site/use-participant-list";
 import { ParticipantSheet } from "@/components/domain/events/participant-sheet";
 import { EventPageShare } from "@/components/domain/site/invite";
-import { PAGE_TITLE, PlainList, PlainRow, TextLink } from "@/components/domain/site/plain-list";
+import { PAGE_TITLE, PlainList, PlainRow } from "@/components/domain/site/plain-list";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Link } from "@/i18n/routing";
@@ -19,6 +19,9 @@ import { LoadingBox } from "@/components/ui/loading-box";
 const PAGE = 60;
 const SELECT =
   "min-h-13 w-full rounded-[10px] border border-input bg-background px-3 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+// Two of them share a row on a phone, so long words may take a second line.
+const ACTION = "h-auto min-h-13 whitespace-normal rounded-[10px] px-3 text-center leading-snug lg:px-5 [&_svg]:size-5";
 
 export function personPath(slug: string, person: Pick<SheetPerson, "number">): string | null {
   return person.number ? `/events/${slug}/people/${encodeURIComponent(person.number)}` : null;
@@ -33,6 +36,29 @@ function You() {
   );
 }
 
+/** What people come here to do besides reading. It stands above the list and again below it. */
+function ListActions({ slug, canDigitize, canEdit }: { slug: string; canDigitize: boolean; canEdit: boolean }) {
+  const t = useTranslations("people038");
+  return (
+    <div className={canDigitize ? "grid grid-cols-2 gap-2 lg:flex lg:gap-3" : "grid lg:flex"}>
+      {canDigitize && (
+        <Button asChild className={ACTION}>
+          <Link href={`/events/${slug}/digitize`}>
+            <UserPlus aria-hidden="true" />
+            {t("notOnList")}
+          </Link>
+        </Button>
+      )}
+      <Button asChild variant="outline" className={ACTION}>
+        <Link href={`/events/${slug}/participants?view=games`}>
+          <ListOrdered aria-hidden="true" />
+          {canEdit ? t("byGameStaff") : t("byGame")}
+        </Link>
+      </Button>
+    </div>
+  );
+}
+
 /** Who takes part, by person (spec 038, story 3). The list game by game is one tap away. */
 export function ParticipantsPage({ slug }: { slug: string }) {
   const query = useSearchParams();
@@ -42,7 +68,12 @@ export function ParticipantsPage({ slug }: { slug: string }) {
     return (
       <div className="space-y-4">
         <h1 className={PAGE_TITLE}>{t("byGame")}</h1>
-        <TextLink href={`/events/${slug}/participants`}>{t("byPerson")}</TextLink>
+        <Button asChild variant="outline" className={ACTION}>
+          <Link href={`/events/${slug}/participants`}>
+            <Users aria-hidden="true" />
+            {t("byPerson")}
+          </Link>
+        </Button>
         <ParticipantSheet festivalSlug={slug} initialSearch={query.get("q") ?? ""} />
       </div>
     );
@@ -88,7 +119,9 @@ function PeopleList({ slug, startWith }: { slug: string; startWith: string }) {
   }
 
   const visible = found.slice(0, shown);
-  const canRegister = data.festival.public_intake_open;
+  const actions = (
+    <ListActions slug={slug} canDigitize={data.festival.public_intake_open} canEdit={data.can_direct_edit} />
+  );
 
   return (
     <div className="space-y-4 lg:space-y-5">
@@ -197,11 +230,12 @@ function PeopleList({ slug, startWith }: { slug: string; startWith: string }) {
         </div>
       )}
 
+      {actions}
+
       {found.length === 0 ? (
         <div className="space-y-2 rounded-xl bg-secondary p-5">
           <p className="text-lg font-semibold">{people.length ? t("notFound") : t("nobodyYet")}</p>
           {people.length > 0 && <p>{t("notFoundHint")}</p>}
-          {canRegister && <TextLink href={`/events/${slug}/digitize`}>{t("register")}</TextLink>}
         </div>
       ) : (
         <>
@@ -276,16 +310,14 @@ function PeopleList({ slug, startWith }: { slug: string; startWith: string }) {
         </>
       )}
 
-      <nav aria-label={t("more")} className="flex flex-col items-start border-t border-border pt-2 lg:flex-row lg:gap-8">
-        {canRegister && found.length > 0 && (
-          <TextLink href={`/events/${slug}/digitize`}>{t("notOnList")}</TextLink>
-        )}
-        <TextLink href={`/events/${slug}/participants?view=games`}>
-          {data.can_direct_edit ? t("byGameStaff") : t("byGame")}
-        </TextLink>
-        <TextLink href={`/events/${slug}/participants/print`} className="lg:hidden">
-          {t("print")}
-        </TextLink>
+      <nav aria-label={t("more")} className="space-y-2 border-t border-border pt-4 lg:pt-5">
+        {found.length > 0 && actions}
+        <Button asChild variant="outline" className={`${ACTION} w-full lg:hidden`}>
+          <Link href={`/events/${slug}/participants/print`}>
+            <Printer aria-hidden="true" />
+            {t("print")}
+          </Link>
+        </Button>
       </nav>
       <EventPageShare page="participants" title={t("title")} />
     </div>

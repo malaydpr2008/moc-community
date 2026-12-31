@@ -49,6 +49,7 @@ function tapped(match: ShownMatch, tap: WaitingTap): ShownMatch {
   }
   if (done) return match;
   if (kind === "NOT_HERE") {
+    if (data.side === "BOTH" && data.close) return finished({ winner: "", level: false, walkover: true, score: "" });
     if (data.side === "BOTH") return with_({ status: "ASIDE", state: "UPCOMING", started_at: null, ready_at: null, soon_at: null });
     return finished({ winner: data.side === "A" ? "B" : "A", walkover: true });
   }
@@ -151,6 +152,7 @@ export function stepWords(step: ControlStep | ControlLastStep): { key: string; s
   if (step.kind === "CORRECT" && step.note === "NAMES") return { key: "NAMES", scorer: null };
   if (step.kind !== "FINISH") return none;
   if (step.note === "LATER" || step.note === "NO_SCORE") return { key: "NO_SCORE", scorer: null };
+  if (step.note === "NOBODY") return { key: "NOBODY", scorer: null };
   if (step.note === "WALKOVER") return { key: "WALKOVER", scorer: null };
   const scorers = "scorers" in step ? step.scorers : [];
   if (!scorers.length) return none;

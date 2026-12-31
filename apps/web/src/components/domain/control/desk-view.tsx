@@ -243,9 +243,9 @@ export function DeskView({
     );
   }
   if (view.name === "missing") {
-    const gone = (side: "A" | "B" | "BOTH") =>
+    const gone = (side: "A" | "B" | "BOTH", close: boolean) =>
       side === "BOTH"
-        ? t("said.ASIDE")
+        ? t(close ? "said.NOBODY" : "said.ASIDE")
         : t("said.NOT_HERE", { name: names.side(side === "A" ? item.side_b : item.side_a) });
     return (
       <MissingView
@@ -256,8 +256,11 @@ export function DeskView({
         slug={slug}
         mayCall={rights.call}
         mayFinish={mayFinish(item)}
+        leads={leads}
         onBack={back}
-        onMissing={(side) => void tap("NOT_HERE", { match_id: item.id }, { side, open: true }, label(item, place), gone(side))}
+        onMissing={(side, close = false) =>
+          void tap("NOT_HERE", { match_id: item.id }, { side, open: true, ...(close && { close }) }, label(item, place), gone(side, close))
+        }
         onAlert={() => void control.act("CALL_BOTH", { match_id: item.id }, {}, label(item, place))}
         onLate={() => view.open("late")}
       />

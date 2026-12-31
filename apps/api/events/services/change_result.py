@@ -30,7 +30,7 @@ from events.models import (
 )
 from events.permissions import can_manage_festival
 from events.services import match_steps, other_results, push
-from events.services.brackets import matches_after, needs_winner
+from events.services.brackets import closed_by_itself, matches_after, needs_winner, nobody_came
 from events.services.control import (
     MATCH_FIELDS,
     SIDES,
@@ -151,6 +151,8 @@ class _Change:
         else:
             # The old points say that the other side won. The history keeps them.
             name = match.side_a_name if winner == "A" else match.side_b_name
+            if nobody_came(match):
+                match.status = Match.Status.COMPLETED
             match.score_payload = {}
             match.score_payload = _payload_with_winner(
                 match, words or (f"{name} won" if winner else "Draw"), bool(words)
@@ -217,7 +219,23 @@ class _Change:
         MatchLineup.objects.filter(match=match, side=side).delete()
         setattr(match, field, entry)
         self.moved.add(match.pk)
-        if _is_bye(match):
+        if closed_by_itself(match):
+            # It was closed because nobody came to one side. Somebody does now, or it is open again
+            # who comes to the other one.
+            alone = (
+                entry is not None
+                and getattr(match, f"{SIDE['B' if side == 'A' else 'A']}_id") is None
+            )
+            match.winner_registration = entry if alone else None
+            match.winner_side = side if alone else ""
+            if not alone:
+                match.status, match.score_payload = Match.Status.SCHEDULED, {}
+                match.ended_at = None
+            self.save(match, field, *MATCH_FIELDS)
+            for following in self.after(match):
+                loser = following.stage == "THIRD"
+                self.put(following, match.next_match_slot, None if loser or not alone else entry)
+        elif _is_bye(match):
             match.winner_registration = entry
             self.save(match, field, "winner_registration")
             for following in self.after(match):

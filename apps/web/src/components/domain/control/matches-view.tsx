@@ -50,7 +50,7 @@ export function MatchCard({ match, games, slug, act }: { match: ShownMatch; game
     ? ""
     : [
         match.winner ? t("won", { name: names.side(match.winner === "A" ? match.side_a : match.side_b) }) : match.level ? t("level") : "",
-        match.walkover ? t("notPlayed") : match.score || match.reason,
+        match.walkover ? t(match.winner ? "notPlayed" : "nobodyCame") : match.score || match.reason,
       ]
         .filter(Boolean)
         .join(", ");

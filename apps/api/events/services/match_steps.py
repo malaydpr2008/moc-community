@@ -21,6 +21,7 @@ Tap = ControlAction.Kind
 FINISHED = (Match.Status.COMPLETED, Match.Status.WALKOVER)
 # Notes of a finish that the phone puts into words. Everything else is what a person typed.
 LATER, WALKOVER, NO_SCORE = "LATER", "WALKOVER", "NO_SCORE"
+NOBODY = "NOBODY"
 # Spec 063: a site admin changed an earlier result. This match is played again, or has other names.
 AGAIN, NAMES = "AGAIN", "NAMES"
 # Spec 068: it was started by mistake and is not live any more.
@@ -64,6 +65,8 @@ def starts_anew(match: Match) -> str:
 def how(match: Match, reason: str = "") -> str:
     if is_missing(match.score_payload):
         return LATER
+    if (match.score_payload or {}).get("nobody_came"):
+        return NOBODY
     if match.status == Match.Status.WALKOVER:
         return WALKOVER
     return reason or ("" if has_score(match.score_payload) else NO_SCORE)

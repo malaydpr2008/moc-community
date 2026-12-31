@@ -174,6 +174,7 @@ def compute_category_standings(
         status__in=[Match.Status.COMPLETED, Match.Status.WALKOVER],
     ).select_related("side_a_registration", "side_b_registration")
     matches = matches.exclude(score_payload__has_key="result_later")  # Spec 057 FR-009.
+    matches = matches.exclude(score_payload__has_key="nobody_came")  # It counts for nobody.
     if innings_style:
         matches = matches.prefetch_related("lineups")
     if group:

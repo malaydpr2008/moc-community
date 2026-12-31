@@ -9,6 +9,8 @@ from typing import Any
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import QuerySet
+from django.utils import timezone
 
 from events.models import EventCategory, EventRegistration, Match
 
@@ -203,6 +205,13 @@ def needs_winner(match: Match) -> bool:
 
 
 def advance_knockout_winner(match: Match) -> Match | None:
+    """The winner goes into the next round, and what follows from it there."""
+    following = _send_winner(match)
+    settle_after(match)
+    return following
+
+
+def _send_winner(match: Match) -> Match | None:
     """Propagate winner of a COMPLETED/WALKOVER Knockout match into next_match."""
     from events.services.draws import send_loser_to_third
 
@@ -332,7 +341,97 @@ def matches_after(match: Match) -> list[Match]:
 def begun_after(match: Match) -> Match | None:
     """A match that already uses this result: then the result cannot be taken back."""
     begun = {Match.Status.IN_PROGRESS, Match.Status.COMPLETED, Match.Status.WALKOVER}
-    return next((m for m in matches_after(match) if m.status in begun), None)
+    return next((m for m in played_after(match) if m.status in begun), None)
+
+
+# ---- Neither side came -----------------------------------------------------------------------
+# Such a match is closed without a winner. Whoever would have met its winner goes on without one:
+# the site closes that one as a bye, and opens it again when the reason for it is gone.
+
+
+NOBODY = "nobody_came"
+
+
+def nobody_came(match: Match) -> bool:
+    return bool((match.score_payload or {}).get(NOBODY))
+
+
+def closed_by_itself(match: Match) -> bool:
+    return nobody_came(match) and bool((match.score_payload or {}).get("bye"))
+
+
+def played_after(match: Match) -> list[Match]:
+    """`matches_after`, but through matches that the site closed: no person decided those."""
+    out: list[Match] = []
+    for following in matches_after(match):
+        out += played_after(following) if closed_by_itself(following) else [following]
+    return out
+
+
+def settle_after(match: Match) -> None:
+    """Close or open again what follows from this match. It looks only at what is saved."""
+    for following in matches_after(match):
+        _settle(following.pk)
+
+
+def _feeders(match: Match, slot: str) -> QuerySet[Match]:
+    if match.stage == "THIRD":
+        return Match.objects.filter(
+            draw_id=match.draw_id,
+            stage="KNOCKOUT",
+            next_match__isnull=False,
+            next_match__next_match=None,
+            next_match_slot=slot,
+        )
+    return match.previous_matches.filter(next_match_slot=slot)
+
+
+def _nobody_comes(match: Match, slot: str) -> bool:
+    """The match before is over and sends nobody to this side."""
+    before = _feeders(match, slot).first()
+    if before is None or before.status not in {Match.Status.COMPLETED, Match.Status.WALKOVER}:
+        return False
+    if match.stage == "THIRD":  # A bye has no loser.
+        return nobody_came(before) or bool((before.score_payload or {}).get("bye"))
+    return nobody_came(before) and before.winner_registration_id is None
+
+
+def _settle(match_id: Any) -> None:
+    match = Match.objects.select_for_update().filter(pk=match_id).first()
+    if match is None:
+        return
+    closed = closed_by_itself(match)
+    if not closed and match.status != Match.Status.SCHEDULED:
+        return
+    sides = {Match.Side.A: match.side_a_registration_id, Match.Side.B: match.side_b_registration_id}
+    there = [side for side, entry in sides.items() if entry]
+    gone = [side for side, entry in sides.items() if not entry and _nobody_comes(match, side)]
+    close = bool(gone) and len(there) + len(gone) == 2
+    winner = there[0] if close and there else ""
+    if close == closed and match.winner_registration_id == (sides[winner] if winner else None):
+        return
+    if closed:
+        clear_knockout_advance(match)
+    match.status = Match.Status.COMPLETED if close else Match.Status.SCHEDULED
+    match.score_payload = {"bye": True, NOBODY: True, "summary": "BYE"} if close else {}
+    match.winner_side = winner
+    match.winner_registration_id = sides[winner] if winner else None
+    match.is_draw = False
+    match.ended_at = timezone.now() if close else None
+    match.aside_at = match.ready_at = match.soon_at = None
+    match.version += 1
+    fields = (
+        *("status", "score_payload", "winner_side", "winner_registration", "is_draw"),
+        *("ended_at", "aside_at", "ready_at", "soon_at"),
+    )
+    now = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+    match.field_updated_at = {**(match.field_updated_at or {}), **dict.fromkeys(fields, now)}
+    match._push_quiet = True  # type: ignore[attr-defined]
+    match.save(update_fields=[*fields, "version", "field_updated_at", "updated_at"])
+    if close:
+        advance_knockout_winner(match)
+    else:
+        settle_after(match)
 
 
 def clear_knockout_advance(match: Match) -> None:

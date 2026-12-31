@@ -92,7 +92,7 @@ function Matches({ lang, matches, of }: { lang: Lang; matches: readonly PaperMat
                   <Side lang={lang} match={m} side="a" />
                   <Side lang={lang} match={m} side="b" />
                   <td className={cn(TD, "text-xs")}>
-                    {m.status === "WALKOVER" ? say("Walkover", "वॉकओवर") : m.status === "CANCELLED" ? say("Not played", "नहीं हुआ") : m.score}
+                    {m.status === "WALKOVER" ? (m.winner_side ? say("Walkover", "वॉकओवर") : say("Neither side came", "कोई पक्ष नहीं आया")) : m.status === "CANCELLED" ? say("Not played", "नहीं हुआ") : m.score}
                   </td>
                 </>
               )}

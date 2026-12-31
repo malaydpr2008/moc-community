@@ -42,5 +42,6 @@ export function resultLine(data: MatchScorecard, locale: string, say: Say): stri
 
 /** What else is known in words: that the match was not played to its end, or what somebody typed. */
 export function wordsOf(data: MatchScorecard, say: Say): string {
-  return data.match.status === "WALKOVER" ? say("coverage.stopped") : data.words;
+  if (data.match.status !== "WALKOVER") return data.words;
+  return say(data.match.winner_side ? "coverage.stopped" : "coverage.nobodyCame");
 }

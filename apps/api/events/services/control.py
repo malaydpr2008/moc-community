@@ -41,10 +41,13 @@ from events.permissions import (
 )
 from events.services import match_steps, other_results, places, push, scoring_jobs, volunteer_work
 from events.services.brackets import (
+    NOBODY,
     advance_knockout_winner,
     clear_knockout_advance,
     matches_after,
     needs_winner,
+    played_after,
+    settle_after,
 )
 from events.services.control_board import (
     MATCH_RELATED,
@@ -451,6 +454,7 @@ class _Run:
         match.winner_side, match.winner_registration, match.is_draw = "", None, False
         match.ended_at = match.aside_at = match.ready_at = match.soon_at = None
         self.save_match(match)
+        settle_after(match)
         state = ScheduleBlock.State.IN_PROGRESS if live else ScheduleBlock.State.QUEUED
         for block in self.blocks(match_id=match.pk):
             if block.state == ScheduleBlock.State.COMPLETED:
@@ -534,6 +538,9 @@ class _Run:
             raise ControlError("bad_action")
         if match.status in FINISHED or match.status == Match.Status.CANCELLED:
             raise ControlError("already_done")
+        if side == "BOTH" and self.data.get("close"):
+            self.nobody(match)
+            return
         if side == "BOTH":
             match.status, match.started_at, match.aside_at = Match.Status.SCHEDULED, None, self.at
             match.ready_at = match.soon_at = None
@@ -557,6 +564,20 @@ class _Run:
         )
         self.finish(match)
         push.notify_match(match.pk, "result", wait=UNDO_SECONDS)
+
+    def nobody(self, match: Match) -> None:
+        """Neither side comes any more: over without a winner. In a knockout whoever would have met
+        the winner goes on (`settle_after`), and in a table the match counts for nobody."""
+        if not _leads(self.actor, self.festival):
+            raise ControlError("forbidden")
+        if not sides_known(match):
+            raise ControlError("sides_unknown")
+        if has_points(match):
+            raise ControlError("has_points")
+        self.go_live(match.category.module)
+        match.status, match.winner_side, match.is_draw = Match.Status.WALKOVER, "", False
+        match.score_payload = {NOBODY: True, "summary": ""}
+        self.finish(match)
 
     def back(self) -> None:
         match = self.action.match
@@ -641,7 +662,7 @@ def _next_ones(match: Match) -> list[Match]:
 
 
 def _refuse_if_next_started(match: Match) -> None:
-    if any(m.status != Match.Status.SCHEDULED for m in _next_ones(match)):
+    if any(m.status != Match.Status.SCHEDULED for m in played_after(match)):
         raise ControlError("next_match_started")
 
 
@@ -816,6 +837,8 @@ def _undo(action: ControlAction, actor: MemberProfile, when: datetime) -> None:
         assert row is not None
         if not _others_live(change, action.festival):
             _put_back(row, change, when)
+    if match is not None:
+        settle_after(match)  # What the site closed by itself is no change of the tap.
     if action.kind == Kind.START and match is not None:
         # Two matches were started, and the one that made the game live was undone first.
         rest(match.category.module, actor, when, sure=False)

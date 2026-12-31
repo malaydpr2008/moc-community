@@ -6766,6 +6766,7 @@
     "failed": "The site did not answer. Please try again in a moment."
   },
   "stagePage": {
+    "openStage": "Go live: who is on stage",
     "title": "Who is on stage",
     "tryAgain": "Try again",
     "onStage": "On stage now",
@@ -6806,6 +6807,7 @@
     "places": "First, second and third place"
   },
   "photos": {
+    "seeOrAdd": "See or add photos of participants",
     "title": "Photos of participants",
     "chooseHint": "Choose a participant to see all their photos, or to add photos you take.",
     "newest": "Newest photos",

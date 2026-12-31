@@ -1,12 +1,14 @@
 "use client";
 
-import { ChevronRight, Pencil, SlidersHorizontal } from "lucide-react";
+import { ChevronRight, ListChecks, Pencil, SlidersHorizontal, Trophy } from "lucide-react";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 
 import { useAuth } from "@/components/domain/auth-provider";
 import { Link } from "@/i18n/routing";
+import { gameHref } from "@/lib/event-desk";
 import { askHref, manageHref, scorerHref } from "@/lib/events/desk-links";
+import { stageHref } from "@/lib/events/stage";
 import { leadsEvent } from "@/lib/leads";
 import { matchButton, scoresThis, worksInControl } from "@/lib/roles";
 import { cn } from "@/lib/utils";
@@ -67,6 +69,41 @@ export function StaffMatchButton({
     <Link href={`/work/events/${slug}/control#match/${matchId}`} className={look}>
       {t(words)}
     </Link>
+  );
+}
+
+/** On the public page of a stage programme: who is on stage, for its scorer and the admins; its places, for the admins. */
+export function StaffStageButtons({
+  slug,
+  moduleSlug,
+  programmeId,
+  festivalId,
+}: {
+  slug: string;
+  moduleSlug: string;
+  programmeId: string;
+  festivalId?: string | null;
+}) {
+  const t = useTranslations("stagePage");
+  const { session } = useAuth();
+  const works = useWorksHere(festivalId);
+  const leads = leadsEvent(session, festivalId);
+  if (!works || (!leads && !scoresThis(session.profile?.roles, programmeId))) return null;
+  return (
+    <div className="space-y-2.5 print:hidden">
+      <Link href={stageHref(slug, programmeId)} className={STAFF_BAR}>
+        <ListChecks className="h-5 w-5 shrink-0" aria-hidden="true" />
+        <span className="flex-1">{t("openStage")}</span>
+        <ChevronRight className="h-5 w-5 shrink-0" aria-hidden="true" />
+      </Link>
+      {leads && (
+        <Link href={gameHref(slug, moduleSlug, "winners", programmeId)} className={STAFF_BAR}>
+          <Trophy className="h-5 w-5 shrink-0" aria-hidden="true" />
+          <span className="flex-1">{t("places")}</span>
+          <ChevronRight className="h-5 w-5 shrink-0" aria-hidden="true" />
+        </Link>
+      )}
+    </div>
   );
 }
 

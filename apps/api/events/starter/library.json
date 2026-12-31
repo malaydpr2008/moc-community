@@ -399,6 +399,42 @@
       "display_order": 72
     },
     {
+      "slug": "garba",
+      "name": "Garba",
+      "name_hi": "गरबा",
+      "icon": "🪔",
+      "colour": "#be185d",
+      "kind": "CULTURAL",
+      "template_type": "JUDGE_RUBRIC",
+      "template_config": {
+        "criteria": [
+          {
+            "key": "steps",
+            "label": "Steps & Rhythm",
+            "max_score": 10,
+            "weight": 1.0
+          },
+          {
+            "key": "expression",
+            "label": "Expression",
+            "max_score": 10,
+            "weight": 1.0
+          },
+          {
+            "key": "presentation",
+            "label": "Presentation",
+            "max_score": 10,
+            "weight": 1.0
+          }
+        ],
+        "show_individual_judge_scores_publicly": false
+      },
+      "rules_summary": "One after the other on stage, or all together.",
+      "rules_summary_hi": "मंच पर एक के बाद एक, या सब एक साथ।",
+      "entry_kind": "SOLO",
+      "display_order": 74
+    },
+    {
       "slug": "drawing",
       "name": "Drawing",
       "name_hi": "चित्रकला",

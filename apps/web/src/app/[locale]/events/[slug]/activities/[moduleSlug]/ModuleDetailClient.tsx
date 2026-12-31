@@ -8,7 +8,7 @@ import {
   type PublicCoordinatorOption,
   type StandingsRow,
 } from "@moc-community/api-client";
-import { MessageCircle, Phone, Plus, Printer, Trash2, Users } from "lucide-react";
+import { Images, MessageCircle, Phone, Plus, Printer, Trash2, Users } from "lucide-react";
 import { useParams, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -17,6 +17,7 @@ import { useAuth } from "@/components/domain/auth-provider";
 import { BracketTabsMobile } from "@/components/domain/BracketTabsMobile";
 import { BracketTreeDesktop } from "@/components/domain/BracketTreeDesktop";
 import { CulturalLineupView, wasOnStage } from "@/components/domain/CulturalLineupView";
+import { StaffStageButtons } from "@/components/domain/control/staff-bar";
 import { GameNow } from "@/components/domain/event-site/game-now";
 import { GamePeople } from "@/components/domain/event-site/game-people";
 import { EventFeedbackSection } from "@/components/domain/events/event-feedback-section";
@@ -60,6 +61,8 @@ import {
   type LocalRegistrationRecord,
 } from "@/lib/offline/db";
 import { putListedMatches } from "@/lib/offline/sync-client";
+import { programmePhotosHref } from "@/lib/events/entry-photos";
+import { isStageGroup } from "@/lib/events/stage";
 import { groupOfCode } from "@/lib/events/papers";
 import { pickField } from "@/lib/pick";
 import { LoadingBox } from "@/components/ui/loading-box";
@@ -119,6 +122,7 @@ function ModuleDetailInner() {
   const tJoin = useTranslations("join");
   const tIntake = useTranslations("intake");
   const tCoord = useTranslations("coordinators");
+  const tPhotos = useTranslations("photos");
   const tDirectPodium = useTranslations("directPodium");
   const { session } = useAuth();
 
@@ -427,6 +431,7 @@ function ModuleDetailInner() {
   }
 
   const isCulturalModule = isCulturalModuleRecord(moduleData);
+  const onStage = isStageGroup(moduleData.template_type, activeCategory?.format);
   const closesAt = closingTime(moduleData, festivalInfo);
   const entriesClosed = hasPassed(closesAt);
 
@@ -548,6 +553,23 @@ function ModuleDetailInner() {
 
       {activeCategory && (
         <div className="space-y-5">
+          {onStage && (
+            <StaffStageButtons
+              slug={slug}
+              moduleSlug={moduleSlug}
+              programmeId={activeCategory.id}
+              festivalId={moduleData.festival_id}
+            />
+          )}
+          {onStage && participantCount > 0 && (
+            <Link
+              href={programmePhotosHref(slug, moduleData.id)}
+              className={`${LINE_LINK} w-full justify-center sm:w-auto print:hidden`}
+            >
+              <Images className="h-5 w-5 shrink-0" aria-hidden="true" />
+              {tPhotos("seeOrAdd")}
+            </Link>
+          )}
           {/* Category Info & Self-Register CTA */}
           {podiumPlaces.length > 0 &&
             (activeCategory.format === "DIRECT_PODIUM" || activeCategory.winners_published) && (

@@ -335,7 +335,7 @@ export function DrawEditor({
   if (!state && !templates) return <LoadingBox className="h-64 rounded-xl bg-secondary" />;
 
   const lockStops =
-    busy || saving === "saving" || emptyStops > 0 || tooSmall.length > 0 || blockers.twoByes.length > 0;
+    busy || saving === "saving" || emptyStops > 0 || tooSmall.length > 0;
   const tree = locked && knockout && !swapMode && matches.length > 0;
   const swapButton = (text: string) => (
     <Do
@@ -533,7 +533,7 @@ export function DrawEditor({
                   <p className="text-muted-foreground">{t("groupEmptyOk", { count: blockers.empty })}</p>
                 )}
                 {blockers.twoByes.length > 0 && (
-                  <p className="font-semibold text-destructive">{t("twoByes", { matches: blockers.twoByes.join(", ") })}</p>
+                  <p>{t("twoByes", { matches: blockers.twoByes.join(", ") })}</p>
                 )}
                 {(grouped || blockers.empty === 0) && waiting.length > 0 && (
                   <p className="font-semibold">{t("leftOut", { count: waiting.length })}</p>

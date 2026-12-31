@@ -679,8 +679,6 @@ def _parse_draw_sheet(
             slot_a, reg_a = _resolve_entry_name(raw_a, row_num, by_name, unpaired_keys, errors)
             slot_b, reg_b = _resolve_entry_name(raw_b, row_num, by_name, unpaired_keys, errors)
 
-            if slot_a == draws.BYE and slot_b == draws.BYE:
-                errors.append({"row": row_num, "code": "two_byes", "value": str(match_num)})
             for reg_obj, raw_val in ((reg_a, raw_a), (reg_b, raw_b)):
                 if reg_obj is not None:
                     rid = str(reg_obj.pk)

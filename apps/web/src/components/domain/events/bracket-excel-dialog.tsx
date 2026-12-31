@@ -142,6 +142,8 @@ export function BracketExcelDialog({
         return t("error.ambiguous_entry", { row, value });
       case "bye_only_knockout":
         return t("error.bye_only_knockout", { row });
+      case "empty_half":
+        return t("error.empty_half");
       case "two_byes":
         return t("error.two_byes", { row, value });
       case "missing_columns":

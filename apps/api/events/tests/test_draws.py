@@ -146,6 +146,81 @@ def test_hand_placements_stay_when_lots_fill_the_rest_and_the_order_is_saved():
     assert first.side_a_registration_id == regs[9].pk
 
 
+def _lock_by_hand(group, template, slots, actor):  # noqa: ANN001, ANN202
+    draw = svc.start_draw(group, template, actor)
+    draw.places, draw.slots = len(slots), [None] * len(slots)
+    draw.save()
+    return svc.lock_draw(svc.save_slots(draw, slots, draw.version), actor)
+
+
+@pytest.mark.django_db
+def test_two_byes_may_meet_and_the_next_side_goes_on():
+    _, group, regs = _group(5)
+    actor = MemberProfile.objects.create(full_name="Org")
+    a, b, c, d, e = (str(r.pk) for r in regs)
+    # a-b meet an empty match, e meets one with a BYE behind them; c-d play each other.
+    slots = [a, b, BYE, BYE, BYE, BYE, e, BYE, c, d, BYE, BYE, BYE, BYE, BYE, BYE]
+    draw = _lock_by_hand(group, _starter(KNOCKOUT), slots, actor)
+
+    def at(round_number: int, position: int) -> Match:
+        return Match.objects.get(
+            category=group, round_number=round_number, bracket_position=position
+        )
+
+    empty = at(1, 2)
+    assert (empty.side_a_name, empty.side_b_name, empty.winner_side) == ("BYE", "BYE", "")
+    assert at(2, 2).winner_registration_id == regs[4].pk
+    real = Match.objects.filter(category=group).exclude(score_payload__has_key="bye")
+    assert {(m.round_number, m.bracket_position) for m in real} == {(1, 1), (1, 5), (3, 1), (4, 1)}
+    assert not svc.begun(Match.objects.filter(category=group)).exists()
+
+    _win(at(1, 1), "B")
+    semi = at(3, 1)
+    assert (semi.side_a_registration_id, semi.side_b_registration_id) == (regs[1].pk, regs[4].pk)
+    _win(at(1, 5))  # Two rounds with nobody: straight to the final.
+    _win(semi)
+    final = at(4, 1)
+    assert (final.side_a_registration_id, final.side_b_registration_id) == (regs[1].pk, regs[2].pk)
+    _win(final)
+    assert [p["rank"] for p in category_podium(group)][:2] == [1, 2]
+    assert draw.state == Draw.State.LOCKED
+
+
+@pytest.mark.django_db
+def test_sixteen_teams_on_32_places_with_one_empty_match():
+    """As it was reported: one full match, one of two BYEs, the others with one BYE."""
+    _, group, regs = _group(16)
+    actor = MemberProfile.objects.create(full_name="Org")
+    ids = [str(r.pk) for r in regs]
+    pairs = [[ids[0], ids[1]], *([x, BYE] for x in ids[2:])]
+    pairs.insert(10, [BYE, BYE])
+    _lock_by_hand(group, _starter(THIRD), [s for pair in pairs for s in pair], actor)
+    matches = Match.objects.filter(category=group)
+    while True:
+        todo = (
+            matches.filter(status="SCHEDULED")
+            .exclude(side_a_registration=None)
+            .exclude(side_b_registration=None)
+            .first()
+        )
+        if todo is None:
+            break
+        _win(todo)
+    assert not matches.filter(status="SCHEDULED").exists()
+    # 15 to find the winner among 16, and the one for 3rd place.
+    assert matches.exclude(score_payload__has_key="bye").count() == 16
+    assert [p["rank"] for p in category_podium(group)] == [1, 2, 3]
+
+
+@pytest.mark.django_db
+def test_no_third_place_match_when_somebody_is_in_the_final_without_a_match():
+    _, group, regs = _group(4)
+    actor = MemberProfile.objects.create(full_name="Org")
+    a, b, c, d = (str(r.pk) for r in regs)
+    _lock_by_hand(group, _starter(THIRD), [a, b, c, BYE, d, BYE, BYE, BYE], actor)
+    assert not Match.objects.filter(category=group, stage="THIRD").exists()
+
+
 @pytest.mark.django_db
 def test_lock_checks_and_unlock_only_before_play():
     _, group, regs = _group(4)
@@ -160,7 +235,8 @@ def test_lock_checks_and_unlock_only_before_play():
     svc.save_slots(draw, [BYE, BYE, str(regs[0].pk), str(regs[1].pk)], draw.version)
     with pytest.raises(svc.DrawError) as err:
         svc.lock_draw(draw, actor)
-    assert err.value.code == "two_byes"
+    assert err.value.code == "empty_half"
+    assert not Match.objects.filter(category=group).exists()
     with pytest.raises(svc.DrawError) as err:
         svc.save_slots(draw, [None] * 4, 1)
     assert err.value.code == "stale"

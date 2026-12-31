@@ -822,6 +822,8 @@ class Match(models.Model):
     def side_a_name(self) -> str:
         if self.side_a_registration is not None:
             return self.side_a_registration.display_name
+        if not self.side_a_label and self.score_payload and self.score_payload.get("bye"):
+            return "BYE"  # Two BYEs met: nobody comes out of this match.
         return self.side_a_label or "TBD"
 
     @property

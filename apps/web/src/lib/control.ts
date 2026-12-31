@@ -67,6 +67,10 @@ export function findItem(places: readonly ControlPlace[], id: string) {
   return null;
 }
 
+/** The place of a programme or a race that is over: the board has no item for it any more, only its place. */
+export const findOver = (places: readonly ControlPlace[], id: string): ControlPlace | null =>
+  (id && places.find((p) => (p.kind === "STAGE" || p.kind === "RACE") && p.done > 0 && p.key === `${p.module_id}:${id}`)) || null;
+
 /** Where the black button would lie on other buttons, or lead to the page itself. */
 export function hidesControlButton(pathname: string): boolean {
   return /\/(control|roles|digitize|schedule|monitor|front-photos)$|^\/work\/(score|scorecard|podium|lineup)\/|^\/work\/events\/[^/]+\/stage\//.test(pathname);

@@ -41,7 +41,7 @@ export function unplaced<T extends { id: string }>(
   return entries.filter((e) => !placed.has(e.id));
 }
 
-/** What still stops the lock, in plain codes: empty slots, two BYEs facing each other. */
+/** What to say before the lock: empty slots stop it, matches of two BYEs (by number) only get a note. */
 export function lockProblems(
   slots: Slot[],
   knockout: boolean,

@@ -7,6 +7,12 @@ A decision that changes several features or is hard to undo also gets a [decisio
 States: **Decided** by the owner, **Our choice** (made while building, the owner can change it), **Open** (waits for the owner),
 **Replaced** (with a link to the newer one).
 
+## 2026-12-31
+
+| No. | Decision | Why | State | Where |
+|---|---|---|---|---|
+| 1 | A knockout draw can be locked when two BYEs meet; the page only says so. Nothing is played there, and whoever comes next against that place goes on without a match. An Excel file may have such a row too. Only a half of the draw without any entry is refused, because then there is no final | Owner: "i am not allow to lock the draw because of two bye". The refusal was our own rule | Decided by the owner's report, the details are our choice; built 2026-12-31, not live yet | [draws.py](../apps/api/events/services/draws.py) |
+
 ## 2026-12-30
 
 | No. | Decision | Why | State | Where |

@@ -356,29 +356,49 @@ def _make_tree(draw: Draw, places: int) -> dict[int, list[Match]]:
 
 
 def _lock_knockout(draw: Draw, regs: dict[str, EventRegistration]) -> None:
-    category = draw.category
+    """Two BYEs may meet: nobody comes out of that match. Whoever would have played against them
+    goes on without a match, and if that is still being played, its winner goes one round further.
+    """
     by_round = _make_tree(draw, draw.places)
-
-    from events.services.brackets import advance_knockout_winner
-
-    for index, match in enumerate(by_round[1]):
-        a, b = draw.slots[index * 2], draw.slots[index * 2 + 1]
-        reg_a = regs.get(a) if a not in (None, BYE) else None
-        reg_b = regs.get(b) if b not in (None, BYE) else None
-        if reg_a is None and reg_b is not None:
-            reg_a, reg_b = reg_b, None
-        match.side_a_registration = reg_a
-        match.side_b_registration = reg_b
-        if reg_a is not None and reg_b is None:
+    # Who comes to each side of a round: an entry, the match that decides it, or nobody.
+    coming: list[EventRegistration | Match | None] = [regs.get(s or "") for s in draw.slots]
+    for number in sorted(by_round):
+        after: list[EventRegistration | Match | None] = []
+        for index, match in enumerate(by_round[number]):
+            sides = coming[index * 2 : index * 2 + 2]
+            there = [side for side in sides if side is not None]
+            if len(there) == 2:
+                match.side_a_registration = _known(sides[0])
+                match.side_b_registration = _known(sides[1])
+                match.save()
+                after.append(match)
+                continue
+            if match.next_match_id is None:
+                raise DrawError("empty_half")
+            only = there[0] if there else None
             match.status = Match.Status.COMPLETED
             match.score_payload = {"bye": True, "summary": "BYE"}
-            match.winner_registration = reg_a
-            match.winner_side = Match.Side.A
+            if isinstance(only, EventRegistration):
+                match.side_a_registration = match.winner_registration = only
+                match.winner_side = Match.Side.A
+            else:
+                if only is not None:
+                    only.next_match = match.next_match
+                    only.next_match_slot = match.next_match_slot
+                    only.save(update_fields=["next_match", "next_match_slot", "updated_at"])
+                match.next_match, match.next_match_slot = None, Match.Side.NONE
             match.save()
-            advance_knockout_winner(match)
-        else:
-            match.save()
-    category.format = EventCategory.Format.KNOCKOUT
+            after.append(only)
+        coming = after
+    last = by_round[max(by_round)][0]
+    if last.previous_matches.exclude(score_payload__has_key="bye").count() < 2:
+        # Somebody is in the final without a semi-final, so only one side is left for 3rd place.
+        Match.objects.filter(draw=draw, stage="THIRD").delete()
+    draw.category.format = EventCategory.Format.KNOCKOUT
+
+
+def _known(side: EventRegistration | Match | None) -> EventRegistration | None:
+    return side if isinstance(side, EventRegistration) else None
 
 
 def _lock_league(draw: Draw, regs: dict[str, EventRegistration]) -> None:
@@ -457,11 +477,7 @@ def lock_draw(draw: Draw, actor: Any) -> Draw:
     if not groups and any(s is None for s in slots):
         raise DrawError("empty_slots", value=slots.count(None))
     regs = {str(e.pk): e for e in entries}
-    if draw.kind == BracketTemplate.Kind.KNOCKOUT:
-        for i in range(0, len(slots), 2):
-            if slots[i] == BYE and slots[i + 1] == BYE:
-                raise DrawError("two_byes", value=i // 2 + 1)
-    elif draw.kind not in READY_KINDS:
+    if draw.kind not in READY_KINDS:
         raise DrawError("coming_soon")
     if sum(1 for s in slots if s in regs) < 2:
         raise DrawError("too_few", value=2)

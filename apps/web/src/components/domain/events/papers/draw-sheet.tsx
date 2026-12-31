@@ -74,8 +74,14 @@ function Matches({ lang, matches, of }: { lang: Lang; matches: readonly PaperMat
               <td className={cn(TD, "text-center font-bold tabular-nums")}>{m.match_number}</td>
               {m.is_bye ? (
                 <td colSpan={4} className={TD}>
-                  <span className="font-bold">{sideText(lang, m, "a").text}</span>{" "}
-                  <span className="text-xs text-stone-700">{say("goes on without a match", "बिना मैच के आगे")}</span>
+                  {m.side_a_registration_id || m.side_a_name ? (
+                    <>
+                      <span className="font-bold">{sideText(lang, m, "a").text}</span>{" "}
+                      <span className="text-xs text-stone-700">{say("goes on without a match", "बिना मैच के आगे")}</span>
+                    </>
+                  ) : (
+                    <span className="text-xs text-stone-700">{say("No match here", "यहाँ कोई मैच नहीं")}</span>
+                  )}
                 </td>
               ) : (
                 <>

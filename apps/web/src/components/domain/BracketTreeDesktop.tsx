@@ -58,7 +58,7 @@ export function BracketTreeDesktop({
                     <div className="mb-2 flex items-center justify-between text-[11px] text-muted-foreground">
                       <span>{match.court_or_table || `#${match.bracket_position ?? ""}`}</span>
                       <span className="rounded-full bg-muted px-2 py-0.5 font-semibold">
-                        {isBye ? "BYE" : t(`matchStatus.${match.status}`, { defaultValue: match.status })}
+                        {isBye ? "BYE" : t(match.score_payload?.nobody_came ? "matchStatus.nobodyCame" : `matchStatus.${match.status}`, { defaultValue: match.status })}
                       </span>
                     </div>
 

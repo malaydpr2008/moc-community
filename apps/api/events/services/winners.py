@@ -180,7 +180,8 @@ def podiums(
     matches: dict[UUID, list[Match]] = defaultdict(list)
     for match in (
         Match.objects.filter(category__in=drawn)
-        .exclude(score_payload__has_key="bye")
+        # A final or a match for the third place that somebody won because nobody else came counts.
+        .exclude(score_payload__has_key="bye", next_match__isnull=False)
         .annotate(later=Q(score_payload__has_key="result_later"))
         .only(*OF_MATCH)
     ):

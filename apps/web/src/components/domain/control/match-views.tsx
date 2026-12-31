@@ -84,6 +84,7 @@ export function MissingView({
   slug,
   mayCall,
   mayFinish,
+  leads,
   onBack,
   onMissing,
   onAlert,
@@ -92,9 +93,12 @@ export function MissingView({
   now: number;
   slug: string;
   mayCall: boolean;
+  /** Whoever leads the event closes a match to which nobody comes. */
+  leads: boolean;
   /** Else only "both": saying that one side did not come gives the match to the other. */
   mayFinish: boolean;
-  onMissing: (side: "A" | "B" | "BOTH") => void;
+  /** `close`: nobody comes any more. Else both are only late. */
+  onMissing: (side: "A" | "B" | "BOTH", close?: boolean) => void;
   onAlert: () => void;
   onLate: () => void;
 }) {
@@ -197,11 +201,19 @@ export function MissingView({
               <span className="min-w-0 break-words">{names.side(side === "A" ? item.side_a : item.side_b)}</span>
             </button>
           ))}
-          <button type="button" onClick={() => onMissing("BOTH")} className={cn(BUTTON, LINE)}>
-            {t("bothMissing")}
-          </button>
+          {leads && (
+            <button type="button" onClick={() => onMissing("BOTH", true)} className={cn(BUTTON, LINE, "py-2")}>
+              {t("bothNever")}
+            </button>
+          )}
+          {item.status !== "ASIDE" && (
+            <button type="button" onClick={() => onMissing("BOTH")} className={cn(BUTTON, LINE, "py-2")}>
+              {t("bothLate")}
+            </button>
+          )}
         </div>
         <p className="text-muted-foreground">{t(mayFinish ? "missingHint" : "missingAsk")}</p>
+        {leads && <p className="text-muted-foreground">{t(item.needs_winner ? "bothNeverKnockout" : "bothNeverTable")}</p>}
       </section>
       {mayCall && (
         <>

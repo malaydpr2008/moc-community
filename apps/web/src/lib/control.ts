@@ -155,7 +155,7 @@ function applied(board: ShownBoard, tap: WaitingTap): ShownBoard {
     next = change((place) => finish(place, id));
   } else if (found && kind === "NOT_HERE") {
     next = change((place) =>
-      data.side === "BOTH" ? withItem(place, id, { status: "ASIDE", started_at: null, ready_at: null, soon_at: null }) : finish(place, id),
+      data.side === "BOTH" && !data.close ? withItem(place, id, { status: "ASIDE", started_at: null, ready_at: null, soon_at: null }) : finish(place, id),
     );
   } else if (found && kind === "READY") {
     next = change((place) => withItem(place, id, { ready_at: at, soon_at: announcedFor(at, data.minutes) }));

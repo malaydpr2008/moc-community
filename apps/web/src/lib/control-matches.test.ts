@@ -68,6 +68,8 @@ test("a tap without internet shows on the match at once", () => {
 
   assert.equal(one(match("a"), tap("NOT_HERE", "a", { side: "A" })).winner, "B");
   assert.equal(one(match("a"), tap("NOT_HERE", "a", { side: "BOTH" })).status, "ASIDE");
+  const closed = one(match("a"), tap("NOT_HERE", "a", { side: "BOTH", close: true }));
+  assert.deepEqual([closed.status, closed.winner, closed.walkover], ["DONE", "", true]);
 });
 
 test("a finished match does not change until it is opened again", () => {

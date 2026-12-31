@@ -69,7 +69,7 @@ export function BracketTabsMobile({
               <div className="mb-2 flex items-start justify-between gap-3 text-base text-muted-foreground">
                 <span className="min-w-0 break-words">{[match.court_or_table, when].filter(Boolean).join(", ") || activeGroup.label}</span>
                 <span className="shrink-0 rounded-full bg-muted px-2.5 py-0.5 font-semibold">
-                  {isBye ? "BYE" : t(`matchStatus.${match.status}`, { defaultValue: match.status })}
+                  {isBye ? "BYE" : t(match.score_payload?.nobody_came ? "matchStatus.nobodyCame" : `matchStatus.${match.status}`, { defaultValue: match.status })}
                 </span>
               </div>
 

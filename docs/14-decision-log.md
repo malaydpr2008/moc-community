@@ -7,6 +7,12 @@ A decision that changes several features or is hard to undo also gets a [decisio
 States: **Decided** by the owner, **Our choice** (made while building, the owner can change it), **Open** (waits for the owner),
 **Replaced** (with a link to the newer one).
 
+## 2027-01-01
+
+| No. | Decision | Why | State | Where |
+|---|---|---|---|---|
+| 1 | Under "Who did not come?" whoever leads the event can close a match to which neither side comes. Nobody wins it. In a knockout the next opponent goes on without a match, also into the final or to third place; in a table it counts for nobody. "Both are late" still puts it aside. Undo, "Open again" and a corrected result bring the next match back | The next opponent could neither play nor go on. Owner: "fix that" | Decided; the two buttons are our choice. Built 2027-01-01, not live yet | [brackets.py](../apps/api/events/services/brackets.py) |
+
 ## 2026-12-31
 
 | No. | Decision | Why | State | Where |

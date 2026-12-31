@@ -15,7 +15,10 @@ from django.utils import timezone
 from accounts.models import MemberProfile, RoleAssignment
 from accounts.tests.test_member_register import _person
 from events import models as m
+from events.services import draws
 from events.services.needs import needs_of, tick
+from events.services.standings import compute_category_standings
+from events.services.winners import category_podium
 from events.tests.control_client import (
     act,
     code_of,
@@ -183,6 +186,135 @@ def test_who_did_not_come_loses_and_both_missing_waits(games, boss) -> None:  # 
     assert _place(_board(boss), "Court 2")["items"][0]["status"] == "READY"
     # Somebody took it back already: Undo of the first tap finds nothing to do.
     assert code_of(undo(boss, aside)) == "changed_since"
+
+
+def _close(client, match):  # noqa: ANN001, ANN202
+    return act(client, "NOT_HERE", match, side="BOTH", close=True)
+
+
+def _fresh(match: m.Match) -> m.Match:
+    return m.Match.objects.get(pk=match.pk)
+
+
+def test_nobody_came_and_the_other_finalist_wins(games, boss) -> None:  # noqa: ANN001
+    closed = _close(boss, games["one"])
+    one = _fresh(games["one"])
+    assert (one.status, one.winner_side, one.is_draw) == ("WALKOVER", "", False)
+    # Who comes from the other match is still open.
+    assert _fresh(games["final"]).status == "SCHEDULED"
+    won = act(boss, "RESULT", games["two"], winner="A")
+    final = _fresh(games["final"])
+    assert (final.status, final.winner_side) == ("COMPLETED", "B")
+    assert final.winner_registration_id == games["two"].side_a_registration_id
+    places = category_podium(final.category)
+    assert [(p["rank"], p["registration_id"]) for p in places] == [
+        (1, str(games["two"].side_a_registration_id)),
+        (3, str(games["two"].side_b_registration_id)),
+    ]
+    # The first tap was wrong: the final waits again, and keeps who is in it.
+    assert undo(boss, closed)["status"] == "APPLIED"
+    final = _fresh(games["final"])
+    assert (final.status, final.winner_side, final.score_payload) == ("SCHEDULED", "", {})
+    assert final.side_b_registration_id == games["two"].side_a_registration_id
+    assert undo(boss, won)["status"] == "APPLIED"
+    assert _fresh(games["final"]).side_b_registration_id is None
+
+
+@pytest.mark.parametrize("first", ["closed", "won"])
+def test_nobody_came_can_be_opened_and_put_right_again(games, boss, first) -> None:  # noqa: ANN001
+    steps = {
+        "closed": lambda: _close(boss, games["one"]),
+        "won": lambda: act(boss, "RESULT", games["two"], winner="A"),
+    }
+    for name in sorted(steps, key=lambda n: n != first):
+        steps[name]()
+    assert _fresh(games["final"]).status == "COMPLETED"
+    assert act(boss, "REOPEN", games["two"])["status"] == "APPLIED"
+    final = _fresh(games["final"])
+    assert (final.status, final.side_b_registration_id) == ("SCHEDULED", None)
+    act(boss, "RESULT", games["two"], winner="B")
+    assert _fresh(games["final"]).winner_registration_id == games["two"].side_b_registration_id
+    assert act(boss, "REOPEN", games["one"])["status"] == "APPLIED"
+    act(boss, "RESULT", games["one"], winner="A")
+    final = _fresh(games["final"])
+    assert (final.status, final.winner_registration_id) == ("SCHEDULED", None)
+    assert final.side_a_registration_id == games["one"].side_a_registration_id
+    assert final.side_b_registration_id == games["two"].side_b_registration_id
+
+
+def test_nobody_came_to_both_semi_finals(games, boss) -> None:  # noqa: ANN001
+    _close(boss, games["one"])
+    _close(boss, games["two"])
+    final = _fresh(games["final"])
+    assert (final.status, final.winner_side) == ("COMPLETED", "")
+    assert category_podium(final.category) == []
+
+
+def test_only_who_leads_closes_a_match_and_never_one_with_points(event, games, boss) -> None:  # noqa: ANN001
+    scorer, person = _person("scorer@example.test", "Scorer")
+    RoleAssignment.objects.create(
+        member=person,
+        role=Role.MATCH_SCORER,
+        scope_festival_id=event.pk,
+        scope_item_id=games["one"].pk,
+    )
+    assert code_of(_close(scorer, games["one"])) == "forbidden"
+    m.Match.objects.filter(pk=games["one"].pk).update(score_payload={"sets": [{"a": 1, "b": 0}]})
+    assert code_of(_close(boss, games["one"])) == "has_points"
+
+
+def test_a_site_admin_puts_nobody_came_right(event, games, boss) -> None:  # noqa: ANN001
+    from events.services import change_result
+
+    _close(boss, games["one"])
+    act(boss, "RESULT", games["two"], winner="A")
+    me = MemberProfile.objects.get(full_name="Org")
+    look = change_result.change(event, games["one"].pk, me, {"winner": "B"})
+    data = {"winner": "B", "save": True, "seen": look["seen"], "id": uuid.uuid4()}
+    change_result.change(event, games["one"].pk, me, data)
+    final = _fresh(games["final"])
+    assert (final.status, final.winner_side, final.score_payload) == ("SCHEDULED", "", {})
+    assert final.side_a_registration_id == games["one"].side_b_registration_id
+    assert _fresh(games["one"]).status == "COMPLETED"
+
+
+def test_nobody_came_goes_through_several_rounds_and_third_place(event, boss) -> None:  # noqa: ANN001
+    game = make_game(event)
+    group = m.EventCategory.objects.create(module=game, name="Eight", format="KNOCKOUT")
+    make_entries(group, 8)
+    template = m.BracketTemplate.objects.get(is_starter=True, name="Knockout with 3rd place match")
+    draws.lock_draw(draws.fill_draw(draws.start_draw(group, template, None), "seeding", None), None)
+
+    def at(round_number: int, position: int, stage: str = "KNOCKOUT") -> m.Match:
+        return m.Match.objects.get(
+            category=group, round_number=round_number, bracket_position=position, stage=stage
+        )
+
+    _close(boss, at(1, 1))
+    act(boss, "RESULT", at(1, 2), winner="A")
+    lucky = at(1, 2).side_a_registration_id
+    assert at(2, 1).winner_registration_id == lucky
+    assert at(3, 1).side_a_registration_id == lucky
+    act(boss, "RESULT", at(1, 3), winner="A")
+    act(boss, "RESULT", at(1, 4), winner="A")
+    # Only one semi-final has a loser: they are third.
+    act(boss, "RESULT", at(2, 2), winner="A")
+    third = at(3, 2, "THIRD")
+    assert third.winner_registration_id == at(2, 2).side_b_registration_id
+    # The final is played, so nothing before it is opened any more.
+    act(boss, "RESULT", at(3, 1), winner="A")
+    assert code_of(act(boss, "REOPEN", at(1, 1))) == "next_match_started"
+    assert code_of(act(boss, "REOPEN", at(1, 2))) == "next_match_started"
+    assert [p["rank"] for p in category_podium(group)] == [1, 2, 3]
+
+
+def test_a_league_match_without_anybody_counts_for_nobody(event, boss) -> None:  # noqa: ANN001
+    game = make_game(event)
+    group = m.EventCategory.objects.create(module=game, name="League", format="ROUND_ROBIN")
+    a, b = make_entries(group, 2)
+    match = m.Match.objects.create(category=group, side_a_registration=a, side_b_registration=b)
+    assert _close(boss, match)["status"] == "APPLIED"
+    assert {row["played"] for row in compute_category_standings(group)} == {0}
 
 
 def test_scored_points_stay_when_only_the_winner_is_given(games, boss) -> None:  # noqa: ANN001

@@ -40,6 +40,7 @@ from events.services.brackets import (
     assert_can_clear_match_result,
     clear_knockout_advance,
     needs_winner,
+    settle_after,
 )
 from events.services.caps import ACTIVE_STATUSES, evaluate_member_combined_caps
 from events.services.casual import create_casual_match
@@ -389,6 +390,7 @@ class MatchSyncHandler:
 
         if clearing:
             clear_knockout_advance(instance)
+            settle_after(instance)
         elif instance.category.format in (
             EventCategory.Format.KNOCKOUT,
             EventCategory.Format.GROUPS_KNOCKOUT,

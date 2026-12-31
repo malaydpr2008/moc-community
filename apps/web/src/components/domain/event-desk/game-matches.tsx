@@ -52,7 +52,7 @@ function OneMatch({
   const time = over ? match.ended_at : live ? match.started_at : (match.soon_at ?? match.planned_at);
   const mood: Mood = live ? "live" : over ? (match.missing ? "warn" : "ok") : "calm";
   const won = match.winner ? tControl("won", { name: names.side(match.winner === "A" ? match.side_a : match.side_b) }) : match.level ? tControl("level") : "";
-  const result = over && !match.missing ? [won, match.walkover ? tControl("notPlayed") : match.score || match.reason].filter(Boolean).join(", ") : live ? match.score : "";
+  const result = over && !match.missing ? [won, match.walkover ? tControl(match.winner ? "notPlayed" : "nobodyCame") : match.score || match.reason].filter(Boolean).join(", ") : live ? match.score : "";
   const toggle = (text: string, look: "dark" | "line") => (
     <Do look={look} icon={open ? ChevronUp : ChevronDown} aria-expanded={open} aria-label={`${text}: ${about}`} onClick={() => setOpen((v) => !v)} className="w-full">
       {text}

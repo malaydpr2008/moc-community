@@ -264,7 +264,7 @@ function PrintBracket({
                     />
                     <div className="border-t border-black" />
                     <PrintSide
-                      name={m.score_payload?.bye ? t("bye") : sideIn(locale, m, "b")}
+                      name={m.score_payload?.bye && !m.side_b_registration_id ? t("bye") : sideIn(locale, m, "b")}
                       won={m.winner_side === "B"}
                     />
                   </div>

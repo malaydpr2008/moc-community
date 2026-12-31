@@ -167,6 +167,7 @@ export function MatchButtons({
     return (
       <div className="grid gap-2">
         {button(t("bothHere"), () => act.back(item, place), LINE)}
+        {act.leads && button(t("stillMissing"), () => act.open(`missing/${item.id}`), LINE)}
         {finishes && (
           <button type="button" onClick={() => setPanel("finish")} aria-label={`${t("alreadyPlayed")}: ${about}`} className={TEXT}>
             {t("alreadyPlayed")}

@@ -31,6 +31,10 @@ export function stageProblem(status: number, code: unknown): string {
   return status === 401 || status === 403 ? "forbidden" : status === 404 ? "not_found" : "failed";
 }
 
+/** The same rule as `is_stage` on the server: a group that ends with three places is a race, whatever its game. */
+export const isStageGroup = (template: string | undefined, format: string | undefined): boolean =>
+  (template === "JUDGE_RUBRIC" || template === "PARTICIPATION") && format !== "DIRECT_PODIUM";
+
 /** The page of a programme, for its scorer and the admins. */
 export const stageHref = (slug: string, categoryId: string): string => `/work/events/${slug}/stage/${categoryId}`;
 

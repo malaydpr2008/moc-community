@@ -8,6 +8,9 @@ import { hasWords, searchText, wordsOf } from "../find-words.ts";
 export const photosPath = (locale: string, slug: string): string =>
   `${locale === "hi" ? "/hi" : ""}/events/${slug}/photos`;
 
+/** The same page, opened at one programme. The language comes from the link. */
+export const programmePhotosHref = (slug: string, gameId: string): string => `/events/${slug}/photos?programme=${gameId}`;
+
 /** An old number still leads to the person. */
 export const personPath = (locale: string, slug: string, number: string): string =>
   `${locale === "hi" ? "/hi" : ""}/events/${slug}/people/${encodeURIComponent(number)}`;

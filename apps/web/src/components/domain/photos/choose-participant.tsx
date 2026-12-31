@@ -21,14 +21,25 @@ const FEW = 60;
  * Behind the one QR code of the event: the photos themselves, and every participant, to see all of theirs or to take
  * some. The search finds both.
  */
-export function ChooseParticipant({ slug, eventId, shares }: { slug: string; eventId: string; shares: boolean }) {
+export function ChooseParticipant({
+  slug,
+  eventId,
+  shares,
+  first = "",
+}: {
+  slug: string;
+  eventId: string;
+  shares: boolean;
+  /** The programme to begin with, when somebody comes from its page. */
+  first?: string;
+}) {
   const t = useTranslations("photos");
   const locale = useLocale();
   const [all, setAll] = React.useState<PhotoChoice[] | null>(null);
   const [photos, setPhotos] = React.useState<GalleryPhoto[]>([]);
   const [failed, setFailed] = React.useState(false);
   const [text, setText] = React.useState("");
-  const [programme, setProgramme] = React.useState("");
+  const [chosen, setProgramme] = React.useState(first);
   const [more, setMore] = React.useState(1);
 
   const load = React.useCallback(async () => {
@@ -42,6 +53,8 @@ export function ChooseParticipant({ slug, eventId, shares }: { slug: string; eve
   const programmeName = (c: PhotoChoice) =>
     [pickField(locale, c, "game"), pickField(locale, c, "group")].filter(Boolean).join(", ");
   const programmes = programmesOf(all ?? []);
+  // An old link may name a programme that is not there any more: then everybody is shown.
+  const programme = programmes.some((p) => p.game_id === chosen) ? chosen : "";
   const found = findChoices(all ?? [], text, programme);
   const pictures = findChoices(photos, text, programme);
 

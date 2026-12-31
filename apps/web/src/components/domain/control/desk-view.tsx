@@ -1,5 +1,6 @@
 "use client";
 
+import type { ControlPlace } from "@moc-community/api-client";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 
@@ -15,12 +16,16 @@ import { ScorerView } from "@/components/domain/control/scorer-views";
 import { useControl } from "@/components/domain/control/use-control";
 import { useItemDo } from "@/components/domain/control/use-item-do";
 import type { View } from "@/components/domain/control/use-view";
+import { BUTTON, DARK } from "@/components/domain/news/bits";
 import { LoadingBox } from "@/components/ui/loading-box";
+import { Link } from "@/i18n/routing";
 import { orOffline } from "@/lib/connection";
-import { findItem, mayFinish } from "@/lib/control";
+import { findItem, findOver, mayFinish } from "@/lib/control";
+import { gameHref } from "@/lib/event-desk";
 import { placeOf } from "@/lib/control-matches";
 import { giveMatch } from "@/lib/events/control-api";
 import { stageHref } from "@/lib/events/stage";
+import { cn } from "@/lib/utils";
 
 /** These views also show matches that are over, or not among the next ones of their place. */
 const ALL_MATCHES = ["matches", "match", "missing", "scorer", "code", "change"];
@@ -66,6 +71,26 @@ export function DeskSaid({ desk }: { desk: Desk }) {
     <Said text={last.text} onUndo={last.id ? () => void undoLast() : undefined}>
       {waits && <p className="font-normal">{t("sentLater")}</p>}
     </Said>
+  );
+}
+
+/** A programme or a race that is over: the way to open it again, or to correct its places. */
+function OverView({ slug, place, id, onBack }: { slug: string; place: ControlPlace; id: string; onBack: () => void }) {
+  const t = useTranslations("stagePage");
+  const tc = useTranslations("control");
+  const names = useNames();
+  const stage = place.kind === "STAGE";
+  return (
+    <div className="space-y-4">
+      <Head title={names.place(place)} onBack={onBack} />
+      <div className={cn(SOFT, "space-y-3")}>
+        <p className="font-bold">{stage ? t("over") : tc("alreadyDone")}</p>
+        {stage && <p>{t("overHint")}</p>}
+        <Link href={stage ? stageHref(slug, id) : gameHref(slug, place.module_slug, "winners", id)} className={cn(BUTTON, DARK, "w-full")}>
+          {t(stage ? "reopen" : "places")}
+        </Link>
+      </div>
+    </div>
   );
 }
 
@@ -189,6 +214,8 @@ export function DeskView({
       </div>
     );
   }
+  const over = found || !leads ? null : findOver(places, view.id);
+  if (over) return <OverView slug={slug} place={over} id={view.id} onBack={back} />;
   const alreadyDone = (
     <div className="space-y-4">
       <Head title={t("title")} onBack={back} />

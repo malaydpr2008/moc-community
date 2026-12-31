@@ -6,6 +6,7 @@ import type { ControlBoard, ControlItem, ControlPlace } from "@moc-community/api
 import {
   canStartNow,
   daysUntil,
+  findOver,
   hidesControlButton,
   needsFor,
   nowAndNext,
@@ -228,4 +229,14 @@ test("a match started without internet may be scored at once, unless the start w
   assert.equal(startWaits([line("t1", { kind: "READY", match_id: "m1" })], "m1"), false);
   assert.equal(startWaits([line("t1", start.payload, "REJECTED")], "m1"), false);
   assert.equal(startWaits([start, line("t1", { undone: true })], "m1"), false);
+});
+
+test("a programme or race that is over is still found, a running one or a match is not", () => {
+  const spot = (kind: ControlPlace["kind"], id: string, done: number) => ({ kind, key: `g:${id}`, module_id: "g", done, items: [] }) as unknown as ControlPlace;
+  const places = [spot("STAGE", "song", 1), spot("STAGE", "poem", 0), spot("RACE", "run", 1), spot("MATCHES", "court", 3)];
+  assert.equal(findOver(places, "song")?.kind, "STAGE");
+  assert.equal(findOver(places, "run")?.kind, "RACE");
+  assert.equal(findOver(places, "poem"), null);
+  assert.equal(findOver(places, "court"), null);
+  assert.equal(findOver(places, ""), null);
 });

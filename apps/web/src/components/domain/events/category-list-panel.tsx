@@ -15,6 +15,7 @@ import { BUTTON, DARK, INPUT, LINE } from "@/components/domain/news/bits";
 import { EntryDetailsSheet } from "@/components/domain/events/entry-details-sheet";
 import { EnterManySheet } from "@/components/domain/events/enter-many-sheet";
 import { PairEntrySheet } from "@/components/domain/events/pair-entry-sheet";
+import { PairTyping } from "@/components/domain/events/pair-typing";
 import { PartnerSheet } from "@/components/domain/events/partner-sheet";
 import { TeamBuilder } from "@/components/domain/events/team-builder";
 import { isTeamType } from "@/lib/events/signup";
@@ -29,7 +30,6 @@ import {
   drawAction,
   fetchCategoryDetail,
 } from "@/lib/events/api";
-import { combineCategoryPair } from "@/lib/events/intake-api";
 import { getEntriesFile } from "@/lib/events/files-api";
 import { localDb, type LocalRegistrationRecord } from "@/lib/offline/db";
 import {
@@ -132,8 +132,6 @@ export function CategoryListPanel({
   const [search, setSearch] = useState("");
   const [enterManyOpen, setEnterManyOpen] = useState(false);
   const [pairOpen, setPairOpen] = useState(false);
-  const [selectedUnpaired, setSelectedUnpaired] = useState<string[]>([]);
-  const [combining, setCombining] = useState(false);
   /** The player whose partner is being chosen. */
   const [partnerFor, setPartnerFor] = useState<StaffRegistrationRecord | null>(null);
   const [guestName, setGuestName] = useState("");
@@ -258,34 +256,6 @@ export function CategoryListPanel({
     () => registrations.filter((r) => r.needs_partner),
     [registrations],
   );
-
-  const toggleUnpaired = (id: string) => {
-    setSelectedUnpaired((prev) => {
-      if (prev.includes(id)) return prev.filter((x) => x !== id);
-      if (prev.length >= 2) return [prev[1], id];
-      return [...prev, id];
-    });
-  };
-
-  const handleCombinePair = async () => {
-    if (selectedUnpaired.length !== 2) return;
-    setCombining(true);
-    setError(null);
-    setSameGenderWarning(false);
-    const res = await combineCategoryPair(category.id, {
-      registration_a_id: selectedUnpaired[0],
-      registration_b_id: selectedUnpaired[1],
-    });
-    setCombining(false);
-    if (!res.ok) {
-      setError(plainError(res) || t("combineFailed"));
-      return;
-    }
-    setSelectedUnpaired([]);
-    setNotice(t("pairCombined"));
-    setSameGenderWarning(hasMixedDoublesSameGenderWarning(res.data));
-    await refreshAll();
-  };
 
   const enteredIds = useMemo(() => {
     const ids = new Set<string>();
@@ -632,43 +602,26 @@ export function CategoryListPanel({
         />
       )}
 
-      {!frozen && entryType === "DOUBLES" && unpaired.length > 0 && (
-        <div className="space-y-3 rounded-xl border border-amber-300 bg-amber-50/70 p-4 dark:bg-amber-950/30">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-base font-semibold text-amber-950 dark:text-amber-100">
-              {t("unpairedWarning", { count: unpaired.length })}
-            </p>
-            <button
-              type="button"
-              disabled={combining || selectedUnpaired.length !== 2}
-              onClick={() => void handleCombinePair()}
-              className={cn(BUTTON, SMALL, DARK)}
-            >
-              <Users className="h-4 w-4" />
-              {t("pairTheseTwo")}
-            </button>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {unpaired.map((u) => {
-              const active = selectedUnpaired.includes(u.id);
-              return (
-                <button
-                  key={u.id}
-                  type="button"
-                  onClick={() => toggleUnpaired(u.id)}
-                  className={`min-h-12 rounded-full border px-3 text-base font-medium ${
-                    active
-                      ? "border-foreground bg-foreground text-background"
-                      : "border-border bg-card"
-                  }`}
-                >
-                  {u.display_name}
-                  {u.village_unit ? ` (${u.village_unit})` : ""}
-                </button>
-              );
-            })}
-          </div>
-        </div>
+      {/* Not from the older copy on this device: it still has players who got a partner since. */}
+      {!loading && !frozen && entryType === "DOUBLES" && unpaired.length > 0 && (
+        <PairTyping
+          key={category.id}
+          groupId={category.id}
+          singles={unpaired.map((r) => ({
+            entry: r.id,
+            person: r.member_id ?? null,
+            name: r.display_name,
+            village: r.village_unit ?? "",
+            wish: (r.member_id && also?.get(r.member_id)?.wished[r.id]) || "",
+          }))}
+          inGroup={enteredIds}
+          onSaved={(pair, data) => {
+            setError(null);
+            setNotice(t("pairSaved", { pair }));
+            setSameGenderWarning(hasMixedDoublesSameGenderWarning(data));
+          }}
+          onSettled={() => void refreshAll()}
+        />
       )}
 
       {loading ? (
@@ -879,7 +832,6 @@ export function CategoryListPanel({
           }}
           onSaved={(pair, data) => {
             setPartnerFor(null);
-            setSelectedUnpaired([]);
             setError(null);
             setNotice(t("pairSaved", { pair }));
             setSameGenderWarning(hasMixedDoublesSameGenderWarning(data));

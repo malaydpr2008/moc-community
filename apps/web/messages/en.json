@@ -2163,6 +2163,14 @@
     "requestedPartnerLabel": "Preferred partner name (optional)",
     "requestedPartnerHint": "Leave blank if unknown"
   },
+  "pairTyping": {
+    "title": "{count, plural, one {# player still needs a partner} other {# players still need a partner}}",
+    "hint": "Type the partner beside each name. Press Enter to save the marked name, or tap any name. Whoever has no partner is left out of the draw.",
+    "label": "Partner of {name}",
+    "placeholder": "Partner's name",
+    "isLooking": "also looking",
+    "saving": "Saving {pair} …"
+  },
   "partner": {
     "wish": "Somebody wrote as the partner: {name}",
     "loading": "Looking for people on the site …",
@@ -2215,10 +2223,6 @@
     "unlockFailed": "Could not unlock the draw (a match may already have started).",
     "drawUnlocked": "Draw unlocked. You can now remove or change entries on this list.",
     "lookingForPartner": "Looking for a partner",
-    "unpairedWarning": "{count} players still need a partner. Pair them before building the draw (unpaired entries are left out of the draw).",
-    "pairTheseTwo": "Pair these two",
-    "pairCombined": "Pair created!",
-    "combineFailed": "Could not combine these two entries.",
     "lookingForTeam": "Looking for a team",
     "guestVillage": "Village or unit",
     "editDetails": "Change name, village and details of {name}",

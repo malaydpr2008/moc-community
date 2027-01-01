@@ -108,3 +108,53 @@ export function partnerAsked(request: {
   if (asked.withdraw || asked.category_id || asked.partner_registration_id) return null;
   return { entry: request.registration_id, wish, only: Object.keys(asked).every((key) => PARTNER_KEYS.includes(key)) };
 }
+
+export interface LookingPlayer {
+  entry: string;
+  person?: string | null;
+  name: string;
+  otherName?: string;
+  village?: string;
+}
+export type QuickPartner =
+  | { kind: "looking"; id: string; name: string; village: string }
+  | { kind: "person"; id: string; name: string; village: string }
+  | { kind: "new"; id: "new"; name: string; village: "" };
+
+/**
+ * Whom the typed words can mean, for typing many partners one after the other. `sure` is the one that
+ * Enter takes: only when the words fit one single person, else -1 and somebody has to choose. Without the list
+ * of the site (`listed` false) a new name is never sure, because the person may be there already.
+ */
+export function quickPartners(
+  looking: readonly LookingPlayer[],
+  people: readonly PartnerPerson[],
+  typed: string,
+  inGroup: ReadonlySet<string>,
+  listed: boolean,
+  /** The player whose partner is typed. */
+  self?: string | null,
+): { options: QuickPartner[]; here: string[]; sure: number } {
+  const words = low(typed).split(" ").filter(Boolean);
+  const textOf = (l: LookingPlayer) => [l.name, l.otherName, l.village].filter(Boolean).join(" ");
+  const look = byWords(looking, typed, textOf);
+  const fresh = newPartnerName(typed);
+  const found = fresh ? partnerFound(people.filter((p) => p.id !== self), typed, inGroup) : { free: [], here: [] };
+  // Whoever looks here is offered with their own entry already.
+  const here = found.here.filter((p) => p.id !== self && !look.some((l) => l.person === p.id)).map((p) => p.full_name);
+  const options: QuickPartner[] = [
+    ...look.map((l) => ({ kind: "looking" as const, id: l.entry, name: l.name, village: l.village ?? "" })),
+    ...found.free.map((p) => ({ kind: "person" as const, id: p.id, name: p.full_name, village: p.village_unit ?? "" })),
+    ...(fresh ? [{ kind: "new" as const, id: "new" as const, name: fresh, village: "" as const }] : []),
+  ];
+  const known = look.length + found.free.length;
+  let sure = -1;
+  if (fresh && listed && here.length === 0) {
+    if (known === 0) sure = 0;
+    else if (known === 1) {
+      const text = look.length ? textOf(look[0]) : [found.free[0].full_name, found.free[0].full_name_hi, found.free[0].village_unit].filter(Boolean).join(" ");
+      if (words.every((w) => low(text).includes(w))) sure = 0;
+    }
+  }
+  return { options, here, sure };
+}
